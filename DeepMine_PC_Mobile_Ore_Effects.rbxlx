@@ -1,0 +1,712 @@
+<?xml version='1.0' encoding='utf-8'?>
+<roblox version="4">
+  <Item class="ReplicatedStorage">
+    <Properties>
+      <string name="Name">ReplicatedStorage</string>
+    </Properties>
+    <Item class="Folder">
+      <Properties>
+        <string name="Name">Modules</string>
+      </Properties>
+      <Item class="ModuleScript">
+        <Properties>
+          <string name="Name">GameConfig</string>
+          <ProtectedString name="Source">local Config = {}
+Config.DATASTORE_NAME = "DeepMine_PlayerData_V2"
+Config.AUTOSAVE_SECONDS = 60
+Config.MAX_MINE_DISTANCE = 28
+Config.MINE_COOLDOWN = 0.3
+Config.ORES = {
+    {Id="Stone", Name="돌", Value=2, Health=3, Chance=62, Color=Color3.fromRGB(105,112,122), Material=Enum.Material.Slate, Depth=0},
+    {Id="Copper", Name="구리", Value=8, Health=5, Chance=22, Color=Color3.fromRGB(190,112,68), Material=Enum.Material.Metal, Depth=0},
+    {Id="Iron", Name="철", Value=18, Health=8, Chance=11, Color=Color3.fromRGB(155,165,177), Material=Enum.Material.Metal, Depth=1},
+    {Id="Gold", Name="금", Value=55, Health=12, Chance=4, Color=Color3.fromRGB(255,196,54), Material=Enum.Material.Metal, Depth=2},
+    {Id="Crystal", Name="수정", Value=160, Health=18, Chance=1, Color=Color3.fromRGB(93,220,255), Material=Enum.Material.Neon, Depth=3},
+}
+Config.DEFAULT_DATA = {Coins=0, PickaxePower=1, BagCapacity=30, Ores={}, Rebirths=0}
+Config.PICKAXE_UPGRADES = {
+    {Power=2, Cost=100}, {Power=3, Cost=350},
+    {Power=5, Cost=1000}, {Power=8, Cost=3000},
+}
+return Config</ProtectedString>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Folder">
+      <Properties>
+        <string name="Name">Remotes</string>
+      </Properties>
+      <Item class="RemoteEvent">
+        <Properties>
+          <string name="Name">MineRequest</string>
+        </Properties>
+      </Item>
+      <Item class="RemoteEvent">
+        <Properties>
+          <string name="Name">SellRequest</string>
+        </Properties>
+      </Item>
+      <Item class="RemoteEvent">
+        <Properties>
+          <string name="Name">UpgradeRequest</string>
+        </Properties>
+      </Item>
+      <Item class="RemoteEvent">
+        <Properties>
+          <string name="Name">StateUpdate</string>
+        </Properties>
+      </Item>
+      <Item class="RemoteEvent">
+        <Properties>
+          <string name="Name">Notify</string>
+        </Properties>
+      </Item>
+    <Item class="RemoteEvent" referent="RBX_OreBroken"><Properties><string name="Name">OreBroken</string><bool name="Archivable">true</bool></Properties></Item></Item>
+  </Item>
+  <Item class="ServerScriptService">
+    <Properties>
+      <string name="Name">ServerScriptService</string>
+    </Properties>
+    <Item class="Folder">
+      <Properties>
+        <string name="Name">Services</string>
+      </Properties>
+      <Item class="ModuleScript">
+        <Properties>
+          <string name="Name">DataService</string>
+          <ProtectedString name="Source">local DSS = game:GetService("DataStoreService")
+local Config = require(game:GetService("ReplicatedStorage").Modules.GameConfig)
+local Store = DSS:GetDataStore(Config.DATASTORE_NAME)
+local DataService = {}
+local cache, saving = {}, {}
+
+local function defaults()
+    return {Coins=0, PickaxePower=1, BagCapacity=30, Ores={}, Rebirths=0}
+end
+local function sanitize(raw)
+    local d = defaults()
+    if type(raw) ~= "table" then return d end
+    d.Coins = math.max(0, math.floor(tonumber(raw.Coins) or 0))
+    d.PickaxePower = math.clamp(math.floor(tonumber(raw.PickaxePower) or 1), 1, 100)
+    d.BagCapacity = math.clamp(math.floor(tonumber(raw.BagCapacity) or 30), 10, 10000)
+    d.Rebirths = math.max(0, math.floor(tonumber(raw.Rebirths) or 0))
+    if type(raw.Ores) == "table" then
+        for id, amount in pairs(raw.Ores) do
+            if type(id)=="string" and type(amount)=="number" then
+                d.Ores[id] = math.clamp(math.floor(amount), 0, 100000000)
+            end
+        end
+    end
+    return d
+end
+function DataService.Get(player) return cache[player] end
+function DataService.Load(player)
+    local ok, result
+    for attempt=1,3 do
+        ok, result = pcall(function()
+            return Store:GetAsync("u_"..player.UserId)
+        end)
+        if ok then
+            cache[player] = sanitize(result)
+            return true
+        end
+        warn("데이터 불러오기 실패", player.Name, result)
+        task.wait(attempt)
+    end
+    player:Kick("데이터를 불러오지 못했어. 잠시 후 다시 접속해 줘.")
+    return false
+end
+function DataService.Save(player)
+    local data = cache[player]
+    if not data then return false end
+    while saving[player] do task.wait(0.1) end
+    if cache[player] ~= data then return false end
+    saving[player] = true
+    local snapshot = sanitize(data)
+    local ok, err = pcall(function()
+        Store:UpdateAsync("u_"..player.UserId, function()
+            return snapshot
+        end)
+    end)
+    saving[player] = nil
+    if not ok then warn("데이터 저장 실패", player.Name, err) end
+    return ok
+end
+function DataService.Release(player)
+    local ok = DataService.Save(player)
+    if ok then cache[player] = nil end
+    return ok
+end
+function DataService.StartAutosave()
+    task.spawn(function()
+        while true do
+            task.wait(Config.AUTOSAVE_SECONDS)
+            for player in pairs(cache) do task.spawn(DataService.Save, player) end
+        end
+    end)
+end
+return DataService</ProtectedString>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Script">
+      <Properties>
+        <string name="Name">Main</string>
+        <ProtectedString name="Source">local Players = game:GetService("Players")
+local RS = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+local Config = require(RS.Modules.GameConfig)
+local DataService = require(script.Parent.Services.DataService)
+local Remotes = RS.Remotes
+local rng = Random.new()
+local world, mineFolder
+local lastMine = {}
+
+local function part(parent, name, size, cf, color, material)
+    local p = Instance.new("Part")
+    p.Name, p.Size, p.CFrame = name, size, cf
+    p.Anchored = true
+    p.TopSurface, p.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
+    p.Color, p.Material = color, material or Enum.Material.SmoothPlastic
+    p.Parent = parent
+    return p
+end
+local function notify(player, msg) Remotes.Notify:FireClient(player, msg) end
+local function countOres(d)
+    local n=0
+    for _,v in pairs(d.Ores) do n += v end
+    return n
+end
+local function sendState(player)
+    local d=DataService.Get(player)
+    if not d then return end
+    Remotes.StateUpdate:FireClient(player, {
+        Coins=d.Coins, Power=d.PickaxePower, Capacity=d.BagCapacity,
+        Used=countOres(d), Ores=d.Ores, Rebirths=d.Rebirths
+    })
+    local ls=player:FindFirstChild("leaderstats")
+    if ls then
+        ls.Coins.Value=d.Coins
+        ls.Rebirths.Value=d.Rebirths
+    end
+end
+local function updateTool(player)
+    local d=DataService.Get(player)
+    if not d then return end
+    local function apply(container)
+        local t=container and container:FindFirstChild("StarterPickaxe")
+        if t then t:SetAttribute("Power", d.PickaxePower) end
+    end
+    apply(player:FindFirstChildOfClass("Backpack"))
+    apply(player.Character)
+end
+local function sell(player)
+    local d=DataService.Get(player)
+    if not d then return end
+    local total=0
+    for id, amount in pairs(d.Ores) do
+        for _, ore in ipairs(Config.ORES) do
+            if ore.Id==id then total += ore.Value*amount end
+        end
+    end
+    if total&lt;=0 then notify(player,"판매할 광물이 없어."); return end
+    d.Coins += total
+    d.Ores = {}
+    sendState(player)
+    notify(player, ("광물을 판매해서 %d 코인을 얻었어."):format(total))
+end
+local function upgrade(player)
+    local d=DataService.Get(player)
+    if not d then return end
+    local nextUpgrade
+    for _,u in ipairs(Config.PICKAXE_UPGRADES) do
+        if u.Power&gt;d.PickaxePower then nextUpgrade=u break end
+    end
+    if not nextUpgrade then notify(player,"곡괭이가 최고 단계야."); return end
+    if d.Coins&lt;nextUpgrade.Cost then
+        notify(player,("강화 비용은 %d 코인이야."):format(nextUpgrade.Cost)); return
+    end
+    d.Coins -= nextUpgrade.Cost
+    d.PickaxePower = nextUpgrade.Power
+    updateTool(player)
+    sendState(player)
+    notify(player,"곡괭이를 강화했어!")
+end
+local createOre
+local function mineBlock(player, block, ore)
+    local d=DataService.Get(player)
+    if not d or not block or not block.Parent then return end
+    local now=os.clock()
+    if now-(lastMine[player] or 0)&lt;Config.MINE_COOLDOWN then return end
+    lastMine[player]=now
+    local char=player.Character
+    local hrp=char and char:FindFirstChild("HumanoidRootPart")
+    if not hrp or (hrp.Position-block.Position).Magnitude&gt;Config.MAX_MINE_DISTANCE then return end
+    local tool=char:FindFirstChild("StarterPickaxe")
+    if not tool then notify(player,"곡괭이를 먼저 들어 줘."); return end
+    if countOres(d)&gt;=d.BagCapacity then notify(player,"가방이 가득 찼어. 판매소로 가 줘."); return end
+    local hp=block:GetAttribute("Health")
+    if type(hp)~="number" then return end
+    hp -= d.PickaxePower
+    block:SetAttribute("Health",hp)
+    if hp&lt;=0 then
+        d.Ores[ore.Id]=(d.Ores[ore.Id] or 0)+1
+        local pos=block.Position
+        -- 서버가 실제 파괴를 확인한 뒤 모든 클라이언트에 연출을 알림
+        Remotes.OreBroken:FireAllClients(ore.Id, pos)
+        block:Destroy()
+        sendState(player)
+        task.delay(8,function()
+            if mineFolder and mineFolder.Parent then createOre(ore,pos) end
+        end)
+    else
+        notify(player,"광물 내구도: "..tostring(hp))
+    end
+end
+createOre = function(ore, position)
+    local block=part(mineFolder, ore.Id, Vector3.new(7,7,7), CFrame.new(position), ore.Color, ore.Material)
+    block:SetAttribute("OreId", ore.Id)
+    block:SetAttribute("Health", ore.Health)
+    block:SetAttribute("MaxHealth", ore.Health)
+    block:SetAttribute("Value", ore.Value)
+    local prompt=Instance.new("ProximityPrompt")
+    prompt.Name="MinePrompt"
+    prompt.ActionText="채굴"
+    prompt.ObjectText=ore.Name
+    prompt.HoldDuration=0.15
+    prompt.MaxActivationDistance=12
+    prompt.RequiresLineOfSight=false
+    prompt.Parent=block
+    prompt.Triggered:Connect(function(player)
+        mineBlock(player,block,ore)
+    end)
+    return block
+end
+local function chooseOre(depthTier)
+    local pool, total = {}, 0
+    for _,o in ipairs(Config.ORES) do
+        if o.Depth&lt;=depthTier then
+            pool[#pool+1]=o
+            total += o.Chance
+        end
+    end
+    local roll=rng:NextNumber(0,total)
+    local sum=0
+    for _,o in ipairs(pool) do
+        sum += o.Chance
+        if roll&lt;=sum then return o end
+    end
+    return pool[1]
+end
+local function createWorld()
+    local old=Workspace:FindFirstChild("DeepMineWorld")
+    if old then old:Destroy() end
+    world=Instance.new("Folder")
+    world.Name="DeepMineWorld"
+    world.Parent=Workspace
+    local lobby=Instance.new("Folder"); lobby.Name="Lobby"; lobby.Parent=world
+    part(lobby,"LobbyFloor",Vector3.new(100,2,100),CFrame.new(0,-1,0),Color3.fromRGB(47,59,70),Enum.Material.Slate)
+    part(lobby,"SpawnPlatform",Vector3.new(18,1,18),CFrame.new(0,0.5,28),Color3.fromRGB(70,111,125),Enum.Material.Metal)
+    local spawn=Instance.new("SpawnLocation")
+    spawn.Name="MainSpawn"; spawn.Size=Vector3.new(8,1,8)
+    spawn.CFrame=CFrame.new(0,1.5,28); spawn.Anchored=true
+    spawn.Neutral=true; spawn.Parent=lobby
+
+    local entrance=part(lobby,"MineEntrance",Vector3.new(24,18,3),CFrame.new(0,9,-28),Color3.fromRGB(37,42,49),Enum.Material.Slate)
+    local enterPrompt=Instance.new("ProximityPrompt")
+    enterPrompt.ActionText="광산 입장"; enterPrompt.ObjectText="DEEP MINE"
+    enterPrompt.HoldDuration=0; enterPrompt.MaxActivationDistance=14
+    enterPrompt.Parent=entrance
+    enterPrompt.Triggered:Connect(function(player)
+        local hrp=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+        if hrp then hrp.CFrame=CFrame.new(0,5,-55) end
+    end)
+
+    local title=part(lobby,"TitleBoard",Vector3.new(28,10,1),CFrame.new(0,12,3),Color3.fromRGB(23,32,42),Enum.Material.SmoothPlastic)
+    local sg=Instance.new("SurfaceGui"); sg.Face=Enum.NormalId.Front; sg.Parent=title
+    local tl=Instance.new("TextLabel"); tl.Size=UDim2.fromScale(1,1)
+    tl.BackgroundTransparency=1; tl.Text="DEEP MINE\n광물을 캐고, 더 깊은 곳으로!"
+    tl.TextColor3=Color3.fromRGB(225,245,255); tl.Font=Enum.Font.GothamBold
+    tl.TextScaled=true; tl.Parent=sg
+
+    local sellPad=part(lobby,"SellPad",Vector3.new(12,1,12),CFrame.new(-24,0,18),Color3.fromRGB(47,157,115),Enum.Material.Neon)
+    local sp=Instance.new("ProximityPrompt"); sp.ActionText="광물 판매"
+    sp.ObjectText="판매소"; sp.HoldDuration=0; sp.Parent=sellPad
+    sp.Triggered:Connect(sell)
+    local upPad=part(lobby,"UpgradePad",Vector3.new(12,1,12),CFrame.new(24,0,18),Color3.fromRGB(204,151,58),Enum.Material.Neon)
+    local up=Instance.new("ProximityPrompt"); up.ActionText="곡괭이 강화"
+    up.ObjectText="강화소"; up.HoldDuration=0; up.Parent=upPad
+    up.Triggered:Connect(upgrade)
+
+    mineFolder=Instance.new("Folder"); mineFolder.Name="Mine"; mineFolder.Parent=world
+    part(mineFolder,"MineFloor",Vector3.new(90,2,180),CFrame.new(0,-2,-115),Color3.fromRGB(39,43,50),Enum.Material.Basalt)
+    part(mineFolder,"LeftWall",Vector3.new(3,34,180),CFrame.new(-46,15,-115),Color3.fromRGB(54,59,68),Enum.Material.Rock)
+    part(mineFolder,"RightWall",Vector3.new(3,34,180),CFrame.new(46,15,-115),Color3.fromRGB(54,59,68),Enum.Material.Rock)
+    part(mineFolder,"Ceiling",Vector3.new(90,3,180),CFrame.new(0,32,-115),Color3.fromRGB(34,38,45),Enum.Material.Rock)
+    for z=0,7 do
+        local depth=z*20
+        for x=-3,3 do
+            local ore=chooseOre(math.floor(z/2))
+            createOre(ore,Vector3.new(x*11,5,-45-depth))
+        end
+    end
+end
+local function onPlayer(player)
+    if not DataService.Load(player) then return end
+    local ls=Instance.new("Folder"); ls.Name="leaderstats"; ls.Parent=player
+    local coins=Instance.new("IntValue"); coins.Name="Coins"; coins.Parent=ls
+    local rebirths=Instance.new("IntValue"); rebirths.Name="Rebirths"; rebirths.Parent=ls
+    sendState(player)
+    player.CharacterAdded:Connect(function()
+        task.wait(0.6)
+        updateTool(player)
+    end)
+    task.delay(1, function() updateTool(player) end)
+end
+Remotes.MineRequest.OnServerEvent:Connect(function(player, block)
+    if typeof(block)~="Instance" or not block:IsA("BasePart") then return end
+    if not mineFolder or not block:IsDescendantOf(mineFolder) then return end
+    local oreId=block:GetAttribute("OreId")
+    local ore
+    for _,candidate in ipairs(Config.ORES) do
+        if candidate.Id==oreId then ore=candidate break end
+    end
+    if ore then mineBlock(player,block,ore) end
+end)
+Remotes.SellRequest.OnServerEvent:Connect(sell)
+Remotes.UpgradeRequest.OnServerEvent:Connect(upgrade)
+Players.PlayerAdded:Connect(onPlayer)
+Players.PlayerRemoving:Connect(function(player)
+    DataService.Release(player)
+    lastMine[player]=nil
+end)
+createWorld()
+for _,p in ipairs(Players:GetPlayers()) do task.spawn(onPlayer,p) end
+DataService.StartAutosave()
+game:BindToClose(function()
+    local pending=0
+    for _,p in ipairs(Players:GetPlayers()) do
+        pending += 1
+        task.spawn(function()
+            DataService.Save(p)
+            pending -= 1
+        end)
+    end
+    local start=os.clock()
+    while pending&gt;0 and os.clock()-start&lt;25 do task.wait(0.1) end
+end)</ProtectedString>
+      </Properties>
+    </Item>
+  </Item>
+  <Item class="StarterPack">
+    <Properties>
+      <string name="Name">StarterPack</string>
+    </Properties>
+    <Item class="Tool">
+      <Properties>
+        <string name="Name">StarterPickaxe</string>
+        <bool name="RequiresHandle">true</bool>
+        <bool name="CanBeDropped">false</bool>
+        <string name="ToolTip">광물을 클릭하거나 가까이서 채굴 버튼을 눌러.</string>
+      </Properties>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Handle</string>
+          <Vector3 name="size">
+            <X>0.35</X>
+            <Y>3</Y>
+            <Z>0.35</Z>
+          </Vector3>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <Color3 name="Color">0.45, 0.25, 0.12</Color3>
+          <token name="Material">Wood</token>
+          <bool name="CanTouch">false</bool>
+          <bool name="Massless">true</bool>
+        </Properties>
+      </Item>
+      <Item class="LocalScript">
+        <Properties>
+          <string name="Name">PickaxeClient</string>
+          <ProtectedString name="Source">local tool = script.Parent
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local Debris = game:GetService("Debris")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local player = Players.LocalPlayer
+local remotes = ReplicatedStorage:WaitForChild("Remotes")
+local remote = remotes:WaitForChild("MineRequest")
+local oreBroken = remotes:WaitForChild("OreBroken")
+
+local mouse
+local busy = false
+local originalGrip = tool.Grip
+local visualsMade = false
+
+local ORE_COLORS = {
+    Stone = Color3.fromRGB(185, 192, 203),
+    Copper = Color3.fromRGB(235, 137, 78),
+    Iron = Color3.fromRGB(164, 205, 230),
+    Gold = Color3.fromRGB(255, 211, 75),
+    Crystal = Color3.fromRGB(105, 235, 255),
+}
+
+local function oreColor(oreId)
+    return ORE_COLORS[oreId] or Color3.fromRGB(210, 232, 255)
+end
+
+local function weldPart(handle, name, size, offset, color, material, shape)
+    local part = Instance.new(shape or "Part")
+    part.Name = name
+    part.Size = size
+    part.Color = color
+    part.Material = material
+    part.CanCollide = false
+    part.CanTouch = false
+    part.CanQuery = false
+    part.Massless = true
+    part.Anchored = false
+    part.CFrame = handle.CFrame * offset
+    part.Parent = tool
+
+    local weld = Instance.new("WeldConstraint")
+    weld.Part0 = handle
+    weld.Part1 = part
+    weld.Parent = part
+    return part
+end
+
+local function buildPickaxe()
+    if visualsMade then return end
+    local handle = tool:FindFirstChild("Handle")
+    if not handle then return end
+    visualsMade = true
+
+    handle.Color = Color3.fromRGB(116, 72, 39)
+    handle.Material = Enum.Material.Wood
+    handle.Size = Vector3.new(0.32, 3.1, 0.32)
+
+    local steel = Color3.fromRGB(167, 184, 199)
+    local darkSteel = Color3.fromRGB(83, 101, 119)
+    weldPart(handle, "PickaxeHead", Vector3.new(2.15, 0.38, 0.48),
+        CFrame.new(0, 1.35, 0), steel, Enum.Material.Metal)
+    weldPart(handle, "LeftBeak", Vector3.new(0.62, 0.32, 0.42),
+        CFrame.new(-1.28, 1.35, 0) * CFrame.Angles(0, 0, math.rad(-18)),
+        darkSteel, Enum.Material.Metal, "WedgePart")
+    weldPart(handle, "RightBeak", Vector3.new(0.62, 0.32, 0.42),
+        CFrame.new(1.28, 1.35, 0) * CFrame.Angles(0, 0, math.rad(18)),
+        darkSteel, Enum.Material.Metal, "WedgePart")
+    weldPart(handle, "GripBand", Vector3.new(0.38, 0.18, 0.38),
+        CFrame.new(0, -0.92, 0), Color3.fromRGB(65, 47, 36), Enum.Material.Metal)
+end
+
+local function makeBurst(parent, color, count, lifetime, speed, sizeStart, sizeEnd)
+    local attachment = Instance.new("Attachment")
+    attachment.Parent = parent
+
+    local particles = Instance.new("ParticleEmitter")
+    particles.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+    particles.Color = ColorSequence.new(color)
+    particles.Lifetime = NumberRange.new(lifetime * 0.75, lifetime)
+    particles.Speed = NumberRange.new(speed * 0.65, speed)
+    particles.SpreadAngle = Vector2.new(180, 180)
+    particles.Rate = 0
+    particles.LightEmission = 0.45
+    particles.Size = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, sizeStart),
+        NumberSequenceKeypoint.new(1, sizeEnd)
+    })
+    particles.Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 0.08),
+        NumberSequenceKeypoint.new(1, 1)
+    })
+    particles.Parent = attachment
+    particles:Emit(count)
+    Debris:AddItem(attachment, lifetime + 0.25)
+end
+
+local function impact(target)
+    if not target or not target:IsA("BasePart") then return end
+    local oreId = target:GetAttribute("OreId")
+    makeBurst(target, oreColor(oreId), 9, 0.28, 6, 0.22, 0.04)
+
+    local light = Instance.new("PointLight")
+    light.Color = oreColor(oreId)
+    light.Brightness = 1.4
+    light.Range = 8
+    light.Parent = target
+    TweenService:Create(light, TweenInfo.new(0.16), {Brightness = 0}):Play()
+    Debris:AddItem(light, 0.2)
+end
+
+local function breakEffect(oreId, position)
+    if typeof(position) ~= "Vector3" then return end
+
+    -- 각 클라이언트에서만 보이는 임시 효과 지점
+    local anchor = Instance.new("Part")
+    anchor.Name = "LocalOreBreakEffect"
+    anchor.Size = Vector3.new(0.2, 0.2, 0.2)
+    anchor.CFrame = CFrame.new(position)
+    anchor.Anchored = true
+    anchor.Transparency = 1
+    anchor.CanCollide = false
+    anchor.CanTouch = false
+    anchor.CanQuery = false
+    anchor.Parent = workspace
+
+    local color = oreColor(oreId)
+    makeBurst(anchor, color, oreId == "Crystal" and 34 or 24, 0.7, 13, 0.42, 0.03)
+
+    local sphere = Instance.new("Part")
+    sphere.Name = "LocalOreBreakFlash"
+    sphere.Shape = Enum.PartType.Ball
+    sphere.Size = Vector3.new(1, 1, 1)
+    sphere.CFrame = CFrame.new(position)
+    sphere.Anchored = true
+    sphere.Material = Enum.Material.Neon
+    sphere.Color = color
+    sphere.Transparency = 0.22
+    sphere.CanCollide = false
+    sphere.CanTouch = false
+    sphere.CanQuery = false
+    sphere.Parent = workspace
+
+    local tween = TweenService:Create(
+        sphere,
+        TweenInfo.new(0.24, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+        {Size = Vector3.new(7, 7, 7), Transparency = 1}
+    )
+    tween:Play()
+    Debris:AddItem(anchor, 1.1)
+    Debris:AddItem(sphere, 0.3)
+end
+
+oreBroken.OnClientEvent:Connect(breakEffect)
+
+tool.Equipped:Connect(function(currentMouse)
+    mouse = currentMouse
+    buildPickaxe()
+end)
+
+tool.Activated:Connect(function()
+    if busy then return end
+    busy = true
+
+    local target = mouse and mouse.Target
+    if target and target:GetAttribute("OreId") then
+        impact(target)
+        remote:FireServer(target)
+    end
+
+    local startGrip = tool.Grip
+    local swing = TweenService:Create(
+        tool,
+        TweenInfo.new(0.10, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+        {Grip = startGrip * CFrame.Angles(math.rad(-38), 0, math.rad(22))}
+    )
+    local reset = TweenService:Create(
+        tool,
+        TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+        {Grip = originalGrip}
+    )
+    swing:Play()
+    swing.Completed:Once(function()
+        reset:Play()
+    end)
+
+    task.delay(0.28, function()
+        busy = false
+    end)
+end)
+
+tool.Unequipped:Connect(function()
+    mouse = nil
+    tool.Grip = originalGrip
+end)
+</ProtectedString>
+        </Properties>
+      </Item>
+    </Item>
+  </Item>
+  <Item class="StarterPlayer">
+    <Properties>
+      <string name="Name">StarterPlayer</string>
+    </Properties>
+    <Item class="StarterPlayerScripts">
+      <Properties>
+        <string name="Name">StarterPlayerScripts</string>
+      </Properties>
+      <Item class="LocalScript">
+        <Properties>
+          <string name="Name">Client</string>
+          <ProtectedString name="Source">local Players=game:GetService("Players")
+local RS=game:GetService("ReplicatedStorage")
+local player=Players.LocalPlayer
+local remotes=RS:WaitForChild("Remotes")
+local gui=Instance.new("ScreenGui")
+gui.Name="DeepMineHUD"; gui.ResetOnSpawn=false
+gui.Parent=player:WaitForChild("PlayerGui")
+local function label(parent,name,text,size,pos)
+    local l=Instance.new("TextLabel")
+    l.Name=name; l.Size=size; l.Position=pos
+    l.BackgroundTransparency=1; l.Text=text
+    l.TextColor3=Color3.fromRGB(235,243,250)
+    l.TextSize=18; l.Font=Enum.Font.GothamSemibold
+    l.TextXAlignment=Enum.TextXAlignment.Left
+    l.Parent=parent
+    return l
+end
+local panel=Instance.new("Frame")
+panel.Name="Status"; panel.Size=UDim2.new(0,250,0,116)
+panel.Position=UDim2.new(0,12,0,12)
+panel.BackgroundColor3=Color3.fromRGB(20,29,39)
+panel.BackgroundTransparency=0.12; panel.Parent=gui
+local corner=Instance.new("UICorner"); corner.CornerRadius=UDim.new(0,12); corner.Parent=panel
+local title=label(panel,"Title","DEEP MINE",UDim2.new(1,-24,0,24),UDim2.fromOffset(12,7))
+title.TextSize=16; title.TextColor3=Color3.fromRGB(113,218,255)
+local coins=label(panel,"Coins","코인  0",UDim2.new(1,-24,0,24),UDim2.fromOffset(12,34))
+local bag=label(panel,"Bag","가방  0 / 30",UDim2.new(1,-24,0,24),UDim2.fromOffset(12,60))
+local power=label(panel,"Power","곡괭이  1",UDim2.new(1,-24,0,24),UDim2.fromOffset(12,86))
+local buttons=Instance.new("Frame")
+buttons.Size=UDim2.new(0,260,0,48)
+buttons.Position=UDim2.new(0,12,0,136)
+buttons.BackgroundTransparency=1; buttons.Parent=gui
+local function makeButton(name,text,x)
+    local b=Instance.new("TextButton")
+    b.Name=name; b.Size=UDim2.fromOffset(124,42)
+    b.Position=UDim2.fromOffset(x,0)
+    b.BackgroundColor3=Color3.fromRGB(42,119,105)
+    b.TextColor3=Color3.new(1,1,1); b.Text=text
+    b.TextSize=15; b.Font=Enum.Font.GothamBold; b.Parent=buttons
+    local c=Instance.new("UICorner"); c.CornerRadius=UDim.new(0,9); c.Parent=b
+    return b
+end
+makeButton("Sell","광물 판매",0).Activated:Connect(function() remotes.SellRequest:FireServer() end)
+makeButton("Upgrade","곡괭이 강화",136).Activated:Connect(function() remotes.UpgradeRequest:FireServer() end)
+local toast=label(gui,"Toast","",UDim2.fromOffset(420,40),UDim2.new(0.5,-210,0.82,0))
+toast.TextXAlignment=Enum.TextXAlignment.Center
+toast.TextSize=18
+remotes.StateUpdate.OnClientEvent:Connect(function(s)
+    coins.Text="코인  "..tostring(s.Coins)
+    bag.Text=("가방  %d / %d"):format(s.Used,s.Capacity)
+    power.Text="곡괭이  "..tostring(s.Power)
+end)
+remotes.Notify.OnClientEvent:Connect(function(msg)
+    toast.Text=tostring(msg)
+    task.delay(3,function() if toast.Text==tostring(msg) then toast.Text="" end end)
+end)</ProtectedString>
+        </Properties>
+      </Item>
+    </Item>
+  </Item>
+  <Item class="Lighting">
+    <Properties>
+      <string name="Name">Lighting</string>
+      <float name="Brightness">2</float>
+      <float name="ClockTime">14</float>
+      <float name="ExposureCompensation">0.1</float>
+      <float name="FogEnd">650</float>
+      <float name="FogStart">0</float>
+    </Properties>
+  </Item>
+</roblox>
