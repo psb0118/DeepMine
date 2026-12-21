@@ -1803,7 +1803,7 @@ createOre = function(ore, position, folder)
     barText.Name = "Text"
     barText.BackgroundTransparency = 1
     barText.Size = UDim2.fromScale(1, 1)
-    barText.Font = Enum.Font.GothamBold
+    barText.Font = Enum.Font.SourceSansBold
     barText.TextSize = 11
     barText.TextColor3 = Color3.fromRGB(255, 255, 255)
     barText.TextStrokeTransparency = 0.35
@@ -1932,7 +1932,7 @@ local function makeBoard(parent, name, size, cf, face, bgColor, title, subtitle,
     titleLabel.BackgroundTransparency = 1
     titleLabel.Position = UDim2.fromScale(0.05, subtitle and 0.08 or 0)
     titleLabel.Size = UDim2.fromScale(0.9, subtitle and 0.52 or 1)
-    titleLabel.Font = Enum.Font.GothamBlack
+    titleLabel.Font = Enum.Font.SourceSansBold
     titleLabel.Text = title
     titleLabel.TextColor3 = accent or Color3.fromRGB(230, 245, 255)
     titleLabel.TextScaled = true
@@ -1943,7 +1943,7 @@ local function makeBoard(parent, name, size, cf, face, bgColor, title, subtitle,
         sub.BackgroundTransparency = 1
         sub.Position = UDim2.fromScale(0.05, 0.62)
         sub.Size = UDim2.fromScale(0.9, 0.28)
-        sub.Font = Enum.Font.GothamMedium
+        sub.Font = Enum.Font.SourceSans
         sub.Text = subtitle
         sub.TextColor3 = Color3.fromRGB(214, 226, 238)
         sub.TextScaled = true
@@ -2477,7 +2477,7 @@ local function makeSmallButton(parent, name, text, x, y, width, height)
     b.AutoButtonColor = true
     b.Text = text
     b.TextSize = 11
-    b.Font = Enum.Font.GothamBold
+    b.Font = Enum.Font.SourceSansBold
     b.TextColor3 = TEXT_COLOR
     b.Parent = parent
     corner(b, 6)
@@ -2491,7 +2491,7 @@ local function label(parent, name, text, position, size, textSize, color, font, 
     l.BackgroundTransparency = 1
     l.Position = position
     l.Size = size
-    l.Font = font or Enum.Font.GothamSemibold
+    l.Font = font or Enum.Font.SourceSans
     l.Text = text
     l.TextSize = textSize
     l.TextColor3 = color
@@ -2564,10 +2564,10 @@ panel.Parent = hudRoot
 corner(panel, 12)
 stroke(panel)
 
-label(panel, "Title", "DEEP MINE", UDim2.fromOffset(14, 7), UDim2.fromOffset(140, 18), 14, ACCENT, Enum.Font.GothamBlack)
+label(panel, "Title", "DEEP MINE", UDim2.fromOffset(14, 7), UDim2.fromOffset(140, 18), 14, ACCENT, Enum.Font.SourceSansBold)
 -- 첫 상태가 오기 전까지는 새 플레이어 기준 기본값을 보여 준다.
-local questStepLabel = label(panel, "QuestStep", ("목표 1 / %d"):format(#Config.QUESTS), UDim2.fromOffset(150, 7), UDim2.fromOffset(108, 18), 12, Color3.fromRGB(190, 208, 226), Enum.Font.GothamSemibold, Enum.TextXAlignment.Right)
-local coinsLabel = label(panel, "Coins", "코인 " .. formatNumber(DEFAULTS.Coins), UDim2.fromOffset(14, 27), UDim2.fromOffset(244, 24), 20, GOLD, Enum.Font.GothamBold)
+local questStepLabel = label(panel, "QuestStep", ("목표 1 / %d"):format(#Config.QUESTS), UDim2.fromOffset(150, 7), UDim2.fromOffset(108, 18), 12, Color3.fromRGB(190, 208, 226), Enum.Font.SourceSans, Enum.TextXAlignment.Right)
+local coinsLabel = label(panel, "Coins", "코인 " .. formatNumber(DEFAULTS.Coins), UDim2.fromOffset(14, 27), UDim2.fromOffset(244, 24), 20, GOLD, Enum.Font.SourceSansBold)
 local bagLabel = label(panel, "Bag", ("가방 0 / %d"):format(DEFAULTS.BagCapacity), UDim2.fromOffset(14, 52), UDim2.fromOffset(244, 18), 15, TEXT_COLOR)
 local powerLabel = label(panel, "Power", ("곡괭이 공격력 %d"):format(DEFAULTS.PickaxePower), UDim2.fromOffset(14, 70), UDim2.fromOffset(244, 18), 15, TEXT_COLOR)
 local rebirthLabel = label(panel, "Rebirth", "환생 0회 · 광물 가치 +0%", UDim2.fromOffset(14, 88), UDim2.fromOffset(244, 18), 14, VIOLET)
@@ -2581,9 +2581,9 @@ divider.BackgroundTransparency = 0.45
 divider.BorderSizePixel = 0
 divider.Parent = panel
 
-local questTextLabel = label(panel, "QuestText", FIRST_QUEST.Text, UDim2.fromOffset(14, 116), UDim2.fromOffset(176, 20), 15, TEXT_COLOR, Enum.Font.GothamBold)
-local questRewardLabel = label(panel, "QuestReward", ("보상 %d 코인"):format(FIRST_QUEST.Reward), UDim2.fromOffset(178, 117), UDim2.fromOffset(80, 18), 12, GOLD, Enum.Font.GothamSemibold, Enum.TextXAlignment.Right)
-local questHintLabel = label(panel, "QuestHint", FIRST_QUEST.Hint, UDim2.fromOffset(14, 136), UDim2.fromOffset(244, 15), 12, MUTED, Enum.Font.GothamMedium)
+local questTextLabel = label(panel, "QuestText", FIRST_QUEST.Text, UDim2.fromOffset(14, 116), UDim2.fromOffset(176, 20), 15, TEXT_COLOR, Enum.Font.SourceSansBold)
+local questRewardLabel = label(panel, "QuestReward", ("보상 %d 코인"):format(FIRST_QUEST.Reward), UDim2.fromOffset(178, 117), UDim2.fromOffset(80, 18), 12, GOLD, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
+local questHintLabel = label(panel, "QuestHint", FIRST_QUEST.Hint, UDim2.fromOffset(14, 136), UDim2.fromOffset(244, 15), 12, MUTED, Enum.Font.SourceSans)
 
 local barBg = Instance.new("Frame")
 barBg.Name = "BarBg"
@@ -2633,7 +2633,7 @@ local function makeButton(name, text, x, y, topColor, bottomColor)
     b.AutoButtonColor = true
     b.Text = text
     b.TextSize = 14
-    b.Font = Enum.Font.GothamBold
+    b.Font = Enum.Font.SourceSansBold
     b.TextColor3 = Color3.new(1, 1, 1)
     b.Parent = buttons
     corner(b, 10)
@@ -2777,7 +2777,7 @@ bagPanel.Parent = hudRoot
 corner(bagPanel, 12)
 stroke(bagPanel)
 
-label(bagPanel, "Title", "가방", UDim2.fromOffset(14, 6), UDim2.fromOffset(30, 18), 13, ACCENT, Enum.Font.GothamBold)
+label(bagPanel, "Title", "가방", UDim2.fromOffset(14, 6), UDim2.fromOffset(30, 18), 13, ACCENT, Enum.Font.SourceSansBold)
 
 local collectionBtn = makeSmallButton(bagPanel, "CollectionBtn", "도감", 46, 5, 48, 22)
 local settingsBtn = makeSmallButton(bagPanel, "SettingsBtn", "설정", 98, 5, 48, 22)
@@ -2801,7 +2801,7 @@ bagRows.Parent = bagPanel
 local bagEmpty = label(bagPanel, "Empty", "비어 있음", UDim2.fromOffset(14, 28), UDim2.fromOffset(200, 20), 14, MUTED)
 
 local bagTotalLabel = label(bagPanel, "TotalLabel", "판매 합계", UDim2.fromOffset(14, 50), UDim2.fromOffset(90, 20), 13, MUTED)
-local bagTotalValue = label(bagPanel, "TotalValue", "0 코인", UDim2.fromOffset(112, 50), UDim2.fromOffset(102, 20), 14, GOLD, Enum.Font.GothamBold, Enum.TextXAlignment.Right)
+local bagTotalValue = label(bagPanel, "TotalValue", "0 코인", UDim2.fromOffset(112, 50), UDim2.fromOffset(102, 20), 14, GOLD, Enum.Font.SourceSansBold, Enum.TextXAlignment.Right)
 
 local bagCollapsed = false
 local bagExpandedHeight = 78
@@ -2851,9 +2851,9 @@ local function updateBagPanel(state)
             corner(dot, 5)
 
             label(rowFrame, "Name", ore.Name, UDim2.fromOffset(16, 0), UDim2.fromOffset(54, 20), 14, TEXT_COLOR)
-            label(rowFrame, "Count", "×" .. n, UDim2.fromOffset(70, 0), UDim2.fromOffset(44, 20), 14, TEXT_COLOR, Enum.Font.GothamSemibold, Enum.TextXAlignment.Right)
+            label(rowFrame, "Count", "×" .. n, UDim2.fromOffset(70, 0), UDim2.fromOffset(44, 20), 14, TEXT_COLOR, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
             local value = Config.stackValue(ore, n, mult)
-            label(rowFrame, "Value", formatNumber(value) .. " 코인", UDim2.fromOffset(114, 0), UDim2.fromOffset(86, 20), 13, GOLD, Enum.Font.GothamSemibold, Enum.TextXAlignment.Right)
+            label(rowFrame, "Value", formatNumber(value) .. " 코인", UDim2.fromOffset(114, 0), UDim2.fromOffset(86, 20), 13, GOLD, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
 
             y += 20
             shown += 1
@@ -2874,9 +2874,9 @@ end
 
 shopPanel = makePopupPanel("ShopPanel", 320, SHOP_PANEL_HEIGHT)
 
-label(shopPanel, "Title", "환생 상점", UDim2.fromOffset(14, 8), UDim2.fromOffset(140, 20), 15, VIOLET, Enum.Font.GothamBlack)
-local shopCoinLabel = label(shopPanel, "Coins", "환생 코인 0", UDim2.fromOffset(14, 29), UDim2.fromOffset(130, 18), 13, GOLD, Enum.Font.GothamBold)
-label(shopPanel, "Hint", "환생 시 획득", UDim2.fromOffset(146, 29), UDim2.fromOffset(160, 18), 11, MUTED, Enum.Font.GothamMedium, Enum.TextXAlignment.Right)
+label(shopPanel, "Title", "환생 상점", UDim2.fromOffset(14, 8), UDim2.fromOffset(140, 20), 15, VIOLET, Enum.Font.SourceSansBold)
+local shopCoinLabel = label(shopPanel, "Coins", "환생 코인 0", UDim2.fromOffset(14, 29), UDim2.fromOffset(130, 18), 13, GOLD, Enum.Font.SourceSansBold)
+label(shopPanel, "Hint", "환생 시 획득", UDim2.fromOffset(146, 29), UDim2.fromOffset(160, 18), 11, MUTED, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
 
 makeCloseButton(shopPanel, 262)
 
@@ -2891,9 +2891,9 @@ for i, item in ipairs(Config.REBIRTH_SHOP) do
     row.Parent = shopPanel
     corner(row, 8)
 
-    label(row, "Name", item.Name, UDim2.fromOffset(10, 3), UDim2.fromOffset(94, 18), 14, TEXT_COLOR, Enum.Font.GothamBold)
-    local levelLabel = label(row, "Level", "", UDim2.fromOffset(70, 3), UDim2.fromOffset(116, 18), 12, ACCENT, Enum.Font.GothamSemibold, Enum.TextXAlignment.Right)
-    local effectLabel = label(row, "Effect", "", UDim2.fromOffset(10, 21), UDim2.fromOffset(176, 16), 11, MUTED, Enum.Font.GothamMedium)
+    label(row, "Name", item.Name, UDim2.fromOffset(10, 3), UDim2.fromOffset(94, 18), 14, TEXT_COLOR, Enum.Font.SourceSansBold)
+    local levelLabel = label(row, "Level", "", UDim2.fromOffset(70, 3), UDim2.fromOffset(116, 18), 12, ACCENT, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
+    local effectLabel = label(row, "Effect", "", UDim2.fromOffset(10, 21), UDim2.fromOffset(176, 16), 11, MUTED, Enum.Font.SourceSans)
 
     local buy = Instance.new("TextButton")
     buy.Name = "Buy"
@@ -2903,7 +2903,7 @@ for i, item in ipairs(Config.REBIRTH_SHOP) do
     buy.AutoButtonColor = true
     buy.Text = ""
     buy.TextSize = 11
-    buy.Font = Enum.Font.GothamBold
+    buy.Font = Enum.Font.SourceSansBold
     buy.TextColor3 = Color3.new(1, 1, 1)
     buy.Parent = row
     corner(buy, 8)
@@ -2945,8 +2945,8 @@ updateShop({RebirthCoins = DEFAULTS.RebirthCoins, Shop = DEFAULTS.RebirthShop})
 
 achievementsPanel = makePopupPanel("AchievementsPanel", 320, ACHIEVEMENTS_PANEL_HEIGHT)
 
-label(achievementsPanel, "Title", "업적", UDim2.fromOffset(14, 8), UDim2.fromOffset(120, 20), 15, ACCENT, Enum.Font.GothamBlack)
-local achievementCountLabel = label(achievementsPanel, "Count", ("0 / %d"):format(#Config.ACHIEVEMENTS), UDim2.fromOffset(140, 10), UDim2.fromOffset(112, 18), 12, MUTED, Enum.Font.GothamSemibold, Enum.TextXAlignment.Right)
+label(achievementsPanel, "Title", "업적", UDim2.fromOffset(14, 8), UDim2.fromOffset(120, 20), 15, ACCENT, Enum.Font.SourceSansBold)
+local achievementCountLabel = label(achievementsPanel, "Count", ("0 / %d"):format(#Config.ACHIEVEMENTS), UDim2.fromOffset(140, 10), UDim2.fromOffset(112, 18), 12, MUTED, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
 
 makeCloseButton(achievementsPanel, 262)
 
@@ -2961,10 +2961,10 @@ for i, achievement in ipairs(Config.ACHIEVEMENTS) do
     row.Parent = achievementsPanel
     corner(row, 8)
 
-    local nameLabel = label(row, "Name", achievement.Name, UDim2.fromOffset(10, 3), UDim2.fromOffset(150, 18), 13, TEXT_COLOR, Enum.Font.GothamBold)
-    label(row, "Reward", ("+%d 코인"):format(achievement.Reward), UDim2.fromOffset(160, 3), UDim2.fromOffset(122, 18), 11, GOLD, Enum.Font.GothamSemibold, Enum.TextXAlignment.Right)
-    label(row, "Text", achievement.Text, UDim2.fromOffset(10, 21), UDim2.fromOffset(190, 16), 11, MUTED, Enum.Font.GothamMedium)
-    local progressLabel = label(row, "Progress", "", UDim2.fromOffset(200, 21), UDim2.fromOffset(82, 16), 11, ACCENT, Enum.Font.GothamSemibold, Enum.TextXAlignment.Right)
+    local nameLabel = label(row, "Name", achievement.Name, UDim2.fromOffset(10, 3), UDim2.fromOffset(150, 18), 13, TEXT_COLOR, Enum.Font.SourceSansBold)
+    label(row, "Reward", ("+%d 코인"):format(achievement.Reward), UDim2.fromOffset(160, 3), UDim2.fromOffset(122, 18), 11, GOLD, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
+    label(row, "Text", achievement.Text, UDim2.fromOffset(10, 21), UDim2.fromOffset(190, 16), 11, MUTED, Enum.Font.SourceSans)
+    local progressLabel = label(row, "Progress", "", UDim2.fromOffset(200, 21), UDim2.fromOffset(82, 16), 11, ACCENT, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
     achievementRows[achievement.Id] = { Name = nameLabel, Progress = progressLabel }
 end
 
@@ -3003,8 +3003,8 @@ updateAchievements({})
 
 collectionPanel = makePopupPanel("CollectionPanel", COLLECTION_PANEL_WIDTH, COLLECTION_PANEL_HEIGHT)
 
-label(collectionPanel, "Title", "광물 도감", UDim2.fromOffset(14, 8), UDim2.fromOffset(120, 20), 15, ACCENT, Enum.Font.GothamBlack)
-local collectionCountLabel = label(collectionPanel, "Count", ("0 / %d"):format(#Config.ORES), UDim2.fromOffset(250, 10), UDim2.fromOffset(100, 18), 12, MUTED, Enum.Font.GothamSemibold, Enum.TextXAlignment.Right)
+label(collectionPanel, "Title", "광물 도감", UDim2.fromOffset(14, 8), UDim2.fromOffset(120, 20), 15, ACCENT, Enum.Font.SourceSansBold)
+local collectionCountLabel = label(collectionPanel, "Count", ("0 / %d"):format(#Config.ORES), UDim2.fromOffset(250, 10), UDim2.fromOffset(100, 18), 12, MUTED, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
 makeCloseButton(collectionPanel, COLLECTION_PANEL_WIDTH - 60)
 
 local collectionRows = {}
@@ -3029,9 +3029,9 @@ for i, ore in ipairs(Config.ORES) do
     dot.Parent = row
     corner(dot, 5)
 
-    label(row, "Name", ore.Name, UDim2.fromOffset(26, 3), UDim2.fromOffset(94, 18), 13, TEXT_COLOR, Enum.Font.GothamBold)
-    label(row, "Reward", ("첫 발견 +%d 코인"):format(ore.DiscoverReward or 0), UDim2.fromOffset(26, 21), UDim2.fromOffset(120, 16), 10, MUTED, Enum.Font.GothamMedium)
-    collectionRows[ore.Id] = label(row, "Status", "미발견", UDim2.fromOffset(120, 4), UDim2.fromOffset(64, 18), 10, MUTED, Enum.Font.GothamBold, Enum.TextXAlignment.Right)
+    label(row, "Name", ore.Name, UDim2.fromOffset(26, 3), UDim2.fromOffset(94, 18), 13, TEXT_COLOR, Enum.Font.SourceSansBold)
+    label(row, "Reward", ("첫 발견 +%d 코인"):format(ore.DiscoverReward or 0), UDim2.fromOffset(26, 21), UDim2.fromOffset(120, 16), 10, MUTED, Enum.Font.SourceSans)
+    collectionRows[ore.Id] = label(row, "Status", "미발견", UDim2.fromOffset(120, 4), UDim2.fromOffset(64, 18), 10, MUTED, Enum.Font.SourceSansBold, Enum.TextXAlignment.Right)
 end
 
 local function updateCollection(state)
@@ -3057,7 +3057,7 @@ updateCollection({})
 
 settingsPanel = makePopupPanel("SettingsPanel", 320, 52 + 2 * 46 + 10)
 
-label(settingsPanel, "Title", "설정", UDim2.fromOffset(14, 8), UDim2.fromOffset(120, 20), 15, ACCENT, Enum.Font.GothamBlack)
+label(settingsPanel, "Title", "설정", UDim2.fromOffset(14, 8), UDim2.fromOffset(120, 20), 15, ACCENT, Enum.Font.SourceSansBold)
 makeCloseButton(settingsPanel, 262)
 
 local soundToggle = makeSmallButton(settingsPanel, "SoundToggle", "소리: 켜짐", 14, 52, 292, 40)
@@ -3213,7 +3213,7 @@ showToast = function(msg)
     t.TextWrapped = true
     t.BackgroundColor3 = PANEL_BG
     t.BackgroundTransparency = 0.1
-    t.Font = Enum.Font.GothamBold
+    t.Font = Enum.Font.SourceSansBold
     t.Text = msg
     t.TextSize = 17
     t.TextColor3 = TEXT_COLOR
@@ -3442,7 +3442,7 @@ local function floatText(parent, text, color)
     local label = Instance.new("TextLabel")
     label.BackgroundTransparency = 1
     label.Size = UDim2.fromScale(1, 1)
-    label.Font = Enum.Font.GothamBlack
+    label.Font = Enum.Font.SourceSansBold
     label.Text = text
     label.TextSize = 26
     label.TextColor3 = color
