@@ -1,0 +1,730 @@
+-- Minimal Roblox API mocks for Deep Mine tests.
+local M = {}
+
+-- Scheduler -------------------------------------------------------
+local Scheduler = {now = 0, timers = {}, spawned = setmetatable({}, {__mode = "k"})}
+M.Scheduler = Scheduler
+
+local function resume(co, ...)
+    local ok, err = coroutine.resume(co, ...)
+    if not ok then error("coroutine error: " .. tostring(err), 0) end
+end
+
+function Scheduler.spawn(fn, ...)
+    local co = coroutine.create(fn)
+    Scheduler.spawned[co] = true
+    resume(co, ...)
+    return co
+end
+
+function Scheduler.wait(seconds)
+    local co = coroutine.running()
+    if co and Scheduler.spawned[co] then
+        table.insert(Scheduler.timers, {at = Scheduler.now + (tonumber(seconds) or 0), co = co})
+        coroutine.yield()
+    end
+    return seconds or 0
+end
+
+function Scheduler.delay(seconds, fn, ...)
+    local args = table.pack(...)
+    return Scheduler.spawn(function()
+        Scheduler.wait(seconds)
+        fn(table.unpack(args, 1, args.n))
+    end)
+end
+
+function Scheduler.advance(dt)
+    local target = Scheduler.now + dt
+    while true do
+        local bestIndex, best
+        for i, t in ipairs(Scheduler.timers) do
+            if t.at <= target and (not best or t.at < best.at) then
+                bestIndex, best = i, t
+            end
+        end
+        if not best then break end
+        table.remove(Scheduler.timers, bestIndex)
+        Scheduler.now = math.max(Scheduler.now, best.at)
+        resume(best.co)
+    end
+    Scheduler.now = target
+end
+M.advance = Scheduler.advance
+
+-- Signals ---------------------------------------------------------
+local Signal = {}
+Signal.__index = Signal
+local function newSignal(name) return setmetatable({name = name, handlers = {}}, Signal) end
+function Signal:Connect(fn)
+    local c = {fn = fn}
+    table.insert(self.handlers, c)
+    return {
+        Disconnect = function()
+            local i = table.find(self.handlers, c)
+            if i then table.remove(self.handlers, i) end
+        end,
+        Connected = true,
+    }
+end
+function Signal:Once(fn)
+    local conn
+    conn = self:Connect(function(...)
+        conn:Disconnect()
+        fn(...)
+    end)
+    return conn
+end
+function Signal:Fire(...)
+    local copy = {}
+    for i, c in ipairs(self.handlers) do copy[i] = c end
+    for _, c in ipairs(copy) do c.fn(...) end
+end
+M.Signal = Signal
+
+-- Value types -----------------------------------------------------
+local function plainType(name, value) return setmetatable(value, {__robx = name}) end
+
+local mockV3
+local MockVector3MT = {}
+MockVector3MT.__index = function(self, key)
+    if key == "Magnitude" then
+        return math.sqrt(self.X * self.X + self.Y * self.Y + self.Z * self.Z)
+    end
+    if key == "Unit" then
+        local m = self.Magnitude
+        if m == 0 then return mockV3(0, 0, 0) end
+        return mockV3(self.X / m, self.Y / m, self.Z / m)
+    end
+    return nil
+end
+MockVector3MT.__add = function(a, b) return mockV3(a.X + b.X, a.Y + b.Y, a.Z + b.Z) end
+MockVector3MT.__sub = function(a, b) return mockV3(a.X - b.X, a.Y - b.Y, a.Z - b.Z) end
+MockVector3MT.__mul = function(a, b)
+    if type(a) == "number" then return mockV3(b.X * a, b.Y * a, b.Z * a) end
+    if type(b) == "number" then return mockV3(a.X * b, a.Y * b, a.Z * b) end
+    return mockV3(a.X * b.X, a.Y * b.Y, a.Z * b.Z)
+end
+MockVector3MT.__tostring = function(v) return ("(%g, %g, %g)"):format(v.X, v.Y, v.Z) end
+MockVector3MT.__robx = "Vector3"
+function mockV3(x, y, z)
+    return setmetatable({X = x or 0, Y = y or 0, Z = z or 0}, MockVector3MT)
+end
+local MockVector3 = {}
+function MockVector3.new(x, y, z) return mockV3(x, y, z) end
+local MockVector2 = {}
+function MockVector2.new(x, y) return setmetatable({X = x or 0, Y = y or 0}, {__robx = "Vector2"}) end
+local MockUDim = {}
+function MockUDim.new(scale, offset) return {Scale = scale or 0, Offset = offset or 0} end
+local MockUDim2 = {}
+local function udim2(xs, xo, ys, yo)
+    return {X = {Scale = xs, Offset = xo}, Y = {Scale = ys, Offset = yo}}
+end
+function MockUDim2.new(xs, xo, ys, yo) return udim2(xs or 0, xo or 0, ys or 0, yo or 0) end
+function MockUDim2.fromScale(x, y) return udim2(x, 0, y, 0) end
+function MockUDim2.fromOffset(x, y) return udim2(0, x, 0, y) end
+local MockColor3 = {}
+local function color3(r, g, b) return setmetatable({R = r, G = g, B = b}, {__robx = "Color3"}) end
+function MockColor3.new(r, g, b) return color3(r or 0, g or 0, b or 0) end
+function MockColor3.fromRGB(r, g, b) return color3((r or 0) / 255, (g or 0) / 255, (b or 0) / 255) end
+local MockCFrame = {}
+function MockCFrame.new(a, b, c)
+    local pos
+    if a == nil then
+        pos = mockV3(0, 0, 0)
+    elseif type(a) == "table" and a.X ~= nil then
+        pos = mockV3(a.X, a.Y, a.Z)
+    else
+        pos = mockV3(a, b, c)
+    end
+    return setmetatable({Position = pos}, {__robx = "CFrame"})
+end
+function MockCFrame.Angles() return MockCFrame.new(mockV3(0, 0, 0)) end
+MockCFrame.__mul = function(a, b) return a end
+local MockEnum = setmetatable({}, {
+    __index = function(_, enumName)
+        return setmetatable({}, {
+            __index = function(_, itemName)
+                return {Enum = enumName, Name = itemName}
+            end,
+        })
+    end,
+})
+local MockColorSequence = {}
+function MockColorSequence.new(c) return plainType("ColorSequence", {c = c}) end
+local MockColorSequenceKeypoint = {}
+function MockColorSequenceKeypoint.new(t, c) return plainType("ColorSequenceKeypoint", {t = t, c = c}) end
+local MockNumberRange = {}
+function MockNumberRange.new(a, b) return plainType("NumberRange", {a = a, b = b or a}) end
+local MockNumberSequence = {}
+function MockNumberSequence.new(a) return plainType("NumberSequence", {a = a}) end
+local MockNumberSequenceKeypoint = {}
+function MockNumberSequenceKeypoint.new(t, v) return plainType("NumberSequenceKeypoint", {t = t, v = v}) end
+local MockTweenInfo = {}
+function MockTweenInfo.new(...) return plainType("TweenInfo", {...}) end
+
+-- Instances -------------------------------------------------------
+local SignalProps = {
+    Triggered = true, TriggerEnded = true, Activated = true, OnServerEvent = true, OnClientEvent = true,
+    Changed = true, CharacterAdded = true, PlayerAdded = true, PlayerRemoving = true,
+    DescendantAdded = true, Equipped = true, Unequipped = true, Completed = true,
+}
+local InstanceMethods = {}
+local InstanceMT = {__robx = "Instance"}
+
+local function newInstance(className)
+    return setmetatable({
+        ClassName = className, _children = {}, _props = {Name = className},
+        _attrs = {}, _signals = {}, _propSignals = {}, _destroyed = false,
+    }, InstanceMT)
+end
+
+InstanceMT.__index = function(self, key)
+    if key == "Parent" then return rawget(self, "_parent") end
+    local method = InstanceMethods[key]
+    if method then return method end
+    if key == "Position" then
+        local cf = rawget(self, "_props").CFrame
+        return cf and cf.Position or MockVector3.new(0, 0, 0)
+    end
+    if SignalProps[key] then
+        local signals = rawget(self, "_signals")
+        local s = signals[key]
+        if not s then
+            s = newSignal(key)
+            signals[key] = s
+        end
+        return s
+    end
+    local v = rawget(self, "_props")[key]
+    if v ~= nil then return v end
+    return self:FindFirstChild(key)
+end
+
+InstanceMT.__newindex = function(self, key, value)
+    if key == "Parent" then
+        local old = rawget(self, "_parent")
+        if old then
+            local children = rawget(old, "_children")
+            local i = table.find(children, self)
+            if i then table.remove(children, i) end
+        end
+        rawset(self, "_parent", value)
+        if value then
+            local children = rawget(value, "_children")
+            children[#children + 1] = self
+        end
+    elseif key == "Position" then
+        rawget(self, "_props").CFrame = MockCFrame.new(value)
+    else
+        rawget(self, "_props")[key] = value
+    end
+end
+
+function InstanceMethods:FindFirstChild(name)
+    for _, c in ipairs(self._children) do
+        if c._props.Name == name then return c end
+    end
+    return nil
+end
+function InstanceMethods:FindFirstChildOfClass(className)
+    for _, c in ipairs(self._children) do
+        if c.ClassName == className then return c end
+    end
+    return nil
+end
+function InstanceMethods:FindFirstChildWhichIsA(className)
+    for _, c in ipairs(self._children) do
+        if c:IsA(className) then return c end
+    end
+    return nil
+end
+function InstanceMethods:GetChildren()
+    local out = {}
+    for i, c in ipairs(self._children) do out[i] = c end
+    return out
+end
+function InstanceMethods:GetDescendants()
+    local out = {}
+    local function walk(node)
+        for _, c in ipairs(node._children) do
+            out[#out + 1] = c
+            walk(c)
+        end
+    end
+    walk(self)
+    return out
+end
+function InstanceMethods:IsA(className)
+    local cls = self.ClassName
+    if cls == className or className == "Instance" then return true end
+    if className == "BasePart" then
+        return cls == "Part" or cls == "WedgePart" or cls == "SpawnLocation" or cls == "MeshPart"
+    end
+    if className == "GuiObject" then
+        return cls == "Frame" or cls == "TextLabel" or cls == "TextButton" or cls == "ImageLabel"
+    end
+    return false
+end
+function InstanceMethods:IsDescendantOf(ancestor)
+    local p = rawget(self, "_parent")
+    while p do
+        if p == ancestor then return true end
+        p = rawget(p, "_parent")
+    end
+    return false
+end
+function InstanceMethods:WaitForChild(name)
+    local c = self:FindFirstChild(name)
+    if not c then
+        error("WaitForChild: missing child " .. tostring(name) .. " in " .. tostring(self._props.Name), 2)
+    end
+    return c
+end
+function InstanceMethods:Destroy()
+    if rawget(self, "_destroyed") then return end
+    rawset(self, "_destroyed", true)
+    local p = rawget(self, "_parent")
+    if p then
+        local children = rawget(p, "_children")
+        local i = table.find(children, self)
+        if i then table.remove(children, i) end
+        rawset(self, "_parent", nil)
+    end
+    local children = self:GetChildren()
+    rawset(self, "_children", {})
+    for _, c in ipairs(children) do
+        rawset(c, "_parent", nil)
+        c:Destroy()
+    end
+end
+function InstanceMethods:ClearAllChildren()
+    for _, c in ipairs(self:GetChildren()) do c:Destroy() end
+end
+function InstanceMethods:SetAttribute(name, value)
+    self._attrs[name] = value
+    local s = self._signals["Attribute:" .. name]
+    if s then s:Fire() end
+end
+function InstanceMethods:GetAttribute(name) return self._attrs[name] end
+function InstanceMethods:GetAttributeChangedSignal(name)
+    local key = "Attribute:" .. name
+    if not self._signals[key] then self._signals[key] = newSignal(key) end
+    return self._signals[key]
+end
+function InstanceMethods:GetPropertyChangedSignal(name)
+    local key = "Property:" .. name
+    if not self._propSignals[key] then self._propSignals[key] = newSignal(key) end
+    return self._propSignals[key]
+end
+function InstanceMethods:EquipTool(tool)
+    tool.Parent = rawget(self, "_parent")
+end
+function InstanceMethods:FireClient(player, ...)
+    local fires = self._props._clientFires
+    if not fires then
+        fires = {}
+        self._props._clientFires = fires
+    end
+    fires[#fires + 1] = {player = player, args = table.pack(...)}
+    if M.localPlayer and player == M.localPlayer then
+        self.OnClientEvent:Fire(...)
+    end
+end
+function InstanceMethods:FireAllClients(...)
+    local fires = self._props._allClientFires
+    if not fires then
+        fires = {}
+        self._props._allClientFires = fires
+    end
+    fires[#fires + 1] = table.pack(...)
+    if M.localPlayer then
+        self.OnClientEvent:Fire(...)
+    end
+end
+function InstanceMethods:FireServer(...)
+    local fires = self._props._serverFires
+    if not fires then
+        fires = {}
+        self._props._serverFires = fires
+    end
+    fires[#fires + 1] = table.pack(...)
+    if M.localPlayer then
+        self.OnServerEvent:Fire(M.localPlayer, ...)
+    end
+end
+function InstanceMethods:GetPlayers()
+    local out = {}
+    for i, p in ipairs(M.players) do out[i] = p end
+    return out
+end
+function InstanceMethods:GetService(name)
+    local services = self._props._services
+    if not services then
+        services = {}
+        self._props._services = services
+    end
+    local svc = services[name]
+    if not svc then
+        svc = newInstance(name)
+        services[name] = svc
+    end
+    return svc
+end
+function InstanceMethods:Play()
+    if self.ClassName == "Sound" then
+        M.lastSound = self
+        M.soundCount = (M.soundCount or 0) + 1
+    end
+end
+function InstanceMethods:Stop() end
+function InstanceMethods:Emit() end
+function InstanceMethods:BindToClose(fn) M.closeCallback = fn end
+
+local MockInstance = {}
+function MockInstance.new(className) return newInstance(className) end
+M.newInstance = newInstance
+
+local function mockTypeof(value)
+    if type(value) == "table" then
+        local mt = getmetatable(value)
+        if mt and mt.__robx then return mt.__robx end
+    end
+    return type(value)
+end
+
+local logs = {warn = {}}
+function M.warnCount() return #logs.warn end
+function M.lastWarn() return logs.warn[#logs.warn] end
+
+function M.resetRandom()
+    M.randomQueue = {}
+    M.randomDefault = 0.5
+end
+local MockRandom = {}
+function MockRandom.new()
+    return {
+        NextNumber = function(_, min, max)
+            local r = table.remove(M.randomQueue, 1)
+            if r == nil then r = M.randomDefault end
+            return min + (max - min) * r
+        end,
+    }
+end
+
+function M.deepcopy(v, seen)
+    if type(v) ~= "table" then return v end
+    local mt = getmetatable(v)
+    if mt and mt.__robx then return v end
+    seen = seen or {}
+    if seen[v] then return seen[v] end
+    local out = {}
+    seen[v] = out
+    for k, val in pairs(v) do out[M.deepcopy(k, seen)] = M.deepcopy(val, seen) end
+    return out
+end
+
+function M.setup()
+    Scheduler.now = 0
+    Scheduler.timers = {}
+    Scheduler.spawned = setmetatable({}, {__mode = "k"})
+    logs = {warn = {}}
+    M.logs = logs
+    M.time = 1800000000
+    M.players = {}
+    M.localPlayer = nil
+    M.modules = {}
+    M.datastoreCalls = 0
+    M.lastTween = nil
+    M.lastSound = nil
+    M.closeCallback = nil
+
+    M.store = {
+        data = {}, getFail = 0, saveFail = 0, getCalls = 0, saveCalls = 0,
+        getByKey = {}, saveByKey = {},
+    }
+    local store = M.store
+    function store:GetAsync(key)
+        self.getCalls = self.getCalls + 1
+        self.getByKey[key] = (self.getByKey[key] or 0) + 1
+        if self.getFail > 0 then
+            self.getFail = self.getFail - 1
+            error("mock GetAsync failure")
+        end
+        return M.deepcopy(self.data[key])
+    end
+    function store:UpdateAsync(key, transform)
+        self.saveCalls = self.saveCalls + 1
+        self.saveByKey[key] = (self.saveByKey[key] or 0) + 1
+        if self.saveFail > 0 then
+            self.saveFail = self.saveFail - 1
+            error("mock UpdateAsync failure")
+        end
+        local new = transform(M.deepcopy(self.data[key]))
+        self.data[key] = M.deepcopy(new)
+        return M.deepcopy(new)
+    end
+
+    local gameObj = newInstance("Game")
+    gameObj._services = {}
+    game = gameObj
+
+    local ws = gameObj:GetService("Workspace")
+    ws.Name = "Workspace"
+    workspace = ws
+    M.workspace = ws
+    local players = gameObj:GetService("Players")
+    M.playersService = players
+
+    local replicated = gameObj:GetService("ReplicatedStorage")
+    local modules = newInstance("Folder")
+    modules.Name = "Modules"
+    modules.Parent = replicated
+    M.modulesFolder = modules
+    M.replicated = replicated
+
+    local remotes = newInstance("Folder")
+    remotes.Name = "Remotes"
+    remotes.Parent = replicated
+    M.remotes = remotes
+    for _, name in ipairs({"StateUpdate", "Notify", "StateRequest", "MineRequest", "SellRequest",
+        "UpgradeRequest", "BagUpgradeRequest", "ShopRequest", "DailyRequest", "OreBroken"}) do
+        local r = newInstance("RemoteEvent")
+        r.Name = name
+        r.Parent = remotes
+    end
+
+    local sss = gameObj:GetService("ServerScriptService")
+    local services = newInstance("Folder")
+    services.Name = "Services"
+    services.Parent = sss
+    M.servicesFolder = services
+    M.serverScriptService = sss
+
+    local tweenService = gameObj:GetService("TweenService")
+    tweenService.Create = function(_, inst, info, goals)
+        return {
+            Play = function() M.lastTween = {inst = inst, goals = goals} end,
+            Cancel = function() end,
+            Completed = {Once = function() end},
+        }
+    end
+    local soundService = gameObj:GetService("SoundService")
+    soundService.PlayLocalSound = function(_, s)
+        M.lastSound = s
+        M.soundCount = (M.soundCount or 0) + 1
+    end
+    local debris = gameObj:GetService("Debris")
+    debris.AddItem = function(_, inst, t)
+        Scheduler.delay(t or 0, function()
+            if inst.Destroy then inst:Destroy() end
+        end)
+    end
+    local dss = gameObj:GetService("DataStoreService")
+    dss.GetDataStore = function(_, name)
+        M.datastoreCalls = M.datastoreCalls + 1
+        M.datastoreName = name
+        return M.store
+    end
+
+    Instance = MockInstance
+    Vector3 = MockVector3
+    Vector2 = MockVector2
+    UDim = MockUDim
+    UDim2 = MockUDim2
+    Color3 = MockColor3
+    CFrame = MockCFrame
+    Enum = MockEnum
+    ColorSequence = MockColorSequence
+    ColorSequenceKeypoint = MockColorSequenceKeypoint
+    NumberRange = MockNumberRange
+    NumberSequence = MockNumberSequence
+    NumberSequenceKeypoint = MockNumberSequenceKeypoint
+    TweenInfo = MockTweenInfo
+    Random = MockRandom
+    typeof = mockTypeof
+    task = {spawn = Scheduler.spawn, wait = Scheduler.wait, delay = Scheduler.delay}
+    warn = function(...)
+        local parts = {}
+        for _, v in ipairs({...}) do parts[#parts + 1] = tostring(v) end
+        logs.warn[#logs.warn + 1] = table.concat(parts, " ")
+    end
+    os = {clock = function() return Scheduler.now end, time = function() return M.time end}
+    require = function(module)
+        local value = M.modules[module]
+        if value == nil then
+            error("require: unknown module " .. tostring(module and module._props and module._props.Name), 2)
+        end
+        return value
+    end
+    M.soundCount = 0
+    M.resetRandom()
+end
+
+function M.loadScript(key, scriptInstance)
+    local fn, err = loadstring(M.sources[key], key)
+    if not fn then error("compile failed for " .. key .. ": " .. tostring(err), 0) end
+    local old = script
+    script = scriptInstance
+    local ok, result = pcall(fn)
+    script = old
+    if not ok then error("runtime error in " .. key .. ": " .. tostring(result), 0) end
+    return result
+end
+
+function M.loadGameConfig()
+    local mod = newInstance("ModuleScript")
+    mod.Name = "GameConfig"
+    mod.Parent = M.modulesFolder
+    local cfg = M.loadScript("GameConfig", mod)
+    M.modules[mod] = cfg
+    M.configModule = mod
+    M.Config = cfg
+    return cfg
+end
+
+function M.loadDataService()
+    local mod = newInstance("ModuleScript")
+    mod.Name = "DataService"
+    mod.Parent = M.servicesFolder
+    local ds = M.loadScript("DataService", mod)
+    M.modules[mod] = ds
+    M.dataServiceModule = mod
+    M.DataService = ds
+    return ds
+end
+
+function M.loadMain()
+    local s = newInstance("Script")
+    s.Name = "Main"
+    s.Parent = M.serverScriptService
+    M.mainScript = s
+    M.loadScript("Main", s)
+end
+
+function M.loadClient()
+    local s = newInstance("LocalScript")
+    s.Name = "Client"
+    s.Parent = M.localPlayer and M.localPlayer:FindFirstChild("Backpack") or nil
+    M.clientScript = s
+    M.loadScript("Client", s)
+end
+
+function M.loadPickaxeClient(tool)
+    local s = newInstance("LocalScript")
+    s.Name = "PickaxeClient"
+    s.Parent = tool
+    M.pickaxeScript = s
+    M.loadScript("PickaxeClient", s)
+end
+
+-- Player helpers --------------------------------------------------
+function M.addPlayer(name, userId)
+    local p = newInstance("Player")
+    p.Name = name
+    p.UserId = userId
+    local gui = newInstance("Folder")
+    gui.Name = "PlayerGui"
+    gui.Parent = p
+    local backpack = newInstance("Backpack")
+    backpack.Name = "Backpack"
+    backpack.Parent = p
+    local char = newInstance("Model")
+    char.Name = name
+    local hrp = newInstance("Part")
+    hrp.Name = "HumanoidRootPart"
+    hrp.Size = mockV3(2, 2, 1)
+    hrp.Position = mockV3(0, 4, 28)
+    hrp.Parent = char
+    local humanoid = newInstance("Humanoid")
+    humanoid.Name = "Humanoid"
+    humanoid.WalkSpeed = 16
+    humanoid.Parent = char
+    char.Parent = M.workspace
+    local tool = newInstance("Tool")
+    tool.Name = "StarterPickaxe"
+    tool.ToolTip = ""
+    tool.Grip = MockCFrame.new()
+    tool.Parent = backpack
+    p.Character = char
+    return p
+end
+
+function M.joinPlayer(name, userId)
+    local p = M.addPlayer(name, userId)
+    p.Parent = M.playersService
+    table.insert(M.players, p)
+    M.playersService.PlayerAdded:Fire(p)
+    return p
+end
+
+function M.leavePlayer(p)
+    local i = table.find(M.players, p)
+    if i then table.remove(M.players, i) end
+    M.playersService.PlayerRemoving:Fire(p)
+    p.Parent = nil
+end
+
+-- Remote helpers --------------------------------------------------
+function M.remote(name)
+    return M.remotes:FindFirstChild(name)
+end
+function M.clientMessages(name, player)
+    local out = {}
+    local r = M.remote(name)
+    local fires = r and r._props._clientFires or {}
+    for _, f in ipairs(fires) do
+        if player == nil or f.player == player then
+            out[#out + 1] = f.args[1]
+        end
+    end
+    return out
+end
+function M.lastState(player)
+    local list = M.clientMessages("StateUpdate", player)
+    return list[#list]
+end
+function M.lastNotify(player)
+    local list = M.clientMessages("Notify", player)
+    return list[#list]
+end
+function M.notifications(player)
+    return M.clientMessages("Notify", player)
+end
+function M.notifyContains(player, text)
+    for _, msg in ipairs(M.notifications(player)) do
+        if type(msg) == "string" and string.find(msg, text, 1, true) then return true end
+    end
+    return false
+end
+
+function M.world() return M.workspace:FindFirstChild("DeepMineWorld") end
+function M.lobbyPart(name)
+    local world = M.world()
+    local lobby = world and world:FindFirstChild("Lobby")
+    return lobby and lobby:FindFirstChild(name)
+end
+function M.mineFolder() return M.world():FindFirstChild("Mine") end
+function M.areaFolder(name) return M.world():FindFirstChild(name) end
+function M.deepFolder() return M.areaFolder("DeepMine") end
+function M.lavaFolder() return M.areaFolder("LavaMine") end
+function M.frostFolder() return M.areaFolder("FrostMine") end
+function M.oresIn(folder)
+    local out = {}
+    for _, c in ipairs(folder:GetChildren()) do
+        if c:GetAttribute("OreId") then out[#out + 1] = c end
+    end
+    return out
+end
+function M.triggerPad(padName, player)
+    local pad = M.lobbyPart(padName)
+    local prompt = pad:FindFirstChild("StationPrompt")
+    prompt.Triggered:Fire(player)
+end
+function M.placeNear(player, position)
+    local hrp = player.Character:FindFirstChild("HumanoidRootPart")
+    hrp.Position = position
+end
+function M.requestMine(player, block)
+    M.remote("MineRequest").OnServerEvent:Fire(player, block)
+end

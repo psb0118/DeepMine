@@ -1,0 +1,64 @@
+# 첫 환생 플레이 측정과 경제 조정
+
+## 목적
+
+첫 환생까지 걸리는 실제 시간을 재서 아래 기록표를 근거로 경제 수치를 조정한다. 자동 테스트는 로직만 확인하므로 플레이 시간은 직접 측정해야 한다. 현재 수치는 실측 없이 정한 값이다.
+
+현재 0환생 기준 최소 필요 코인은 1650이다. (곡괭이 1→2 50 + 가방 30→50 100 + 환생 1500) 안내 목표 보상 합계는 2660이다. (60 + 100 + 200 + 300 + 2000)
+
+환생 후에 들어가는 광산의 첫 방문 보상은 심층 500, 용암 3000, 빙하 12000 코인이다. 이 보상은 한 번만 받는다. 광산은 심층 환생 1회, 용암 환생 3회, 빙하 환생 5회에 열린다. (CHECKLIST.md 3번·13번과 같은 값)
+
+## 측정 방법
+
+1. PC와 휴대폰에서 각각 측정한다. Studio에서 할 때는 Output 창을 연다.
+2. 저장이 없는 새 계정으로 접속한다. 기존 계정을 쓰면 DataStore에서 저장을 지우거나 새 테스트 계정을 만든다.
+3. 캐릭터가 처음 스폰된 순간 타이머를 시작한다.
+4. 안내 목표만 따라 플레이한다: 광물 3개 캐기 → 판매 → 곡괭이 강화 → 가방 강화 → 환생.
+5. 첫 환생이 끝나면 Output의 `[DeepMine] <이름> 첫 환생: N분 N초 (채굴 N개, 판매 N개)`를 기록한다. 타이머와 5초 이상 차이가 나면 Output 값을 쓴다. 이 로그 형식은 CHECKLIST.md 1번과 같다.
+6. 막힌 구간(강화 비용 모으기, 가방 가득 참, 환생 비용 모으기 등)이 있었다면 메모에 적는다.
+
+## 기록표
+
+| 날짜 | 기기 / 해상도 | 계정 | 첫 환생 (Output) | 채굴 | 판매 | 메모 |
+| --- | --- | --- | --- | --- | --- | --- |
+|  |  |  |  |  |  |  |
+|  |  |  |  |  |  |  |
+|  |  |  |  |  |  |  |
+
+## 조정 방법
+
+- 목표 시간은 팀에서 정한다. 예를 들어 첫 환생 목표를 10분으로 잡았다면, 15분 이상 걸린 판은 병목을 먼저 찾는다.
+- 병목이 보이면 `src/GameConfig.lua`의 수치 하나만 바꾸고 `python3 build.py`로 다시 빌드한다.
+- 수치를 바꾼 뒤에는 아래 자동 확인 명령을 다시 돌린다. 이 명령은 이 작업 환경에서만 실행한다.
+- 조정한 뒤 같은 조건으로 다시 측정해 기록표에 줄을 추가한다.
+
+### 조정 지점
+
+| 증상 | 바꿀 값 (`src/GameConfig.lua`) |
+| --- | --- |
+| 광물을 팔아 모으는 코인이 적다 | `Config.ORES`의 `Value` |
+| 광물이 너무 쉽거나 어렵게 깨진다 | `Config.ORES`의 `Health` |
+| 곡괭이 강화가 느리다 | `Config.PICKAXE_UPGRADES`의 `Cost` |
+| 가방이 금방 찬다 | `Config.BAG_UPGRADES`의 `Cost`, `Capacity` |
+| 안내·반복 목표 보상이 작다 | `Config.QUESTS`, `Config.REPEAT_QUESTS`의 `Reward`, `Count` |
+| 첫 환생 비용이 크다 | `Config.REBIRTH_BASE_COST`, `Config.REBIRTH_COST_STEP` |
+| 환생 보상이 작다 | `Config.REBIRTH_VALUE_BONUS` |
+| 오프라인 보상이 크거나 작다 | `Config.OFFLINE_MIN_SECONDS`, `OFFLINE_MAX_SECONDS`, `OFFLINE_BASE_PER_MINUTE`, `OFFLINE_PER_REBIRTH` |
+| 일일 보상이 크거나 작다 | `Config.DAILY_REWARD`, `DAILY_STREAK_BONUS`, `DAILY_STREAK_CAP`, `DAILY_REBIRTH_BONUS` |
+| 자동 채굴이 너무 빠르거나 느리다 | `Config.AUTO_MINE_BASE_INTERVAL`, `AUTO_MINE_INTERVAL_STEP` |
+| 수동 채굴이 너무 빠르거나 느리다 | `Config.MINE_COOLDOWN`, `Config.MINE_COOLDOWN_MIN`, `Config.SHOP_MINE_COOLDOWN_PER_LEVEL` |
+| 오프라인 혜택이 세거나 약하다 | `Config.SHOP_OFFLINE_PER_LEVEL` |
+| 환생 상점 가격이 세거나 싸다 | `Config.REBIRTH_SHOP`의 `BaseCost`, `CostStep`, `MaxLevel` |
+| 광산 첫 방문 보상이 크거나 작다 | `Config.MINE_FIRST_VISIT_REWARDS` |
+| 광산을 여는 환생 횟수가 높거나 낮다 | `src/Main.lua`의 `AREA_DEFS`에 있는 `Required` |
+
+새 광산에 나오는 광물 범위는 `src/Main.lua`의 `AREA_DEFS`에 있는 `MinDepth`, `TierBase`, `TierRowDiv`로 정한다. 광물별 확률은 `Config.ORES`의 `Chance`다. 이 값들을 바꾸면 CHECKLIST.md 3번·13번의 확인 항목과 수치도 함께 고친다.
+
+## 자동 확인 명령
+
+이 작업 환경에서만 실행한다. 수치를 바꾸면 테스트가 특정 수치를 기대하므로 실패할 수 있다. 실패하면 테스트 기대값도 함께 고친다.
+
+```bash
+cd tests && python3 make_run.py && /tmp/luau/luau run.lua
+python3 build.py
+```

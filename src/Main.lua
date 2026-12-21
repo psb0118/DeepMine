@@ -1,0 +1,1095 @@
+-- Deep Mine: 서버 메인 스크립트 (월드 생성, 채굴, 판매, 강화, 환생)
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local Config = require(ReplicatedStorage.Modules.GameConfig)
+local DataService = require(script.Parent.Services.DataService)
+local Remotes = ReplicatedStorage.Remotes
+local rng = Random.new()
+
+local mineFolder
+local mineAreas = {} -- 환생 횟수로 열리는 광산들: {Def = ..., Folder = ...}
+local areaByFolder = {}
+local lastMine = {}
+local sessionStart = {} -- 접속한 시각. 첫 환생까지 걸린 시간을 기록한다.
+local stationsUsed = {} -- 접속 중 판매소·곡괭이·가방 발판을 이용했는지 (저장하지 않음)
+local LOBBY_SPAWN_POS = Vector3.new(0, 4, 28)
+
+-- 도우미 ----------------------------------------------------
+
+local function part(parent, name, size, cf, color, material)
+    local p = Instance.new("Part")
+    p.Name = name
+    p.Size = size
+    p.CFrame = cf
+    p.Anchored = true
+    p.TopSurface = Enum.SurfaceType.Smooth
+    p.BottomSurface = Enum.SurfaceType.Smooth
+    p.Color = color
+    p.Material = material or Enum.Material.SmoothPlastic
+    p.Parent = parent
+    return p
+end
+
+local function notify(player, msg)
+    Remotes.Notify:FireClient(player, msg)
+end
+
+-- 플레이어가 나갈 때 지우는 접속 중 전용 값
+local function clearPlayerRuntime(player)
+    lastMine[player] = nil
+    sessionStart[player] = nil
+    stationsUsed[player] = nil
+end
+
+local function countOres(d)
+    local n = 0
+    for _, v in pairs(d.Ores) do
+        n += v
+    end
+    return n
+end
+
+local function valueMultiplier(d)
+    return 1 + Config.REBIRTH_VALUE_BONUS * d.Rebirths + Config.SHOP_VALUE_PER_LEVEL * d.RebirthShop.Value
+end
+
+-- 광물 종류별로 반올림해서 더한다. 화면의 가방 목록 합계와 판매 금액이 항상 같도록.
+local function sellTotal(d)
+    local mult = valueMultiplier(d)
+    local total = 0
+    for _, ore in ipairs(Config.ORES) do
+        local n = d.Ores[ore.Id]
+        if n and n > 0 then
+            total += Config.stackValue(ore, n, mult)
+        end
+    end
+    return total
+end
+
+local function oreSummary(d)
+    local parts = {}
+    for _, ore in ipairs(Config.ORES) do
+        local n = d.Ores[ore.Id]
+        if n and n > 0 then
+            parts[#parts + 1] = ("%s %d"):format(ore.Name, n)
+        end
+    end
+    return table.concat(parts, " · ")
+end
+
+-- 지금 환생 상점 단계에서 광물에 닿는 최대 거리
+local function miningReach(d)
+    return Config.MAX_MINE_DISTANCE + Config.SHOP_REACH_PER_LEVEL * d.RebirthShop.Reach
+end
+
+local function questInfo(d)
+    local quest = Config.QUESTS[d.QuestStep]
+    if quest then
+        return {
+            Id = quest.Id,
+            Target = quest.Target,
+            Step = d.QuestStep,
+            Total = #Config.QUESTS,
+            Label = ("목표 %d / %d"):format(d.QuestStep, #Config.QUESTS),
+            Text = quest.Text,
+            Hint = quest.Hint,
+            Progress = d.QuestProgress,
+            Count = quest.Count,
+            Reward = quest.Reward,
+        }
+    end
+    local repeatQuest = Config.REPEAT_QUESTS[d.RepeatStep]
+    if not repeatQuest then return nil end
+    return {
+        Id = repeatQuest.Id,
+        Target = repeatQuest.Target,
+        Step = d.RepeatStep,
+        Total = #Config.REPEAT_QUESTS,
+        Repeat = true,
+        Label = ("반복 목표 %d / %d"):format(d.RepeatStep, #Config.REPEAT_QUESTS),
+        Text = repeatQuest.Text,
+        Hint = repeatQuest.Hint,
+        Progress = d.RepeatProgress,
+        Count = repeatQuest.Count,
+        Reward = repeatQuest.Reward,
+    }
+end
+
+-- 목표가 이 동작을 받는지 본다. AlsoIds가 있으면 다른 동작도 진행으로 친다.
+local function questMatches(quest, questId)
+    if quest.Id == questId then return true end
+    return quest.AlsoIds ~= nil and quest.AlsoIds[questId] == true
+end
+
+-- 지금 진행 중인 목표와 같은 동작을 하면 진행도를 올린다. 다 채우면 보상을 주고 완료 문구를 돌려준다.
+-- 안내 목표를 모두 마치면 반복 목표가 순서대로 이어진다.
+local function advanceQuest(player, questId, amount)
+    local d = DataService.Get(player)
+    if not d or not questId then return nil end
+    local step = math.max(1, math.floor(amount or 1))
+    local quest = Config.QUESTS[d.QuestStep]
+    if quest then
+        if not questMatches(quest, questId) then return nil end
+        d.QuestProgress += step
+        if d.QuestProgress < quest.Count then return nil end
+        d.QuestProgress = 0
+        d.QuestStep += 1
+        d.Coins += quest.Reward
+        local msg = ("목표 완료! %s (+%d 코인)"):format(quest.Text, quest.Reward)
+        if Config.QUESTS[d.QuestStep] == nil then
+            msg = msg .. " 모든 목표 완료!"
+        end
+        return msg
+    end
+    local repeatQuest = Config.REPEAT_QUESTS[d.RepeatStep]
+    if not repeatQuest or not questMatches(repeatQuest, questId) then return nil end
+    d.RepeatProgress += step
+    if d.RepeatProgress < repeatQuest.Count then return nil end
+    d.RepeatProgress = 0
+    d.RepeatStep = d.RepeatStep % #Config.REPEAT_QUESTS + 1
+    d.Coins += repeatQuest.Reward
+    return ("반복 목표 완료! %s (+%d 코인)"):format(repeatQuest.Text, repeatQuest.Reward)
+end
+
+-- 조건을 채운 업적에 보상을 준다. 새로 받은 업적의 알림 문구를 돌려준다.
+local function checkAchievements(d)
+    local messages = {}
+    for _, achievement in ipairs(Config.ACHIEVEMENTS) do
+        if not d.Achievements[achievement.Id]
+            and Config.achievementProgress(d, achievement) >= achievement.Goal then
+            d.Achievements[achievement.Id] = true
+            d.Coins += achievement.Reward
+            messages[#messages + 1] = ("업적 달성! %s (+%d 코인)"):format(achievement.Name, achievement.Reward)
+        end
+    end
+    return messages
+end
+
+-- 동작, 목표 완료, 업적 달성 알림을 한 번에 보낸다. 여러 개면 줄을 나눠 보여 준다.
+local function notifyAction(player, actionMsg, questId, amount)
+    local d = DataService.Get(player)
+    local lines = {}
+    if actionMsg then lines[#lines + 1] = actionMsg end
+    local doneMsg = advanceQuest(player, questId, amount)
+    if doneMsg then lines[#lines + 1] = doneMsg end
+    if d then
+        for _, msg in ipairs(checkAchievements(d)) do
+            lines[#lines + 1] = msg
+        end
+    end
+    if #lines > 0 then
+        notify(player, table.concat(lines, "\n"))
+    end
+end
+
+local function stationFlags(player)
+    local used = stationsUsed[player] or {}
+    return {Sell = used.Sell == true, Pickaxe = used.Pickaxe == true, Bag = used.Bag == true}
+end
+
+local function sendState(player)
+    local d = DataService.Get(player)
+    if not d then return end
+    Remotes.StateUpdate:FireClient(player, {
+        Coins = d.Coins,
+        Power = d.PickaxePower,
+        Capacity = d.BagCapacity,
+        Used = countOres(d),
+        Ores = d.Ores,
+        Rebirths = d.Rebirths,
+        RebirthCoins = d.RebirthCoins,
+        Shop = d.RebirthShop,
+        Stats = d.Stats,
+        Achievements = d.Achievements,
+        Discoveries = d.Discoveries,
+        Stations = stationFlags(player),
+        Multiplier = valueMultiplier(d),
+        SellTotal = sellTotal(d),
+        Quest = questInfo(d),
+        Settings = {
+            SoundMuted = d.SoundMuted == true,
+            EffectsReduced = d.EffectsReduced == true,
+        },
+    })
+    local ls = player:FindFirstChild("leaderstats")
+    if ls then
+        local coins = ls:FindFirstChild("코인")
+        local rebirths = ls:FindFirstChild("환생")
+        if coins then coins.Value = d.Coins end
+        if rebirths then rebirths.Value = d.Rebirths end
+    end
+end
+
+local function updateTool(player)
+    local d = DataService.Get(player)
+    if not d then return end
+    local function apply(container)
+        local t = container and container:FindFirstChild("StarterPickaxe")
+        if t then
+            t:SetAttribute("Power", d.PickaxePower)
+            t.ToolTip = ("곡괭이 공격력 %d · 광물을 클릭해 채굴하세요"):format(d.PickaxePower)
+        end
+    end
+    apply(player:FindFirstChildOfClass("Backpack"))
+    apply(player.Character)
+end
+
+-- 환생 상점에서 산 이동 속도를 캐릭터에 적용한다.
+local function applyWalkSpeed(player)
+    local d = DataService.Get(player)
+    if not d then return end
+    local char = player.Character
+    local humanoid = char and char:FindFirstChildOfClass("Humanoid")
+    if humanoid then
+        humanoid.WalkSpeed = Config.BASE_WALK_SPEED + Config.SHOP_SPEED_PER_LEVEL * d.RebirthShop.Speed
+    end
+end
+
+-- 캐릭터가 생기면 곡괭이를 자동으로 들어 준다.
+local function equipPickaxe(player)
+    local char = player.Character
+    if not char then return end
+    local humanoid = char:FindFirstChildOfClass("Humanoid")
+    local backpack = player:FindFirstChildOfClass("Backpack")
+    local tool = (backpack and backpack:FindFirstChild("StarterPickaxe")) or char:FindFirstChild("StarterPickaxe")
+    if humanoid and tool and tool.Parent ~= char then
+        humanoid:EquipTool(tool)
+    end
+end
+
+-- 캐릭터의 이동 속도, 곡괭이 정보, 장착을 한 번에 맞춘다.
+local function setupCharacter(player)
+    applyWalkSpeed(player)
+    updateTool(player)
+    equipPickaxe(player)
+end
+
+-- 플레이어 동작 --------------------------------------------
+
+local function sell(player, auto)
+    local d = DataService.Get(player)
+    if not d then return end
+    local total = sellTotal(d)
+    if total <= 0 then
+        if not auto then notify(player, "판매할 광물이 없습니다.") end
+        return
+    end
+    local summary = oreSummary(d)
+    local soldCount = countOres(d)
+    d.Coins += total
+    d.Stats.Sold += soldCount
+    table.clear(d.Ores)
+    local prefix = auto and "가방이 가득 차서 자동 판매! " or "판매 완료! "
+    notifyAction(player, ("%s%s → %d 코인"):format(prefix, summary, total), "Sell", soldCount)
+    sendState(player)
+end
+
+-- 가방이 가득 차면 자동 판매를 산 플레이어만 판다. 실제로 팔았으면 true.
+local function autoSellIfFull(player, d)
+    if d.RebirthShop.AutoSell < 1 or countOres(d) < d.BagCapacity then return false end
+    sell(player, true)
+    return true
+end
+
+local function upgradePickaxe(player)
+    local d = DataService.Get(player)
+    if not d then return end
+    local nextUpgrade
+    for _, u in ipairs(Config.PICKAXE_UPGRADES) do
+        if u.Power > d.PickaxePower then
+            nextUpgrade = u
+            break
+        end
+    end
+    if not nextUpgrade then
+        notify(player, "곡괭이가 이미 최고 단계입니다.")
+        return
+    end
+    if d.Coins < nextUpgrade.Cost then
+        notify(player, ("코인이 부족합니다. 필요 %d / 보유 %d"):format(nextUpgrade.Cost, d.Coins))
+        return
+    end
+    d.Coins -= nextUpgrade.Cost
+    d.PickaxePower = nextUpgrade.Power
+    updateTool(player)
+    notifyAction(player, ("곡괭이 강화 완료! 공격력 %d"):format(d.PickaxePower), "Pickaxe")
+    sendState(player)
+end
+
+local function upgradeBag(player)
+    local d = DataService.Get(player)
+    if not d then return end
+    local nextUpgrade
+    for _, u in ipairs(Config.BAG_UPGRADES) do
+        if u.Capacity > d.BagCapacity then
+            nextUpgrade = u
+            break
+        end
+    end
+    if not nextUpgrade then
+        notify(player, "가방이 이미 최고 단계입니다.")
+        return
+    end
+    if d.Coins < nextUpgrade.Cost then
+        notify(player, ("코인이 부족합니다. 필요 %d / 보유 %d"):format(nextUpgrade.Cost, d.Coins))
+        return
+    end
+    d.Coins -= nextUpgrade.Cost
+    d.BagCapacity = nextUpgrade.Capacity
+    notifyAction(player, ("가방 강화 완료! 최대 %d개"):format(d.BagCapacity), "Bag")
+    sendState(player)
+end
+
+local function rebirth(player)
+    local d = DataService.Get(player)
+    if not d then return end
+    local maxPower = Config.maxPickaxePower()
+    if d.PickaxePower < maxPower then
+        notify(player, ("환생하려면 곡괭이를 최고 단계(공격력 %d)까지 강화해야 합니다."):format(maxPower))
+        return
+    end
+    local cost = Config.rebirthCost(d.Rebirths)
+    if d.Coins < cost then
+        notify(player, ("코인이 부족합니다. 필요 %d / 보유 %d"):format(cost, d.Coins))
+        return
+    end
+    d.Rebirths += 1
+    if d.Rebirths == 1 then
+        local elapsed = os.clock() - (sessionStart[player] or os.clock())
+        print(("[DeepMine] %s 첫 환생: %d분 %d초 (채굴 %d개, 판매 %d개)"):format(
+            player.Name, math.floor(elapsed / 60), math.floor(elapsed % 60), d.Stats.Mined, d.Stats.Sold))
+    end
+    -- 환생 코인은 회차만큼 받고, 상점의 환생 보상 혜택만큼 더 받는다.
+    local coinReward = d.Rebirths + Config.SHOP_REBIRTH_BONUS_PER_LEVEL * d.RebirthShop.RebirthGain
+    d.RebirthCoins += coinReward
+    d.Coins = 0
+    d.PickaxePower = 1
+    d.BagCapacity = Config.DEFAULT_DATA.BagCapacity
+    table.clear(d.Ores)
+    updateTool(player)
+    local bonus = math.floor((valueMultiplier(d) - 1) * 100 + 0.5)
+    notifyAction(player, ("환생 완료! %d회차 · 광물 가치 +%d%% · 환생 코인 +%d"):format(d.Rebirths, bonus, coinReward), "Rebirth")
+    sendState(player)
+end
+
+-- 환생 상점: 환생 코인으로 영구 혜택을 한 단계 산다.
+local function buyShopUpgrade(player, itemId)
+    local d = DataService.Get(player)
+    if not d or type(itemId) ~= "string" then return end
+    local item = Config.shopItemById(itemId)
+    if not item then return end
+    if not d.RebirthShop then d.RebirthShop = Config.defaultRebirthShop() end
+    local level = (d.RebirthShop[item.Id]) or 0
+    level = math.max(0, math.floor(tonumber(level) or 0))
+    if level >= item.MaxLevel then
+        notify(player, ("%s 강화가 이미 최고 단계입니다."):format(item.Name))
+        return
+    end
+    local cost = Config.shopCost(item, level)
+    if d.RebirthCoins < cost then
+        notify(player, ("환생 코인이 부족합니다. 필요 %d / 보유 %d"):format(cost, d.RebirthCoins))
+        return
+    end
+    d.RebirthCoins -= cost
+    d.RebirthShop[item.Id] = level + 1
+    if item.Id == "Speed" then
+        applyWalkSpeed(player)
+    end
+    notifyAction(player, ("환생 상점 강화 완료! %s"):format(Config.shopEffectText(item.Id, level + 1)))
+    sendState(player)
+end
+
+-- 일일 보상: 하루에 한 번 받는다. 어제도 받았으면 연속 출석이 이어진다.
+local function claimDaily(player)
+    local d = DataService.Get(player)
+    if not d then return end
+    local today = Config.dayNumber(os.time())
+    if d.LastDaily >= today then
+        notify(player, "오늘의 일일 보상은 이미 받았습니다. 내일 다시 받아 주세요.")
+        return
+    end
+    if d.LastDaily == today - 1 then
+        d.DailyStreak = (d.DailyStreak or 0) + 1
+    else
+        d.DailyStreak = 1
+    end
+    local reward = Config.dailyReward(d.DailyStreak, d.Rebirths)
+    d.LastDaily = today
+    d.Coins += reward
+    notifyAction(player, ("일일 보상! %d일 연속 +%d 코인"):format(d.DailyStreak, reward))
+    sendState(player)
+end
+
+-- 채굴 ------------------------------------------------------
+
+local createOre, respawnOre
+
+-- 맞아서 체력이 줄어든 광물 위에 체력 바를 보여 준다. (체력 바는 createOre에서 함께 만든다)
+local function updateHealthBar(block, hp, maxHp)
+    local bar = block:FindFirstChild("HealthBar")
+    if not bar then return end
+    bar.Enabled = true
+    local bg = bar:FindFirstChild("Background")
+    bg:FindFirstChild("Fill").Size = UDim2.fromScale(math.clamp(hp / maxHp, 0, 1), 1)
+    bg:FindFirstChild("Text").Text = ("%d / %d"):format(math.max(hp, 0), maxHp)
+end
+
+-- 광물을 한 번 친다. 실제로 친 경우 true, 쿨다운·가방 가득 참 등으로 못 친 경우 false를 돌려준다.
+local function mineBlock(player, block, ore)
+    local d = DataService.Get(player)
+    if not d or not block or not block.Parent then return false end
+    -- 환생 횟수가 모자란 광산의 광물은 캐지 못한다. (요청·프롬프트·자동 채굴 모두 이 검사를 거친다)
+    local area = areaByFolder[block.Parent]
+    if area and d.Rebirths < area.Required then return false end
+    local now = os.clock()
+    if now - (lastMine[player] or 0) < Config.mineCooldown(d.RebirthShop and d.RebirthShop.MiningSpeed or 0) then return false end
+    local char = player.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    local maxDistance = miningReach(d)
+    if not hrp or (hrp.Position - block.Position).Magnitude > maxDistance then return false end
+    local tool = char:FindFirstChild("StarterPickaxe")
+    if not tool then
+        notify(player, "곡괭이를 먼저 장착해 주세요.")
+        return false
+    end
+    if not autoSellIfFull(player, d) and countOres(d) >= d.BagCapacity then
+        notify(player, "가방이 가득 찼습니다. 판매소에서 광물을 판매해 주세요.")
+        return false
+    end
+    local hp = block:GetAttribute("Health")
+    local maxHp = block:GetAttribute("MaxHealth")
+    if type(hp) ~= "number" or type(maxHp) ~= "number" then return false end
+    lastMine[player] = now
+    hp -= d.PickaxePower
+    block:SetAttribute("Health", hp)
+    if hp <= 0 then
+        local pos = block.Position
+        local oreFolder = block.Parent
+        -- 행운: 가방에 자리가 있으면 확률로 광물을 하나 더 받는다.
+        local gained = 1
+        if d.RebirthShop.Luck > 0
+            and countOres(d) + 1 < d.BagCapacity
+            and rng:NextNumber(0, 1) < Config.luckChance(d.RebirthShop.Luck) then
+            gained = 2
+        end
+        d.Ores[ore.Id] = (d.Ores[ore.Id] or 0) + gained
+        d.Stats.Mined += gained
+        -- 도감: 그 광물을 처음 캐면 한 번만 보상을 준다.
+        local discoveryMsg = nil
+        if not d.Discoveries[ore.Id] then
+            d.Discoveries[ore.Id] = true
+            local reward = ore.DiscoverReward or 0
+            d.Coins += reward
+            discoveryMsg = ("도감 등록! %s (+%d 코인)"):format(ore.Name, reward)
+        end
+        -- 서버가 파괴를 확정한 뒤에만 모든 클라이언트에 연출을 보낸다.
+        Remotes.OreBroken:FireAllClients(ore.Id, pos, gained)
+        block:Destroy()
+        notifyAction(player, discoveryMsg, "Mine", gained)
+        if not autoSellIfFull(player, d) then
+            sendState(player)
+        end
+        respawnOre(ore, pos, oreFolder)
+    else
+        updateHealthBar(block, hp, maxHp)
+    end
+    return true
+end
+
+respawnOre = function(ore, position, folder)
+    task.spawn(function()
+        task.wait(Config.ORE_RESPAWN_SECONDS)
+        local tries = 0
+        -- 플레이어가 광석 자리에 서 있으면 비켜날 때까지 기다린다.
+        while folder and folder.Parent and tries < 20 do
+            local occupied = false
+            for _, p in ipairs(Players:GetPlayers()) do
+                local char = p.Character
+                local hrp = char and char:FindFirstChild("HumanoidRootPart")
+                if hrp and (hrp.Position - position).Magnitude < 6 then
+                    occupied = true
+                    break
+                end
+            end
+            if not occupied then break end
+            tries += 1
+            task.wait(1.5)
+        end
+        if folder and folder.Parent then
+            createOre(ore, position, folder)
+        end
+    end)
+end
+
+createOre = function(ore, position, folder)
+    local block = part(folder or mineFolder, ore.Id, Vector3.new(6, 6, 6), CFrame.new(position), ore.Color, ore.Material)
+    block:SetAttribute("OreId", ore.Id)
+    block:SetAttribute("Health", ore.Health)
+    block:SetAttribute("MaxHealth", ore.Health)
+
+    -- 광물 위 체력 바: 맞으면 보이고, 다 캐면 광물과 함께 사라진다.
+    local bar = Instance.new("BillboardGui")
+    bar.Name = "HealthBar"
+    bar.Size = UDim2.fromOffset(110, 18)
+    bar.StudsOffset = Vector3.new(0, 4.2, 0)
+    bar.MaxDistance = 70
+    bar.LightInfluence = 0
+    bar.Enabled = false
+    bar.Parent = block
+    local barBg = Instance.new("Frame")
+    barBg.Name = "Background"
+    barBg.Size = UDim2.fromScale(1, 1)
+    barBg.BackgroundColor3 = Color3.fromRGB(15, 22, 31)
+    barBg.BackgroundTransparency = 0.15
+    barBg.Parent = bar
+    local barCorner = Instance.new("UICorner")
+    barCorner.CornerRadius = UDim.new(0, 6)
+    barCorner.Parent = barBg
+    local barFill = Instance.new("Frame")
+    barFill.Name = "Fill"
+    barFill.Size = UDim2.fromScale(1, 1)
+    barFill.BackgroundColor3 = ore.Color
+    barFill.Parent = barBg
+    local fillCorner = Instance.new("UICorner")
+    fillCorner.CornerRadius = UDim.new(0, 6)
+    fillCorner.Parent = barFill
+    local barText = Instance.new("TextLabel")
+    barText.Name = "Text"
+    barText.BackgroundTransparency = 1
+    barText.Size = UDim2.fromScale(1, 1)
+    barText.Font = Enum.Font.GothamBold
+    barText.TextSize = 11
+    barText.TextColor3 = Color3.fromRGB(255, 255, 255)
+    barText.TextStrokeTransparency = 0.35
+    barText.Text = ("%d / %d"):format(ore.Health, ore.Health)
+    barText.Parent = barBg
+
+    local prompt = Instance.new("ProximityPrompt")
+    prompt.Name = "MinePrompt"
+    prompt.ActionText = "채굴"
+    prompt.ObjectText = ore.Name
+    prompt.HoldDuration = 0.15
+    prompt.MaxActivationDistance = 12
+    prompt.RequiresLineOfSight = false
+    prompt.Parent = block
+    prompt.Triggered:Connect(function(player)
+        if not mineBlock(player, block, ore) or not block.Parent then return end
+        -- TriggerEnded는 손을 떼는 순간에만 온다. (PromptButtonHoldEnded는 홀드가 끝날 때도 온다)
+        local pressing = true
+        local conn = prompt.TriggerEnded:Connect(function(who)
+            if who == player then pressing = false end
+        end)
+        -- 버튼을 누르고 있는 동안 쿨다운마다 계속 캔다. 손을 떼거나 광물이 사라지면 멈춘다.
+        task.spawn(function()
+            while pressing do
+                if not block.Parent then break end
+                local holding = DataService.Get(player)
+                if not holding then break end
+                local cooldown = Config.mineCooldown(holding.RebirthShop and holding.RebirthShop.MiningSpeed or 0)
+                -- 서버 쿨다운 판정보다 살짝 길게 기다려 경계에서 타격이 거절되지 않게 한다.
+                task.wait(cooldown + 0.01)
+                if not pressing or not block.Parent or not mineBlock(player, block, ore) then break end
+            end
+            conn:Disconnect()
+        end)
+    end)
+    return block
+end
+
+-- 자동 채굴: 가까운 광물을 찾아 한 대씩 친다. 가방이 가득 차면 조용히 쉰다.
+local function findNearestOre(position, maxDistance)
+    local best, bestDistance = nil, maxDistance
+    local folders = {mineFolder}
+    for _, area in ipairs(mineAreas) do
+        folders[#folders + 1] = area.Folder
+    end
+    for _, folder in ipairs(folders) do
+        if folder then
+            for _, block in ipairs(folder:GetChildren()) do
+                if block:GetAttribute("OreId") and type(block:GetAttribute("Health")) == "number" then
+                    local distance = (block.Position - position).Magnitude
+                    if distance <= bestDistance then
+                        best, bestDistance = block, distance
+                    end
+                end
+            end
+        end
+    end
+    return best
+end
+
+local function tryAutoMine(player)
+    local d = DataService.Get(player)
+    if not d then return end
+    local level = d.RebirthShop.AutoMine or 0
+    if level < 1 then return end
+    local char = player.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    if not hrp or not char:FindFirstChild("StarterPickaxe") then return end
+    if not autoSellIfFull(player, d) and countOres(d) >= d.BagCapacity then return end
+    local maxDistance = miningReach(d)
+    local block = findNearestOre(hrp.Position, maxDistance)
+    if not block then return end
+    local ore = Config.oreById(block:GetAttribute("OreId"))
+    if ore then
+        mineBlock(player, block, ore)
+    end
+end
+
+local function startAutoMine(player)
+    task.spawn(function()
+        while player.Parent do
+            local d = DataService.Get(player)
+            local level = d and d.RebirthShop.AutoMine or 0
+            local interval = level > 0 and Config.autoMineInterval(level) or Config.AUTO_MINE_BASE_INTERVAL
+            task.wait(interval)
+            if player.Parent then
+                tryAutoMine(player)
+            end
+        end
+    end)
+end
+
+local function chooseOre(minDepth, maxDepth)
+    local pool, total = {}, 0
+    for _, ore in ipairs(Config.ORES) do
+        if ore.Depth >= minDepth and ore.Depth <= maxDepth then
+            pool[#pool + 1] = ore
+            total += ore.Chance
+        end
+    end
+    if total <= 0 then return Config.ORES[1] end
+    local roll = rng:NextNumber(0, total)
+    local sum = 0
+    for _, ore in ipairs(pool) do
+        sum += ore.Chance
+        if roll <= sum then
+            return ore
+        end
+    end
+    return pool[1]
+end
+
+-- 월드 ------------------------------------------------------
+
+local function makeBoard(parent, name, size, cf, face, bgColor, title, subtitle, accent)
+    local board = part(parent, name, size, cf, bgColor, Enum.Material.SmoothPlastic)
+    local gui = Instance.new("SurfaceGui")
+    gui.Name = "BoardGui"
+    gui.Face = face
+    gui.LightInfluence = 0
+    gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+    gui.PixelsPerStud = 50
+    gui.Parent = board
+    local titleLabel = Instance.new("TextLabel")
+    titleLabel.Name = "Title"
+    titleLabel.BackgroundTransparency = 1
+    titleLabel.Position = UDim2.fromScale(0.05, subtitle and 0.08 or 0)
+    titleLabel.Size = UDim2.fromScale(0.9, subtitle and 0.52 or 1)
+    titleLabel.Font = Enum.Font.GothamBlack
+    titleLabel.Text = title
+    titleLabel.TextColor3 = accent or Color3.fromRGB(230, 245, 255)
+    titleLabel.TextScaled = true
+    titleLabel.Parent = gui
+    if subtitle then
+        local sub = Instance.new("TextLabel")
+        sub.Name = "Subtitle"
+        sub.BackgroundTransparency = 1
+        sub.Position = UDim2.fromScale(0.05, 0.62)
+        sub.Size = UDim2.fromScale(0.9, 0.28)
+        sub.Font = Enum.Font.GothamMedium
+        sub.Text = subtitle
+        sub.TextColor3 = Color3.fromRGB(214, 226, 238)
+        sub.TextScaled = true
+        sub.Parent = gui
+    end
+end
+
+-- 발판을 처음 이용한 순간을 기억하고, 화면 버튼 잠금을 풀기 위해 상태를 보낸다.
+local function markStation(stationId, action)
+    return function(player)
+        local used = stationsUsed[player]
+        if not used then
+            used = {}
+            stationsUsed[player] = used
+        end
+        if not used[stationId] then
+            used[stationId] = true
+            sendState(player)
+        end
+        action(player)
+    end
+end
+
+local function makeStation(parent, cfg)
+    local pad = part(parent, cfg.name .. "Pad", Vector3.new(14, 0.6, 14),
+        CFrame.new(cfg.pos + Vector3.new(0, 0.3, 0)), cfg.padColor, Enum.Material.Neon)
+    -- 간판은 패드 북쪽 끝에 세우고, 글자는 스폰 쪽(+Z)을 바라보게 한다.
+    makeBoard(parent, cfg.name .. "Board", Vector3.new(14, 5, 0.6),
+        CFrame.new(cfg.pos + Vector3.new(0, 2.8, -6.7)), Enum.NormalId.Back,
+        Color3.fromRGB(15, 22, 31), cfg.title, cfg.subtitle, cfg.signColor)
+    local prompt = Instance.new("ProximityPrompt")
+    prompt.Name = "StationPrompt"
+    prompt.ActionText = cfg.promptAction
+    prompt.ObjectText = cfg.promptObject
+    prompt.HoldDuration = cfg.hold or 0
+    prompt.MaxActivationDistance = 10
+    prompt.RequiresLineOfSight = false
+    prompt.Parent = pad
+    prompt.Triggered:Connect(cfg.onTrigger)
+end
+
+local function teleportTo(player, position)
+    local char = player.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    if not hrp then return false end
+    hrp.CFrame = CFrame.new(position)
+    return true
+end
+
+-- 환생 횟수로 열리는 광산들. 같은 구조를 위치와 색만 바꿔 만든다.
+local AREA_DEFS = {
+    {
+        Id = "Deep", FolderName = "DeepMine", GateName = "DeepGate", Title = "심층 광산", Required = 1,
+        EnterMessage = "심층 광산에 들어왔습니다. 깊은 곳일수록 귀한 광물이 나옵니다.",
+        GatePos = Vector3.new(30, 0, 34), PadColor = Color3.fromRGB(70, 110, 190), SignColor = Color3.fromRGB(140, 200, 255),
+        Spawn = Vector3.new(0, 4, -374), FloorZ = -420, FloorLength = 120, ExitZ = -366,
+        FloorColor = Color3.fromRGB(24, 26, 34), WallColor = Color3.fromRGB(34, 38, 50), CeilingColor = Color3.fromRGB(28, 31, 42),
+        LampColor = Color3.fromRGB(130, 190, 255), LightColor = Color3.fromRGB(140, 190, 255),
+        LampStartZ = -382, LampCount = 5, LampStep = 22,
+        OreStartZ = -392, OreRows = 6, OreRowStep = 16, TierBase = 4, TierRowDiv = 2, MinDepth = 4,
+    },
+    {
+        Id = "Lava", FolderName = "LavaMine", GateName = "LavaGate", Title = "용암 광산", Required = 3,
+        EnterMessage = "용암 광산에 들어왔습니다. 뜨거운 광물이 기다립니다.",
+        GatePos = Vector3.new(-30, 0, 34), PadColor = Color3.fromRGB(196, 86, 52), SignColor = Color3.fromRGB(255, 160, 110),
+        Spawn = Vector3.new(0, 4, -600), FloorZ = -640, FloorLength = 110, ExitZ = -592,
+        FloorColor = Color3.fromRGB(30, 20, 18), WallColor = Color3.fromRGB(58, 40, 36), CeilingColor = Color3.fromRGB(40, 28, 26),
+        LampColor = Color3.fromRGB(255, 150, 90), LightColor = Color3.fromRGB(255, 140, 80),
+        LampStartZ = -606, LampCount = 4, LampStep = 22,
+        OreStartZ = -616, OreRows = 4, OreRowStep = 16, TierBase = 7, TierRowDiv = 2, MinDepth = 7,
+    },
+    {
+        Id = "Frost", FolderName = "FrostMine", GateName = "FrostGate", Title = "빙하 광산", Required = 5,
+        EnterMessage = "빙하 광산에 들어왔습니다. 차가운 별빛 광물이 기다립니다.",
+        GatePos = Vector3.new(0, 0, 43), PadColor = Color3.fromRGB(72, 150, 200), SignColor = Color3.fromRGB(170, 225, 255),
+        Spawn = Vector3.new(0, 4, -840), FloorZ = -880, FloorLength = 110, ExitZ = -832,
+        FloorColor = Color3.fromRGB(26, 32, 44), WallColor = Color3.fromRGB(46, 58, 78), CeilingColor = Color3.fromRGB(38, 46, 62),
+        LampColor = Color3.fromRGB(170, 220, 255), LightColor = Color3.fromRGB(160, 210, 255),
+        LampStartZ = -846, LampCount = 4, LampStep = 22,
+        OreStartZ = -856, OreRows = 4, OreRowStep = 16, TierBase = 9, TierRowDiv = 8, MinDepth = 9,
+    },
+}
+
+local function enterMineArea(player, area)
+    local d = DataService.Get(player)
+    if not d then return end
+    if d.Rebirths < area.Required then
+        notify(player, ("%s은 환생 %d회 후에 열립니다."):format(area.Title, area.Required))
+        return
+    end
+    -- 캐릭터가 없어 이동하지 못했으면 방문으로 세지 않는다.
+    if not teleportTo(player, area.Spawn) then return end
+    local message = area.EnterMessage
+    local reward = Config.MINE_FIRST_VISIT_REWARDS[area.Id]
+    if type(d.VisitedMines) ~= "table" then d.VisitedMines = {} end
+    if reward and not d.VisitedMines[area.Id] then
+        d.VisitedMines[area.Id] = true
+        d.Coins += reward
+        message = message .. ("\n첫 방문 보상! +%d 코인"):format(reward)
+        sendState(player)
+    end
+    notify(player, message)
+end
+
+local function makeGateStation(lobby, area)
+    makeStation(lobby, {
+        name = area.GateName, pos = area.GatePos, padColor = area.PadColor, signColor = area.SignColor,
+        title = area.Title, subtitle = ("환생 %d회 후 개방"):format(area.Required),
+        promptObject = area.Title, promptAction = "들어가기", hold = 0,
+        onTrigger = function(player) enterMineArea(player, area) end,
+    })
+end
+
+local function formatDuration(seconds)
+    local minutes = math.max(1, math.floor(seconds / 60))
+    if minutes >= 60 then
+        local hours = math.floor(minutes / 60)
+        local rest = minutes % 60
+        if rest > 0 then
+            return ("%d시간 %d분"):format(hours, rest)
+        end
+        return ("%d시간"):format(hours)
+    end
+    return ("%d분"):format(minutes)
+end
+
+-- 자리를 비운 동안의 보상을 준다. 받은 코인이 없으면 nil을 돌려준다.
+local function grantOfflineReward(player, d)
+    local now = os.time()
+    local lastSeen = d.LastSeen or 0
+    d.LastSeen = now
+    if lastSeen <= 0 then return nil end
+    local coins, seconds = Config.offlineReward(now - lastSeen, d.Rebirths, d.RebirthShop and d.RebirthShop.OfflineGain or 0)
+    if coins <= 0 then return nil end
+    d.Coins += coins
+    return ("오프라인 보상! %s 동안 +%d 코인"):format(formatDuration(seconds), coins)
+end
+
+local function createWorld()
+    local old = Workspace:FindFirstChild("DeepMineWorld")
+    if old then old:Destroy() end
+    local world = Instance.new("Folder")
+    world.Name = "DeepMineWorld"
+    world.Parent = Workspace
+
+    local lobby = Instance.new("Folder")
+    lobby.Name = "Lobby"
+    lobby.Parent = world
+
+    -- 바닥: 로비(z -22..50)와 광산(z -22..-202)이 y=0 높이로 이어진다.
+    part(lobby, "LobbyFloor", Vector3.new(90, 2, 72), CFrame.new(0, -1, 14), Color3.fromRGB(44, 55, 68), Enum.Material.Slate)
+    part(lobby, "LobbyWallWest", Vector3.new(2, 10, 72), CFrame.new(-46, 5, 14), Color3.fromRGB(52, 63, 76), Enum.Material.Rock)
+    part(lobby, "LobbyWallEast", Vector3.new(2, 10, 72), CFrame.new(46, 5, 14), Color3.fromRGB(52, 63, 76), Enum.Material.Rock)
+    part(lobby, "LobbyWallSouth", Vector3.new(94, 10, 2), CFrame.new(0, 5, 51), Color3.fromRGB(52, 63, 76), Enum.Material.Rock)
+
+    -- 입구로 이어지는 바닥 표시등
+    for _, side in ipairs({-1, 1}) do
+        part(lobby, "PathLight", Vector3.new(0.5, 0.1, 38), CFrame.new(side * 4, 0.05, -1), Color3.fromRGB(80, 200, 240), Enum.Material.Neon)
+    end
+    -- 첫 목표(광물 캐기) 때 빛 기둥이 서는 자리
+    part(lobby, "MineBeacon", Vector3.new(7.5, 0.12, 2), CFrame.new(0, 0.06, -15), Color3.fromRGB(80, 200, 240), Enum.Material.Neon)
+
+    -- 스폰
+    part(lobby, "SpawnPlatform", Vector3.new(16, 0.4, 16), CFrame.new(0, 0.2, 28), Color3.fromRGB(60, 92, 110), Enum.Material.Metal)
+    local spawn = Instance.new("SpawnLocation")
+    spawn.Name = "MainSpawn"
+    spawn.Size = Vector3.new(8, 0.6, 8)
+    spawn.CFrame = CFrame.new(0, 0.7, 28)
+    spawn.Anchored = true
+    spawn.Neutral = true
+    spawn.Duration = 0
+    spawn.TopSurface = Enum.SurfaceType.Smooth
+    spawn.Color = Color3.fromRGB(90, 200, 235)
+    spawn.Material = Enum.Material.Neon
+    spawn.Parent = lobby
+
+    -- 광산 입구 간판
+    makeBoard(lobby, "TitleBoard", Vector3.new(36, 7, 1), CFrame.new(0, 14, -21.4), Enum.NormalId.Back,
+        Color3.fromRGB(13, 20, 29), "DEEP MINE", "광물을 캐고, 팔고, 환생하세요!", Color3.fromRGB(120, 222, 255))
+    part(lobby, "GatePillarLeft", Vector3.new(1, 10.5, 1), CFrame.new(-18.5, 5.25, -21.4), Color3.fromRGB(70, 190, 230), Enum.Material.Neon)
+    part(lobby, "GatePillarRight", Vector3.new(1, 10.5, 1), CFrame.new(18.5, 5.25, -21.4), Color3.fromRGB(70, 190, 230), Enum.Material.Neon)
+
+    -- 로비 시설
+    makeStation(lobby, {
+        name = "Sell", pos = Vector3.new(-27, 0, 12), padColor = Color3.fromRGB(47, 157, 115),
+        signColor = Color3.fromRGB(110, 235, 175), title = "판매소", subtitle = "광물을 코인으로",
+        promptObject = "판매소", promptAction = "광물 판매", hold = 0, onTrigger = markStation("Sell", sell),
+    })
+    makeStation(lobby, {
+        name = "Pickaxe", pos = Vector3.new(27, 0, 12), padColor = Color3.fromRGB(204, 151, 58),
+        signColor = Color3.fromRGB(255, 210, 110), title = "곡괭이 강화", subtitle = "공격력 강화",
+        promptObject = "곡괭이 강화", promptAction = "강화하기", hold = 0, onTrigger = markStation("Pickaxe", upgradePickaxe),
+    })
+    makeStation(lobby, {
+        name = "Bag", pos = Vector3.new(27, 0, -8), padColor = Color3.fromRGB(58, 132, 204),
+        signColor = Color3.fromRGB(120, 195, 255), title = "가방 강화", subtitle = "최대 칸 수 확장",
+        promptObject = "가방 강화", promptAction = "강화하기", hold = 0, onTrigger = markStation("Bag", upgradeBag),
+    })
+    makeStation(lobby, {
+        name = "Rebirth", pos = Vector3.new(-27, 0, -8), padColor = Color3.fromRGB(156, 84, 204),
+        signColor = Color3.fromRGB(215, 150, 255), title = "환생", subtitle = "가치 +25%, 처음부터",
+        promptObject = "환생", promptAction = "환생하기 (길게 누르기)", hold = 1.2, onTrigger = rebirth,
+    })
+    for _, area in ipairs(AREA_DEFS) do
+        makeGateStation(lobby, area)
+    end
+
+    -- 광산
+    mineFolder = Instance.new("Folder")
+    mineFolder.Name = "Mine"
+    mineFolder.Parent = world
+    part(mineFolder, "MineFloor", Vector3.new(90, 2, 180), CFrame.new(0, -1, -112), Color3.fromRGB(33, 37, 44), Enum.Material.Basalt)
+    part(mineFolder, "MineWallWest", Vector3.new(2, 34, 180), CFrame.new(-46, 15.5, -112), Color3.fromRGB(48, 53, 62), Enum.Material.Rock)
+    part(mineFolder, "MineWallEast", Vector3.new(2, 34, 180), CFrame.new(46, 15.5, -112), Color3.fromRGB(48, 53, 62), Enum.Material.Rock)
+    part(mineFolder, "MineCeiling", Vector3.new(94, 3, 180), CFrame.new(0, 33.5, -112), Color3.fromRGB(38, 42, 50), Enum.Material.Rock)
+    part(mineFolder, "MineBackWall", Vector3.new(94, 34, 2), CFrame.new(0, 15.5, -203), Color3.fromRGB(48, 53, 62), Enum.Material.Rock)
+
+    -- 천장 조명
+    for i = 0, 8 do
+        local z = -30 - i * 20
+        local lamp = part(mineFolder, "MineLamp", Vector3.new(2.5, 0.5, 9), CFrame.new(0, 31.75, z), Color3.fromRGB(255, 226, 170), Enum.Material.Neon)
+        local light = Instance.new("PointLight")
+        light.Color = Color3.fromRGB(255, 214, 150)
+        light.Brightness = 1.5
+        light.Range = 46
+        light.Shadows = false
+        light.Parent = lamp
+    end
+
+    -- 광석: 8줄 x 7개, 뒤로 갈수록(깊을수록) 좋은 광석이 나온다.
+    for row = 0, 7 do
+        local tier = math.floor(row / 2)
+        local z = -40 - row * 20
+        for col = -3, 3 do
+            local ore = chooseOre(0, tier)
+            createOre(ore, Vector3.new(col * 11, 3, z))
+        end
+    end
+
+    -- 환생 횟수에 따라 열리는 광산들
+    mineAreas = {}
+    areaByFolder = {}
+    for _, area in ipairs(AREA_DEFS) do
+        local folder = Instance.new("Folder")
+        folder.Name = area.FolderName
+        folder.Parent = world
+        local prefix = area.Id
+        local half = area.FloorLength / 2
+        local frontEdge = area.FloorZ + half
+        local backEdge = area.FloorZ - half
+        part(folder, prefix .. "Floor", Vector3.new(70, 2, area.FloorLength), CFrame.new(0, -1, area.FloorZ), area.FloorColor, Enum.Material.Basalt)
+        part(folder, prefix .. "WallWest", Vector3.new(2, 26, area.FloorLength), CFrame.new(-36, 12, area.FloorZ), area.WallColor, Enum.Material.Rock)
+        part(folder, prefix .. "WallEast", Vector3.new(2, 26, area.FloorLength), CFrame.new(36, 12, area.FloorZ), area.WallColor, Enum.Material.Rock)
+        part(folder, prefix .. "Ceiling", Vector3.new(74, 3, area.FloorLength), CFrame.new(0, 25.5, area.FloorZ), area.CeilingColor, Enum.Material.Rock)
+        part(folder, prefix .. "BackWall", Vector3.new(74, 26, 2), CFrame.new(0, 12, backEdge - 1), area.WallColor, Enum.Material.Rock)
+        part(folder, prefix .. "FrontWall", Vector3.new(74, 26, 2), CFrame.new(0, 12, frontEdge - 1), area.WallColor, Enum.Material.Rock)
+        for i = 0, area.LampCount - 1 do
+            local z = area.LampStartZ - i * area.LampStep
+            local lamp = part(folder, prefix .. "Lamp", Vector3.new(2.5, 0.5, 8), CFrame.new(0, 23.75, z), area.LampColor, Enum.Material.Neon)
+            local light = Instance.new("PointLight")
+            light.Color = area.LightColor
+            light.Brightness = 1.8
+            light.Range = 48
+            light.Shadows = false
+            light.Parent = lamp
+        end
+        local exitPad = part(folder, prefix .. "ExitPad", Vector3.new(12, 0.6, 12), CFrame.new(0, 0.3, area.ExitZ), Color3.fromRGB(80, 180, 235), Enum.Material.Neon)
+        local exitPrompt = Instance.new("ProximityPrompt")
+        exitPrompt.Name = prefix .. "ExitPrompt"
+        exitPrompt.ActionText = "나가기"
+        exitPrompt.ObjectText = "로비"
+        exitPrompt.HoldDuration = 0
+        exitPrompt.MaxActivationDistance = 12
+        exitPrompt.RequiresLineOfSight = false
+        exitPrompt.Parent = exitPad
+        exitPrompt.Triggered:Connect(function(player)
+            teleportTo(player, LOBBY_SPAWN_POS)
+            notify(player, "로비로 돌아왔습니다.")
+        end)
+        for row = 0, area.OreRows - 1 do
+            local tier = area.TierBase + math.floor(row / area.TierRowDiv)
+            local z = area.OreStartZ - row * area.OreRowStep
+            for col = -2, 2 do
+                createOre(chooseOre(area.MinDepth, tier), Vector3.new(col * 12, 3, z), folder)
+            end
+        end
+        mineAreas[#mineAreas + 1] = {Def = area, Folder = folder}
+        areaByFolder[folder] = area
+    end
+end
+
+-- 접속/이벤트 ------------------------------------------------
+
+local function onPlayer(player)
+    sessionStart[player] = os.clock()
+    local isSessionOnly = DataService.Load(player)
+    -- 불러오는 동안 플레이어가 나갔으면 데이터를 정리하고 끝낸다.
+    if not player.Parent then
+        DataService.Release(player)
+        clearPlayerRuntime(player)
+        return
+    end
+    local d = DataService.Get(player)
+    local offlineMsg = nil
+    if d then
+        offlineMsg = grantOfflineReward(player, d)
+    end
+    local ls = Instance.new("Folder")
+    ls.Name = "leaderstats"
+    ls.Parent = player
+    local coins = Instance.new("IntValue")
+    coins.Name = "코인"
+    coins.Parent = ls
+    local rebirths = Instance.new("IntValue")
+    rebirths.Name = "환생"
+    rebirths.Parent = ls
+
+    sendState(player)
+    if isSessionOnly then
+        task.delay(1.5, function()
+            if player.Parent then
+                notify(player, "저장 서버에 연결하지 못해 이번 플레이 내용은 저장되지 않습니다.")
+            end
+        end)
+    end
+    if offlineMsg then
+        task.delay(3.4, function()
+            if player.Parent then
+                notify(player, offlineMsg)
+            end
+        end)
+    end
+    startAutoMine(player)
+    player.CharacterAdded:Connect(function()
+        task.wait(0.6)
+        setupCharacter(player)
+    end)
+    task.delay(1, setupCharacter, player)
+end
+
+Remotes.MineRequest.OnServerEvent:Connect(function(player, block)
+    if typeof(block) ~= "Instance" or not block:IsA("BasePart") then return end
+    if not DataService.Get(player) then return end
+    local folder = block.Parent
+    if folder ~= mineFolder and areaByFolder[folder] == nil then return end
+    local ore = Config.oreById(block:GetAttribute("OreId"))
+    if ore then
+        mineBlock(player, block, ore)
+    end
+end)
+Remotes.SellRequest.OnServerEvent:Connect(sell)
+-- 설정 변경은 기존 StateRequest를 함께 쓴다. 값이 boolean일 때만 받는다.
+Remotes.StateRequest.OnServerEvent:Connect(function(player, action, payload)
+    if action == "Settings" then
+        local d = DataService.Get(player)
+        if d and type(payload) == "table" then
+            if type(payload.SoundMuted) == "boolean" then d.SoundMuted = payload.SoundMuted end
+            if type(payload.EffectsReduced) == "boolean" then d.EffectsReduced = payload.EffectsReduced end
+        end
+    end
+    sendState(player)
+end)
+Remotes.UpgradeRequest.OnServerEvent:Connect(upgradePickaxe)
+Remotes.BagUpgradeRequest.OnServerEvent:Connect(upgradeBag)
+Remotes.ShopRequest.OnServerEvent:Connect(buyShopUpgrade)
+Remotes.DailyRequest.OnServerEvent:Connect(claimDaily)
+
+Players.PlayerAdded:Connect(onPlayer)
+Players.PlayerRemoving:Connect(function(player)
+    DataService.Release(player)
+    clearPlayerRuntime(player)
+end)
+
+createWorld()
+for _, p in ipairs(Players:GetPlayers()) do
+    task.spawn(onPlayer, p)
+end
+DataService.StartAutosave()
+
+game:BindToClose(function()
+    local pending = 0
+    for _, p in ipairs(Players:GetPlayers()) do
+        pending += 1
+        task.spawn(function()
+            DataService.Save(p)
+            pending -= 1
+        end)
+    end
+    local start = os.clock()
+    while pending > 0 and os.clock() - start < 25 do
+        task.wait(0.1)
+    end
+end)

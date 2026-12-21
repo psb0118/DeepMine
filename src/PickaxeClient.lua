@@ -1,0 +1,306 @@
+-- Deep Mine: 곡괭이 클라이언트 (스윙, 타격/파괴 효과, 강화 단계 색상)
+local tool = script.Parent
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local Debris = game:GetService("Debris")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Config = require(ReplicatedStorage:WaitForChild("Modules"):WaitForChild("GameConfig"))
+
+local player = Players.LocalPlayer
+local remotes = ReplicatedStorage:WaitForChild("Remotes")
+local remote = remotes:WaitForChild("MineRequest")
+local oreBroken = remotes:WaitForChild("OreBroken")
+
+-- 설정 패널에서 바꾸는 값. 플레이어 속성으로 두어 이 스크립트와 HUD가 함께 읽는다.
+local function soundMuted()
+    return player:GetAttribute("SoundMuted") == true
+end
+local function effectsReduced()
+    return player:GetAttribute("EffectsReduced") == true
+end
+
+local mouse
+local busy = false
+local originalGrip = tool.Grip
+local visualsMade = false
+local swingTween, resetTween
+local headParts = {}
+
+local function cancelSwingTweens()
+    if swingTween then swingTween:Cancel() end
+    if resetTween then resetTween:Cancel() end
+end
+
+-- 공격력에 따른 곡괭이 머리 색/재질
+local HEAD_TIERS = {
+    {Power = 1, Color = Color3.fromRGB(167, 184, 199), Material = Enum.Material.Metal},
+    {Power = 3, Color = Color3.fromRGB(226, 140, 82),  Material = Enum.Material.Metal},
+    {Power = 5, Color = Color3.fromRGB(255, 205, 80),  Material = Enum.Material.Metal},
+    {Power = 8, Color = Color3.fromRGB(110, 230, 255), Material = Enum.Material.Neon},
+}
+
+local function oreColor(oreId)
+    local ore = Config.oreById(oreId)
+    return ore and ore.Color or Color3.fromRGB(210, 232, 255)
+end
+
+local function applyPowerVisual(power)
+    power = tonumber(power) or 1
+    local tier = HEAD_TIERS[1]
+    for _, t in ipairs(HEAD_TIERS) do
+        if power >= t.Power then
+            tier = t
+        end
+    end
+    for _, p in ipairs(headParts) do
+        if p and p.Parent then
+            p.Color = tier.Color
+            p.Material = tier.Material
+        end
+    end
+end
+
+local function weldPart(handle, name, size, offset, color, material, shape)
+    local part = Instance.new(shape or "Part")
+    part.Name = name
+    part.Size = size
+    part.Color = color
+    part.Material = material
+    part.CanCollide = false
+    part.CanTouch = false
+    part.CanQuery = false
+    part.Massless = true
+    part.Anchored = false
+    part.CFrame = handle.CFrame * offset
+    part.Parent = tool
+
+    local weld = Instance.new("WeldConstraint")
+    weld.Part0 = handle
+    weld.Part1 = part
+    weld.Parent = part
+    return part
+end
+
+local function buildPickaxe()
+    if visualsMade then return end
+    local handle = tool:FindFirstChild("Handle")
+    if not handle then return end
+    visualsMade = true
+
+    handle.Color = Color3.fromRGB(116, 72, 39)
+    handle.Material = Enum.Material.Wood
+    handle.Size = Vector3.new(0.32, 3.1, 0.32)
+
+    local steel = Color3.fromRGB(167, 184, 199)
+    local darkSteel = Color3.fromRGB(83, 101, 119)
+    local head = weldPart(handle, "PickaxeHead", Vector3.new(2.15, 0.38, 0.48),
+        CFrame.new(0, 1.35, 0), steel, Enum.Material.Metal)
+    local leftBeak = weldPart(handle, "LeftBeak", Vector3.new(0.62, 0.32, 0.42),
+        CFrame.new(-1.28, 1.35, 0) * CFrame.Angles(0, 0, math.rad(-18)),
+        darkSteel, Enum.Material.Metal, "WedgePart")
+    local rightBeak = weldPart(handle, "RightBeak", Vector3.new(0.62, 0.32, 0.42),
+        CFrame.new(1.28, 1.35, 0) * CFrame.Angles(0, 0, math.rad(18)),
+        darkSteel, Enum.Material.Metal, "WedgePart")
+    weldPart(handle, "PowerCore", Vector3.new(0.42, 0.42, 0.56),
+        CFrame.new(0, 1.35, 0), Color3.fromRGB(120, 225, 255), Enum.Material.Neon)
+    weldPart(handle, "GripBand", Vector3.new(0.38, 0.18, 0.38),
+        CFrame.new(0, -0.92, 0), Color3.fromRGB(65, 47, 36), Enum.Material.Metal)
+
+    headParts = {head, leftBeak, rightBeak}
+    applyPowerVisual(tool:GetAttribute("Power"))
+    tool:GetAttributeChangedSignal("Power"):Connect(function()
+        applyPowerVisual(tool:GetAttribute("Power"))
+    end)
+end
+
+local function playSound(parent, soundId, volume, pitch)
+    if soundMuted() then return end
+    local s = Instance.new("Sound")
+    s.SoundId = soundId
+    s.Volume = volume or 0.5
+    s.PlaybackSpeed = pitch or 1
+    s.Parent = parent
+    s:Play()
+    Debris:AddItem(s, 4)
+end
+
+local function makeBurst(parent, color, count, lifetime, speed, sizeStart, sizeEnd)
+    local attachment = Instance.new("Attachment")
+    attachment.Parent = parent
+
+    local particles = Instance.new("ParticleEmitter")
+    particles.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+    particles.Color = ColorSequence.new(color)
+    particles.Lifetime = NumberRange.new(lifetime * 0.75, lifetime)
+    particles.Speed = NumberRange.new(speed * 0.65, speed)
+    particles.SpreadAngle = Vector2.new(180, 180)
+    particles.Rate = 0
+    particles.LightEmission = 0.45
+    particles.Size = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, sizeStart),
+        NumberSequenceKeypoint.new(1, sizeEnd)
+    })
+    particles.Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 0.08),
+        NumberSequenceKeypoint.new(1, 1)
+    })
+    particles.Parent = attachment
+    particles:Emit(count)
+    Debris:AddItem(attachment, lifetime + 0.25)
+end
+
+local function impact(target)
+    if not target or not target:IsA("BasePart") then return end
+    local oreId = target:GetAttribute("OreId")
+    playSound(target, "rbxasset://sounds/snap.mp3", 0.4, 0.85 + math.random() * 0.25)
+    if effectsReduced() then return end
+    makeBurst(target, oreColor(oreId), 9, 0.28, 6, 0.22, 0.04)
+
+    local light = Instance.new("PointLight")
+    light.Color = oreColor(oreId)
+    light.Brightness = 1.4
+    light.Range = 8
+    light.Parent = target
+    TweenService:Create(light, TweenInfo.new(0.16), {Brightness = 0}):Play()
+    Debris:AddItem(light, 0.2)
+end
+
+-- 광물을 캤을 때 위로 떠오르며 사라지는 "+1 돌" 글자
+local function floatText(parent, text, color)
+    local gui = Instance.new("BillboardGui")
+    gui.Name = "FloatText"
+    gui.Size = UDim2.fromOffset(180, 36)
+    gui.StudsOffset = Vector3.new(0, 3.4, 0)
+    gui.LightInfluence = 0
+    gui.Parent = parent
+    local label = Instance.new("TextLabel")
+    label.BackgroundTransparency = 1
+    label.Size = UDim2.fromScale(1, 1)
+    label.Font = Enum.Font.GothamBlack
+    label.Text = text
+    label.TextSize = 26
+    label.TextColor3 = color
+    label.TextStrokeTransparency = 0.2
+    label.TextStrokeColor3 = Color3.fromRGB(10, 15, 22)
+    label.Parent = gui
+    TweenService:Create(gui, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+        {StudsOffset = Vector3.new(0, 8.4, 0)}):Play()
+    TweenService:Create(label, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+        {TextTransparency = 1, TextStrokeTransparency = 1}):Play()
+    Debris:AddItem(gui, 1.0)
+end
+
+local function breakEffect(oreId, position, count)
+    if typeof(position) ~= "Vector3" then return end
+    count = math.max(1, math.floor(tonumber(count) or 1))
+
+    -- 각 클라이언트에서만 보이는 임시 효과 지점
+    local anchor = Instance.new("Part")
+    anchor.Name = "LocalOreBreakEffect"
+    anchor.Size = Vector3.new(0.2, 0.2, 0.2)
+    anchor.CFrame = CFrame.new(position)
+    anchor.Anchored = true
+    anchor.Transparency = 1
+    anchor.CanCollide = false
+    anchor.CanTouch = false
+    anchor.CanQuery = false
+    anchor.Parent = workspace
+
+    local color = oreColor(oreId)
+    playSound(anchor, "rbxasset://sounds/electronicpingshort.wav", 0.55, oreId == "Crystal" and 0.7 or 0.9)
+    local ore = Config.oreById(oreId)
+    floatText(anchor, ("+%d %s"):format(count, ore and ore.Name or oreId), color)
+    if not effectsReduced() then
+        makeBurst(anchor, color, oreId == "Crystal" and 34 or 24, 0.7, 13, 0.42, 0.03)
+
+        local sphere = Instance.new("Part")
+        sphere.Name = "LocalOreBreakFlash"
+        sphere.Shape = Enum.PartType.Ball
+        sphere.Size = Vector3.new(1, 1, 1)
+        sphere.CFrame = CFrame.new(position)
+        sphere.Anchored = true
+        sphere.Material = Enum.Material.Neon
+        sphere.Color = color
+        sphere.Transparency = 0.22
+        sphere.CanCollide = false
+        sphere.CanTouch = false
+        sphere.CanQuery = false
+        sphere.Parent = workspace
+
+        local tween = TweenService:Create(
+            sphere,
+            TweenInfo.new(0.24, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+            {Size = Vector3.new(7, 7, 7), Transparency = 1}
+        )
+        tween:Play()
+        Debris:AddItem(sphere, 0.3)
+    end
+    Debris:AddItem(anchor, 1.1)
+end
+
+oreBroken.OnClientEvent:Connect(breakEffect)
+
+local function swing()
+    if busy then return end
+    busy = true
+    cancelSwingTweens()
+    swingTween = TweenService:Create(
+        tool,
+        TweenInfo.new(0.10, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+        {Grip = originalGrip * CFrame.Angles(math.rad(-38), 0, math.rad(22))}
+    )
+    resetTween = TweenService:Create(
+        tool,
+        TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+        {Grip = originalGrip}
+    )
+    swingTween:Play()
+    swingTween.Completed:Once(function()
+        resetTween:Play()
+    end)
+    -- 휘두름 애니메이션(0.10 + 0.14초)이 끝난 뒤 잠금을 풀어 겹침을 막는다.
+    task.delay(0.24, function()
+        busy = false
+    end)
+end
+
+tool.Equipped:Connect(function(currentMouse)
+    mouse = currentMouse
+    buildPickaxe()
+end)
+
+tool.Activated:Connect(function()
+    if busy then return end
+    local target = mouse and mouse.Target
+    if target and target:GetAttribute("OreId") then
+        impact(target)
+        remote:FireServer(target)
+    end
+    swing()
+end)
+
+tool.Unequipped:Connect(function()
+    mouse = nil
+    cancelSwingTweens()
+    busy = false
+    tool.Grip = originalGrip
+end)
+
+-- 모바일/키보드로 광석의 ProximityPrompt("채굴")를 눌렀을 때도 같은 연출을 보여 준다.
+-- (서버 판정은 프롬프트가 직접 처리하므로 여기서는 연출만 담당)
+local function hookPrompt(inst)
+    if not inst:IsA("ProximityPrompt") or inst.Name ~= "MinePrompt" then return end
+    inst.Triggered:Connect(function(who)
+        if who ~= player then return end
+        local block = inst.Parent
+        if block and block:IsA("BasePart") then
+            impact(block)
+            swing()
+        end
+    end)
+end
+
+for _, d in ipairs(workspace:GetDescendants()) do
+    hookPrompt(d)
+end
+workspace.DescendantAdded:Connect(hookPrompt)

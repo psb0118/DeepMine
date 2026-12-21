@@ -1,0 +1,285 @@
+-- Deep Mine: 게임 설정 (서버와 클라이언트가 함께 읽는 모듈)
+local Config = {}
+
+Config.DATASTORE_NAME = "DeepMine_PlayerData_V2"
+Config.DATA_VERSION = 4
+Config.AUTOSAVE_SECONDS = 60
+Config.MAX_MINE_DISTANCE = 28
+Config.MINE_COOLDOWN = 0.3
+Config.ORE_RESPAWN_SECONDS = 8
+
+-- 오프라인 보상: 자리를 비운 시간만큼 코인을 준다. (5분부터, 최대 4시간)
+Config.OFFLINE_MIN_SECONDS = 300
+Config.OFFLINE_MAX_SECONDS = 4 * 60 * 60
+Config.OFFLINE_BASE_PER_MINUTE = 2
+Config.OFFLINE_PER_REBIRTH = 3
+
+-- 환생: 1회마다 광물 가치 +25%, 비용은 1500 + 1500 * 환생 횟수
+Config.REBIRTH_VALUE_BONUS = 0.25
+Config.REBIRTH_BASE_COST = 1500
+Config.REBIRTH_COST_STEP = 1500
+
+-- 환생 상점: 환생 코인으로 사는 영구 혜택 (레벨당 효과)
+Config.BASE_WALK_SPEED = 16
+Config.SHOP_SPEED_PER_LEVEL = 2      -- 걷는 속도(스터드/초) +2
+Config.SHOP_VALUE_PER_LEVEL = 0.05   -- 광물 가치 +5%p
+Config.SHOP_LUCK_PER_LEVEL = 0.10    -- 광물을 깰 때 추가 광물이 나올 확률 +10%p
+Config.SHOP_REACH_PER_LEVEL = 3      -- 채굴할 수 있는 거리(스터드) +3
+Config.SHOP_REBIRTH_BONUS_PER_LEVEL = 1 -- 환생할 때 받는 환생 코인 +1
+Config.AUTO_MINE_BASE_INTERVAL = 3   -- 자동 채굴 간격(초). 단계마다 1초씩 짧아진다.
+Config.AUTO_MINE_INTERVAL_STEP = 1
+Config.MINE_COOLDOWN_MIN = 0.15      -- 곡괭이 속도 혜택을 최대로 올려도 이보다 짧아지지 않는다.
+Config.SHOP_MINE_COOLDOWN_PER_LEVEL = 0.03 -- 곡괭이 속도: 단계마다 채굴 간격 -0.03초
+Config.SHOP_OFFLINE_PER_LEVEL = 0.20       -- 오프라인 보상: 단계마다 +20%
+
+-- 광산을 처음 들어갈 때 한 번만 주는 코인
+Config.MINE_FIRST_VISIT_REWARDS = {
+    Deep = 500,
+    Lava = 3000,
+    Frost = 12000,
+}
+
+Config.ORES = {
+    {Id = "Stone",    Name = "돌",     Value = 2,    Health = 3,  Chance = 62, Depth = 0, DiscoverReward = 10,   Color = Color3.fromRGB(105, 112, 122), Material = Enum.Material.Slate},
+    {Id = "Copper",   Name = "구리",   Value = 8,    Health = 5,  Chance = 22, Depth = 0, DiscoverReward = 25,   Color = Color3.fromRGB(190, 112, 68),  Material = Enum.Material.Metal},
+    {Id = "Iron",     Name = "철",     Value = 18,   Health = 8,  Chance = 11, Depth = 1, DiscoverReward = 60,   Color = Color3.fromRGB(155, 165, 177), Material = Enum.Material.Metal},
+    {Id = "Gold",     Name = "금",     Value = 55,   Health = 12, Chance = 4,  Depth = 2, DiscoverReward = 150,  Color = Color3.fromRGB(255, 196, 54),  Material = Enum.Material.Metal},
+    {Id = "Crystal",  Name = "수정",   Value = 160,  Health = 18, Chance = 1,  Depth = 3, DiscoverReward = 400,  Color = Color3.fromRGB(93, 220, 255),  Material = Enum.Material.Neon},
+    {Id = "Obsidian", Name = "흑요석", Value = 420,  Health = 24, Chance = 20, Depth = 4, DiscoverReward = 300,  Color = Color3.fromRGB(120, 85, 165),  Material = Enum.Material.Slate},
+    {Id = "Ruby",     Name = "루비",   Value = 900,  Health = 32, Chance = 12, Depth = 5, DiscoverReward = 600,  Color = Color3.fromRGB(225, 55, 85),   Material = Enum.Material.Neon},
+    {Id = "Diamond",  Name = "다이아", Value = 2000,  Health = 46, Chance = 6,  Depth = 6, DiscoverReward = 1500, Color = Color3.fromRGB(150, 235, 255), Material = Enum.Material.Neon},
+    {Id = "Magma",    Name = "용암석", Value = 3000,  Health = 40, Chance = 30, Depth = 7, DiscoverReward = 1500, Color = Color3.fromRGB(255, 120, 70),  Material = Enum.Material.Neon},
+    {Id = "Prism",    Name = "프리즘", Value = 7000,  Health = 55, Chance = 10, Depth = 8, DiscoverReward = 3000, Color = Color3.fromRGB(190, 255, 240), Material = Enum.Material.Neon},
+    {Id = "Sapphire", Name = "사파이어", Value = 16000, Health = 70, Chance = 25, Depth = 9, DiscoverReward = 5000, Color = Color3.fromRGB(80, 140, 255),  Material = Enum.Material.Neon},
+    {Id = "StarStone", Name = "별빛석", Value = 40000, Health = 90, Chance = 6,  Depth = 9, DiscoverReward = 8000, Color = Color3.fromRGB(255, 245, 190), Material = Enum.Material.Neon},
+}
+
+-- 처음 하는 플레이어를 위한 안내 목표 (순서대로 하나씩 완료)
+-- Target: 빛 기둥을 세울 로비 파트 이름
+Config.QUESTS = {
+    {Id = "Mine",    Target = "MineBeacon", Text = "광물 3개 캐기",       Hint = "빛 기둥을 따라가 광물을 채굴하세요", Count = 3, Reward = 60},
+    {Id = "Sell",    Target = "SellPad",    Text = "판매소에서 광물 팔기", Hint = "초록색 판매소 발판을 이용하세요",   Count = 1, Reward = 100},
+    {Id = "Pickaxe", Target = "PickaxePad", Text = "곡괭이 강화하기",      Hint = "노란색 곡괭이 강화 발판을 이용하세요",     Count = 1, Reward = 200},
+    {Id = "Bag",     Target = "BagPad",     Text = "가방 강화하기",        Hint = "파란색 가방 발판을 이용하세요",     Count = 1, Reward = 300},
+    {Id = "Rebirth", Target = "RebirthPad", Text = "환생하기",             Hint = "보라색 환생 발판에서 길게 누르세요",   Count = 1, Reward = 2000},
+}
+
+-- 안내 목표를 모두 마친 뒤에는 이 목표들이 순서대로 계속 이어진다.
+Config.REPEAT_QUESTS = {
+    {Id = "Mine", Target = "MineBeacon", Text = "광물 10개 캐기",   Hint = "빛 기둥을 따라가 광물을 채굴하세요", Count = 10, Reward = 120},
+    {Id = "Sell", Target = "SellPad",    Text = "광물 10개 판매하기", Hint = "초록색 판매소 발판을 이용하세요",   Count = 10, Reward = 160},
+    {Id = "Mine", Target = "MineBeacon", Text = "광물 20개 캐기",   Hint = "빛 기둥을 따라가 광물을 채굴하세요", Count = 20, Reward = 260},
+    {Id = "Sell", Target = "SellPad",    Text = "광물 20개 판매하기", Hint = "초록색 판매소 발판을 이용하세요",   Count = 20, Reward = 340},
+    {Id = "Pickaxe", Target = "PickaxePad", Text = "곡괭이 또는 가방 강화하기", Hint = "노란색 곡괭이 강화 발판이나 퀵 버튼을 이용하세요", AlsoIds = {Bag = true}, Count = 1, Reward = 450},
+    {Id = "Rebirth", Target = "RebirthPad", Text = "환생하기", Hint = "보라색 환생 발판에서 길게 누르세요", Count = 1, Reward = 800},
+}
+
+Config.REBIRTH_SHOP = {
+    {Id = "Speed",    Name = "이동 속도", MaxLevel = 5, BaseCost = 1, CostStep = 1},
+    {Id = "Value",    Name = "광물 가치", MaxLevel = 5, BaseCost = 1, CostStep = 1},
+    {Id = "Luck",     Name = "행운",      MaxLevel = 5, BaseCost = 2, CostStep = 1},
+    {Id = "AutoSell", Name = "자동 판매", MaxLevel = 1, BaseCost = 5, CostStep = 0},
+    {Id = "AutoMine", Name = "자동 채굴", MaxLevel = 3, BaseCost = 8, CostStep = 6},
+    {Id = "Reach",    Name = "채굴 거리", MaxLevel = 5, BaseCost = 3, CostStep = 2},
+    {Id = "RebirthGain", Name = "환생 보상", MaxLevel = 5, BaseCost = 4, CostStep = 3},
+    {Id = "MiningSpeed", Name = "곡괭이 속도", MaxLevel = 5, BaseCost = 2, CostStep = 2},
+    {Id = "OfflineGain", Name = "오프라인", MaxLevel = 5, BaseCost = 2, CostStep = 1},
+}
+
+-- 업적: 조건을 채우면 보상을 한 번만 자동으로 받는다. Stat은 진행도를 세는 값이다.
+Config.ACHIEVEMENTS = {
+    {Id = "FirstMine",  Name = "첫 채굴",     Text = "광물 1개 캐기",           Stat = "Mined",       Goal = 1,   Reward = 20},
+    {Id = "Sell10",     Name = "판매 시작",   Text = "광물 10개 판매하기",          Stat = "Sold",        Goal = 10,  Reward = 80},
+    {Id = "Mine100",    Name = "베테랑 광부", Text = "광물 100개 캐기",         Stat = "Mined",       Goal = 100, Reward = 300},
+    {Id = "PickaxeMax", Name = "곡괭이 장인", Text = "곡괭이 최고 강화",        Stat = "Power",       Goal = 8,   Reward = 400},
+    {Id = "BagMax",     Name = "가방 장인",   Text = "가방 최고 강화",          Stat = "BagCapacity", Goal = 200, Reward = 400},
+    {Id = "Rebirth1",   Name = "첫 환생",     Text = "환생 1회 하기",           Stat = "Rebirths",    Goal = 1,   Reward = 200},
+    {Id = "Shop1",      Name = "상점 단골",   Text = "환생 상점에서 혜택 구매하기", Stat = "ShopLevels",  Goal = 1,   Reward = 100},
+    {Id = "Sell100",    Name = "판매 달인",   Text = "광물 100개 판매하기",     Stat = "Sold",        Goal = 100, Reward = 600},
+    {Id = "Rebirth3",   Name = "환생 베테랑", Text = "환생 3회 하기",           Stat = "Rebirths",    Goal = 3,   Reward = 1000},
+    {Id = "AllOres",    Name = "광물 박사",   Text = "광물 12종 모두 발견하기", Stat = "Discoveries", Goal = #Config.ORES, Reward = 3000},
+}
+
+-- 일일 보상: 한국 시간 자정이 지나면 다시 받는다. 연속 출석(최대 7일)과 환생 횟수에 따라 커진다.
+Config.DAILY_REWARD = 100
+Config.DAILY_STREAK_BONUS = 50
+Config.DAILY_STREAK_CAP = 7
+Config.DAILY_REBIRTH_BONUS = 100
+Config.DAILY_DAY_OFFSET = 9 * 60 * 60
+
+function Config.defaultRebirthShop()
+    local levels = {}
+    for _, item in ipairs(Config.REBIRTH_SHOP) do
+        levels[item.Id] = 0
+    end
+    return levels
+end
+
+function Config.defaultStats()
+    return { Mined = 0, Sold = 0 }
+end
+
+Config.DEFAULT_DATA = {
+    Version = Config.DATA_VERSION,
+    Coins = 0, PickaxePower = 1, BagCapacity = 30, Ores = {}, Rebirths = 0,
+    RebirthCoins = 0, RebirthShop = Config.defaultRebirthShop(),
+    Stats = Config.defaultStats(), Achievements = {}, Discoveries = {}, LastDaily = 0, DailyStreak = 0,
+    QuestStep = 1, QuestProgress = 0, RepeatStep = 1, RepeatProgress = 0, LastSeen = 0,
+    SoundMuted = false, EffectsReduced = false, VisitedMines = {},
+}
+
+Config.PICKAXE_UPGRADES = {
+    {Power = 2, Cost = 50},
+    {Power = 3, Cost = 150},
+    {Power = 5, Cost = 400},
+    {Power = 8, Cost = 1000},
+}
+
+Config.BAG_UPGRADES = {
+    {Capacity = 50,  Cost = 100},
+    {Capacity = 80,  Cost = 400},
+    {Capacity = 120, Cost = 1200},
+    {Capacity = 200, Cost = 3500},
+}
+
+function Config.oreById(id)
+    for _, ore in ipairs(Config.ORES) do
+        if ore.Id == id then
+            return ore
+        end
+    end
+    return nil
+end
+
+-- 광물 count개를 팔 때 받는 코인 (반올림). 서버의 판매 금액과 화면의 가방 목록이 같은 계산을 쓴다.
+function Config.stackValue(ore, count, mult)
+    return math.floor(ore.Value * count * mult + 0.5)
+end
+
+function Config.maxPickaxePower()
+    local best = 1
+    for _, upgrade in ipairs(Config.PICKAXE_UPGRADES) do
+        if upgrade.Power > best then
+            best = upgrade.Power
+        end
+    end
+    return best
+end
+
+function Config.rebirthCost(rebirths)
+    return Config.REBIRTH_BASE_COST + Config.REBIRTH_COST_STEP * rebirths
+end
+
+function Config.shopItemById(id)
+    for _, item in ipairs(Config.REBIRTH_SHOP) do
+        if item.Id == id then
+            return item
+        end
+    end
+    return nil
+end
+
+-- 지금 level단계일 때 다음 단계를 사는 데 드는 환생 코인
+function Config.shopCost(item, level)
+    return item.BaseCost + item.CostStep * level
+end
+
+function Config.shopEffectText(id, level)
+    if id == "Speed" then
+        return ("걷는 속도 +%d"):format(Config.SHOP_SPEED_PER_LEVEL * level)
+    elseif id == "Value" then
+        return ("광물 가치 +%d%%"):format(math.floor(Config.SHOP_VALUE_PER_LEVEL * 100 * level + 0.5))
+    elseif id == "Luck" then
+        return ("추가 광물 확률 %d%%"):format(math.floor(Config.SHOP_LUCK_PER_LEVEL * 100 * level + 0.5))
+    elseif id == "AutoSell" then
+        return "가방이 가득 차면 자동 판매"
+    elseif id == "AutoMine" then
+        return ("%d초마다 주변 광물을 자동으로 캡니다"):format(Config.autoMineInterval(level))
+    elseif id == "Reach" then
+        return ("채굴 거리 +%d"):format(Config.SHOP_REACH_PER_LEVEL * level)
+    elseif id == "RebirthGain" then
+        return ("환생 코인 +%d개"):format(Config.SHOP_REBIRTH_BONUS_PER_LEVEL * level)
+    elseif id == "MiningSpeed" then
+        return ("채굴 간격 %.2f초"):format(Config.mineCooldown(level))
+    elseif id == "OfflineGain" then
+        return ("오프라인 보상 +%d%%"):format(math.floor(Config.SHOP_OFFLINE_PER_LEVEL * 100 * level + 0.5))
+    end
+    return ""
+end
+
+-- 곡괭이 속도 혜택 단계에서 두 타격 사이의 최소 간격(초)
+function Config.mineCooldown(level)
+    level = tonumber(level)
+    if level == nil or level ~= level then level = 0 end
+    level = math.max(0, math.floor(level))
+    return math.max(Config.MINE_COOLDOWN_MIN, Config.MINE_COOLDOWN - Config.SHOP_MINE_COOLDOWN_PER_LEVEL * level)
+end
+
+function Config.luckChance(level)
+    return Config.SHOP_LUCK_PER_LEVEL * level
+end
+
+-- 자동 채굴 간격(초). 0단계여도 안내 문구용으로 1단계 간격을 돌려준다.
+function Config.autoMineInterval(level)
+    level = math.max(1, math.floor(tonumber(level) or 1))
+    return math.max(1, Config.AUTO_MINE_BASE_INTERVAL - Config.AUTO_MINE_INTERVAL_STEP * (level - 1))
+end
+
+-- 자리를 비운 시간(초)으로 오프라인 보상 코인을 계산한다. 보상과 계산에 쓴 시간(초)을 돌려준다.
+-- shopLevel은 오프라인 혜택 단계다. 비우면 0단계로 계산한다.
+function Config.offlineReward(elapsedSeconds, rebirths, shopLevel)
+    local seconds = math.clamp(tonumber(elapsedSeconds) or 0, 0, Config.OFFLINE_MAX_SECONDS)
+    if seconds ~= seconds then seconds = 0 end
+    if seconds < Config.OFFLINE_MIN_SECONDS then return 0, 0 end
+    local reb = tonumber(rebirths)
+    if reb == nil or reb ~= reb then reb = 0 end
+    local perMinute = Config.OFFLINE_BASE_PER_MINUTE + Config.OFFLINE_PER_REBIRTH * math.max(0, math.floor(reb))
+    local sl = tonumber(shopLevel)
+    if sl == nil or sl ~= sl then sl = 0 end
+    local bonus = 1 + Config.SHOP_OFFLINE_PER_LEVEL * math.max(0, math.floor(sl))
+    local coins = math.floor(math.floor(seconds / 60) * perMinute * bonus + 0.5)
+    if coins ~= coins then coins = 0 end
+    return coins, seconds
+end
+
+-- 일일 보상: 연속 출석 일수(1~7일로 계산)와 환생 횟수에 따라 커진다.
+function Config.dailyReward(streak, rebirths)
+    local days = math.clamp(math.floor(tonumber(streak) or 1), 1, Config.DAILY_STREAK_CAP)
+    return Config.DAILY_REWARD + Config.DAILY_STREAK_BONUS * (days - 1) + Config.DAILY_REBIRTH_BONUS * math.max(0, math.floor(rebirths or 0))
+end
+
+-- 업적 진행도: 지금 데이터에서 센 값
+function Config.achievementProgress(d, achievement)
+    local stat = achievement.Stat
+    if stat == "Mined" or stat == "Sold" then
+        return (d.Stats and d.Stats[stat]) or 0
+    elseif stat == "Power" then
+        return d.PickaxePower or 0
+    elseif stat == "BagCapacity" then
+        return d.BagCapacity or 0
+    elseif stat == "Rebirths" then
+        return d.Rebirths or 0
+    elseif stat == "ShopLevels" then
+        local total = 0
+        for _, item in ipairs(Config.REBIRTH_SHOP) do
+            total += (d.RebirthShop and tonumber(d.RebirthShop[item.Id])) or 0
+        end
+        return total
+    elseif stat == "Discoveries" then
+        local count = 0
+        for _, ore in ipairs(Config.ORES) do
+            if d.Discoveries and d.Discoveries[ore.Id] then
+                count += 1
+            end
+        end
+        return count
+    end
+    return 0
+end
+
+-- 한국 시간 기준 날짜 번호 (자정마다 1씩 오른다)
+function Config.dayNumber(timestamp)
+    return math.floor((timestamp + Config.DAILY_DAY_OFFSET) / 86400)
+end
+
+return Config

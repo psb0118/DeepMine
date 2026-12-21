@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""Rebuild DeepMine_PC_Mobile_Ore_Effects.rbxlx from src/*.lua.
+
+The existing .rbxlx is used as the template: every Script/ModuleScript/LocalScript
+with a matching Name gets its Source replaced, and all other objects stay as they are.
+"""
+import os
+import tempfile
+import xml.etree.ElementTree as ET
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+SRC = os.path.join(ROOT, "src")
+OUTPUT = os.path.join(ROOT, "DeepMine_PC_Mobile_Ore_Effects.rbxlx")
+
+SCRIPTS = {
+    "GameConfig": "ModuleScript",
+    "DataService": "ModuleScript",
+    "Main": "Script",
+    "PickaxeClient": "LocalScript",
+    "Client": "LocalScript",
+}
+REMOTES = [
+    "MineRequest", "SellRequest", "UpgradeRequest", "BagUpgradeRequest", "ShopRequest",
+    "DailyRequest", "StateUpdate", "Notify", "OreBroken", "StateRequest",
+]
+
+
+def read_sources():
+    sources = {}
+    for name in SCRIPTS:
+        with open(os.path.join(SRC, name + ".lua"), encoding="utf-8") as f:
+            sources[name] = f.read()
+    return sources
+
+
+def collect_scripts(root):
+    """Return ({name: (class, source_text)}, {remote_name: count}) from a parsed place."""
+    scripts = {}
+    remotes = {}
+    for item in root.iter("Item"):
+        props = item.find("Properties")
+        if props is None:
+            continue
+        name = props.findtext("string[@name='Name']")
+        if item.get("class") == "RemoteEvent":
+            remotes[name] = remotes.get(name, 0) + 1
+        src = props.find("ProtectedString[@name='Source']")
+        if name in SCRIPTS and src is not None:
+            scripts[name] = (item.get("class"), src.text or "")
+    return scripts, remotes
+
+
+def main():
+    sources = read_sources()
+    tree = ET.parse(OUTPUT)
+    root = tree.getroot()
+    scripts, remotes = collect_scripts(root)
+
+    missing = [name for name in SCRIPTS if name not in scripts]
+    if missing:
+        raise SystemExit("missing scripts in template: %s" % ", ".join(missing))
+    for name, expected_class in SCRIPTS.items():
+        actual_class = scripts[name][0]
+        if actual_class != expected_class:
+            raise SystemExit("class mismatch for %s: %s (expected %s)" % (name, actual_class, expected_class))
+
+    for name in REMOTES:
+        count = remotes.get(name, 0)
+        if count != 1:
+            raise SystemExit("RemoteEvent %s must exist once (found %d)" % (name, count))
+    unexpected = sorted(set(remotes) - set(REMOTES))
+    if unexpected:
+        raise SystemExit("unexpected RemoteEvent in template: %s" % ", ".join(unexpected))
+
+    count = 0
+    for item in root.iter("Item"):
+        props = item.find("Properties")
+        if props is None:
+            continue
+        name = props.findtext("string[@name='Name']")
+        src = props.find("ProtectedString[@name='Source']")
+        if name in SCRIPTS and src is not None:
+            src.text = sources[name]
+            count += 1
+    if count != len(SCRIPTS):
+        raise SystemExit("expected to replace %d scripts, replaced %d" % (len(SCRIPTS), count))
+
+    ET.indent(tree, space="  ")
+    fd, tmp_path = tempfile.mkstemp(prefix=".build-", suffix=".rbxlx", dir=ROOT)
+    os.close(fd)
+    try:
+        tree.write(tmp_path, encoding="utf-8", xml_declaration=True)
+        # Read the written file back and verify scripts, sources and remotes.
+        written_scripts, written_remotes = collect_scripts(ET.parse(tmp_path).getroot())
+        for name, expected_class in SCRIPTS.items():
+            if written_scripts.get(name) != (expected_class, sources[name]):
+                raise SystemExit("verification failed for script %s" % name)
+        if written_remotes != remotes:
+            raise SystemExit("RemoteEvent set changed while writing")
+        os.replace(tmp_path, OUTPUT)
+    finally:
+        if os.path.exists(tmp_path):
+            os.remove(tmp_path)
+
+    print("wrote %s (%d bytes)" % (OUTPUT, os.path.getsize(OUTPUT)))
+    print("scripts:", ", ".join("%s=%s" % (k, v) for k, v in SCRIPTS.items()))
+    print("remotes (%d): %s" % (len(written_remotes), ", ".join(REMOTES)))
+
+
+if __name__ == "__main__":
+    main()
