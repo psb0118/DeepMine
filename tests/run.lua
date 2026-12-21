@@ -778,6 +778,19 @@ Config.MINE_TREASURES = {
     Frost = {Id = "Frost", Name = "빙하 보물상자", Reward = 20000},
 }
 
+-- 광산별 목표: 그 광산에서 지정한 광물을 정해진 수만큼 캐면 한 번만 보상을 준다.
+-- MINE_GOAL_AREAS는 화면에 보여 주는 순서다.
+Config.MINE_GOAL_AREAS = {
+    {Id = "Deep",  Title = "심층 광산", Required = 1},
+    {Id = "Lava",  Title = "용암 광산", Required = 3},
+    {Id = "Frost", Title = "빙하 광산", Required = 5},
+}
+Config.MINE_GOALS = {
+    Deep  = {{Id = "DeepRuby",  Text = "루비 5개 캐기",    OreId = "Ruby",     Count = 5, Reward = 3000}},
+    Lava  = {{Id = "LavaPrism", Text = "프리즘 3개 캐기", OreId = "Prism",    Count = 3, Reward = 10000}},
+    Frost = {{Id = "FrostStar", Text = "별빛석 2개 캐기", OreId = "StarStone", Count = 2, Reward = 30000}},
+}
+
 Config.ORES = {
     {Id = "Stone",    Name = "돌",     Value = 2,    Health = 3,  Chance = 62, Depth = 0, DiscoverReward = 10,   Color = Color3.fromRGB(105, 112, 122), Material = Enum.Material.Slate},
     {Id = "Copper",   Name = "구리",   Value = 8,    Health = 5,  Chance = 22, Depth = 0, DiscoverReward = 25,   Color = Color3.fromRGB(190, 112, 68),  Material = Enum.Material.Metal},
@@ -875,7 +888,7 @@ Config.DEFAULT_DATA = {
     Stats = Config.defaultStats(), Achievements = {}, Discoveries = {}, LastDaily = 0, DailyStreak = 0,
     QuestStep = 1, QuestProgress = 0, RepeatStep = 1, RepeatProgress = 0, LastSeen = 0,
     SoundMuted = false, EffectsReduced = false, VisitedMines = {}, TutorialStep = 0,
-    FoundTreasures = {},
+    FoundTreasures = {}, MineGoals = {},
 }
 
 Config.PICKAXE_UPGRADES = {
@@ -1064,7 +1077,7 @@ local function defaults()
         QuestStep = d.QuestStep, QuestProgress = d.QuestProgress,
         RepeatStep = d.RepeatStep, RepeatProgress = d.RepeatProgress, LastSeen = 0,
         SoundMuted = d.SoundMuted == true, EffectsReduced = d.EffectsReduced == true, VisitedMines = {},
-        TutorialStep = 0, FoundTreasures = {},
+        TutorialStep = 0, FoundTreasures = {}, MineGoals = {},
     }
 end
 
@@ -1121,6 +1134,18 @@ local function sanitize(raw)
         for areaId in pairs(Config.MINE_TREASURES) do
             if raw.FoundTreasures[areaId] then
                 d.FoundTreasures[areaId] = true
+            end
+        end
+    end
+    if type(raw.MineGoals) == "table" then
+        for _, goals in pairs(Config.MINE_GOALS) do
+            for _, goal in ipairs(goals) do
+                local n = math.floor(tonumber(raw.MineGoals[goal.Id]) or 0)
+                if n ~= n then n = 0 end
+                n = math.clamp(n, 0, goal.Count)
+                if n > 0 then
+                    d.MineGoals[goal.Id] = n
+                end
             end
         end
     end
@@ -1441,6 +1466,35 @@ local function advanceQuest(player, questId, amount)
     return ("반복 목표 완료! %s (+%d 코인)"):format(repeatQuest.Text, repeatQuest.Reward)
 end
 
+-- 광산 목표: 그 광산에서 지정한 광물을 캔 만큼 진행도가 오른다. 다 채우면 보상을 한 번만 준다.
+local function advanceMineGoal(player, areaId, oreId, amount)
+    local d = DataService.Get(player)
+    if not d or type(areaId) ~= "string" then return nil end
+    local goals = Config.MINE_GOALS[areaId]
+    if not goals then return nil end
+    if type(d.MineGoals) ~= "table" then d.MineGoals = {} end
+    local step = math.max(1, math.floor(amount or 1))
+    for _, goal in ipairs(goals) do
+        if goal.OreId == oreId then
+            local progress = math.clamp(math.floor(tonumber(d.MineGoals[goal.Id]) or 0), 0, goal.Count)
+            if progress < goal.Count then
+                progress = math.min(goal.Count, progress + step)
+                d.MineGoals[goal.Id] = progress
+                if progress >= goal.Count then
+                    d.Coins += goal.Reward
+                    local areaInfo
+                    for _, info in ipairs(Config.MINE_GOAL_AREAS) do
+                        if info.Id == areaId then areaInfo = info break end
+                    end
+                    local title = areaInfo and areaInfo.Title or areaId
+                    return ("광산 목표 완료! %s: %s (+%d 코인)"):format(title, goal.Text, goal.Reward)
+                end
+            end
+        end
+    end
+    return nil
+end
+
 -- 조건을 채운 업적에 보상을 준다. 새로 받은 업적의 알림 문구를 돌려준다.
 local function checkAchievements(d)
     local messages = {}
@@ -1502,6 +1556,7 @@ local function sendState(player)
         },
         TutorialStep = d.TutorialStep or 0,
         FoundTreasures = d.FoundTreasures or {},
+        MineGoals = d.MineGoals or {},
     })
     local ls = player:FindFirstChild("leaderstats")
     if ls then
@@ -1775,9 +1830,14 @@ local function mineBlock(player, block, ore)
             discoveryMsg = ("도감 등록! %s (+%d 코인)"):format(ore.Name, reward)
         end
         -- 서버가 파괴를 확정한 뒤에만 모든 클라이언트에 연출을 보낸다.
+        local goalMsg = area and advanceMineGoal(player, area.Id, ore.Id, gained) or nil
+        local actionMsg = discoveryMsg
+        if goalMsg then
+            actionMsg = discoveryMsg and (discoveryMsg .. "\n" .. goalMsg) or goalMsg
+        end
         Remotes.OreBroken:FireAllClients(ore.Id, pos, gained)
         block:Destroy()
-        notifyAction(player, discoveryMsg, "Mine", gained)
+        notifyAction(player, actionMsg, "Mine", gained)
         if not autoSellIfFull(player, d) then
             sendState(player)
         end
@@ -2549,7 +2609,8 @@ local ACHIEVEMENTS_PANEL_HEIGHT = 40 + #Config.ACHIEVEMENTS * 46 + 6
 local COLLECTION_COLUMNS = 2
 local COLLECTION_PANEL_WIDTH = 420
 local COLLECTION_PANEL_HEIGHT = 52 + math.ceil(#Config.ORES / COLLECTION_COLUMNS) * 44 + 10
-local HUD_REQUIRED_HEIGHT = 16 + math.max(SHOP_PANEL_HEIGHT, ACHIEVEMENTS_PANEL_HEIGHT, COLLECTION_PANEL_HEIGHT)
+local MINE_GOALS_PANEL_HEIGHT = 40 + #Config.MINE_GOAL_AREAS * 70 + 10
+local HUD_REQUIRED_HEIGHT = 16 + math.max(SHOP_PANEL_HEIGHT, ACHIEVEMENTS_PANEL_HEIGHT, COLLECTION_PANEL_HEIGHT, MINE_GOALS_PANEL_HEIGHT)
 local function updateHudScale()
     local camera = workspace.CurrentCamera
     local viewport = camera and camera.ViewportSize
@@ -2761,7 +2822,7 @@ corner(barFill, 4)
 
 -- 버튼 ------------------------------------------------------
 
-local shopPanel, achievementsPanel, collectionPanel, settingsPanel -- 아래에서 만든다. 버튼이 여닫는다.
+local shopPanel, achievementsPanel, collectionPanel, settingsPanel, mineGoalsPanel -- 아래에서 만든다. 버튼이 여닫는다.
 local showToast -- 아래에서 만든다. 버튼이 안내를 띄운다.
 
 -- 한 번에 하나의 패널만 연다. 같은 버튼을 다시 누르면 닫힌다.
@@ -2771,6 +2832,7 @@ local function togglePanel(target)
     achievementsPanel.Visible = false
     collectionPanel.Visible = false
     settingsPanel.Visible = false
+    mineGoalsPanel.Visible = false
     target.Visible = show
 end
 
@@ -2778,7 +2840,7 @@ local buttons = Instance.new("Frame")
 buttons.Name = "Buttons"
 buttons.BackgroundTransparency = 1
 buttons.Position = UDim2.fromOffset(12, 186)
-buttons.Size = UDim2.fromOffset(272, 88)
+buttons.Size = UDim2.fromOffset(272, 136)
 buttons.Parent = hudRoot
 
 local function makeButton(name, text, x, y, topColor, bottomColor)
@@ -2804,6 +2866,7 @@ local bagBtn = makeButton("Bag", "가방", 186, 0, Color3.fromRGB(68, 144, 220),
 local dailyBtn = makeButton("Daily", "일일 보상", 186, 48, Color3.fromRGB(220, 148, 52), Color3.fromRGB(148, 92, 28))
 local shopBtn = makeButton("ShopBtn", "상점", 0, 48, Color3.fromRGB(152, 98, 208), Color3.fromRGB(92, 54, 146))
 local achievementsBtn = makeButton("AchievementsBtn", "업적", 93, 48, Color3.fromRGB(68, 154, 176), Color3.fromRGB(38, 100, 120))
+local mineGoalsBtn = makeButton("MineGoalsBtn", "광산 목표", 93, 96, Color3.fromRGB(226, 122, 80), Color3.fromRGB(150, 72, 44))
 
 shopBtn.Activated:Connect(function()
     playClick()
@@ -2813,6 +2876,11 @@ end)
 achievementsBtn.Activated:Connect(function()
     playClick()
     togglePanel(achievementsPanel)
+end)
+
+mineGoalsBtn.Activated:Connect(function()
+    playClick()
+    togglePanel(mineGoalsPanel)
 end)
 
 dailyBtn.Activated:Connect(function()
@@ -3157,6 +3225,85 @@ end
 
 updateAchievements({})
 
+-- 광산 목표 패널: 광산별 목표 진행도와 보상 --------------------
+
+mineGoalsPanel = makePopupPanel("MineGoalsPanel", 320, MINE_GOALS_PANEL_HEIGHT)
+
+label(mineGoalsPanel, "Title", "광산 목표", UDim2.fromOffset(14, 8), UDim2.fromOffset(120, 20), 15, ACCENT, Enum.Font.SourceSansBold)
+local mineGoalsCountLabel = label(mineGoalsPanel, "Count", ("0 / %d"):format(#Config.MINE_GOAL_AREAS), UDim2.fromOffset(140, 10), UDim2.fromOffset(112, 18), 12, MUTED, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
+
+makeCloseButton(mineGoalsPanel, 262)
+
+local mineGoalRows = {}
+for i, info in ipairs(Config.MINE_GOAL_AREAS) do
+    local row = Instance.new("Frame")
+    row.Name = info.Id
+    row.BackgroundColor3 = PANEL_ROW
+    row.BackgroundTransparency = 0.35
+    row.Position = UDim2.fromOffset(14, 40 + (i - 1) * 70)
+    row.Size = UDim2.fromOffset(292, 62)
+    row.Parent = mineGoalsPanel
+    corner(row, 8)
+
+    local goal = Config.MINE_GOALS[info.Id] and Config.MINE_GOALS[info.Id][1]
+    label(row, "Name", info.Title, UDim2.fromOffset(10, 4), UDim2.fromOffset(130, 18), 13, TEXT_COLOR, Enum.Font.SourceSansBold)
+    label(row, "Reward", goal and ("+%d 코인"):format(goal.Reward) or "", UDim2.fromOffset(160, 4), UDim2.fromOffset(122, 18), 11, GOLD, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
+    label(row, "Goal", goal and goal.Text or "", UDim2.fromOffset(10, 23), UDim2.fromOffset(190, 16), 11, MUTED, Enum.Font.SourceSans)
+    local progress = label(row, "Progress", "", UDim2.fromOffset(190, 23), UDim2.fromOffset(92, 16), 11, ACCENT, Enum.Font.SourceSansBold, Enum.TextXAlignment.Right)
+
+    local barBg = Instance.new("Frame")
+    barBg.Name = "BarBg"
+    barBg.Position = UDim2.fromOffset(10, 46)
+    barBg.Size = UDim2.fromOffset(272, 7)
+    barBg.BackgroundColor3 = Color3.fromRGB(54, 48, 42)
+    barBg.BorderSizePixel = 0
+    barBg.Parent = row
+    corner(barBg, 4)
+
+    local barFill = Instance.new("Frame")
+    barFill.Name = "BarFill"
+    barFill.Size = UDim2.fromScale(0, 1)
+    barFill.BackgroundColor3 = ACCENT
+    barFill.BorderSizePixel = 0
+    barFill.Parent = barBg
+    corner(barFill, 4)
+
+    mineGoalRows[info.Id] = { Progress = progress, BarFill = barFill, Goal = goal }
+end
+
+local function updateMineGoals(state)
+    local saved = (state and state.MineGoals) or {}
+    local rebirths = math.floor((state and state.Rebirths) or 0)
+    local doneCount = 0
+    for _, info in ipairs(Config.MINE_GOAL_AREAS) do
+        local row = mineGoalRows[info.Id]
+        local goal = row.Goal
+        if goal then
+            local progress = math.clamp(math.floor(tonumber(saved[goal.Id]) or 0), 0, goal.Count)
+            if progress >= goal.Count then doneCount += 1 end
+            if rebirths < info.Required then
+                row.Progress.Text = ("환생 %d회 후"):format(info.Required)
+                row.Progress.TextColor3 = MUTED
+                row.BarFill.Size = UDim2.fromScale(0, 1)
+                row.BarFill.BackgroundColor3 = MUTED
+            elseif progress >= goal.Count then
+                row.Progress.Text = "완료"
+                row.Progress.TextColor3 = GREEN
+                row.BarFill.Size = UDim2.fromScale(1, 1)
+                row.BarFill.BackgroundColor3 = GREEN
+            else
+                row.Progress.Text = ("%d / %d"):format(progress, goal.Count)
+                row.Progress.TextColor3 = ACCENT
+                row.BarFill.Size = UDim2.fromScale(math.clamp(progress / goal.Count, 0, 1), 1)
+                row.BarFill.BackgroundColor3 = ACCENT
+            end
+        end
+    end
+    mineGoalsCountLabel.Text = ("%d / %d"):format(doneCount, #Config.MINE_GOAL_AREAS)
+end
+
+updateMineGoals({})
+
 -- 광물 도감 패널: 처음 캔 광물을 기록하고 보상을 준다 ---------------
 
 collectionPanel = makePopupPanel("CollectionPanel", COLLECTION_PANEL_WIDTH, COLLECTION_PANEL_HEIGHT)
@@ -3349,6 +3496,7 @@ local function updateStatus(state)
     rebirthLabel.Text = ("환생 %d회 · 광물 가치 +%d%%"):format(math.floor(state.Rebirths or 0), bonus)
     updateShop(state)
     updateAchievements(state)
+    updateMineGoals(state)
     updateCollection(state)
     updateActionButtons(state)
     applySettingsFromState(state.Settings)
@@ -3993,6 +4141,30 @@ local function testConfig()
         "treasure progress counts found treasures")
     eq(Config.achievementProgress({}, explorer), 0, "treasure progress starts at zero")
     eq(next(Config.DEFAULT_DATA.FoundTreasures), nil, "DEFAULT_DATA starts with no found treasures")
+    eq(#Config.MINE_GOAL_AREAS, 3, "three mine goal areas")
+    local deepGoal = Config.MINE_GOALS.Deep[1]
+    local lavaGoal = Config.MINE_GOALS.Lava[1]
+    local frostGoal = Config.MINE_GOALS.Frost[1]
+    eq(deepGoal.Id, "DeepRuby", "deep goal id")
+    eq(deepGoal.OreId, "Ruby", "deep goal ore")
+    eq(deepGoal.Count, 5, "deep goal count")
+    eq(deepGoal.Reward, 3000, "deep goal reward")
+    eq(deepGoal.Text, "루비 5개 캐기", "deep goal text")
+    eq(lavaGoal.Id, "LavaPrism", "lava goal id")
+    eq(lavaGoal.OreId, "Prism", "lava goal ore")
+    eq(lavaGoal.Count, 3, "lava goal count")
+    eq(lavaGoal.Reward, 10000, "lava goal reward")
+    eq(frostGoal.Id, "FrostStar", "frost goal id")
+    eq(frostGoal.OreId, "StarStone", "frost goal ore")
+    eq(frostGoal.Count, 2, "frost goal count")
+    eq(frostGoal.Reward, 30000, "frost goal reward")
+    check(Config.oreById(deepGoal.OreId) and Config.oreById(lavaGoal.OreId) and Config.oreById(frostGoal.OreId),
+        "mine goal ores exist")
+    eq(Config.MINE_GOAL_AREAS[1].Title, "심층 광산", "deep goal area title")
+    eq(Config.MINE_GOAL_AREAS[1].Required, 1, "deep goal unlock rebirth")
+    eq(Config.MINE_GOAL_AREAS[2].Required, 3, "lava goal unlock rebirth")
+    eq(Config.MINE_GOAL_AREAS[3].Required, 5, "frost goal unlock rebirth")
+    eq(next(Config.DEFAULT_DATA.MineGoals), nil, "DEFAULT_DATA starts with no mine goals")
 
     eq(Config.OFFLINE_MIN_SECONDS, 300, "offline minimum")
     eq(Config.OFFLINE_MAX_SECONDS, 14400, "offline maximum 4 hours")
@@ -4095,6 +4267,7 @@ local function testDataService()
     eq(d.EffectsReduced, false, "old save effects reduced default")
     eq(next(d.VisitedMines), nil, "old save starts with no visited mines")
     eq(next(d.FoundTreasures), nil, "old save starts with no found treasures")
+    eq(next(d.MineGoals), nil, "old save starts with no mine goals")
     eq(M.store.getByKey["u_42"], 1, "table save does not read backup")
     eq(M.store.getByKey["u_42_backup"], nil, "table save skips backup read")
 
@@ -4123,6 +4296,7 @@ local function testDataService()
         SoundMuted = true, EffectsReduced = "yes",
         VisitedMines = {Deep = true, Lava = 1, Frost = false, Fake = true},
         FoundTreasures = {Deep = true, Lava = 1, Frost = false, Fake = true},
+        MineGoals = {DeepRuby = 3, LavaPrism = 99, FrostStar = "bad", Fake = 4},
     }
     local p46 = M.addPlayer("Disc", 46)
     eq(DS.Load(p46), false, "discovery save loads")
@@ -4144,6 +4318,10 @@ local function testDataService()
     eq(d46.FoundTreasures.Lava, true, "truthy found treasure normalized")
     eq(d46.FoundTreasures.Frost, nil, "false found treasure dropped")
     eq(d46.FoundTreasures.Fake, nil, "unknown found treasure dropped")
+    eq(d46.MineGoals.DeepRuby, 3, "mine goal progress kept")
+    eq(d46.MineGoals.LavaPrism, 3, "mine goal progress clamped to count")
+    eq(d46.MineGoals.FrostStar, nil, "bad mine goal progress dropped")
+    eq(d46.MineGoals.Fake, nil, "unknown mine goal dropped")
 
     -- fresh player: main nil, backup nil
     local p47 = M.addPlayer("Fresh", 47)
@@ -4161,6 +4339,7 @@ local function testDataService()
     eq(d47.EffectsReduced, false, "fresh defaults effects reduced")
     eq(next(d47.VisitedMines), nil, "fresh defaults no visited mines")
     eq(next(d47.FoundTreasures), nil, "fresh defaults no found treasures")
+    eq(next(d47.MineGoals), nil, "fresh defaults no mine goals")
 
     -- junk main falls back to backup
     M.store.data["u_45"] = "junk"
@@ -4221,6 +4400,7 @@ local function testDataService()
     d52.EffectsReduced = true
     d52.VisitedMines.Deep = true
     d52.FoundTreasures.Deep = true
+    d52.MineGoals.DeepRuby = 4
     M.time = 1800000500
     eq(DS.Save(p52), true, "first save succeeds")
     eq(M.store.data["u_52"].Coins, 100, "main save has new coins")
@@ -4228,6 +4408,7 @@ local function testDataService()
     eq(M.store.data["u_52"].EffectsReduced, true, "main save has effects reduced")
     eq(M.store.data["u_52"].VisitedMines.Deep, true, "main save has visited mines")
     eq(M.store.data["u_52"].FoundTreasures.Deep, true, "main save has found treasures")
+    eq(M.store.data["u_52"].MineGoals.DeepRuby, 4, "main save has mine goal progress")
     eq(M.store.data["u_52"].LastSeen, 1800000500, "save records last seen time")
     eq(M.store.data["u_52_backup"].Coins, 50, "backup keeps previous save")
     eq(M.store.data["u_52_backup"].Version, 3, "backup keeps previous save version")
@@ -4244,6 +4425,7 @@ local function testDataService()
     -- fresh player save has no backup yet
     eq(DS.Save(p47), true, "fresh player saves")
     eq(M.store.data["u_47"].Version, 4, "saved version 4")
+    eq(next(M.store.data["u_47"].MineGoals), nil, "fresh save has empty mine goals")
     eq(M.store.saveByKey["u_47"], 1, "fresh player main write once")
     eq(M.store.saveByKey["u_47_backup"], nil, "fresh player has no backup write")
 
@@ -5082,7 +5264,8 @@ local function testClient()
     local achievementsPanel = hud:FindFirstChild("AchievementsPanel")
     local collectionPanel = hud:FindFirstChild("CollectionPanel")
     local settingsPanel = hud:FindFirstChild("SettingsPanel")
-    check(status and buttons and bagPanel and shopPanel and achievementsPanel and collectionPanel and settingsPanel,
+    local mineGoalsPanel = hud:FindFirstChild("MineGoalsPanel")
+    check(status and buttons and bagPanel and shopPanel and achievementsPanel and collectionPanel and settingsPanel and mineGoalsPanel,
         "all HUD panels exist")
     local function sendState()
         M.remote("StateRequest").OnServerEvent:Fire(C)
@@ -5197,6 +5380,49 @@ local function testClient()
     eq(explorerRow:FindFirstChild("Progress").Text, "0 / 3", "explorer progress starts at zero")
     achievementsPanel:FindFirstChild("Close").Activated:Fire()
     eq(achievementsPanel.Visible, false, "achievements close hides panel")
+
+    -- mine goals panel: locked, in progress, complete
+    local savedRebirths = d.Rebirths
+    local savedMineGoals = d.MineGoals
+    d.Rebirths = 3
+    d.MineGoals = {DeepRuby = 3, LavaPrism = 3}
+    sendState()
+    local mineGoalsBtn = buttons:FindFirstChild("MineGoalsBtn")
+    check(mineGoalsBtn ~= nil, "mine goals button exists")
+    mineGoalsBtn.Activated:Fire()
+    eq(mineGoalsPanel.Visible, true, "mine goals panel opens")
+    eq(mineGoalsPanel.Size.Y.Offset, 260, "mine goals panel height fits three rows")
+    eq(mineGoalsPanel:FindFirstChild("Count").Text, "1 / 3", "mine goals completed count")
+    local deepGoalRow = mineGoalsPanel:FindFirstChild("Deep")
+    local lavaGoalRow = mineGoalsPanel:FindFirstChild("Lava")
+    local frostGoalRow = mineGoalsPanel:FindFirstChild("Frost")
+    check(deepGoalRow and lavaGoalRow and frostGoalRow, "mine goal rows exist")
+    eq(deepGoalRow:FindFirstChild("Name").Text, "심층 광산", "deep goal row title")
+    eq(deepGoalRow:FindFirstChild("Goal").Text, "루비 5개 캐기", "deep goal row text")
+    eq(deepGoalRow:FindFirstChild("Reward").Text, "+3000 코인", "deep goal reward text")
+    eq(deepGoalRow:FindFirstChild("Progress").Text, "3 / 5", "deep goal progress text")
+    approx(deepGoalRow:FindFirstChild("BarBg"):FindFirstChild("BarFill").Size.X.Scale, 0.6, "deep goal bar fill")
+    eq(lavaGoalRow:FindFirstChild("Name").Text, "용암 광산", "lava goal row title")
+    eq(lavaGoalRow:FindFirstChild("Goal").Text, "프리즘 3개 캐기", "lava goal row text")
+    eq(lavaGoalRow:FindFirstChild("Reward").Text, "+10000 코인", "lava goal reward text")
+    eq(lavaGoalRow:FindFirstChild("Progress").Text, "완료", "lava goal complete text")
+    approx(lavaGoalRow:FindFirstChild("BarBg"):FindFirstChild("BarFill").Size.X.Scale, 1, "lava goal bar full")
+    eq(frostGoalRow:FindFirstChild("Name").Text, "빙하 광산", "frost goal row title")
+    eq(frostGoalRow:FindFirstChild("Goal").Text, "별빛석 2개 캐기", "frost goal row text")
+    eq(frostGoalRow:FindFirstChild("Reward").Text, "+30000 코인", "frost goal reward text")
+    eq(frostGoalRow:FindFirstChild("Progress").Text, "환생 5회 후", "frost goal locked text")
+    approx(frostGoalRow:FindFirstChild("BarBg"):FindFirstChild("BarFill").Size.X.Scale, 0, "frost goal bar empty")
+    buttons:FindFirstChild("ShopBtn").Activated:Fire()
+    eq(mineGoalsPanel.Visible, false, "opening shop closes mine goals panel")
+    eq(shopPanel.Visible, true, "shop opens after mine goals panel")
+    shopPanel:FindFirstChild("Close").Activated:Fire()
+    mineGoalsBtn.Activated:Fire()
+    eq(mineGoalsPanel.Visible, true, "mine goals button reopens panel")
+    mineGoalsPanel:FindFirstChild("Close").Activated:Fire()
+    eq(mineGoalsPanel.Visible, false, "mine goals close hides panel")
+    d.Rebirths = savedRebirths
+    d.MineGoals = savedMineGoals
+    sendState()
 
     -- bag panel values, collapse and expand
     d.Ores = {Stone = 2, Gold = 1}
@@ -5437,12 +5663,147 @@ local function testTreasures()
     eq(M.lastNotify(T2), "이미 열어 본 보물상자입니다.", "rejoin repeat toast")
 end
 
+-- 광산별 목표 ----------------------------------------------------
+local function testMineGoals()
+    local Config, DS = freshMain()
+    M.time = 1800000000
+    local G = M.joinPlayer("G", 71)
+    M.advance(1.05)
+    local d = DS.Get(G)
+    d.TutorialStep = -1
+    d.QuestStep = #Config.QUESTS + 1
+    d.RepeatStep = 2 -- 판매 목표만 받게 해서 채굴로 다른 보상이 섞이지 않게 한다
+    d.RepeatProgress = 0
+    d.Achievements.FirstMine = true
+    d.Achievements.Rebirth1 = true
+    d.Achievements.Rebirth3 = true
+    d.Achievements.Shop1 = true
+    d.Discoveries = {Ruby = true, Prism = true, StarStone = true}
+    d.VisitedMines = {Deep = true, Lava = true, Frost = true}
+    d.Rebirths = 1
+    M.triggerPad("DeepGatePad", G)
+    eq(d.Coins, 0, "no extra coins on deep enter without first visit")
+
+    local deep = M.deepFolder()
+    local function breakAs(player, folder, oreId, count)
+        local done = 0
+        for _, block in ipairs(M.oresIn(folder)) do
+            if done >= count then break end
+            block:SetAttribute("OreId", oreId)
+            block:SetAttribute("Health", 1)
+            block:SetAttribute("MaxHealth", 1)
+            M.placeNear(player, block.Position + Vector3.new(0, 0, 4))
+            M.advance(0.31)
+            M.requestMine(player, block)
+            done += 1
+        end
+        return done
+    end
+
+    -- deep rubies: progress 1..4 without reward
+    eq(breakAs(G, deep, "Ruby", 4), 4, "broke four deep rubies")
+    eq(d.MineGoals.DeepRuby, 4, "deep ruby progress 4")
+    eq(d.Coins, 0, "no deep goal reward before count")
+    check(not M.notifyContains(G, "광산 목표 완료"), "no goal toast before count")
+
+    -- prism mined in deep does not advance the lava goal
+    eq(breakAs(G, deep, "Prism", 1), 1, "broke prism in deep")
+    eq(d.MineGoals.LavaPrism, nil, "prism in deep does not count for lava goal")
+    eq(d.Coins, 0, "wrong mine prism gives no goal reward")
+
+    -- fifth ruby with luck bonus (2 at once) clamps progress and pays once
+    d.RebirthShop.Luck = 5
+    M.randomQueue = {0}
+    breakAs(G, deep, "Ruby", 1)
+    M.resetRandom()
+    eq(d.MineGoals.DeepRuby, 5, "deep ruby progress clamps at count")
+    eq(d.Coins, 3000, "deep goal pays 3000 coins once")
+    contains(M.lastNotify(G), "광산 목표 완료! 심층 광산: 루비 5개 캐기 (+3000 코인)", "deep goal toast")
+    eq(M.lastState(G).MineGoals.DeepRuby, 5, "state includes mine goal progress")
+
+    -- more rubies do not pay again or push past count
+    local notesBefore = #M.notifications(G)
+    breakAs(G, deep, "Ruby", 1)
+    eq(d.MineGoals.DeepRuby, 5, "deep goal stays at count")
+    eq(d.Coins, 3000, "deep goal pays only once")
+    eq(#M.notifications(G), notesBefore, "completed deep goal sends no more toasts")
+    eq(#M.oresIn(deep), 23, "seven deep ores removed by mining")
+
+    -- lava prism goal: 3 needed
+    d.Rebirths = 3
+    M.placeNear(G, Vector3.new(0, 4, 28))
+    M.triggerPad("LavaGatePad", G)
+    local lava = M.lavaFolder()
+    breakAs(G, lava, "Prism", 2)
+    eq(d.MineGoals.LavaPrism, 2, "lava prism progress 2")
+    eq(d.Coins, 3000, "no lava goal reward at 2")
+    breakAs(G, lava, "Prism", 1)
+    eq(d.MineGoals.LavaPrism, 3, "lava prism goal complete")
+    eq(d.Coins, 13000, "lava goal pays 10000 coins")
+    contains(M.lastNotify(G), "광산 목표 완료! 용암 광산: 프리즘 3개 캐기 (+10000 코인)", "lava goal toast")
+
+    -- frost starstone goal: 2 needed
+    d.Rebirths = 5
+    M.placeNear(G, Vector3.new(0, 4, 28))
+    M.triggerPad("FrostGatePad", G)
+    local frost = M.frostFolder()
+    breakAs(G, frost, "StarStone", 1)
+    eq(d.MineGoals.FrostStar, 1, "frost starstone progress 1")
+    eq(d.Coins, 13000, "no frost goal reward at 1")
+    breakAs(G, frost, "StarStone", 1)
+    eq(d.MineGoals.FrostStar, 2, "frost starstone goal complete")
+    eq(d.Coins, 43000, "frost goal pays 30000 coins")
+    contains(M.lastNotify(G), "광산 목표 완료! 빙하 광산: 별빛석 2개 캐기 (+30000 코인)", "frost goal toast")
+
+    -- auto mine also advances the mine goal
+    local H = M.joinPlayer("H", 72)
+    M.advance(1.05)
+    local dH = DS.Get(H)
+    dH.Rebirths = 1
+    dH.VisitedMines.Deep = true
+    dH.Achievements.FirstMine = true
+    dH.Achievements.Rebirth1 = true
+    dH.RebirthShop.AutoMine = 1
+    M.triggerPad("DeepGatePad", H)
+    local autoTarget = M.oresIn(deep)[1]
+    autoTarget:SetAttribute("OreId", "Ruby")
+    autoTarget:SetAttribute("Health", 1)
+    autoTarget:SetAttribute("MaxHealth", 1)
+    M.placeNear(H, autoTarget.Position + Vector3.new(0, 0, 4))
+    -- 가입 직후 첫 자동 채굴 대기는 3초다. 이미 1.05초가 지났으니 남은 시간만 기다린다.
+    M.advance(2.0)
+    eq(dH.MineGoals.DeepRuby, 1, "auto mine counts toward mine goal")
+    dH.RebirthShop.AutoMine = 0
+
+    -- progress is saved and restored, and stays complete after rejoin
+    M.leavePlayer(G)
+    local saved = M.store.data["u_71"]
+    eq(saved.MineGoals.DeepRuby, 5, "save stores deep goal progress")
+    eq(saved.MineGoals.LavaPrism, 3, "save stores lava goal progress")
+    eq(saved.MineGoals.FrostStar, 2, "save stores frost goal progress")
+    local G2 = M.joinPlayer("G2", 71)
+    M.advance(1.05)
+    local d2 = DS.Get(G2)
+    eq(d2.MineGoals.DeepRuby, 5, "rejoin restores deep goal progress")
+    eq(d2.MineGoals.LavaPrism, 3, "rejoin restores lava goal progress")
+    eq(d2.MineGoals.FrostStar, 2, "rejoin restores frost goal progress")
+    eq(M.lastState(G2).MineGoals.FrostStar, 2, "rejoin state includes mine goals")
+    d2.Rebirths = 5
+    M.triggerPad("FrostGatePad", G2)
+    local notesAfterJoin = #M.notifications(G2)
+    breakAs(G2, frost, "StarStone", 1)
+    eq(d2.MineGoals.FrostStar, 2, "rejoin keeps frost goal at count")
+    eq(d2.Coins, 43000, "rejoin does not pay frost goal again")
+    eq(#M.notifications(G2), notesAfterJoin, "completed frost goal sends no toast after rejoin")
+end
+
 -- 실행 ------------------------------------------------------------
 testConfig()
 testDataService()
 testMain()
 testTutorial()
 testTreasures()
+testMineGoals()
 testShutdown()
 testClient()
 

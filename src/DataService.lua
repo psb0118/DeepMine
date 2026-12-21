@@ -20,7 +20,7 @@ local function defaults()
         QuestStep = d.QuestStep, QuestProgress = d.QuestProgress,
         RepeatStep = d.RepeatStep, RepeatProgress = d.RepeatProgress, LastSeen = 0,
         SoundMuted = d.SoundMuted == true, EffectsReduced = d.EffectsReduced == true, VisitedMines = {},
-        TutorialStep = 0, FoundTreasures = {},
+        TutorialStep = 0, FoundTreasures = {}, MineGoals = {},
     }
 end
 
@@ -77,6 +77,18 @@ local function sanitize(raw)
         for areaId in pairs(Config.MINE_TREASURES) do
             if raw.FoundTreasures[areaId] then
                 d.FoundTreasures[areaId] = true
+            end
+        end
+    end
+    if type(raw.MineGoals) == "table" then
+        for _, goals in pairs(Config.MINE_GOALS) do
+            for _, goal in ipairs(goals) do
+                local n = math.floor(tonumber(raw.MineGoals[goal.Id]) or 0)
+                if n ~= n then n = 0 end
+                n = math.clamp(n, 0, goal.Count)
+                if n > 0 then
+                    d.MineGoals[goal.Id] = n
+                end
             end
         end
     end

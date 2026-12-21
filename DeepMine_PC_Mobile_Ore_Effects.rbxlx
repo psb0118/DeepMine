@@ -59,6 +59,19 @@ Config.MINE_TREASURES = {
     Frost = {Id = "Frost", Name = "빙하 보물상자", Reward = 20000},
 }
 
+-- 광산별 목표: 그 광산에서 지정한 광물을 정해진 수만큼 캐면 한 번만 보상을 준다.
+-- MINE_GOAL_AREAS는 화면에 보여 주는 순서다.
+Config.MINE_GOAL_AREAS = {
+    {Id = "Deep",  Title = "심층 광산", Required = 1},
+    {Id = "Lava",  Title = "용암 광산", Required = 3},
+    {Id = "Frost", Title = "빙하 광산", Required = 5},
+}
+Config.MINE_GOALS = {
+    Deep  = {{Id = "DeepRuby",  Text = "루비 5개 캐기",    OreId = "Ruby",     Count = 5, Reward = 3000}},
+    Lava  = {{Id = "LavaPrism", Text = "프리즘 3개 캐기", OreId = "Prism",    Count = 3, Reward = 10000}},
+    Frost = {{Id = "FrostStar", Text = "별빛석 2개 캐기", OreId = "StarStone", Count = 2, Reward = 30000}},
+}
+
 Config.ORES = {
     {Id = "Stone",    Name = "돌",     Value = 2,    Health = 3,  Chance = 62, Depth = 0, DiscoverReward = 10,   Color = Color3.fromRGB(105, 112, 122), Material = Enum.Material.Slate},
     {Id = "Copper",   Name = "구리",   Value = 8,    Health = 5,  Chance = 22, Depth = 0, DiscoverReward = 25,   Color = Color3.fromRGB(190, 112, 68),  Material = Enum.Material.Metal},
@@ -156,7 +169,7 @@ Config.DEFAULT_DATA = {
     Stats = Config.defaultStats(), Achievements = {}, Discoveries = {}, LastDaily = 0, DailyStreak = 0,
     QuestStep = 1, QuestProgress = 0, RepeatStep = 1, RepeatProgress = 0, LastSeen = 0,
     SoundMuted = false, EffectsReduced = false, VisitedMines = {}, TutorialStep = 0,
-    FoundTreasures = {},
+    FoundTreasures = {}, MineGoals = {},
 }
 
 Config.PICKAXE_UPGRADES = {
@@ -415,7 +428,7 @@ local function defaults()
         QuestStep = d.QuestStep, QuestProgress = d.QuestProgress,
         RepeatStep = d.RepeatStep, RepeatProgress = d.RepeatProgress, LastSeen = 0,
         SoundMuted = d.SoundMuted == true, EffectsReduced = d.EffectsReduced == true, VisitedMines = {},
-        TutorialStep = 0, FoundTreasures = {},
+        TutorialStep = 0, FoundTreasures = {}, MineGoals = {},
     }
 end
 
@@ -472,6 +485,18 @@ local function sanitize(raw)
         for areaId in pairs(Config.MINE_TREASURES) do
             if raw.FoundTreasures[areaId] then
                 d.FoundTreasures[areaId] = true
+            end
+        end
+    end
+    if type(raw.MineGoals) == "table" then
+        for _, goals in pairs(Config.MINE_GOALS) do
+            for _, goal in ipairs(goals) do
+                local n = math.floor(tonumber(raw.MineGoals[goal.Id]) or 0)
+                if n ~= n then n = 0 end
+                n = math.clamp(n, 0, goal.Count)
+                if n &gt; 0 then
+                    d.MineGoals[goal.Id] = n
+                end
             end
         end
     end
@@ -798,6 +823,35 @@ local function advanceQuest(player, questId, amount)
     return ("반복 목표 완료! %s (+%d 코인)"):format(repeatQuest.Text, repeatQuest.Reward)
 end
 
+-- 광산 목표: 그 광산에서 지정한 광물을 캔 만큼 진행도가 오른다. 다 채우면 보상을 한 번만 준다.
+local function advanceMineGoal(player, areaId, oreId, amount)
+    local d = DataService.Get(player)
+    if not d or type(areaId) ~= "string" then return nil end
+    local goals = Config.MINE_GOALS[areaId]
+    if not goals then return nil end
+    if type(d.MineGoals) ~= "table" then d.MineGoals = {} end
+    local step = math.max(1, math.floor(amount or 1))
+    for _, goal in ipairs(goals) do
+        if goal.OreId == oreId then
+            local progress = math.clamp(math.floor(tonumber(d.MineGoals[goal.Id]) or 0), 0, goal.Count)
+            if progress &lt; goal.Count then
+                progress = math.min(goal.Count, progress + step)
+                d.MineGoals[goal.Id] = progress
+                if progress &gt;= goal.Count then
+                    d.Coins += goal.Reward
+                    local areaInfo
+                    for _, info in ipairs(Config.MINE_GOAL_AREAS) do
+                        if info.Id == areaId then areaInfo = info break end
+                    end
+                    local title = areaInfo and areaInfo.Title or areaId
+                    return ("광산 목표 완료! %s: %s (+%d 코인)"):format(title, goal.Text, goal.Reward)
+                end
+            end
+        end
+    end
+    return nil
+end
+
 -- 조건을 채운 업적에 보상을 준다. 새로 받은 업적의 알림 문구를 돌려준다.
 local function checkAchievements(d)
     local messages = {}
@@ -859,6 +913,7 @@ local function sendState(player)
         },
         TutorialStep = d.TutorialStep or 0,
         FoundTreasures = d.FoundTreasures or {},
+        MineGoals = d.MineGoals or {},
     })
     local ls = player:FindFirstChild("leaderstats")
     if ls then
@@ -1132,9 +1187,14 @@ local function mineBlock(player, block, ore)
             discoveryMsg = ("도감 등록! %s (+%d 코인)"):format(ore.Name, reward)
         end
         -- 서버가 파괴를 확정한 뒤에만 모든 클라이언트에 연출을 보낸다.
+        local goalMsg = area and advanceMineGoal(player, area.Id, ore.Id, gained) or nil
+        local actionMsg = discoveryMsg
+        if goalMsg then
+            actionMsg = discoveryMsg and (discoveryMsg .. "\n" .. goalMsg) or goalMsg
+        end
         Remotes.OreBroken:FireAllClients(ore.Id, pos, gained)
         block:Destroy()
-        notifyAction(player, discoveryMsg, "Mine", gained)
+        notifyAction(player, actionMsg, "Mine", gained)
         if not autoSellIfFull(player, d) then
             sendState(player)
         end
@@ -2264,7 +2324,8 @@ local ACHIEVEMENTS_PANEL_HEIGHT = 40 + #Config.ACHIEVEMENTS * 46 + 6
 local COLLECTION_COLUMNS = 2
 local COLLECTION_PANEL_WIDTH = 420
 local COLLECTION_PANEL_HEIGHT = 52 + math.ceil(#Config.ORES / COLLECTION_COLUMNS) * 44 + 10
-local HUD_REQUIRED_HEIGHT = 16 + math.max(SHOP_PANEL_HEIGHT, ACHIEVEMENTS_PANEL_HEIGHT, COLLECTION_PANEL_HEIGHT)
+local MINE_GOALS_PANEL_HEIGHT = 40 + #Config.MINE_GOAL_AREAS * 70 + 10
+local HUD_REQUIRED_HEIGHT = 16 + math.max(SHOP_PANEL_HEIGHT, ACHIEVEMENTS_PANEL_HEIGHT, COLLECTION_PANEL_HEIGHT, MINE_GOALS_PANEL_HEIGHT)
 local function updateHudScale()
     local camera = workspace.CurrentCamera
     local viewport = camera and camera.ViewportSize
@@ -2476,7 +2537,7 @@ corner(barFill, 4)
 
 -- 버튼 ------------------------------------------------------
 
-local shopPanel, achievementsPanel, collectionPanel, settingsPanel -- 아래에서 만든다. 버튼이 여닫는다.
+local shopPanel, achievementsPanel, collectionPanel, settingsPanel, mineGoalsPanel -- 아래에서 만든다. 버튼이 여닫는다.
 local showToast -- 아래에서 만든다. 버튼이 안내를 띄운다.
 
 -- 한 번에 하나의 패널만 연다. 같은 버튼을 다시 누르면 닫힌다.
@@ -2486,6 +2547,7 @@ local function togglePanel(target)
     achievementsPanel.Visible = false
     collectionPanel.Visible = false
     settingsPanel.Visible = false
+    mineGoalsPanel.Visible = false
     target.Visible = show
 end
 
@@ -2493,7 +2555,7 @@ local buttons = Instance.new("Frame")
 buttons.Name = "Buttons"
 buttons.BackgroundTransparency = 1
 buttons.Position = UDim2.fromOffset(12, 186)
-buttons.Size = UDim2.fromOffset(272, 88)
+buttons.Size = UDim2.fromOffset(272, 136)
 buttons.Parent = hudRoot
 
 local function makeButton(name, text, x, y, topColor, bottomColor)
@@ -2519,6 +2581,7 @@ local bagBtn = makeButton("Bag", "가방", 186, 0, Color3.fromRGB(68, 144, 220),
 local dailyBtn = makeButton("Daily", "일일 보상", 186, 48, Color3.fromRGB(220, 148, 52), Color3.fromRGB(148, 92, 28))
 local shopBtn = makeButton("ShopBtn", "상점", 0, 48, Color3.fromRGB(152, 98, 208), Color3.fromRGB(92, 54, 146))
 local achievementsBtn = makeButton("AchievementsBtn", "업적", 93, 48, Color3.fromRGB(68, 154, 176), Color3.fromRGB(38, 100, 120))
+local mineGoalsBtn = makeButton("MineGoalsBtn", "광산 목표", 93, 96, Color3.fromRGB(226, 122, 80), Color3.fromRGB(150, 72, 44))
 
 shopBtn.Activated:Connect(function()
     playClick()
@@ -2528,6 +2591,11 @@ end)
 achievementsBtn.Activated:Connect(function()
     playClick()
     togglePanel(achievementsPanel)
+end)
+
+mineGoalsBtn.Activated:Connect(function()
+    playClick()
+    togglePanel(mineGoalsPanel)
 end)
 
 dailyBtn.Activated:Connect(function()
@@ -2872,6 +2940,85 @@ end
 
 updateAchievements({})
 
+-- 광산 목표 패널: 광산별 목표 진행도와 보상 --------------------
+
+mineGoalsPanel = makePopupPanel("MineGoalsPanel", 320, MINE_GOALS_PANEL_HEIGHT)
+
+label(mineGoalsPanel, "Title", "광산 목표", UDim2.fromOffset(14, 8), UDim2.fromOffset(120, 20), 15, ACCENT, Enum.Font.SourceSansBold)
+local mineGoalsCountLabel = label(mineGoalsPanel, "Count", ("0 / %d"):format(#Config.MINE_GOAL_AREAS), UDim2.fromOffset(140, 10), UDim2.fromOffset(112, 18), 12, MUTED, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
+
+makeCloseButton(mineGoalsPanel, 262)
+
+local mineGoalRows = {}
+for i, info in ipairs(Config.MINE_GOAL_AREAS) do
+    local row = Instance.new("Frame")
+    row.Name = info.Id
+    row.BackgroundColor3 = PANEL_ROW
+    row.BackgroundTransparency = 0.35
+    row.Position = UDim2.fromOffset(14, 40 + (i - 1) * 70)
+    row.Size = UDim2.fromOffset(292, 62)
+    row.Parent = mineGoalsPanel
+    corner(row, 8)
+
+    local goal = Config.MINE_GOALS[info.Id] and Config.MINE_GOALS[info.Id][1]
+    label(row, "Name", info.Title, UDim2.fromOffset(10, 4), UDim2.fromOffset(130, 18), 13, TEXT_COLOR, Enum.Font.SourceSansBold)
+    label(row, "Reward", goal and ("+%d 코인"):format(goal.Reward) or "", UDim2.fromOffset(160, 4), UDim2.fromOffset(122, 18), 11, GOLD, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
+    label(row, "Goal", goal and goal.Text or "", UDim2.fromOffset(10, 23), UDim2.fromOffset(190, 16), 11, MUTED, Enum.Font.SourceSans)
+    local progress = label(row, "Progress", "", UDim2.fromOffset(190, 23), UDim2.fromOffset(92, 16), 11, ACCENT, Enum.Font.SourceSansBold, Enum.TextXAlignment.Right)
+
+    local barBg = Instance.new("Frame")
+    barBg.Name = "BarBg"
+    barBg.Position = UDim2.fromOffset(10, 46)
+    barBg.Size = UDim2.fromOffset(272, 7)
+    barBg.BackgroundColor3 = Color3.fromRGB(54, 48, 42)
+    barBg.BorderSizePixel = 0
+    barBg.Parent = row
+    corner(barBg, 4)
+
+    local barFill = Instance.new("Frame")
+    barFill.Name = "BarFill"
+    barFill.Size = UDim2.fromScale(0, 1)
+    barFill.BackgroundColor3 = ACCENT
+    barFill.BorderSizePixel = 0
+    barFill.Parent = barBg
+    corner(barFill, 4)
+
+    mineGoalRows[info.Id] = { Progress = progress, BarFill = barFill, Goal = goal }
+end
+
+local function updateMineGoals(state)
+    local saved = (state and state.MineGoals) or {}
+    local rebirths = math.floor((state and state.Rebirths) or 0)
+    local doneCount = 0
+    for _, info in ipairs(Config.MINE_GOAL_AREAS) do
+        local row = mineGoalRows[info.Id]
+        local goal = row.Goal
+        if goal then
+            local progress = math.clamp(math.floor(tonumber(saved[goal.Id]) or 0), 0, goal.Count)
+            if progress &gt;= goal.Count then doneCount += 1 end
+            if rebirths &lt; info.Required then
+                row.Progress.Text = ("환생 %d회 후"):format(info.Required)
+                row.Progress.TextColor3 = MUTED
+                row.BarFill.Size = UDim2.fromScale(0, 1)
+                row.BarFill.BackgroundColor3 = MUTED
+            elseif progress &gt;= goal.Count then
+                row.Progress.Text = "완료"
+                row.Progress.TextColor3 = GREEN
+                row.BarFill.Size = UDim2.fromScale(1, 1)
+                row.BarFill.BackgroundColor3 = GREEN
+            else
+                row.Progress.Text = ("%d / %d"):format(progress, goal.Count)
+                row.Progress.TextColor3 = ACCENT
+                row.BarFill.Size = UDim2.fromScale(math.clamp(progress / goal.Count, 0, 1), 1)
+                row.BarFill.BackgroundColor3 = ACCENT
+            end
+        end
+    end
+    mineGoalsCountLabel.Text = ("%d / %d"):format(doneCount, #Config.MINE_GOAL_AREAS)
+end
+
+updateMineGoals({})
+
 -- 광물 도감 패널: 처음 캔 광물을 기록하고 보상을 준다 ---------------
 
 collectionPanel = makePopupPanel("CollectionPanel", COLLECTION_PANEL_WIDTH, COLLECTION_PANEL_HEIGHT)
@@ -3064,6 +3211,7 @@ local function updateStatus(state)
     rebirthLabel.Text = ("환생 %d회 · 광물 가치 +%d%%"):format(math.floor(state.Rebirths or 0), bonus)
     updateShop(state)
     updateAchievements(state)
+    updateMineGoals(state)
     updateCollection(state)
     updateActionButtons(state)
     applySettingsFromState(state.Settings)

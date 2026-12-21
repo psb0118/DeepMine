@@ -162,6 +162,35 @@ local function advanceQuest(player, questId, amount)
     return ("반복 목표 완료! %s (+%d 코인)"):format(repeatQuest.Text, repeatQuest.Reward)
 end
 
+-- 광산 목표: 그 광산에서 지정한 광물을 캔 만큼 진행도가 오른다. 다 채우면 보상을 한 번만 준다.
+local function advanceMineGoal(player, areaId, oreId, amount)
+    local d = DataService.Get(player)
+    if not d or type(areaId) ~= "string" then return nil end
+    local goals = Config.MINE_GOALS[areaId]
+    if not goals then return nil end
+    if type(d.MineGoals) ~= "table" then d.MineGoals = {} end
+    local step = math.max(1, math.floor(amount or 1))
+    for _, goal in ipairs(goals) do
+        if goal.OreId == oreId then
+            local progress = math.clamp(math.floor(tonumber(d.MineGoals[goal.Id]) or 0), 0, goal.Count)
+            if progress < goal.Count then
+                progress = math.min(goal.Count, progress + step)
+                d.MineGoals[goal.Id] = progress
+                if progress >= goal.Count then
+                    d.Coins += goal.Reward
+                    local areaInfo
+                    for _, info in ipairs(Config.MINE_GOAL_AREAS) do
+                        if info.Id == areaId then areaInfo = info break end
+                    end
+                    local title = areaInfo and areaInfo.Title or areaId
+                    return ("광산 목표 완료! %s: %s (+%d 코인)"):format(title, goal.Text, goal.Reward)
+                end
+            end
+        end
+    end
+    return nil
+end
+
 -- 조건을 채운 업적에 보상을 준다. 새로 받은 업적의 알림 문구를 돌려준다.
 local function checkAchievements(d)
     local messages = {}
@@ -223,6 +252,7 @@ local function sendState(player)
         },
         TutorialStep = d.TutorialStep or 0,
         FoundTreasures = d.FoundTreasures or {},
+        MineGoals = d.MineGoals or {},
     })
     local ls = player:FindFirstChild("leaderstats")
     if ls then
@@ -496,9 +526,14 @@ local function mineBlock(player, block, ore)
             discoveryMsg = ("도감 등록! %s (+%d 코인)"):format(ore.Name, reward)
         end
         -- 서버가 파괴를 확정한 뒤에만 모든 클라이언트에 연출을 보낸다.
+        local goalMsg = area and advanceMineGoal(player, area.Id, ore.Id, gained) or nil
+        local actionMsg = discoveryMsg
+        if goalMsg then
+            actionMsg = discoveryMsg and (discoveryMsg .. "\n" .. goalMsg) or goalMsg
+        end
         Remotes.OreBroken:FireAllClients(ore.Id, pos, gained)
         block:Destroy()
-        notifyAction(player, discoveryMsg, "Mine", gained)
+        notifyAction(player, actionMsg, "Mine", gained)
         if not autoSellIfFull(player, d) then
             sendState(player)
         end

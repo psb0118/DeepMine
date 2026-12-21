@@ -46,6 +46,19 @@ Config.MINE_TREASURES = {
     Frost = {Id = "Frost", Name = "빙하 보물상자", Reward = 20000},
 }
 
+-- 광산별 목표: 그 광산에서 지정한 광물을 정해진 수만큼 캐면 한 번만 보상을 준다.
+-- MINE_GOAL_AREAS는 화면에 보여 주는 순서다.
+Config.MINE_GOAL_AREAS = {
+    {Id = "Deep",  Title = "심층 광산", Required = 1},
+    {Id = "Lava",  Title = "용암 광산", Required = 3},
+    {Id = "Frost", Title = "빙하 광산", Required = 5},
+}
+Config.MINE_GOALS = {
+    Deep  = {{Id = "DeepRuby",  Text = "루비 5개 캐기",    OreId = "Ruby",     Count = 5, Reward = 3000}},
+    Lava  = {{Id = "LavaPrism", Text = "프리즘 3개 캐기", OreId = "Prism",    Count = 3, Reward = 10000}},
+    Frost = {{Id = "FrostStar", Text = "별빛석 2개 캐기", OreId = "StarStone", Count = 2, Reward = 30000}},
+}
+
 Config.ORES = {
     {Id = "Stone",    Name = "돌",     Value = 2,    Health = 3,  Chance = 62, Depth = 0, DiscoverReward = 10,   Color = Color3.fromRGB(105, 112, 122), Material = Enum.Material.Slate},
     {Id = "Copper",   Name = "구리",   Value = 8,    Health = 5,  Chance = 22, Depth = 0, DiscoverReward = 25,   Color = Color3.fromRGB(190, 112, 68),  Material = Enum.Material.Metal},
@@ -143,7 +156,7 @@ Config.DEFAULT_DATA = {
     Stats = Config.defaultStats(), Achievements = {}, Discoveries = {}, LastDaily = 0, DailyStreak = 0,
     QuestStep = 1, QuestProgress = 0, RepeatStep = 1, RepeatProgress = 0, LastSeen = 0,
     SoundMuted = false, EffectsReduced = false, VisitedMines = {}, TutorialStep = 0,
-    FoundTreasures = {},
+    FoundTreasures = {}, MineGoals = {},
 }
 
 Config.PICKAXE_UPGRADES = {

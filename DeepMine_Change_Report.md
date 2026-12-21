@@ -96,10 +96,10 @@
 | `src/Main.lua` | `mineBlock` 쿨다운을 `Config.mineCooldown(d.RebirthShop.MiningSpeed)` 사용. 프롬프트 홀드 루프에서 서버 데이터로 단계 읽기. `grantOfflineReward`에 `OfflineGain` 전달. `buyShopUpgrade`에 nil 방어. `enterMineArea` 첫 방문 보상. |
 | `src/PickaxeClient.lua` | swing busy 지연 0.28 → 0.24초 (애니메이션 겹침 방지). |
 | `src/Client.lua` | `updateShop` level 계산에 `tonumber` 적용. |
-| `tests/tests.lua` | 778개 테스트 (신규 혜택, 쿨다운, 오프라인 보상, 튜토리얼, 숨은 보물상자, 저장 이행 등). |
-| `CHECKLIST.md` | 15개 절, 778개 테스트 기준, 새 상점 혜택·숨은 보물상자 절. |
+| `tests/tests.lua` | 867개 테스트 (신규 혜택, 쿨다운, 오프라인 보상, 튜토리얼, 숨은 보물상자, 저장 이행 등). |
+| `CHECKLIST.md` | 15개 절, 867개 테스트 기준, 새 상점 혜택·숨은 보물상자 절. |
 | `PLAYTEST.md` | 조정 지점 표, 자동 확인 명령. |
-| `DeepMine_PC_Mobile_Ore_Effects.rbxlx` | 빌드 131,834바이트. |
+| `DeepMine_PC_Mobile_Ore_Effects.rbxlx` | 빌드 138,805바이트. |
 
 ### 2.2 새로 추가된 기능
 
@@ -110,6 +110,7 @@
 - **설정 저장**: 소리/효과 설정 서버 저장 및 재접속 유지.
 - **BindToClose**: 서버 종료 시 전체 플레이어 저장.
 - **숨은 보물상자**: 광산별 옆 벽에 난 문 안의 작은 방에 보물상자를 두고, 한 번만 열게 했다. 심층 +800, 용암 +5000, 빙하 +20000 코인. 세 상자를 모두 열면 업적 "숨은 보물 탐험가"(+3000 코인)를 받는다. 저장 데이터에 `FoundTreasures` 표를 추가했고 예전 저장은 빈 표로 이행된다.
+- **광산별 목표**: 심층 루비 5개(+3000), 용암 프리즘 3개(+10000), 빙하 별빛석 2개(+30000)를 캐면 한 번만 보상을 준다. 진행도는 `MineGoals`에 저장되고 예전 저장은 빈 표로 이행된다. 왼쪽 버튼에 "광산 목표" 패널을 추가했다.
 - **튜토리얼**: `TutorialStep` 필드로 5단계 안내를 진행한다.
 - **GitHub 저장소**: psb0118/DeepMine (private, main 브랜치).
 
@@ -131,7 +132,7 @@
 - ShopRequest: itemId 문자열 검증 (기존 유지).
 - StateRequest Settings: boolean 검증 (기존 유지).
 - nil/NaN 방어: `Config.mineCooldown`, `Config.offlineReward`, `Main.lua` 접근 경로.
-- DataService sanitize: 예전 저장 자동 이행 (Version 4 유지, `FoundTreasures` 추가).
+- DataService sanitize: 예전 저장 자동 이행 (Version 4 유지, `FoundTreasures`·`MineGoals` 추가).
 - 자동 채굴 탐색: 환생 횟수가 모자라 잠긴 광산은 광물 탐색에서 건너뛴다.
 
 ### 2.6 PC와 모바일 UI 개선 사항
@@ -166,7 +167,7 @@
 
 | 항목 | 결과 | 비고 |
 |------|------|------|
-| Config 테스트 (데이터 버전, 가격, 쿨다운, 오프라인 보상) | 통과 | 778개 중 일부 |
+| Config 테스트 (데이터 버전, 가격, 쿨다운, 오프라인 보상) | 통과 | 867개 중 일부 |
 | DataService 테스트 (저장/불러오기, sanitize, 이행) | 통과 | |
 | Main 테스트 (채굴, 판매, 강화, 환생, 상점, 오프라인) | 통과 | |
 | Client 테스트 (UI 레이아웃, 상점 행) | 통과 | |
@@ -182,7 +183,7 @@
 
 ### 1. 전체 수정 요약
 
-Deep Mine Roblox 시뮬레이터 게임에 환생 상점 혜택 2개 (곡괭이 속도, 오프라인 보상)를 추가하고, 채굴 쿨다운을 동적으로 계산하도록 변경했습니다. 첫 방문 보상, 광산 영역 개방, 설정 저장, BindToClose 저장을 구현했습니다. PickaxeClient swing 잠금을 0.24초로 조정하여 애니메이션 겹침을 방지했습니다. nil/NaN 방어를 추가하여 안정성을 높였습니다. 테스트 778개 통과, 빌드 131,834바이트, GitHub 저장소 생성 및 푸시 완료.
+Deep Mine Roblox 시뮬레이터 게임에 환생 상점 혜택 2개 (곡괭이 속도, 오프라인 보상)를 추가하고, 채굴 쿨다운을 동적으로 계산하도록 변경했습니다. 첫 방문 보상, 광산 영역 개방, 설정 저장, BindToClose 저장을 구현했습니다. PickaxeClient swing 잠금을 0.24초로 조정하여 애니메이션 겹침을 방지했습니다. nil/NaN 방어를 추가하여 안정성을 높였습니다. 테스트 867개 통과, 빌드 138,805바이트, GitHub 저장소 생성 및 푸시 완료.
 
 ### 2. 수정 전후 비교표
 
@@ -218,22 +219,22 @@ Deep Mine Roblox 시뮬레이터 게임에 환생 상점 혜택 2개 (곡괭이 
 
 ### 6. 테스트 및 검증 결과
 
-- 자동 테스트: 778개 통과 (PASSED: 778, FAILED: 0)
+- 자동 테스트: 867개 통과 (PASSED: 867, FAILED: 0)
 - Luau 컴파일: 5개 파일 모두 성공
-- 빌드: 131,834바이트, 리모트 10개, 스크립트 5개
+- 빌드: 138,805바이트, 리모트 10개, 스크립트 5개
 - GitHub 푸시: 성공 (main 브랜치)
 - Studio 실행: 미실행
 - 실기기 테스트: 미실행
 
 ### 7. 생성된 최종 파일 목록
 
-- `DeepMine_PC_Mobile_Ore_Effects.rbxlx` (131,834바이트)
+- `DeepMine_PC_Mobile_Ore_Effects.rbxlx` (138,805바이트)
 - `src/GameConfig.lua`
 - `src/DataService.lua`
 - `src/Main.lua`
 - `src/Client.lua`
 - `src/PickaxeClient.lua`
-- `tests/tests.lua` (778개 테스트)
+- `tests/tests.lua` (867개 테스트)
 - `tests/mocks.lua`
 - `tests/make_run.py`
 - `tests/run.lua`
@@ -256,7 +257,7 @@ Deep Mine Roblox 시뮬레이터 게임에 환생 상점 혜택 2개 (곡괭이 
 
 ### 10. 최종 완성도 평가와 다음 개선 권장 사항
 
-**완성도: 높음 (자동 테스트 778개 통과, 빌드 성공, GitHub 푸시 완료)**
+**완성도: 높음 (자동 테스트 867개 통과, 빌드 성공, GitHub 푸시 완료)**
 
 **다음 개선 권장 사항:**
 1. Roblox Studio에서 실제 실행 및 UI 확인
