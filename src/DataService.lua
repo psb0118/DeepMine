@@ -20,6 +20,7 @@ local function defaults()
         QuestStep = d.QuestStep, QuestProgress = d.QuestProgress,
         RepeatStep = d.RepeatStep, RepeatProgress = d.RepeatProgress, LastSeen = 0,
         SoundMuted = d.SoundMuted == true, EffectsReduced = d.EffectsReduced == true, VisitedMines = {},
+        TutorialStep = 0,
     }
 end
 
@@ -62,6 +63,7 @@ local function sanitize(raw)
     d.LastDaily = math.max(0, math.floor(tonumber(raw.LastDaily) or 0))
     d.DailyStreak = math.clamp(math.floor(tonumber(raw.DailyStreak) or 0), 0, 1000000)
     d.LastSeen = math.max(0, math.floor(tonumber(raw.LastSeen) or 0))
+    d.TutorialStep = math.clamp(math.floor(tonumber(raw.TutorialStep) or 0), -1, 10)
     d.SoundMuted = raw.SoundMuted == true
     d.EffectsReduced = raw.EffectsReduced == true
     if type(raw.VisitedMines) == "table" then

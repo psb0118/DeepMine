@@ -140,6 +140,7 @@ local function advanceQuest(player, questId, amount)
         local msg = ("목표 완료! %s (+%d 코인)"):format(quest.Text, quest.Reward)
         if Config.QUESTS[d.QuestStep] == nil then
             msg = msg .. " 모든 목표 완료!"
+            if d.TutorialStep ~= -1 then d.TutorialStep = -1 end
         end
         return msg
     end
@@ -212,6 +213,7 @@ local function sendState(player)
             SoundMuted = d.SoundMuted == true,
             EffectsReduced = d.EffectsReduced == true,
         },
+        TutorialStep = d.TutorialStep or 0,
     })
     local ls = player:FindFirstChild("leaderstats")
     if ls then
@@ -1059,6 +1061,12 @@ Remotes.StateRequest.OnServerEvent:Connect(function(player, action, payload)
             if type(payload.SoundMuted) == "boolean" then d.SoundMuted = payload.SoundMuted end
             if type(payload.EffectsReduced) == "boolean" then d.EffectsReduced = payload.EffectsReduced end
         end
+    elseif action == "TutorialSkip" then
+        local d = DataService.Get(player)
+        if d then d.TutorialStep = -1 end
+    elseif action == "TutorialComplete" then
+        local d = DataService.Get(player)
+        if d and (d.TutorialStep or 0) >= 0 then d.TutorialStep = -1 end
     end
     sendState(player)
 end)

@@ -125,7 +125,7 @@ Config.DEFAULT_DATA = {
     RebirthCoins = 0, RebirthShop = Config.defaultRebirthShop(),
     Stats = Config.defaultStats(), Achievements = {}, Discoveries = {}, LastDaily = 0, DailyStreak = 0,
     QuestStep = 1, QuestProgress = 0, RepeatStep = 1, RepeatProgress = 0, LastSeen = 0,
-    SoundMuted = false, EffectsReduced = false, VisitedMines = {},
+    SoundMuted = false, EffectsReduced = false, VisitedMines = {}, TutorialStep = 0,
 }
 
 Config.PICKAXE_UPGRADES = {

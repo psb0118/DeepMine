@@ -906,6 +906,51 @@ showToast = function(msg)
     end)
 end
 
+-- 튜토리얼 오버레이 ------------------------------------------
+
+local tutorialFrame = Instance.new("Frame")
+tutorialFrame.Name = "Tutorial"
+tutorialFrame.AnchorPoint = Vector2.new(0.5, 0)
+tutorialFrame.Position = UDim2.new(0.5, 0, 0, 8)
+tutorialFrame.Size = UDim2.fromOffset(420, 46)
+tutorialFrame.BackgroundColor3 = PANEL_BG
+tutorialFrame.BackgroundTransparency = 0.1
+tutorialFrame.Visible = false
+tutorialFrame.ZIndex = 15
+tutorialFrame.Parent = hudRoot
+corner(tutorialFrame, 10)
+stroke(tutorialFrame)
+
+local tutorialText = label(tutorialFrame, "Text", "", UDim2.fromOffset(12, 6), UDim2.fromOffset(300, 34), 14, TEXT_COLOR, Enum.Font.SourceSansBold)
+tutorialText.TextWrapped = true
+
+local tutorialSkip = makeSmallButton(tutorialFrame, "Skip", "건너뛰기", 318, 11, 90, 24)
+tutorialSkip.Activated:Connect(function()
+    playClick()
+    remotes:WaitForChild("StateRequest"):FireServer("TutorialSkip", {})
+    tutorialFrame.Visible = false
+end)
+
+local tutorialInitialized = false
+local function updateTutorial(state)
+    local step = state and state.TutorialStep
+    if type(step) ~= "number" or step < 0 then
+        tutorialFrame.Visible = false
+        return
+    end
+    local quest = state.Quest
+    local text = ""
+    if quest then
+        text = ("튜토리얼: %s"):format(quest.Text)
+    elseif step == 0 then
+        text = "튜토리얼: 빛 기둥을 따라가 광물을 채굴하세요"
+    else
+        text = "튜토리얼: 자유롭게 플레이하세요"
+    end
+    tutorialText.Text = text
+    tutorialFrame.Visible = true
+end
+
 -- 서버 연결 -------------------------------------------------
 
 remotes:WaitForChild("StateUpdate").OnClientEvent:Connect(function(state)
@@ -913,6 +958,7 @@ remotes:WaitForChild("StateUpdate").OnClientEvent:Connect(function(state)
     updateStatus(state)
     updateBagPanel(state)
     updateQuest(state.Quest)
+    updateTutorial(state)
 end)
 
 remotes:WaitForChild("Notify").OnClientEvent:Connect(function(msg)
