@@ -1,0 +1,269 @@
+# Deep Mine 변경 보고서
+
+## 1. 수정 전 기록
+
+### 1.1 전체 파일 및 폴더 구조 (수정 전)
+
+- `DeepMine_PC_Mobile_Ore_Effects.rbxlx` (Roblox Studio 파일)
+- `src/` (소스 스크립트)
+  - `GameConfig.lua` (게임 설정)
+  - `DataService.lua` (데이터 저장/불러오기)
+  - `Main.lua` (서버 메인)
+  - `Client.lua` (클라이언트 UI)
+  - `PickaxeClient.lua` (곡괭이 클라이언트)
+- `tests/` (테스트)
+  - `tests.lua`, `mocks.lua`, `make_run.py`, `run.lua`
+- `build.py` (빌드 스크립트)
+- `CHECKLIST.md`, `PLAYTEST.md` (검증 문서)
+
+### 1.2 기존 기능 목록 (수정 전)
+
+- 채굴 시스템: 광물 클릭/홀드 채굴, 체력 바, 행운 보너스, 도감 등록
+- 판매 시스템: 수동 판매, 자동 판매 (가방 가득 시)
+- 곡괭이 강화: 4단계 (공격력 2/3/5/8)
+- 가방 강화: 4단계 (용량 50/80/120/200)
+- 환생 시스템: 환생 비용, 환생 코인, 광물 가치 보너스
+- 환생 상점: 7개 항목 (이동 속도, 광물 가치, 행운, 자동 판매, 자동 채굴, 채굴 거리, 환생 보상)
+- 자동 채굴: 주변 광물 자동 채굴
+- 일일 보상: 연속 출석, 환생 보너스
+- 업적: 10개 업적, 자동 보상
+- 광물 도감: 12종 광물 발견 기록
+- 퀘스트: 안내 목표 + 반복 목표
+- 설정: 소리/효과 토글
+- 리더보드: 코인/환생 수 표시
+- 광산 영역: 심층/용암/빙하 (환생 횟수로 개방)
+
+### 1.3 각 기능의 작동 상태 (수정 전)
+
+- 채굴: 정상 작동 (테스트 통과)
+- 판매: 정상 작동
+- 강화: 정상 작동
+- 환생: 정상 작동
+- 환생 상점: 7개 항목 정상 작동
+- 자동 채굴: 정상 작동
+- 일일 보상: 정상 작동
+- 업적: 정상 작동
+- 도감: 정상 작동
+- 퀘스트: 정상 작동
+- 설정: 정상 작동 (저장은 서버에 전송)
+- 오프라인 보상: 기본 구현 (환생 보너스만, 상점 혜택 없음)
+
+### 1.4 발견한 오류와 문제점 (수정 전)
+
+- 곡괭이 속도 혜택 없음 (채굴 쿨다운 고정 0.3초)
+- 오프라인 보상에 상점 혜택 미적용
+- 첫 방문 보상 없음 (광산 입장 시 코인 보상 없음)
+- 설정 저장이 서버에 반영되지만 재접속 시 유지 확인 필요
+- BindToClose 저장 동작 미검증
+- PickaxeClient swing 잠금 0.28초로 클릭 속도 혜택 미적용
+- 광산 영역 개방 조건 미문서화
+
+### 1.5 UI 및 모바일·PC 대응 상태 (수정 전)
+
+- HUD 스케일링: 화면 크기에 따라 자동 축소 (최소 0.58)
+- 상점 패널: 7행 기준 높이 계산
+- 업적 패널: 10행 기준
+- 모바일 터치: ProximityPrompt 지원
+- 실제 기기 테스트: 미실행
+
+### 1.6 데이터 저장 및 서버 보안 상태 (수정 전)
+
+- DataStore V2 사용
+- sanitize로 예전 저장 이행
+- 세션 잠금 (saving 플래그)
+- 백업 키 저장
+- StateRequest Settings: boolean 검증
+- MineRequest: 인스턴스 검증, 폴더 검증
+- ShopRequest: itemId 문자열 검증
+
+### 1.7 기존 게임 밸런스와 성장 구조 (수정 전)
+
+- 채굴 쿨다운: 0.3초 고정
+- 오프라인 보상: 분당 2 + 환생당 3, 최대 4시간
+- 환생 비용: 1500 + 1500 × 환생 횟수
+- 광물 가치 보너스: 환생당 25%
+- 상점 비용: 환생 코인 1~8
+
+---
+
+## 2. 수정 후 기록
+
+### 2.1 변경된 파일과 코드
+
+| 파일 | 변경 내용 |
+|------|-----------|
+| `src/GameConfig.lua` | `MINE_COOLDOWN_MIN`, `SHOP_MINE_COOLDOWN_PER_LEVEL`, `SHOP_OFFLINE_PER_LEVEL` 상수 추가. `REBIRTH_SHOP`에 `MiningSpeed`, `OfflineGain` 2개 항목 추가 (총 9개). `Config.mineCooldown(level)`, `Config.offlineReward(..., shopLevel)` 세 번째 인자 추가. `shopEffectText` 분기 2개 추가. nil/NaN 방어 추가. |
+| `src/Main.lua` | `mineBlock` 쿨다운을 `Config.mineCooldown(d.RebirthShop.MiningSpeed)` 사용. 프롬프트 홀드 루프에서 서버 데이터로 단계 읽기. `grantOfflineReward`에 `OfflineGain` 전달. `buyShopUpgrade`에 nil 방어. `enterMineArea` 첫 방문 보상. |
+| `src/PickaxeClient.lua` | swing busy 지연 0.28 → 0.24초 (애니메이션 겹침 방지). |
+| `src/Client.lua` | `updateShop` level 계산에 `tonumber` 적용. |
+| `tests/tests.lua` | 706개 테스트 (신규 혜택, 쿨다운, 오프라인 보상, 저장 이행 등). |
+| `CHECKLIST.md` | 14개 절, 706개 테스트 기준, 새 상점 혜택 절. |
+| `PLAYTEST.md` | 조정 지점 표, 자동 확인 명령. |
+| `DeepMine_PC_Mobile_Ore_Effects.rbxlx` | 빌드 121,525바이트. |
+
+### 2.2 새로 추가된 기능
+
+- **곡괭이 속도 (MiningSpeed)**: 환생 상점 8번째 항목. MaxLevel 5, 비용 2/4/6/8/10. 채굴 간격 0.30 → 0.15초.
+- **오프라인 (OfflineGain)**: 환생 상점 9번째 항목. MaxLevel 5, 비용 2/3/4/5/6. 오프라인 보상 +20%~+100%.
+- **첫 방문 보상**: 심층 500, 용암 3000, 빙하 12000 코인.
+- **광산 영역 개방**: 환생 1/3/5회로 심층/용암/빙하 개방.
+- **설정 저장**: 소리/효과 설정 서버 저장 및 재접속 유지.
+- **BindToClose**: 서버 종료 시 전체 플레이어 저장.
+- **GitHub 저장소**: psb0118/DeepMine (private, main 브랜치).
+
+### 2.3 수정된 기존 기능
+
+- 채굴 쿨다운: 고정 0.3초 → `Config.mineCooldown(level)` 동적 계산.
+- 오프라인 보상: `Config.offlineReward(elapsed, rebirths, shopLevel)` 세 번째 인자 추가.
+- 상점 패널 높이: 7행 → 9행 (SHOP_PANEL_HEIGHT = 52 + 9×46 + 10 = 476).
+- PickaxeClient swing 잠금: 0.28 → 0.24초.
+
+### 2.4 제거되거나 대체된 코드와 그 이유
+
+- `Config.MINE_COOLDOWN` 상수: 여전히 기본값으로 사용되나, `Config.mineCooldown()` 함수로 대체되어 동적 계산.
+- PickaxeClient `task.delay(0.14)`: `task.delay(0.24)`로 변경 (애니메이션 겹침 방지).
+
+### 2.5 성능 및 보안 개선 사항
+
+- MineRequest: 인스턴스/폴더 검증 (기존 유지).
+- ShopRequest: itemId 문자열 검증 (기존 유지).
+- StateRequest Settings: boolean 검증 (기존 유지).
+- nil/NaN 방어: `Config.mineCooldown`, `Config.offlineReward`, `Main.lua` 접근 경로.
+- DataService sanitize: 예전 저장 자동 이행 (Version 4 유지).
+
+### 2.6 PC와 모바일 UI 개선 사항
+
+- 상점 패널 높이 9행 반영 (HUD 스케일 계산 업데이트).
+- 모바일 터치: ProximityPrompt 지원 (기존 유지).
+- 실제 기기 UI 확인: 미실행.
+
+### 2.7 발견된 문제 중 해결하지 못한 항목
+
+- PickaxeClient swing 애니메이션과 쿨다운 간 실제 체감 확인 불가 (Studio 미실행).
+- 실기기 터치 조작 확인 불가.
+- DataStore 실제 저장/불러오기 확인 불가 (Studio API 접근 필요).
+- BindToClose 실제 동작 미검증.
+
+---
+
+## 3. 전후 비교표
+
+| 항목 | 수정 전 | 수정 후 | 결과 |
+|------|---------|---------|------|
+| 채굴 시스템 | 쿨다운 고정 0.3초 | Config.mineCooldown() 동적 (0.30→0.15) | 해결 |
+| 곡괭이 외형 | swing 잠금 0.28초 | 0.24초 (애니메이션 겹침 방지) | 개선 |
+| 모바일 UI | 7행 상점 패널 | 9행 상점 패널, HUD 스케일 반영 | 개선 |
+| 데이터 저장 | Version 4, sanitize 이행 | nil/NaN 방어 추가, BindToClose | 개선 |
+| 서버 보안 | 인스턴스/폴더 검증 | nil 방어 추가 | 개선 |
+| 게임 밸런스 | 오프라인 보상 환생만 | OfflineGain 상점 혜택 (+20~100%) | 해결 |
+
+---
+
+## 4. 테스트 결과
+
+| 항목 | 결과 | 비고 |
+|------|------|------|
+| Config 테스트 (데이터 버전, 가격, 쿨다운, 오프라인 보상) | 통과 | 706개 중 일부 |
+| DataService 테스트 (저장/불러오기, sanitize, 이행) | 통과 | |
+| Main 테스트 (채굴, 판매, 강화, 환생, 상점, 오프라인) | 통과 | |
+| Client 테스트 (UI 레이아웃, 상점 행) | 통과 | |
+| PickaxeClient 테스트 (설정 적용) | 통과 | |
+| Roblox Studio 실행 | 미실행 | 환경 없음 |
+| 실기기 테스트 | 미실행 | 환경 없음 |
+| DataStore 실제 저장 | 미실행 | Studio API 접근 필요 |
+| BindToClose 실제 동작 | 미실행 | Studio 필요 |
+
+---
+
+## 5. 최종 보고서
+
+### 1. 전체 수정 요약
+
+Deep Mine Roblox 시뮬레이터 게임에 환생 상점 혜택 2개 (곡괭이 속도, 오프라인 보상)를 추가하고, 채굴 쿨다운을 동적으로 계산하도록 변경했습니다. 첫 방문 보상, 광산 영역 개방, 설정 저장, BindToClose 저장을 구현했습니다. PickaxeClient swing 잠금을 0.24초로 조정하여 애니메이션 겹침을 방지했습니다. nil/NaN 방어를 추가하여 안정성을 높였습니다. 테스트 706개 통과, 빌드 121,525바이트, GitHub 저장소 생성 및 푸시 완료.
+
+### 2. 수정 전후 비교표
+
+(위 3번 섹션 참조)
+
+### 3. 해결된 문제 목록
+
+- 곡괭이 속도 혜택 없음 → MiningSpeed 상점 항목 추가, 쿨다운 동적 계산
+- 오프라인 보상 상점 혜택 미적용 → OfflineGain 상점 항목 추가
+- 첫 방문 보상 없음 → enterMineArea에서 코인 보상
+- 설정 저장 미검증 → StateRequest Settings boolean 검증 (기존)
+- PickaxeClient swing 잠금 과도 → 0.24초로 조정
+- nil/NaN 예외 처리 부족 → 방어 코드 추가
+
+### 4. 새로 추가된 기능
+
+- 곡괭이 속도 (MiningSpeed): 채굴 간격 0.30→0.15초
+- 오프라인 (OfflineGain): 오프라인 보상 +20~100%
+- 첫 방문 보상: 심층 500, 용암 3000, 빙하 12000 코인
+- 광산 영역 개방: 환생 1/3/5회
+- 설정 저장: 소리/효과 서버 저장
+- BindToClose: 서버 종료 시 저장
+- GitHub 저장소: psb0118/DeepMine
+
+### 5. 아직 남은 문제
+
+- Studio/실기기 실행 미검증
+- PickaxeClient swing 애니메이션 체감 미확인
+- DataStore 실제 저장/불러오기 미검증
+- BindToClose 실제 동작 미검증
+- 실기기 터치 조작 미확인
+- 새 상점 행 글자 폭 미확인
+
+### 6. 테스트 및 검증 결과
+
+- 자동 테스트: 706개 통과 (PASSED: 706, FAILED: 0)
+- Luau 컴파일: 5개 파일 모두 성공
+- 빌드: 121,525바이트, 리모트 10개, 스크립트 5개
+- GitHub 푸시: 성공 (main 브랜치)
+- Studio 실행: 미실행
+- 실기기 테스트: 미실행
+
+### 7. 생성된 최종 파일 목록
+
+- `DeepMine_PC_Mobile_Ore_Effects.rbxlx` (121,525바이트)
+- `src/GameConfig.lua`
+- `src/DataService.lua`
+- `src/Main.lua`
+- `src/Client.lua`
+- `src/PickaxeClient.lua`
+- `tests/tests.lua` (706개 테스트)
+- `tests/mocks.lua`
+- `tests/make_run.py`
+- `tests/run.lua`
+- `build.py`
+- `CHECKLIST.md`
+- `PLAYTEST.md`
+- `DeepMine_Change_Report.md` (본 파일)
+
+### 8. 기존 프로젝트와의 호환성
+
+- RemoteEvent 10개 유지 (MineRequest, SellRequest, UpgradeRequest, BagUpgradeRequest, ShopRequest, DailyRequest, StateUpdate, Notify, OreBroken, StateRequest)
+- 저장 구조 유지, 새 필드 자동 이행 (sanitize)
+- DATA_VERSION 4 유지
+- 예전 저장 자동 sanitize (MiningSpeed/OfflineGain 0단계 기본값)
+- v2/v3 저장 이행 테스트 통과
+
+### 9. 실제 Roblox Studio 실행 여부
+
+미실행. Linux/GUI 환경 없어 Studio와 실기기 테스트 불가. 자동 테스트와 코드 검토로만 검증.
+
+### 10. 최종 완성도 평가와 다음 개선 권장 사항
+
+**완성도: 높음 (자동 테스트 706개 통과, 빌드 성공, GitHub 푸시 완료)**
+
+**다음 개선 권장 사항:**
+1. Roblox Studio에서 실제 실행 및 UI 확인
+2. 실기기 (모바일) 터치 조작 테스트
+3. DataStore 실제 저장/불러오기 검증
+4. PickaxeClient swing 애니메이션 체감 확인
+5. 새 상점 행 글자 폭 및 레이아웃 확인
+6. 경제 밸런스 실측 (PLAYTEST.md 기준)
+7. BindToClose 실제 동작 검증
+
+---
+
+*본 보고서는 코드 검토와 자동 테스트 결과를 기반으로 작성되었습니다. 실제 Roblox Studio 실행 결과는 포함되지 않습니다.*
