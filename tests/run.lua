@@ -869,6 +869,13 @@ Config.DAILY_STREAK_CAP = 7
 Config.DAILY_REBIRTH_BONUS = 100
 Config.DAILY_DAY_OFFSET = 9 * 60 * 60
 
+-- 일일 목표: 한국 시간 자정이 지나면 새로 시작한다. 세 목표를 이루면 각각 작은 보상을 준다.
+Config.DAILY_GOALS = {
+    {Id = "DailyMine",    Action = "Mine",    Text = "광물 15개 캐기",             Count = 15, Reward = 200},
+    {Id = "DailySell",    Action = "Sell",    Text = "광물 10개 판매하기",          Count = 10, Reward = 200},
+    {Id = "DailyUpgrade", Action = "Pickaxe", AlsoIds = {Bag = true}, Text = "곡괭이 또는 가방 1회 강화", Count = 1, Reward = 100},
+}
+
 function Config.defaultRebirthShop()
     local levels = {}
     for _, item in ipairs(Config.REBIRTH_SHOP) do
@@ -888,7 +895,7 @@ Config.DEFAULT_DATA = {
     Stats = Config.defaultStats(), Achievements = {}, Discoveries = {}, LastDaily = 0, DailyStreak = 0,
     QuestStep = 1, QuestProgress = 0, RepeatStep = 1, RepeatProgress = 0, LastSeen = 0,
     SoundMuted = false, EffectsReduced = false, VisitedMines = {}, TutorialStep = 0,
-    FoundTreasures = {}, MineGoals = {},
+    FoundTreasures = {}, MineGoals = {}, DailyGoalDay = 0, DailyGoals = {},
 }
 
 Config.PICKAXE_UPGRADES = {
@@ -1077,7 +1084,7 @@ local function defaults()
         QuestStep = d.QuestStep, QuestProgress = d.QuestProgress,
         RepeatStep = d.RepeatStep, RepeatProgress = d.RepeatProgress, LastSeen = 0,
         SoundMuted = d.SoundMuted == true, EffectsReduced = d.EffectsReduced == true, VisitedMines = {},
-        TutorialStep = 0, FoundTreasures = {}, MineGoals = {},
+        TutorialStep = 0, FoundTreasures = {}, MineGoals = {}, DailyGoalDay = 0, DailyGoals = {},
     }
 end
 
@@ -1146,6 +1153,17 @@ local function sanitize(raw)
                 if n > 0 then
                     d.MineGoals[goal.Id] = n
                 end
+            end
+        end
+    end
+    d.DailyGoalDay = math.max(0, math.floor(tonumber(raw.DailyGoalDay) or 0))
+    if type(raw.DailyGoals) == "table" then
+        for _, goal in ipairs(Config.DAILY_GOALS) do
+            local n = math.floor(tonumber(raw.DailyGoals[goal.Id]) or 0)
+            if n ~= n then n = 0 end
+            n = math.clamp(n, 0, goal.Count)
+            if n > 0 then
+                d.DailyGoals[goal.Id] = n
             end
         end
     end
@@ -1466,6 +1484,43 @@ local function advanceQuest(player, questId, amount)
     return ("반복 목표 완료! %s (+%d 코인)"):format(repeatQuest.Text, repeatQuest.Reward)
 end
 
+-- 일일 목표: 날짜가 바뀌면 진행도를 비운다. 진행도가 목표에 닿은 동작만 오늘 날짜에 반영한다.
+local function refreshDailyGoals(d)
+    local today = Config.dayNumber(os.time())
+    if type(d.DailyGoals) ~= "table" then d.DailyGoals = {} end
+    if d.DailyGoalDay ~= today then
+        d.DailyGoalDay = today
+        table.clear(d.DailyGoals)
+        return true
+    end
+    return false
+end
+
+-- 동작 이름과 양을 받아 오늘의 일일 목표 진행도를 올린다. 새로 보상을 받은 목표의 알림 문구를 돌려준다.
+local function advanceDailyGoals(player, actionId, amount)
+    local d = DataService.Get(player)
+    if not d or not actionId then return nil end
+    refreshDailyGoals(d)
+    local step = math.max(1, math.floor(amount or 1))
+    local messages = nil
+    for _, goal in ipairs(Config.DAILY_GOALS) do
+        local matches = goal.Action == actionId or (goal.AlsoIds ~= nil and goal.AlsoIds[actionId] == true)
+        if matches then
+            local progress = math.clamp(math.floor(tonumber(d.DailyGoals[goal.Id]) or 0), 0, goal.Count)
+            if progress < goal.Count then
+                progress = math.min(goal.Count, progress + step)
+                d.DailyGoals[goal.Id] = progress
+                if progress >= goal.Count then
+                    d.Coins += goal.Reward
+                    messages = messages or {}
+                    messages[#messages + 1] = ("일일 목표 완료! %s (+%d 코인)"):format(goal.Text, goal.Reward)
+                end
+            end
+        end
+    end
+    return messages
+end
+
 -- 광산 목표: 그 광산에서 지정한 광물을 캔 만큼 진행도가 오른다. 다 채우면 보상을 한 번만 준다.
 local function advanceMineGoal(player, areaId, oreId, amount)
     local d = DataService.Get(player)
@@ -1516,6 +1571,12 @@ local function notifyAction(player, actionMsg, questId, amount)
     if actionMsg then lines[#lines + 1] = actionMsg end
     local doneMsg = advanceQuest(player, questId, amount)
     if doneMsg then lines[#lines + 1] = doneMsg end
+    local dailyMsgs = advanceDailyGoals(player, questId, amount)
+    if dailyMsgs then
+        for _, msg in ipairs(dailyMsgs) do
+            lines[#lines + 1] = msg
+        end
+    end
     if d then
         for _, msg in ipairs(checkAchievements(d)) do
             lines[#lines + 1] = msg
@@ -1534,6 +1595,7 @@ end
 local function sendState(player)
     local d = DataService.Get(player)
     if not d then return end
+    refreshDailyGoals(d)
     Remotes.StateUpdate:FireClient(player, {
         Coins = d.Coins,
         Power = d.PickaxePower,
@@ -1557,6 +1619,8 @@ local function sendState(player)
         TutorialStep = d.TutorialStep or 0,
         FoundTreasures = d.FoundTreasures or {},
         MineGoals = d.MineGoals or {},
+        DailyGoalDay = d.DailyGoalDay or 0,
+        DailyGoals = d.DailyGoals or {},
     })
     local ls = player:FindFirstChild("leaderstats")
     if ls then
@@ -2610,7 +2674,8 @@ local COLLECTION_COLUMNS = 2
 local COLLECTION_PANEL_WIDTH = 420
 local COLLECTION_PANEL_HEIGHT = 52 + math.ceil(#Config.ORES / COLLECTION_COLUMNS) * 44 + 10
 local MINE_GOALS_PANEL_HEIGHT = 40 + #Config.MINE_GOAL_AREAS * 70 + 10
-local HUD_REQUIRED_HEIGHT = 16 + math.max(SHOP_PANEL_HEIGHT, ACHIEVEMENTS_PANEL_HEIGHT, COLLECTION_PANEL_HEIGHT, MINE_GOALS_PANEL_HEIGHT)
+local DAILY_GOALS_PANEL_HEIGHT = 40 + #Config.DAILY_GOALS * 58 + 10
+local HUD_REQUIRED_HEIGHT = 16 + math.max(SHOP_PANEL_HEIGHT, ACHIEVEMENTS_PANEL_HEIGHT, COLLECTION_PANEL_HEIGHT, MINE_GOALS_PANEL_HEIGHT, DAILY_GOALS_PANEL_HEIGHT)
 local function updateHudScale()
     local camera = workspace.CurrentCamera
     local viewport = camera and camera.ViewportSize
@@ -2822,7 +2887,7 @@ corner(barFill, 4)
 
 -- 버튼 ------------------------------------------------------
 
-local shopPanel, achievementsPanel, collectionPanel, settingsPanel, mineGoalsPanel -- 아래에서 만든다. 버튼이 여닫는다.
+local shopPanel, achievementsPanel, collectionPanel, settingsPanel, mineGoalsPanel, dailyGoalsPanel -- 아래에서 만든다. 버튼이 여닫는다.
 local showToast -- 아래에서 만든다. 버튼이 안내를 띄운다.
 
 -- 한 번에 하나의 패널만 연다. 같은 버튼을 다시 누르면 닫힌다.
@@ -2833,6 +2898,7 @@ local function togglePanel(target)
     collectionPanel.Visible = false
     settingsPanel.Visible = false
     mineGoalsPanel.Visible = false
+    dailyGoalsPanel.Visible = false
     target.Visible = show
 end
 
@@ -2866,7 +2932,8 @@ local bagBtn = makeButton("Bag", "가방", 186, 0, Color3.fromRGB(68, 144, 220),
 local dailyBtn = makeButton("Daily", "일일 보상", 186, 48, Color3.fromRGB(220, 148, 52), Color3.fromRGB(148, 92, 28))
 local shopBtn = makeButton("ShopBtn", "상점", 0, 48, Color3.fromRGB(152, 98, 208), Color3.fromRGB(92, 54, 146))
 local achievementsBtn = makeButton("AchievementsBtn", "업적", 93, 48, Color3.fromRGB(68, 154, 176), Color3.fromRGB(38, 100, 120))
-local mineGoalsBtn = makeButton("MineGoalsBtn", "광산 목표", 93, 96, Color3.fromRGB(226, 122, 80), Color3.fromRGB(150, 72, 44))
+local mineGoalsBtn = makeButton("MineGoalsBtn", "광산 목표", 186, 96, Color3.fromRGB(226, 122, 80), Color3.fromRGB(150, 72, 44))
+local dailyGoalsBtn = makeButton("DailyGoalsBtn", "일일 목표", 0, 96, Color3.fromRGB(70, 168, 152), Color3.fromRGB(34, 104, 94))
 
 shopBtn.Activated:Connect(function()
     playClick()
@@ -2881,6 +2948,11 @@ end)
 mineGoalsBtn.Activated:Connect(function()
     playClick()
     togglePanel(mineGoalsPanel)
+end)
+
+dailyGoalsBtn.Activated:Connect(function()
+    playClick()
+    togglePanel(dailyGoalsPanel)
 end)
 
 dailyBtn.Activated:Connect(function()
@@ -3304,6 +3376,74 @@ end
 
 updateMineGoals({})
 
+-- 일일 목표 패널: 매일 자정에 새로 시작하는 목표 3개 ---------------
+
+dailyGoalsPanel = makePopupPanel("DailyGoalsPanel", 320, DAILY_GOALS_PANEL_HEIGHT)
+
+label(dailyGoalsPanel, "Title", "일일 목표", UDim2.fromOffset(14, 8), UDim2.fromOffset(120, 20), 15, ACCENT, Enum.Font.SourceSansBold)
+local dailyGoalsCountLabel = label(dailyGoalsPanel, "Count", ("0 / %d"):format(#Config.DAILY_GOALS), UDim2.fromOffset(140, 10), UDim2.fromOffset(112, 18), 12, MUTED, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
+
+makeCloseButton(dailyGoalsPanel, 262)
+
+local dailyGoalRows = {}
+for i, goal in ipairs(Config.DAILY_GOALS) do
+    local row = Instance.new("Frame")
+    row.Name = goal.Id
+    row.BackgroundColor3 = PANEL_ROW
+    row.BackgroundTransparency = 0.35
+    row.Position = UDim2.fromOffset(14, 40 + (i - 1) * 58)
+    row.Size = UDim2.fromOffset(292, 50)
+    row.Parent = dailyGoalsPanel
+    corner(row, 8)
+
+    label(row, "Text", goal.Text, UDim2.fromOffset(10, 4), UDim2.fromOffset(180, 18), 12, TEXT_COLOR, Enum.Font.SourceSansBold)
+    label(row, "Reward", ("+%d 코인"):format(goal.Reward), UDim2.fromOffset(176, 4), UDim2.fromOffset(106, 18), 11, GOLD, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
+    local progress = label(row, "Progress", "", UDim2.fromOffset(10, 21), UDim2.fromOffset(272, 15), 11, ACCENT, Enum.Font.SourceSans)
+
+    local barBg = Instance.new("Frame")
+    barBg.Name = "BarBg"
+    barBg.Position = UDim2.fromOffset(10, 39)
+    barBg.Size = UDim2.fromOffset(272, 5)
+    barBg.BackgroundColor3 = Color3.fromRGB(54, 48, 42)
+    barBg.BorderSizePixel = 0
+    barBg.Parent = row
+    corner(barBg, 3)
+
+    local barFill = Instance.new("Frame")
+    barFill.Name = "BarFill"
+    barFill.Size = UDim2.fromScale(0, 1)
+    barFill.BackgroundColor3 = ACCENT
+    barFill.BorderSizePixel = 0
+    barFill.Parent = barBg
+    corner(barFill, 3)
+
+    dailyGoalRows[goal.Id] = { Progress = progress, BarFill = barFill }
+end
+
+local function updateDailyGoals(state)
+    local saved = (state and state.DailyGoals) or {}
+    local doneCount = 0
+    for _, goal in ipairs(Config.DAILY_GOALS) do
+        local row = dailyGoalRows[goal.Id]
+        local progress = math.clamp(math.floor(tonumber(saved[goal.Id]) or 0), 0, goal.Count)
+        if progress >= goal.Count then
+            doneCount += 1
+            row.Progress.Text = "완료"
+            row.Progress.TextColor3 = GREEN
+            row.BarFill.Size = UDim2.fromScale(1, 1)
+            row.BarFill.BackgroundColor3 = GREEN
+        else
+            row.Progress.Text = ("진행 %d / %d"):format(progress, goal.Count)
+            row.Progress.TextColor3 = ACCENT
+            row.BarFill.Size = UDim2.fromScale(math.clamp(progress / goal.Count, 0, 1), 1)
+            row.BarFill.BackgroundColor3 = ACCENT
+        end
+    end
+    dailyGoalsCountLabel.Text = ("%d / %d"):format(doneCount, #Config.DAILY_GOALS)
+end
+
+updateDailyGoals({})
+
 -- 광물 도감 패널: 처음 캔 광물을 기록하고 보상을 준다 ---------------
 
 collectionPanel = makePopupPanel("CollectionPanel", COLLECTION_PANEL_WIDTH, COLLECTION_PANEL_HEIGHT)
@@ -3497,6 +3637,7 @@ local function updateStatus(state)
     updateShop(state)
     updateAchievements(state)
     updateMineGoals(state)
+    updateDailyGoals(state)
     updateCollection(state)
     updateActionButtons(state)
     applySettingsFromState(state.Settings)
@@ -4165,6 +4306,24 @@ local function testConfig()
     eq(Config.MINE_GOAL_AREAS[2].Required, 3, "lava goal unlock rebirth")
     eq(Config.MINE_GOAL_AREAS[3].Required, 5, "frost goal unlock rebirth")
     eq(next(Config.DEFAULT_DATA.MineGoals), nil, "DEFAULT_DATA starts with no mine goals")
+    eq(#Config.DAILY_GOALS, 3, "three daily goals")
+    local dailyMine, dailySell, dailyUpgrade = Config.DAILY_GOALS[1], Config.DAILY_GOALS[2], Config.DAILY_GOALS[3]
+    eq(dailyMine.Id, "DailyMine", "daily mine id")
+    eq(dailyMine.Action, "Mine", "daily mine action")
+    eq(dailyMine.Text, "광물 15개 캐기", "daily mine text")
+    eq(dailyMine.Count, 15, "daily mine count")
+    eq(dailyMine.Reward, 200, "daily mine reward")
+    eq(dailySell.Id, "DailySell", "daily sell id")
+    eq(dailySell.Action, "Sell", "daily sell action")
+    eq(dailySell.Count, 10, "daily sell count")
+    eq(dailySell.Reward, 200, "daily sell reward")
+    eq(dailyUpgrade.Id, "DailyUpgrade", "daily upgrade id")
+    eq(dailyUpgrade.Action, "Pickaxe", "daily upgrade action")
+    eq(dailyUpgrade.AlsoIds.Bag, true, "daily upgrade accepts bag")
+    eq(dailyUpgrade.Count, 1, "daily upgrade count")
+    eq(dailyUpgrade.Reward, 100, "daily upgrade reward")
+    eq(Config.DEFAULT_DATA.DailyGoalDay, 0, "DEFAULT_DATA daily goal day")
+    eq(next(Config.DEFAULT_DATA.DailyGoals), nil, "DEFAULT_DATA starts with no daily goals")
 
     eq(Config.OFFLINE_MIN_SECONDS, 300, "offline minimum")
     eq(Config.OFFLINE_MAX_SECONDS, 14400, "offline maximum 4 hours")
@@ -4268,6 +4427,8 @@ local function testDataService()
     eq(next(d.VisitedMines), nil, "old save starts with no visited mines")
     eq(next(d.FoundTreasures), nil, "old save starts with no found treasures")
     eq(next(d.MineGoals), nil, "old save starts with no mine goals")
+    eq(d.DailyGoalDay, 0, "old save starts with daily goal day 0")
+    eq(next(d.DailyGoals), nil, "old save starts with no daily goals")
     eq(M.store.getByKey["u_42"], 1, "table save does not read backup")
     eq(M.store.getByKey["u_42_backup"], nil, "table save skips backup read")
 
@@ -4297,6 +4458,7 @@ local function testDataService()
         VisitedMines = {Deep = true, Lava = 1, Frost = false, Fake = true},
         FoundTreasures = {Deep = true, Lava = 1, Frost = false, Fake = true},
         MineGoals = {DeepRuby = 3, LavaPrism = 99, FrostStar = "bad", Fake = 4},
+        DailyGoalDay = -7, DailyGoals = {DailyMine = 20, DailySell = 4, DailyUpgrade = "bad", Fake = 1},
     }
     local p46 = M.addPlayer("Disc", 46)
     eq(DS.Load(p46), false, "discovery save loads")
@@ -4322,6 +4484,11 @@ local function testDataService()
     eq(d46.MineGoals.LavaPrism, 3, "mine goal progress clamped to count")
     eq(d46.MineGoals.FrostStar, nil, "bad mine goal progress dropped")
     eq(d46.MineGoals.Fake, nil, "unknown mine goal dropped")
+    eq(d46.DailyGoalDay, 0, "negative daily goal day clamped")
+    eq(d46.DailyGoals.DailyMine, 15, "daily goal progress clamped to count")
+    eq(d46.DailyGoals.DailySell, 4, "daily goal progress kept")
+    eq(d46.DailyGoals.DailyUpgrade, nil, "bad daily goal progress dropped")
+    eq(d46.DailyGoals.Fake, nil, "unknown daily goal dropped")
 
     -- fresh player: main nil, backup nil
     local p47 = M.addPlayer("Fresh", 47)
@@ -4340,6 +4507,8 @@ local function testDataService()
     eq(next(d47.VisitedMines), nil, "fresh defaults no visited mines")
     eq(next(d47.FoundTreasures), nil, "fresh defaults no found treasures")
     eq(next(d47.MineGoals), nil, "fresh defaults no mine goals")
+    eq(d47.DailyGoalDay, 0, "fresh defaults daily goal day 0")
+    eq(next(d47.DailyGoals), nil, "fresh defaults no daily goals")
 
     -- junk main falls back to backup
     M.store.data["u_45"] = "junk"
@@ -4401,6 +4570,8 @@ local function testDataService()
     d52.VisitedMines.Deep = true
     d52.FoundTreasures.Deep = true
     d52.MineGoals.DeepRuby = 4
+    d52.DailyGoalDay = 20000
+    d52.DailyGoals.DailyMine = 7
     M.time = 1800000500
     eq(DS.Save(p52), true, "first save succeeds")
     eq(M.store.data["u_52"].Coins, 100, "main save has new coins")
@@ -4409,6 +4580,8 @@ local function testDataService()
     eq(M.store.data["u_52"].VisitedMines.Deep, true, "main save has visited mines")
     eq(M.store.data["u_52"].FoundTreasures.Deep, true, "main save has found treasures")
     eq(M.store.data["u_52"].MineGoals.DeepRuby, 4, "main save has mine goal progress")
+    eq(M.store.data["u_52"].DailyGoalDay, 20000, "main save has daily goal day")
+    eq(M.store.data["u_52"].DailyGoals.DailyMine, 7, "main save has daily goal progress")
     eq(M.store.data["u_52"].LastSeen, 1800000500, "save records last seen time")
     eq(M.store.data["u_52_backup"].Coins, 50, "backup keeps previous save")
     eq(M.store.data["u_52_backup"].Version, 3, "backup keeps previous save version")
@@ -4426,6 +4599,8 @@ local function testDataService()
     eq(DS.Save(p47), true, "fresh player saves")
     eq(M.store.data["u_47"].Version, 4, "saved version 4")
     eq(next(M.store.data["u_47"].MineGoals), nil, "fresh save has empty mine goals")
+    eq(M.store.data["u_47"].DailyGoalDay, 0, "fresh save daily goal day 0")
+    eq(next(M.store.data["u_47"].DailyGoals), nil, "fresh save has empty daily goals")
     eq(M.store.saveByKey["u_47"], 1, "fresh player main write once")
     eq(M.store.saveByKey["u_47_backup"], nil, "fresh player has no backup write")
 
@@ -4598,11 +4773,13 @@ local function testMain()
     d.Ores.Stone = 12
     M.remote("SellRequest").OnServerEvent:Fire(A)
     eq(d.RepeatStep, 3, "repeat sell quest completed")
-    eq(d.Coins, 580, "sell coins + repeat reward + achievement")
+    eq(d.Coins, 780, "sell coins + repeat reward + achievement + daily sell goal")
     eq(d.Achievements.Sell10, true, "sell 10 achievement unlocked")
+    eq(d.DailyGoals.DailySell, 10, "daily sell goal completes on repeat sell")
     local sellMsg = M.lastNotify(A)
     contains(sellMsg, "반복 목표 완료! 광물 10개 판매하기 (+160 코인)", "repeat sell toast")
     contains(sellMsg, "업적 달성! 판매 시작 (+80 코인)", "sell achievement toast")
+    contains(sellMsg, "일일 목표 완료! 광물 10개 판매하기 (+200 코인)", "daily sell goal toast")
 
     -- repeat quest 4 sells 20 and moves to quest 5
     d.RepeatStep = 4
@@ -4610,7 +4787,7 @@ local function testMain()
     d.Ores.Stone = 20
     M.remote("SellRequest").OnServerEvent:Fire(A)
     eq(d.RepeatStep, 5, "repeat quest 4 moves to 5")
-    eq(d.Coins, 960, "repeat 4 sell + reward")
+    eq(d.Coins, 1160, "repeat 4 sell + reward after daily sell goal")
     contains(M.lastNotify(A), "반복 목표 완료! 광물 20개 판매하기 (+340 코인)", "repeat wrap toast")
 
     -- repeat upgrade quest accepts bag upgrade as well as pickaxe
@@ -4620,8 +4797,10 @@ local function testMain()
     M.remote("BagUpgradeRequest").OnServerEvent:Fire(A)
     eq(d.BagCapacity, 50, "bag upgraded")
     eq(d.RepeatStep, 6, "repeat upgrade quest completed by bag upgrade")
-    eq(d.Coins, 1310, "bag cost 100 + upgrade quest reward 450")
+    eq(d.Coins, 1410, "bag cost 100 + upgrade quest reward 450 + daily upgrade goal 100")
+    eq(d.DailyGoals.DailyUpgrade, 1, "daily upgrade goal completes on bag upgrade")
     contains(M.lastNotify(A), "반복 목표 완료! 곡괭이 또는 가방 강화하기 (+450 코인)", "repeat upgrade toast")
+    contains(M.lastNotify(A), "일일 목표 완료! 곡괭이 또는 가방 1회 강화 (+100 코인)", "daily upgrade goal toast")
 
     -- repeat rebirth quest completes on rebirth and wraps to 1
     d.PickaxePower = 8
@@ -5100,9 +5279,11 @@ local function testMain()
     eq(gTarget2.Parent, nil, "ore breaks when bag becomes full")
     eq(dG.Ores.Stone, nil, "bag empty after auto sell on full bag")
     eq(dG.Stats.Sold, soldBefore2 + 5, "auto sell counts the new ore")
-    eq(dG.Coins, 10, "auto sell on full bag pays 10 coins for 5 stone")
+    eq(dG.Coins, 210, "auto sell on full bag pays 10 coins + daily sell goal 200")
+    eq(dG.DailyGoals.DailySell, 10, "auto sell completes daily sell goal")
     eq(M.lastState(G).Used, 0, "state after auto sell shows empty bag")
-    check(M.notifyContains(G, "가방이 가득 차서 자동 판매! 돌 5 → 10 코인"), "auto sell toast after filling bag")
+    contains(M.lastNotify(G), "가방이 가득 차서 자동 판매! 돌 5 → 10 코인", "auto sell toast after filling bag")
+    contains(M.lastNotify(G), "일일 목표 완료! 광물 10개 판매하기 (+200 코인)", "auto sell daily goal toast")
 
     -- without auto sell: full bag blocks mining and warns
     local H = M.joinPlayer("H", 8)
@@ -5265,7 +5446,8 @@ local function testClient()
     local collectionPanel = hud:FindFirstChild("CollectionPanel")
     local settingsPanel = hud:FindFirstChild("SettingsPanel")
     local mineGoalsPanel = hud:FindFirstChild("MineGoalsPanel")
-    check(status and buttons and bagPanel and shopPanel and achievementsPanel and collectionPanel and settingsPanel and mineGoalsPanel,
+    local dailyGoalsPanel = hud:FindFirstChild("DailyGoalsPanel")
+    check(status and buttons and bagPanel and shopPanel and achievementsPanel and collectionPanel and settingsPanel and mineGoalsPanel and dailyGoalsPanel,
         "all HUD panels exist")
     local function sendState()
         M.remote("StateRequest").OnServerEvent:Fire(C)
@@ -5422,6 +5604,45 @@ local function testClient()
     eq(mineGoalsPanel.Visible, false, "mine goals close hides panel")
     d.Rebirths = savedRebirths
     d.MineGoals = savedMineGoals
+    sendState()
+
+    -- daily goals panel: progress, complete state and count
+    local savedDailyGoals = d.DailyGoals
+    d.DailyGoalDay = Config.dayNumber(M.time)
+    d.DailyGoals = {DailyMine = 15, DailySell = 4}
+    sendState()
+    local dailyGoalsBtn = buttons:FindFirstChild("DailyGoalsBtn")
+    check(dailyGoalsBtn ~= nil, "daily goals button exists")
+    eq(dailyGoalsBtn.Text, "일일 목표", "daily goals button text")
+    dailyGoalsBtn.Activated:Fire()
+    eq(dailyGoalsPanel.Visible, true, "daily goals panel opens")
+    eq(dailyGoalsPanel.Size.Y.Offset, 224, "daily goals panel height fits three rows")
+    eq(dailyGoalsPanel:FindFirstChild("Count").Text, "1 / 3", "daily goals completed count")
+    local dailyMineRow = dailyGoalsPanel:FindFirstChild("DailyMine")
+    local dailySellRow = dailyGoalsPanel:FindFirstChild("DailySell")
+    local dailyUpgradeRow = dailyGoalsPanel:FindFirstChild("DailyUpgrade")
+    check(dailyMineRow and dailySellRow and dailyUpgradeRow, "daily goal rows exist")
+    eq(dailyMineRow:FindFirstChild("Text").Text, "광물 15개 캐기", "daily mine goal text")
+    eq(dailyMineRow:FindFirstChild("Reward").Text, "+200 코인", "daily mine reward text")
+    eq(dailyMineRow:FindFirstChild("Progress").Text, "완료", "daily mine complete text")
+    approx(dailyMineRow:FindFirstChild("BarBg"):FindFirstChild("BarFill").Size.X.Scale, 1, "daily mine bar full")
+    eq(dailySellRow:FindFirstChild("Text").Text, "광물 10개 판매하기", "daily sell goal text")
+    eq(dailySellRow:FindFirstChild("Reward").Text, "+200 코인", "daily sell reward text")
+    eq(dailySellRow:FindFirstChild("Progress").Text, "진행 4 / 10", "daily sell progress text")
+    approx(dailySellRow:FindFirstChild("BarBg"):FindFirstChild("BarFill").Size.X.Scale, 0.4, "daily sell bar fill")
+    eq(dailyUpgradeRow:FindFirstChild("Text").Text, "곡괭이 또는 가방 1회 강화", "daily upgrade goal text")
+    eq(dailyUpgradeRow:FindFirstChild("Reward").Text, "+100 코인", "daily upgrade reward text")
+    eq(dailyUpgradeRow:FindFirstChild("Progress").Text, "진행 0 / 1", "daily upgrade progress text")
+    approx(dailyUpgradeRow:FindFirstChild("BarBg"):FindFirstChild("BarFill").Size.X.Scale, 0, "daily upgrade bar empty")
+    buttons:FindFirstChild("AchievementsBtn").Activated:Fire()
+    eq(dailyGoalsPanel.Visible, false, "opening achievements closes daily goals panel")
+    eq(achievementsPanel.Visible, true, "achievements opens from daily goals")
+    achievementsPanel:FindFirstChild("Close").Activated:Fire()
+    dailyGoalsBtn.Activated:Fire()
+    eq(dailyGoalsPanel.Visible, true, "daily goals button reopens panel")
+    dailyGoalsPanel:FindFirstChild("Close").Activated:Fire()
+    eq(dailyGoalsPanel.Visible, false, "daily goals close hides panel")
+    d.DailyGoals = savedDailyGoals
     sendState()
 
     -- bag panel values, collapse and expand
@@ -5797,6 +6018,132 @@ local function testMineGoals()
     eq(#M.notifications(G2), notesAfterJoin, "completed frost goal sends no toast after rejoin")
 end
 
+-- 일일 목표 ----------------------------------------------------
+local function testDailyGoals()
+    local Config, DS = freshMain()
+    M.time = 1800000000
+    local today = Config.dayNumber(M.time)
+    local P = M.joinPlayer("P", 81)
+    M.advance(1.05)
+    local d = DS.Get(P)
+    eq(d.DailyGoalDay, today, "join marks today's daily goals")
+    eq(next(d.DailyGoals), nil, "daily goals start empty")
+    local state = M.lastState(P)
+    eq(state.DailyGoalDay, today, "state includes daily goal day")
+    eq(next(state.DailyGoals), nil, "state starts with empty daily goals")
+
+    -- isolate daily rewards from quests, achievements and discoveries
+    d.TutorialStep = -1
+    d.QuestStep = #Config.QUESTS + 1
+    d.RepeatStep = 6
+    d.RepeatProgress = 0
+    d.Achievements.FirstMine = true
+    d.Achievements.Sell10 = true
+    d.Discoveries.Stone = true
+
+    -- mining 14 ores gives no reward, 15th completes the daily mine goal
+    local ores = M.oresIn(M.mineFolder())
+    local function breakStone(block)
+        block:SetAttribute("OreId", "Stone")
+        block:SetAttribute("Health", 1)
+        block:SetAttribute("MaxHealth", 1)
+        M.placeNear(P, block.Position + Vector3.new(0, 0, 4))
+        hit(P, block)
+    end
+    for i = 1, 14 do
+        breakStone(ores[i])
+    end
+    eq(d.DailyGoals.DailyMine, 14, "daily mine progress 14")
+    eq(d.Coins, 0, "no daily mine reward before 15")
+    check(not M.notifyContains(P, "일일 목표 완료"), "no daily goal toast before complete")
+    breakStone(ores[15])
+    eq(d.DailyGoals.DailyMine, 15, "daily mine goal complete at 15")
+    eq(d.Coins, 200, "daily mine goal pays 200 coins")
+    contains(M.lastNotify(P), "일일 목표 완료! 광물 15개 캐기 (+200 코인)", "daily mine goal toast")
+    eq(M.lastState(P).DailyGoals.DailyMine, 15, "state includes daily mine progress")
+    local notesBefore = #M.notifications(P)
+    breakStone(ores[16])
+    eq(d.DailyGoals.DailyMine, 15, "daily mine progress stays at count")
+    eq(d.Coins, 200, "daily mine goal pays only once")
+    eq(#M.notifications(P), notesBefore, "completed daily mine goal sends no more toasts")
+
+    -- selling 9 gives no reward, the 10th sold completes the daily sell goal
+    d.Ores = {Stone = 9}
+    M.remote("SellRequest").OnServerEvent:Fire(P)
+    eq(d.DailyGoals.DailySell, 9, "daily sell progress 9")
+    eq(d.Coins, 218, "no daily sell reward at 9")
+    d.Ores = {Stone = 1}
+    M.remote("SellRequest").OnServerEvent:Fire(P)
+    eq(d.DailyGoals.DailySell, 10, "daily sell goal complete")
+    eq(d.Coins, 420, "daily sell pays 200 plus 2 coin sale")
+    contains(M.lastNotify(P), "판매 완료! 돌 1 → 2 코인", "normal sell toast kept with daily toast")
+    contains(M.lastNotify(P), "일일 목표 완료! 광물 10개 판매하기 (+200 코인)", "daily sell goal toast")
+
+    -- pickaxe upgrade completes the daily upgrade goal
+    d.Coins = 100
+    d.PickaxePower = 1
+    M.remote("UpgradeRequest").OnServerEvent:Fire(P)
+    eq(d.PickaxePower, 2, "pickaxe upgraded for daily goal")
+    eq(d.DailyGoals.DailyUpgrade, 1, "daily upgrade goal complete")
+    eq(d.Coins, 150, "pickaxe cost 50 then daily upgrade pays 100")
+    contains(M.lastNotify(P), "일일 목표 완료! 곡괭이 또는 가방 1회 강화 (+100 코인)", "daily upgrade goal toast")
+
+    -- bag upgrade also counts for the daily upgrade goal
+    local Q = M.joinPlayer("Q", 82)
+    M.advance(1.05)
+    local dQ = DS.Get(Q)
+    dQ.Coins = 100
+    dQ.BagCapacity = 30
+    M.remote("BagUpgradeRequest").OnServerEvent:Fire(Q)
+    eq(dQ.BagCapacity, 50, "bag upgraded for daily goal")
+    eq(dQ.DailyGoals.DailyUpgrade, 1, "bag upgrade counts for daily upgrade goal")
+    eq(dQ.Coins, 100, "bag cost 100 then daily upgrade pays 100")
+    contains(M.lastNotify(Q), "일일 목표 완료! 곡괭이 또는 가방 1회 강화 (+100 코인)", "bag daily upgrade toast")
+
+    -- progress and day are saved, same day rejoin keeps them
+    M.leavePlayer(P)
+    local saved = M.store.data["u_81"]
+    eq(saved.DailyGoalDay, today, "save stores daily goal day")
+    eq(saved.DailyGoals.DailyMine, 15, "save stores daily mine progress")
+    eq(saved.DailyGoals.DailySell, 10, "save stores daily sell progress")
+    eq(saved.DailyGoals.DailyUpgrade, 1, "save stores daily upgrade progress")
+    local P2 = M.joinPlayer("P2", 81)
+    M.advance(1.05)
+    local d2 = DS.Get(P2)
+    eq(d2.DailyGoalDay, today, "same day rejoin keeps daily goal day")
+    eq(d2.DailyGoals.DailyMine, 15, "same day rejoin keeps daily mine progress")
+    eq(d2.DailyGoals.DailySell, 10, "same day rejoin keeps daily sell progress")
+    eq(d2.DailyGoals.DailyUpgrade, 1, "same day rejoin keeps daily upgrade progress")
+    eq(M.lastState(P2).DailyGoals.DailySell, 10, "rejoin state includes daily goals")
+
+    -- next day: state refresh clears yesterday progress
+    M.time += 86400
+    local tomorrow = Config.dayNumber(M.time)
+    eq(tomorrow, today + 1, "next day number")
+    M.remote("StateRequest").OnServerEvent:Fire(P2)
+    eq(d2.DailyGoalDay, tomorrow, "state refresh sets new daily goal day")
+    eq(next(d2.DailyGoals), nil, "state refresh clears yesterday progress")
+    eq(next(M.lastState(P2).DailyGoals), nil, "state shows reset daily goals")
+
+    -- goals can be completed again the next day, amount clamps at count
+    d2.Coins = 0
+    d2.Ores = {Stone = 12}
+    M.remote("SellRequest").OnServerEvent:Fire(P2)
+    eq(d2.DailyGoals.DailySell, 10, "new day daily sell progress clamps at count")
+    eq(d2.Coins, 224, "new day daily sell pays again with 12 stone value")
+    contains(M.lastNotify(P2), "일일 목표 완료! 광물 10개 판매하기 (+200 코인)", "new day daily sell toast")
+
+    -- midnight during an action refreshes the day before counting that action
+    M.time += 86400
+    d2.Coins = 0
+    d2.Ores = {Stone = 1}
+    M.remote("SellRequest").OnServerEvent:Fire(P2)
+    eq(d2.DailyGoalDay, Config.dayNumber(M.time), "action after midnight refreshes day")
+    eq(d2.DailyGoals.DailySell, 1, "action after midnight starts new progress")
+    eq(d2.DailyGoals.DailyMine, nil, "old completed daily goals cleared on action")
+    eq(d2.Coins, 2, "no daily reward at 1 of 10 on new day")
+end
+
 -- 실행 ------------------------------------------------------------
 testConfig()
 testDataService()
@@ -5804,6 +6151,7 @@ testMain()
 testTutorial()
 testTreasures()
 testMineGoals()
+testDailyGoals()
 testShutdown()
 testClient()
 

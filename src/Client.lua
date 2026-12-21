@@ -54,7 +54,8 @@ local COLLECTION_COLUMNS = 2
 local COLLECTION_PANEL_WIDTH = 420
 local COLLECTION_PANEL_HEIGHT = 52 + math.ceil(#Config.ORES / COLLECTION_COLUMNS) * 44 + 10
 local MINE_GOALS_PANEL_HEIGHT = 40 + #Config.MINE_GOAL_AREAS * 70 + 10
-local HUD_REQUIRED_HEIGHT = 16 + math.max(SHOP_PANEL_HEIGHT, ACHIEVEMENTS_PANEL_HEIGHT, COLLECTION_PANEL_HEIGHT, MINE_GOALS_PANEL_HEIGHT)
+local DAILY_GOALS_PANEL_HEIGHT = 40 + #Config.DAILY_GOALS * 58 + 10
+local HUD_REQUIRED_HEIGHT = 16 + math.max(SHOP_PANEL_HEIGHT, ACHIEVEMENTS_PANEL_HEIGHT, COLLECTION_PANEL_HEIGHT, MINE_GOALS_PANEL_HEIGHT, DAILY_GOALS_PANEL_HEIGHT)
 local function updateHudScale()
     local camera = workspace.CurrentCamera
     local viewport = camera and camera.ViewportSize
@@ -266,7 +267,7 @@ corner(barFill, 4)
 
 -- 버튼 ------------------------------------------------------
 
-local shopPanel, achievementsPanel, collectionPanel, settingsPanel, mineGoalsPanel -- 아래에서 만든다. 버튼이 여닫는다.
+local shopPanel, achievementsPanel, collectionPanel, settingsPanel, mineGoalsPanel, dailyGoalsPanel -- 아래에서 만든다. 버튼이 여닫는다.
 local showToast -- 아래에서 만든다. 버튼이 안내를 띄운다.
 
 -- 한 번에 하나의 패널만 연다. 같은 버튼을 다시 누르면 닫힌다.
@@ -277,6 +278,7 @@ local function togglePanel(target)
     collectionPanel.Visible = false
     settingsPanel.Visible = false
     mineGoalsPanel.Visible = false
+    dailyGoalsPanel.Visible = false
     target.Visible = show
 end
 
@@ -310,7 +312,8 @@ local bagBtn = makeButton("Bag", "가방", 186, 0, Color3.fromRGB(68, 144, 220),
 local dailyBtn = makeButton("Daily", "일일 보상", 186, 48, Color3.fromRGB(220, 148, 52), Color3.fromRGB(148, 92, 28))
 local shopBtn = makeButton("ShopBtn", "상점", 0, 48, Color3.fromRGB(152, 98, 208), Color3.fromRGB(92, 54, 146))
 local achievementsBtn = makeButton("AchievementsBtn", "업적", 93, 48, Color3.fromRGB(68, 154, 176), Color3.fromRGB(38, 100, 120))
-local mineGoalsBtn = makeButton("MineGoalsBtn", "광산 목표", 93, 96, Color3.fromRGB(226, 122, 80), Color3.fromRGB(150, 72, 44))
+local mineGoalsBtn = makeButton("MineGoalsBtn", "광산 목표", 186, 96, Color3.fromRGB(226, 122, 80), Color3.fromRGB(150, 72, 44))
+local dailyGoalsBtn = makeButton("DailyGoalsBtn", "일일 목표", 0, 96, Color3.fromRGB(70, 168, 152), Color3.fromRGB(34, 104, 94))
 
 shopBtn.Activated:Connect(function()
     playClick()
@@ -325,6 +328,11 @@ end)
 mineGoalsBtn.Activated:Connect(function()
     playClick()
     togglePanel(mineGoalsPanel)
+end)
+
+dailyGoalsBtn.Activated:Connect(function()
+    playClick()
+    togglePanel(dailyGoalsPanel)
 end)
 
 dailyBtn.Activated:Connect(function()
@@ -748,6 +756,74 @@ end
 
 updateMineGoals({})
 
+-- 일일 목표 패널: 매일 자정에 새로 시작하는 목표 3개 ---------------
+
+dailyGoalsPanel = makePopupPanel("DailyGoalsPanel", 320, DAILY_GOALS_PANEL_HEIGHT)
+
+label(dailyGoalsPanel, "Title", "일일 목표", UDim2.fromOffset(14, 8), UDim2.fromOffset(120, 20), 15, ACCENT, Enum.Font.SourceSansBold)
+local dailyGoalsCountLabel = label(dailyGoalsPanel, "Count", ("0 / %d"):format(#Config.DAILY_GOALS), UDim2.fromOffset(140, 10), UDim2.fromOffset(112, 18), 12, MUTED, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
+
+makeCloseButton(dailyGoalsPanel, 262)
+
+local dailyGoalRows = {}
+for i, goal in ipairs(Config.DAILY_GOALS) do
+    local row = Instance.new("Frame")
+    row.Name = goal.Id
+    row.BackgroundColor3 = PANEL_ROW
+    row.BackgroundTransparency = 0.35
+    row.Position = UDim2.fromOffset(14, 40 + (i - 1) * 58)
+    row.Size = UDim2.fromOffset(292, 50)
+    row.Parent = dailyGoalsPanel
+    corner(row, 8)
+
+    label(row, "Text", goal.Text, UDim2.fromOffset(10, 4), UDim2.fromOffset(180, 18), 12, TEXT_COLOR, Enum.Font.SourceSansBold)
+    label(row, "Reward", ("+%d 코인"):format(goal.Reward), UDim2.fromOffset(176, 4), UDim2.fromOffset(106, 18), 11, GOLD, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
+    local progress = label(row, "Progress", "", UDim2.fromOffset(10, 21), UDim2.fromOffset(272, 15), 11, ACCENT, Enum.Font.SourceSans)
+
+    local barBg = Instance.new("Frame")
+    barBg.Name = "BarBg"
+    barBg.Position = UDim2.fromOffset(10, 39)
+    barBg.Size = UDim2.fromOffset(272, 5)
+    barBg.BackgroundColor3 = Color3.fromRGB(54, 48, 42)
+    barBg.BorderSizePixel = 0
+    barBg.Parent = row
+    corner(barBg, 3)
+
+    local barFill = Instance.new("Frame")
+    barFill.Name = "BarFill"
+    barFill.Size = UDim2.fromScale(0, 1)
+    barFill.BackgroundColor3 = ACCENT
+    barFill.BorderSizePixel = 0
+    barFill.Parent = barBg
+    corner(barFill, 3)
+
+    dailyGoalRows[goal.Id] = { Progress = progress, BarFill = barFill }
+end
+
+local function updateDailyGoals(state)
+    local saved = (state and state.DailyGoals) or {}
+    local doneCount = 0
+    for _, goal in ipairs(Config.DAILY_GOALS) do
+        local row = dailyGoalRows[goal.Id]
+        local progress = math.clamp(math.floor(tonumber(saved[goal.Id]) or 0), 0, goal.Count)
+        if progress >= goal.Count then
+            doneCount += 1
+            row.Progress.Text = "완료"
+            row.Progress.TextColor3 = GREEN
+            row.BarFill.Size = UDim2.fromScale(1, 1)
+            row.BarFill.BackgroundColor3 = GREEN
+        else
+            row.Progress.Text = ("진행 %d / %d"):format(progress, goal.Count)
+            row.Progress.TextColor3 = ACCENT
+            row.BarFill.Size = UDim2.fromScale(math.clamp(progress / goal.Count, 0, 1), 1)
+            row.BarFill.BackgroundColor3 = ACCENT
+        end
+    end
+    dailyGoalsCountLabel.Text = ("%d / %d"):format(doneCount, #Config.DAILY_GOALS)
+end
+
+updateDailyGoals({})
+
 -- 광물 도감 패널: 처음 캔 광물을 기록하고 보상을 준다 ---------------
 
 collectionPanel = makePopupPanel("CollectionPanel", COLLECTION_PANEL_WIDTH, COLLECTION_PANEL_HEIGHT)
@@ -941,6 +1017,7 @@ local function updateStatus(state)
     updateShop(state)
     updateAchievements(state)
     updateMineGoals(state)
+    updateDailyGoals(state)
     updateCollection(state)
     updateActionButtons(state)
     applySettingsFromState(state.Settings)

@@ -137,6 +137,13 @@ Config.DAILY_STREAK_CAP = 7
 Config.DAILY_REBIRTH_BONUS = 100
 Config.DAILY_DAY_OFFSET = 9 * 60 * 60
 
+-- 일일 목표: 한국 시간 자정이 지나면 새로 시작한다. 세 목표를 이루면 각각 작은 보상을 준다.
+Config.DAILY_GOALS = {
+    {Id = "DailyMine",    Action = "Mine",    Text = "광물 15개 캐기",             Count = 15, Reward = 200},
+    {Id = "DailySell",    Action = "Sell",    Text = "광물 10개 판매하기",          Count = 10, Reward = 200},
+    {Id = "DailyUpgrade", Action = "Pickaxe", AlsoIds = {Bag = true}, Text = "곡괭이 또는 가방 1회 강화", Count = 1, Reward = 100},
+}
+
 function Config.defaultRebirthShop()
     local levels = {}
     for _, item in ipairs(Config.REBIRTH_SHOP) do
@@ -156,7 +163,7 @@ Config.DEFAULT_DATA = {
     Stats = Config.defaultStats(), Achievements = {}, Discoveries = {}, LastDaily = 0, DailyStreak = 0,
     QuestStep = 1, QuestProgress = 0, RepeatStep = 1, RepeatProgress = 0, LastSeen = 0,
     SoundMuted = false, EffectsReduced = false, VisitedMines = {}, TutorialStep = 0,
-    FoundTreasures = {}, MineGoals = {},
+    FoundTreasures = {}, MineGoals = {}, DailyGoalDay = 0, DailyGoals = {},
 }
 
 Config.PICKAXE_UPGRADES = {

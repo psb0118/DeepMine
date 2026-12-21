@@ -162,6 +162,43 @@ local function advanceQuest(player, questId, amount)
     return ("반복 목표 완료! %s (+%d 코인)"):format(repeatQuest.Text, repeatQuest.Reward)
 end
 
+-- 일일 목표: 날짜가 바뀌면 진행도를 비운다. 진행도가 목표에 닿은 동작만 오늘 날짜에 반영한다.
+local function refreshDailyGoals(d)
+    local today = Config.dayNumber(os.time())
+    if type(d.DailyGoals) ~= "table" then d.DailyGoals = {} end
+    if d.DailyGoalDay ~= today then
+        d.DailyGoalDay = today
+        table.clear(d.DailyGoals)
+        return true
+    end
+    return false
+end
+
+-- 동작 이름과 양을 받아 오늘의 일일 목표 진행도를 올린다. 새로 보상을 받은 목표의 알림 문구를 돌려준다.
+local function advanceDailyGoals(player, actionId, amount)
+    local d = DataService.Get(player)
+    if not d or not actionId then return nil end
+    refreshDailyGoals(d)
+    local step = math.max(1, math.floor(amount or 1))
+    local messages = nil
+    for _, goal in ipairs(Config.DAILY_GOALS) do
+        local matches = goal.Action == actionId or (goal.AlsoIds ~= nil and goal.AlsoIds[actionId] == true)
+        if matches then
+            local progress = math.clamp(math.floor(tonumber(d.DailyGoals[goal.Id]) or 0), 0, goal.Count)
+            if progress < goal.Count then
+                progress = math.min(goal.Count, progress + step)
+                d.DailyGoals[goal.Id] = progress
+                if progress >= goal.Count then
+                    d.Coins += goal.Reward
+                    messages = messages or {}
+                    messages[#messages + 1] = ("일일 목표 완료! %s (+%d 코인)"):format(goal.Text, goal.Reward)
+                end
+            end
+        end
+    end
+    return messages
+end
+
 -- 광산 목표: 그 광산에서 지정한 광물을 캔 만큼 진행도가 오른다. 다 채우면 보상을 한 번만 준다.
 local function advanceMineGoal(player, areaId, oreId, amount)
     local d = DataService.Get(player)
@@ -212,6 +249,12 @@ local function notifyAction(player, actionMsg, questId, amount)
     if actionMsg then lines[#lines + 1] = actionMsg end
     local doneMsg = advanceQuest(player, questId, amount)
     if doneMsg then lines[#lines + 1] = doneMsg end
+    local dailyMsgs = advanceDailyGoals(player, questId, amount)
+    if dailyMsgs then
+        for _, msg in ipairs(dailyMsgs) do
+            lines[#lines + 1] = msg
+        end
+    end
     if d then
         for _, msg in ipairs(checkAchievements(d)) do
             lines[#lines + 1] = msg
@@ -230,6 +273,7 @@ end
 local function sendState(player)
     local d = DataService.Get(player)
     if not d then return end
+    refreshDailyGoals(d)
     Remotes.StateUpdate:FireClient(player, {
         Coins = d.Coins,
         Power = d.PickaxePower,
@@ -253,6 +297,8 @@ local function sendState(player)
         TutorialStep = d.TutorialStep or 0,
         FoundTreasures = d.FoundTreasures or {},
         MineGoals = d.MineGoals or {},
+        DailyGoalDay = d.DailyGoalDay or 0,
+        DailyGoals = d.DailyGoals or {},
     })
     local ls = player:FindFirstChild("leaderstats")
     if ls then

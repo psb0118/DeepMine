@@ -150,6 +150,13 @@ Config.DAILY_STREAK_CAP = 7
 Config.DAILY_REBIRTH_BONUS = 100
 Config.DAILY_DAY_OFFSET = 9 * 60 * 60
 
+-- 일일 목표: 한국 시간 자정이 지나면 새로 시작한다. 세 목표를 이루면 각각 작은 보상을 준다.
+Config.DAILY_GOALS = {
+    {Id = "DailyMine",    Action = "Mine",    Text = "광물 15개 캐기",             Count = 15, Reward = 200},
+    {Id = "DailySell",    Action = "Sell",    Text = "광물 10개 판매하기",          Count = 10, Reward = 200},
+    {Id = "DailyUpgrade", Action = "Pickaxe", AlsoIds = {Bag = true}, Text = "곡괭이 또는 가방 1회 강화", Count = 1, Reward = 100},
+}
+
 function Config.defaultRebirthShop()
     local levels = {}
     for _, item in ipairs(Config.REBIRTH_SHOP) do
@@ -169,7 +176,7 @@ Config.DEFAULT_DATA = {
     Stats = Config.defaultStats(), Achievements = {}, Discoveries = {}, LastDaily = 0, DailyStreak = 0,
     QuestStep = 1, QuestProgress = 0, RepeatStep = 1, RepeatProgress = 0, LastSeen = 0,
     SoundMuted = false, EffectsReduced = false, VisitedMines = {}, TutorialStep = 0,
-    FoundTreasures = {}, MineGoals = {},
+    FoundTreasures = {}, MineGoals = {}, DailyGoalDay = 0, DailyGoals = {},
 }
 
 Config.PICKAXE_UPGRADES = {
@@ -428,7 +435,7 @@ local function defaults()
         QuestStep = d.QuestStep, QuestProgress = d.QuestProgress,
         RepeatStep = d.RepeatStep, RepeatProgress = d.RepeatProgress, LastSeen = 0,
         SoundMuted = d.SoundMuted == true, EffectsReduced = d.EffectsReduced == true, VisitedMines = {},
-        TutorialStep = 0, FoundTreasures = {}, MineGoals = {},
+        TutorialStep = 0, FoundTreasures = {}, MineGoals = {}, DailyGoalDay = 0, DailyGoals = {},
     }
 end
 
@@ -497,6 +504,17 @@ local function sanitize(raw)
                 if n &gt; 0 then
                     d.MineGoals[goal.Id] = n
                 end
+            end
+        end
+    end
+    d.DailyGoalDay = math.max(0, math.floor(tonumber(raw.DailyGoalDay) or 0))
+    if type(raw.DailyGoals) == "table" then
+        for _, goal in ipairs(Config.DAILY_GOALS) do
+            local n = math.floor(tonumber(raw.DailyGoals[goal.Id]) or 0)
+            if n ~= n then n = 0 end
+            n = math.clamp(n, 0, goal.Count)
+            if n &gt; 0 then
+                d.DailyGoals[goal.Id] = n
             end
         end
     end
@@ -823,6 +841,43 @@ local function advanceQuest(player, questId, amount)
     return ("반복 목표 완료! %s (+%d 코인)"):format(repeatQuest.Text, repeatQuest.Reward)
 end
 
+-- 일일 목표: 날짜가 바뀌면 진행도를 비운다. 진행도가 목표에 닿은 동작만 오늘 날짜에 반영한다.
+local function refreshDailyGoals(d)
+    local today = Config.dayNumber(os.time())
+    if type(d.DailyGoals) ~= "table" then d.DailyGoals = {} end
+    if d.DailyGoalDay ~= today then
+        d.DailyGoalDay = today
+        table.clear(d.DailyGoals)
+        return true
+    end
+    return false
+end
+
+-- 동작 이름과 양을 받아 오늘의 일일 목표 진행도를 올린다. 새로 보상을 받은 목표의 알림 문구를 돌려준다.
+local function advanceDailyGoals(player, actionId, amount)
+    local d = DataService.Get(player)
+    if not d or not actionId then return nil end
+    refreshDailyGoals(d)
+    local step = math.max(1, math.floor(amount or 1))
+    local messages = nil
+    for _, goal in ipairs(Config.DAILY_GOALS) do
+        local matches = goal.Action == actionId or (goal.AlsoIds ~= nil and goal.AlsoIds[actionId] == true)
+        if matches then
+            local progress = math.clamp(math.floor(tonumber(d.DailyGoals[goal.Id]) or 0), 0, goal.Count)
+            if progress &lt; goal.Count then
+                progress = math.min(goal.Count, progress + step)
+                d.DailyGoals[goal.Id] = progress
+                if progress &gt;= goal.Count then
+                    d.Coins += goal.Reward
+                    messages = messages or {}
+                    messages[#messages + 1] = ("일일 목표 완료! %s (+%d 코인)"):format(goal.Text, goal.Reward)
+                end
+            end
+        end
+    end
+    return messages
+end
+
 -- 광산 목표: 그 광산에서 지정한 광물을 캔 만큼 진행도가 오른다. 다 채우면 보상을 한 번만 준다.
 local function advanceMineGoal(player, areaId, oreId, amount)
     local d = DataService.Get(player)
@@ -873,6 +928,12 @@ local function notifyAction(player, actionMsg, questId, amount)
     if actionMsg then lines[#lines + 1] = actionMsg end
     local doneMsg = advanceQuest(player, questId, amount)
     if doneMsg then lines[#lines + 1] = doneMsg end
+    local dailyMsgs = advanceDailyGoals(player, questId, amount)
+    if dailyMsgs then
+        for _, msg in ipairs(dailyMsgs) do
+            lines[#lines + 1] = msg
+        end
+    end
     if d then
         for _, msg in ipairs(checkAchievements(d)) do
             lines[#lines + 1] = msg
@@ -891,6 +952,7 @@ end
 local function sendState(player)
     local d = DataService.Get(player)
     if not d then return end
+    refreshDailyGoals(d)
     Remotes.StateUpdate:FireClient(player, {
         Coins = d.Coins,
         Power = d.PickaxePower,
@@ -914,6 +976,8 @@ local function sendState(player)
         TutorialStep = d.TutorialStep or 0,
         FoundTreasures = d.FoundTreasures or {},
         MineGoals = d.MineGoals or {},
+        DailyGoalDay = d.DailyGoalDay or 0,
+        DailyGoals = d.DailyGoals or {},
     })
     local ls = player:FindFirstChild("leaderstats")
     if ls then
@@ -2325,7 +2389,8 @@ local COLLECTION_COLUMNS = 2
 local COLLECTION_PANEL_WIDTH = 420
 local COLLECTION_PANEL_HEIGHT = 52 + math.ceil(#Config.ORES / COLLECTION_COLUMNS) * 44 + 10
 local MINE_GOALS_PANEL_HEIGHT = 40 + #Config.MINE_GOAL_AREAS * 70 + 10
-local HUD_REQUIRED_HEIGHT = 16 + math.max(SHOP_PANEL_HEIGHT, ACHIEVEMENTS_PANEL_HEIGHT, COLLECTION_PANEL_HEIGHT, MINE_GOALS_PANEL_HEIGHT)
+local DAILY_GOALS_PANEL_HEIGHT = 40 + #Config.DAILY_GOALS * 58 + 10
+local HUD_REQUIRED_HEIGHT = 16 + math.max(SHOP_PANEL_HEIGHT, ACHIEVEMENTS_PANEL_HEIGHT, COLLECTION_PANEL_HEIGHT, MINE_GOALS_PANEL_HEIGHT, DAILY_GOALS_PANEL_HEIGHT)
 local function updateHudScale()
     local camera = workspace.CurrentCamera
     local viewport = camera and camera.ViewportSize
@@ -2537,7 +2602,7 @@ corner(barFill, 4)
 
 -- 버튼 ------------------------------------------------------
 
-local shopPanel, achievementsPanel, collectionPanel, settingsPanel, mineGoalsPanel -- 아래에서 만든다. 버튼이 여닫는다.
+local shopPanel, achievementsPanel, collectionPanel, settingsPanel, mineGoalsPanel, dailyGoalsPanel -- 아래에서 만든다. 버튼이 여닫는다.
 local showToast -- 아래에서 만든다. 버튼이 안내를 띄운다.
 
 -- 한 번에 하나의 패널만 연다. 같은 버튼을 다시 누르면 닫힌다.
@@ -2548,6 +2613,7 @@ local function togglePanel(target)
     collectionPanel.Visible = false
     settingsPanel.Visible = false
     mineGoalsPanel.Visible = false
+    dailyGoalsPanel.Visible = false
     target.Visible = show
 end
 
@@ -2581,7 +2647,8 @@ local bagBtn = makeButton("Bag", "가방", 186, 0, Color3.fromRGB(68, 144, 220),
 local dailyBtn = makeButton("Daily", "일일 보상", 186, 48, Color3.fromRGB(220, 148, 52), Color3.fromRGB(148, 92, 28))
 local shopBtn = makeButton("ShopBtn", "상점", 0, 48, Color3.fromRGB(152, 98, 208), Color3.fromRGB(92, 54, 146))
 local achievementsBtn = makeButton("AchievementsBtn", "업적", 93, 48, Color3.fromRGB(68, 154, 176), Color3.fromRGB(38, 100, 120))
-local mineGoalsBtn = makeButton("MineGoalsBtn", "광산 목표", 93, 96, Color3.fromRGB(226, 122, 80), Color3.fromRGB(150, 72, 44))
+local mineGoalsBtn = makeButton("MineGoalsBtn", "광산 목표", 186, 96, Color3.fromRGB(226, 122, 80), Color3.fromRGB(150, 72, 44))
+local dailyGoalsBtn = makeButton("DailyGoalsBtn", "일일 목표", 0, 96, Color3.fromRGB(70, 168, 152), Color3.fromRGB(34, 104, 94))
 
 shopBtn.Activated:Connect(function()
     playClick()
@@ -2596,6 +2663,11 @@ end)
 mineGoalsBtn.Activated:Connect(function()
     playClick()
     togglePanel(mineGoalsPanel)
+end)
+
+dailyGoalsBtn.Activated:Connect(function()
+    playClick()
+    togglePanel(dailyGoalsPanel)
 end)
 
 dailyBtn.Activated:Connect(function()
@@ -3019,6 +3091,74 @@ end
 
 updateMineGoals({})
 
+-- 일일 목표 패널: 매일 자정에 새로 시작하는 목표 3개 ---------------
+
+dailyGoalsPanel = makePopupPanel("DailyGoalsPanel", 320, DAILY_GOALS_PANEL_HEIGHT)
+
+label(dailyGoalsPanel, "Title", "일일 목표", UDim2.fromOffset(14, 8), UDim2.fromOffset(120, 20), 15, ACCENT, Enum.Font.SourceSansBold)
+local dailyGoalsCountLabel = label(dailyGoalsPanel, "Count", ("0 / %d"):format(#Config.DAILY_GOALS), UDim2.fromOffset(140, 10), UDim2.fromOffset(112, 18), 12, MUTED, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
+
+makeCloseButton(dailyGoalsPanel, 262)
+
+local dailyGoalRows = {}
+for i, goal in ipairs(Config.DAILY_GOALS) do
+    local row = Instance.new("Frame")
+    row.Name = goal.Id
+    row.BackgroundColor3 = PANEL_ROW
+    row.BackgroundTransparency = 0.35
+    row.Position = UDim2.fromOffset(14, 40 + (i - 1) * 58)
+    row.Size = UDim2.fromOffset(292, 50)
+    row.Parent = dailyGoalsPanel
+    corner(row, 8)
+
+    label(row, "Text", goal.Text, UDim2.fromOffset(10, 4), UDim2.fromOffset(180, 18), 12, TEXT_COLOR, Enum.Font.SourceSansBold)
+    label(row, "Reward", ("+%d 코인"):format(goal.Reward), UDim2.fromOffset(176, 4), UDim2.fromOffset(106, 18), 11, GOLD, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
+    local progress = label(row, "Progress", "", UDim2.fromOffset(10, 21), UDim2.fromOffset(272, 15), 11, ACCENT, Enum.Font.SourceSans)
+
+    local barBg = Instance.new("Frame")
+    barBg.Name = "BarBg"
+    barBg.Position = UDim2.fromOffset(10, 39)
+    barBg.Size = UDim2.fromOffset(272, 5)
+    barBg.BackgroundColor3 = Color3.fromRGB(54, 48, 42)
+    barBg.BorderSizePixel = 0
+    barBg.Parent = row
+    corner(barBg, 3)
+
+    local barFill = Instance.new("Frame")
+    barFill.Name = "BarFill"
+    barFill.Size = UDim2.fromScale(0, 1)
+    barFill.BackgroundColor3 = ACCENT
+    barFill.BorderSizePixel = 0
+    barFill.Parent = barBg
+    corner(barFill, 3)
+
+    dailyGoalRows[goal.Id] = { Progress = progress, BarFill = barFill }
+end
+
+local function updateDailyGoals(state)
+    local saved = (state and state.DailyGoals) or {}
+    local doneCount = 0
+    for _, goal in ipairs(Config.DAILY_GOALS) do
+        local row = dailyGoalRows[goal.Id]
+        local progress = math.clamp(math.floor(tonumber(saved[goal.Id]) or 0), 0, goal.Count)
+        if progress &gt;= goal.Count then
+            doneCount += 1
+            row.Progress.Text = "완료"
+            row.Progress.TextColor3 = GREEN
+            row.BarFill.Size = UDim2.fromScale(1, 1)
+            row.BarFill.BackgroundColor3 = GREEN
+        else
+            row.Progress.Text = ("진행 %d / %d"):format(progress, goal.Count)
+            row.Progress.TextColor3 = ACCENT
+            row.BarFill.Size = UDim2.fromScale(math.clamp(progress / goal.Count, 0, 1), 1)
+            row.BarFill.BackgroundColor3 = ACCENT
+        end
+    end
+    dailyGoalsCountLabel.Text = ("%d / %d"):format(doneCount, #Config.DAILY_GOALS)
+end
+
+updateDailyGoals({})
+
 -- 광물 도감 패널: 처음 캔 광물을 기록하고 보상을 준다 ---------------
 
 collectionPanel = makePopupPanel("CollectionPanel", COLLECTION_PANEL_WIDTH, COLLECTION_PANEL_HEIGHT)
@@ -3212,6 +3352,7 @@ local function updateStatus(state)
     updateShop(state)
     updateAchievements(state)
     updateMineGoals(state)
+    updateDailyGoals(state)
     updateCollection(state)
     updateActionButtons(state)
     applySettingsFromState(state.Settings)

@@ -20,7 +20,7 @@ local function defaults()
         QuestStep = d.QuestStep, QuestProgress = d.QuestProgress,
         RepeatStep = d.RepeatStep, RepeatProgress = d.RepeatProgress, LastSeen = 0,
         SoundMuted = d.SoundMuted == true, EffectsReduced = d.EffectsReduced == true, VisitedMines = {},
-        TutorialStep = 0, FoundTreasures = {}, MineGoals = {},
+        TutorialStep = 0, FoundTreasures = {}, MineGoals = {}, DailyGoalDay = 0, DailyGoals = {},
     }
 end
 
@@ -89,6 +89,17 @@ local function sanitize(raw)
                 if n > 0 then
                     d.MineGoals[goal.Id] = n
                 end
+            end
+        end
+    end
+    d.DailyGoalDay = math.max(0, math.floor(tonumber(raw.DailyGoalDay) or 0))
+    if type(raw.DailyGoals) == "table" then
+        for _, goal in ipairs(Config.DAILY_GOALS) do
+            local n = math.floor(tonumber(raw.DailyGoals[goal.Id]) or 0)
+            if n ~= n then n = 0 end
+            n = math.clamp(n, 0, goal.Count)
+            if n > 0 then
+                d.DailyGoals[goal.Id] = n
             end
         end
     end
