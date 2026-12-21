@@ -938,14 +938,17 @@ local function updateTutorial(state)
         tutorialFrame.Visible = false
         return
     end
-    local quest = state.Quest
+    local tutorialStep = Config.TUTORIAL_STEPS and Config.TUTORIAL_STEPS[step + 1]
     local text = ""
-    if quest then
-        text = ("튜토리얼: %s"):format(quest.Text)
-    elseif step == 0 then
-        text = "튜토리얼: 빛 기둥을 따라가 광물을 채굴하세요"
+    if tutorialStep then
+        text = ("튜토리얼: %s"):format(tutorialStep.Text)
     else
-        text = "튜토리얼: 자유롭게 플레이하세요"
+        local quest = state.Quest
+        if quest then
+            text = ("튜토리얼: %s"):format(quest.Text)
+        else
+            text = "튜토리얼: 자유롭게 플레이하세요"
+        end
     end
     tutorialText.Text = text
     tutorialFrame.Visible = true

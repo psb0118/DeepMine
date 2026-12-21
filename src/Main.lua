@@ -137,6 +137,14 @@ local function advanceQuest(player, questId, amount)
         d.QuestProgress = 0
         d.QuestStep += 1
         d.Coins += quest.Reward
+        -- 튜토리얼 명시 단계 진행
+        if d.TutorialStep ~= -1 then
+            if d.QuestStep > #Config.QUESTS then
+                d.TutorialStep = -1
+            else
+                d.TutorialStep = math.clamp(d.QuestStep - 1, 0, #Config.TUTORIAL_STEPS)
+            end
+        end
         local msg = ("목표 완료! %s (+%d 코인)"):format(quest.Text, quest.Reward)
         if Config.QUESTS[d.QuestStep] == nil then
             msg = msg .. " 모든 목표 완료!"
@@ -655,7 +663,7 @@ local function startAutoMine(player)
 end
 
 local function chooseOre(minDepth, maxDepth, biasOres)
-    local pool, total = {}, 0
+    local pool, chances, total = {}, {}, 0
     for _, ore in ipairs(Config.ORES) do
         if ore.Depth >= minDepth and ore.Depth <= maxDepth then
             pool[#pool + 1] = ore
@@ -663,22 +671,19 @@ local function chooseOre(minDepth, maxDepth, biasOres)
             if biasOres and biasOres[ore.Id] then
                 chance = chance * 2
             end
+            chances[#chances + 1] = chance
             total += chance
-            ore._chance = chance
         end
     end
     if total <= 0 then return Config.ORES[1] end
     local roll = rng:NextNumber(0, total)
     local sum = 0
-    for _, ore in ipairs(pool) do
-        sum += ore._chance or ore.Chance
+    for i, ore in ipairs(pool) do
+        sum += chances[i]
         if roll <= sum then
-            ore._chance = nil
-            for _, o in ipairs(pool) do o._chance = nil end
             return ore
         end
     end
-    for _, o in ipairs(pool) do o._chance = nil end
     return pool[1]
 end
 
@@ -1016,6 +1021,16 @@ local function onPlayer(player)
         return
     end
     local d = DataService.Get(player)
+    if d then
+        -- 튜토리얼 단계를 퀘스트 진행에 맞춰 동기화한다.
+        if d.TutorialStep ~= -1 then
+            if d.QuestStep > #Config.QUESTS then
+                d.TutorialStep = -1
+            else
+                d.TutorialStep = math.clamp(d.QuestStep - 1, 0, #Config.TUTORIAL_STEPS)
+            end
+        end
+    end
     local offlineMsg = nil
     if d then
         offlineMsg = grantOfflineReward(player, d)
@@ -1078,6 +1093,15 @@ Remotes.StateRequest.OnServerEvent:Connect(function(player, action, payload)
     elseif action == "TutorialComplete" then
         local d = DataService.Get(player)
         if d and (d.TutorialStep or 0) >= 0 then d.TutorialStep = -1 end
+    elseif action == "TutorialAdvance" then
+        local d = DataService.Get(player)
+        if d and (d.TutorialStep or 0) >= 0 then
+            if d.TutorialStep + 1 >= #Config.TUTORIAL_STEPS then
+                d.TutorialStep = -1
+            else
+                d.TutorialStep += 1
+            end
+        end
     end
     sendState(player)
 end)

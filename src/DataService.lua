@@ -63,7 +63,7 @@ local function sanitize(raw)
     d.LastDaily = math.max(0, math.floor(tonumber(raw.LastDaily) or 0))
     d.DailyStreak = math.clamp(math.floor(tonumber(raw.DailyStreak) or 0), 0, 1000000)
     d.LastSeen = math.max(0, math.floor(tonumber(raw.LastSeen) or 0))
-    d.TutorialStep = math.clamp(math.floor(tonumber(raw.TutorialStep) or 0), -1, 10)
+    d.TutorialStep = math.clamp(math.floor(tonumber(raw.TutorialStep) or 0), -1, #Config.TUTORIAL_STEPS)
     d.SoundMuted = raw.SoundMuted == true
     d.EffectsReduced = raw.EffectsReduced == true
     if type(raw.VisitedMines) == "table" then

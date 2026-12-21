@@ -54,6 +54,15 @@ Config.ORES = {
     {Id = "StarStone", Name = "별빛석", Value = 40000, Health = 90, Chance = 6,  Depth = 9, DiscoverReward = 8000, Color = Color3.fromRGB(255, 245, 190), Material = Enum.Material.Neon},
 }
 
+-- 튜토리얼 명시 단계 (퀘스트와 별개로 진행)
+Config.TUTORIAL_STEPS = {
+    {Id = "Mine",    Text = "빛 기둥을 따라가 광물을 3개 캐세요",  Hint = "빛 기둥을 따라가 광물을 채굴하세요"},
+    {Id = "Sell",    Text = "판매소에서 광물 팔기",                  Hint = "초록색 판매소 발판을 이용하세요"},
+    {Id = "Pickaxe", Text = "곡괭이 강화하기",                      Hint = "노란색 곡괭이 강화 발판을 이용하세요"},
+    {Id = "Bag",     Text = "가방 강화하기",                        Hint = "파란색 가방 강화 발판을 이용하세요"},
+    {Id = "Rebirth", Text = "환생하기",                            Hint = "보라색 환생 발판에서 길게 누르세요"},
+}
+
 -- 처음 하는 플레이어를 위한 안내 목표 (순서대로 하나씩 완료)
 -- Target: 빛 기둥을 세울 로비 파트 이름
 Config.QUESTS = {
