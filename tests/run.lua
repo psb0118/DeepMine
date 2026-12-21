@@ -3529,11 +3529,13 @@ local function breakEffect(oreId, position, count)
     anchor.Parent = workspace
 
     local color = oreColor(oreId)
-    playSound(anchor, "rbxasset://sounds/electronicpingshort.wav", 0.55, oreId == "Crystal" and 0.7 or 0.9)
     local ore = Config.oreById(oreId)
+    local rare = ore and (ore.DiscoverReward or 0) >= 600
+    playSound(anchor, "rbxasset://sounds/electronicpingshort.wav", rare and 0.7 or 0.55, oreId == "Crystal" and 0.7 or (rare and 0.6 or 0.9))
     floatText(anchor, ("+%d %s"):format(count, ore and ore.Name or oreId), color)
     if not effectsReduced() then
-        makeBurst(anchor, color, oreId == "Crystal" and 34 or 24, 0.7, 13, 0.42, 0.03)
+        local burstCount = rare and 40 or (oreId == "Crystal" and 34 or 24)
+        makeBurst(anchor, color, burstCount, rare and 0.9 or 0.7, rare and 16 or 13, rare and 0.55 or 0.42, 0.03)
 
         local sphere = Instance.new("Part")
         sphere.Name = "LocalOreBreakFlash"
@@ -3543,19 +3545,20 @@ local function breakEffect(oreId, position, count)
         sphere.Anchored = true
         sphere.Material = Enum.Material.Neon
         sphere.Color = color
-        sphere.Transparency = 0.22
+        sphere.Transparency = rare and 0.12 or 0.22
         sphere.CanCollide = false
         sphere.CanTouch = false
         sphere.CanQuery = false
         sphere.Parent = workspace
 
+        local flashSize = rare and 10 or 7
         local tween = TweenService:Create(
             sphere,
-            TweenInfo.new(0.24, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-            {Size = Vector3.new(7, 7, 7), Transparency = 1}
+            TweenInfo.new(rare and 0.35 or 0.24, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+            {Size = Vector3.new(flashSize, flashSize, flashSize), Transparency = 1}
         )
         tween:Play()
-        Debris:AddItem(sphere, 0.3)
+        Debris:AddItem(sphere, rare and 0.45 or 0.3)
     end
     Debris:AddItem(anchor, 1.1)
 end
