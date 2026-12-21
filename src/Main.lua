@@ -11,6 +11,7 @@ local rng = Random.new()
 local mineFolder
 local mineAreas = {} -- 환생 횟수로 열리는 광산들: {Def = ..., Folder = ...}
 local areaByFolder = {}
+local oreBlocks = {} -- 폴더별로 살아 있는 광물 블록만 모아 둔다 (자동 채굴 탐색용)
 local lastMine = {}
 local sessionStart = {} -- 접속한 시각. 첫 환생까지 걸린 시간을 기록한다.
 local stationsUsed = {} -- 접속 중 판매소·곡괭이·가방 발판을 이용했는지 (저장하지 않음)
@@ -523,6 +524,24 @@ local function updateHealthBar(block, hp, maxHp)
     bg:FindFirstChild("Text").Text = ("%d / %d"):format(math.max(hp, 0), maxHp)
 end
 
+-- 폴더에 살아 있는 광물 블록을 등록·해제한다. 자동 채굴이 벽·조명·상자 같은 부품까지 살피지 않게 한다.
+local function addOreBlock(folder, block)
+    if not folder then return end
+    local set = oreBlocks[folder]
+    if not set then
+        set = {}
+        oreBlocks[folder] = set
+    end
+    set[block] = true
+end
+
+local function removeOreBlock(folder, block)
+    local set = oreBlocks[folder]
+    if not set then return end
+    set[block] = nil
+    if next(set) == nil then oreBlocks[folder] = nil end
+end
+
 -- 광물을 한 번 친다. 실제로 친 경우 true, 쿨다운·가방 가득 참 등으로 못 친 경우 false를 돌려준다.
 local function mineBlock(player, block, ore)
     local d = DataService.Get(player)
@@ -578,6 +597,7 @@ local function mineBlock(player, block, ore)
             actionMsg = discoveryMsg and (discoveryMsg .. "\n" .. goalMsg) or goalMsg
         end
         Remotes.OreBroken:FireAllClients(ore.Id, pos, gained)
+        removeOreBlock(oreFolder, block)
         block:Destroy()
         notifyAction(player, actionMsg, "Mine", gained)
         if not autoSellIfFull(player, d) then
@@ -616,10 +636,12 @@ respawnOre = function(ore, position, folder)
 end
 
 createOre = function(ore, position, folder)
-    local block = part(folder or mineFolder, ore.Id, Vector3.new(6, 6, 6), CFrame.new(position), ore.Color, ore.Material)
+    local parentFolder = folder or mineFolder
+    local block = part(parentFolder, ore.Id, Vector3.new(6, 6, 6), CFrame.new(position), ore.Color, ore.Material)
     block:SetAttribute("OreId", ore.Id)
     block:SetAttribute("Health", ore.Health)
     block:SetAttribute("MaxHealth", ore.Health)
+    addOreBlock(parentFolder, block)
 
     -- 광물 위 체력 바: 맞으면 보이고, 다 캐면 광물과 함께 사라진다.
     local bar = Instance.new("BillboardGui")
@@ -691,16 +713,19 @@ createOre = function(ore, position, folder)
 end
 
 -- 자동 채굴: 가까운 광물을 찾아 한 대씩 친다. 가방이 가득 차면 조용히 쉰다.
+-- 등록된 광물 블록만 살피고, 거리는 제곱으로 비교해 제곱근 계산을 줄인다.
 -- 환생 횟수가 모자라 잠긴 광산은 아예 살피지 않는다.
 local function findNearestOre(position, maxDistance, rebirths)
-    local best, bestDistance = nil, maxDistance
+    local best, bestDistSq = nil, maxDistance * maxDistance
     local function scan(folder)
-        if not folder then return end
-        for _, block in ipairs(folder:GetChildren()) do
-            if block:GetAttribute("OreId") and type(block:GetAttribute("Health")) == "number" then
-                local distance = (block.Position - position).Magnitude
-                if distance <= bestDistance then
-                    best, bestDistance = block, distance
+        local set = folder and oreBlocks[folder]
+        if not set then return end
+        for block in pairs(set) do
+            if block.Parent == folder then
+                local offset = block.Position - position
+                local distSq = offset.X * offset.X + offset.Y * offset.Y + offset.Z * offset.Z
+                if distSq <= bestDistSq then
+                    best, bestDistSq = block, distSq
                 end
             end
         end
@@ -1002,6 +1027,7 @@ end
 local function createWorld()
     local old = Workspace:FindFirstChild("DeepMineWorld")
     if old then old:Destroy() end
+    table.clear(oreBlocks)
     local world = Instance.new("Folder")
     world.Name = "DeepMineWorld"
     world.Parent = Workspace

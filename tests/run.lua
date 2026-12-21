@@ -128,6 +128,8 @@ local function color3(r, g, b) return setmetatable({R = r, G = g, B = b}, {__rob
 function MockColor3.new(r, g, b) return color3(r or 0, g or 0, b or 0) end
 function MockColor3.fromRGB(r, g, b) return color3((r or 0) / 255, (g or 0) / 255, (b or 0) / 255) end
 local MockCFrame = {}
+local MockCFrameMT = {__robx = "CFrame"}
+MockCFrameMT.__mul = function(a, b) return a end
 function MockCFrame.new(a, b, c)
     local pos
     if a == nil then
@@ -137,10 +139,9 @@ function MockCFrame.new(a, b, c)
     else
         pos = mockV3(a, b, c)
     end
-    return setmetatable({Position = pos}, {__robx = "CFrame"})
+    return setmetatable({Position = pos}, MockCFrameMT)
 end
 function MockCFrame.Angles() return MockCFrame.new(mockV3(0, 0, 0)) end
-MockCFrame.__mul = function(a, b) return a end
 local MockEnum = setmetatable({}, {
     __index = function(_, enumName)
         return setmetatable({}, {
@@ -1333,6 +1334,7 @@ local rng = Random.new()
 local mineFolder
 local mineAreas = {} -- 환생 횟수로 열리는 광산들: {Def = ..., Folder = ...}
 local areaByFolder = {}
+local oreBlocks = {} -- 폴더별로 살아 있는 광물 블록만 모아 둔다 (자동 채굴 탐색용)
 local lastMine = {}
 local sessionStart = {} -- 접속한 시각. 첫 환생까지 걸린 시간을 기록한다.
 local stationsUsed = {} -- 접속 중 판매소·곡괭이·가방 발판을 이용했는지 (저장하지 않음)
@@ -1845,6 +1847,24 @@ local function updateHealthBar(block, hp, maxHp)
     bg:FindFirstChild("Text").Text = ("%d / %d"):format(math.max(hp, 0), maxHp)
 end
 
+-- 폴더에 살아 있는 광물 블록을 등록·해제한다. 자동 채굴이 벽·조명·상자 같은 부품까지 살피지 않게 한다.
+local function addOreBlock(folder, block)
+    if not folder then return end
+    local set = oreBlocks[folder]
+    if not set then
+        set = {}
+        oreBlocks[folder] = set
+    end
+    set[block] = true
+end
+
+local function removeOreBlock(folder, block)
+    local set = oreBlocks[folder]
+    if not set then return end
+    set[block] = nil
+    if next(set) == nil then oreBlocks[folder] = nil end
+end
+
 -- 광물을 한 번 친다. 실제로 친 경우 true, 쿨다운·가방 가득 참 등으로 못 친 경우 false를 돌려준다.
 local function mineBlock(player, block, ore)
     local d = DataService.Get(player)
@@ -1900,6 +1920,7 @@ local function mineBlock(player, block, ore)
             actionMsg = discoveryMsg and (discoveryMsg .. "\n" .. goalMsg) or goalMsg
         end
         Remotes.OreBroken:FireAllClients(ore.Id, pos, gained)
+        removeOreBlock(oreFolder, block)
         block:Destroy()
         notifyAction(player, actionMsg, "Mine", gained)
         if not autoSellIfFull(player, d) then
@@ -1938,10 +1959,12 @@ respawnOre = function(ore, position, folder)
 end
 
 createOre = function(ore, position, folder)
-    local block = part(folder or mineFolder, ore.Id, Vector3.new(6, 6, 6), CFrame.new(position), ore.Color, ore.Material)
+    local parentFolder = folder or mineFolder
+    local block = part(parentFolder, ore.Id, Vector3.new(6, 6, 6), CFrame.new(position), ore.Color, ore.Material)
     block:SetAttribute("OreId", ore.Id)
     block:SetAttribute("Health", ore.Health)
     block:SetAttribute("MaxHealth", ore.Health)
+    addOreBlock(parentFolder, block)
 
     -- 광물 위 체력 바: 맞으면 보이고, 다 캐면 광물과 함께 사라진다.
     local bar = Instance.new("BillboardGui")
@@ -2013,16 +2036,19 @@ createOre = function(ore, position, folder)
 end
 
 -- 자동 채굴: 가까운 광물을 찾아 한 대씩 친다. 가방이 가득 차면 조용히 쉰다.
+-- 등록된 광물 블록만 살피고, 거리는 제곱으로 비교해 제곱근 계산을 줄인다.
 -- 환생 횟수가 모자라 잠긴 광산은 아예 살피지 않는다.
 local function findNearestOre(position, maxDistance, rebirths)
-    local best, bestDistance = nil, maxDistance
+    local best, bestDistSq = nil, maxDistance * maxDistance
     local function scan(folder)
-        if not folder then return end
-        for _, block in ipairs(folder:GetChildren()) do
-            if block:GetAttribute("OreId") and type(block:GetAttribute("Health")) == "number" then
-                local distance = (block.Position - position).Magnitude
-                if distance <= bestDistance then
-                    best, bestDistance = block, distance
+        local set = folder and oreBlocks[folder]
+        if not set then return end
+        for block in pairs(set) do
+            if block.Parent == folder then
+                local offset = block.Position - position
+                local distSq = offset.X * offset.X + offset.Y * offset.Y + offset.Z * offset.Z
+                if distSq <= bestDistSq then
+                    best, bestDistSq = block, distSq
                 end
             end
         end
@@ -2324,6 +2350,7 @@ end
 local function createWorld()
     local old = Workspace:FindFirstChild("DeepMineWorld")
     if old then old:Destroy() end
+    table.clear(oreBlocks)
     local world = Instance.new("Folder")
     world.Name = "DeepMineWorld"
     world.Parent = Workspace
@@ -3788,6 +3815,33 @@ local visualsMade = false
 local swingTween, resetTween
 local headParts = {}
 
+-- 자주 쓰는 TweenInfo는 한 번만 만들어 둔다.
+local SWING_TWEEN_INFO = TweenInfo.new(0.10, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local RESET_TWEEN_INFO = TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local FLOAT_MOVE_INFO = TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local FLOAT_FADE_INFO = TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+local IMPACT_LIGHT_INFO = TweenInfo.new(0.16)
+
+-- 효과마다 새 인스턴스를 만들지 않고 하나씩 돌려 쓴다.
+local burstHost, burstEmitter
+local impactHost, impactLight, impactTween
+local SOUND_POOL_SIZE = 4
+local soundPool = {}
+local soundCursor = 0
+
+local function makeEffectHost(name)
+    local host = Instance.new("Part")
+    host.Name = name
+    host.Size = Vector3.new(0.2, 0.2, 0.2)
+    host.Anchored = true
+    host.Transparency = 1
+    host.CanCollide = false
+    host.CanTouch = false
+    host.CanQuery = false
+    host.Parent = workspace
+    return host
+end
+
 local function cancelSwingTweens()
     if swingTween then swingTween:Cancel() end
     if resetTween then resetTween:Cancel() end
@@ -3875,29 +3929,44 @@ local function buildPickaxe()
     end)
 end
 
-local function playSound(parent, soundId, volume, pitch)
+-- 소리는 4개를 돌려 쓰고, 위치만 맞춰 재생한다.
+local function playSound(position, soundId, volume, pitch)
     if soundMuted() then return end
-    local s = Instance.new("Sound")
+    soundCursor = soundCursor % SOUND_POOL_SIZE + 1
+    local entry = soundPool[soundCursor]
+    if not entry or not entry.Host.Parent then
+        local host = makeEffectHost("LocalSoundHost")
+        local s = Instance.new("Sound")
+        s.Parent = host
+        entry = { Host = host, Sound = s }
+        soundPool[soundCursor] = entry
+    end
+    entry.Host.CFrame = CFrame.new(position)
+    local s = entry.Sound
     s.SoundId = soundId
     s.Volume = volume or 0.5
     s.PlaybackSpeed = pitch or 1
-    s.Parent = parent
     s:Play()
-    Debris:AddItem(s, 4)
 end
 
-local function makeBurst(parent, color, count, lifetime, speed, sizeStart, sizeEnd)
-    local attachment = Instance.new("Attachment")
-    attachment.Parent = parent
-
-    local particles = Instance.new("ParticleEmitter")
-    particles.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+-- 파티클 방출기 하나를 옮겨 가며 쓴다. 이미 나온 파티클은 그 자리에 남는다.
+local function makeBurst(position, color, count, lifetime, speed, sizeStart, sizeEnd)
+    if not burstEmitter or not burstHost.Parent then
+        burstHost = makeEffectHost("LocalBurstHost")
+        local attachment = Instance.new("Attachment")
+        attachment.Parent = burstHost
+        burstEmitter = Instance.new("ParticleEmitter")
+        burstEmitter.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+        burstEmitter.Rate = 0
+        burstEmitter.LightEmission = 0.45
+        burstEmitter.Parent = attachment
+    end
+    burstHost.CFrame = CFrame.new(position)
+    local particles = burstEmitter
     particles.Color = ColorSequence.new(color)
     particles.Lifetime = NumberRange.new(lifetime * 0.75, lifetime)
     particles.Speed = NumberRange.new(speed * 0.65, speed)
     particles.SpreadAngle = Vector2.new(180, 180)
-    particles.Rate = 0
-    particles.LightEmission = 0.45
     particles.Size = NumberSequence.new({
         NumberSequenceKeypoint.new(0, sizeStart),
         NumberSequenceKeypoint.new(1, sizeEnd)
@@ -3906,25 +3975,34 @@ local function makeBurst(parent, color, count, lifetime, speed, sizeStart, sizeE
         NumberSequenceKeypoint.new(0, 0.08),
         NumberSequenceKeypoint.new(1, 1)
     })
-    particles.Parent = attachment
     particles:Emit(count)
-    Debris:AddItem(attachment, lifetime + 0.25)
+end
+
+-- 타격 조명도 하나를 옮겨 가며 밝기만 다시 올린다.
+local function flashImpactLight(position, color)
+    if not impactLight or not impactHost.Parent then
+        impactHost = makeEffectHost("LocalImpactLight")
+        impactLight = Instance.new("PointLight")
+        impactLight.Range = 8
+        impactLight.Parent = impactHost
+    end
+    if impactTween then impactTween:Cancel() end
+    impactHost.CFrame = CFrame.new(position)
+    impactLight.Color = color
+    impactLight.Brightness = 1.4
+    impactTween = TweenService:Create(impactLight, IMPACT_LIGHT_INFO, {Brightness = 0})
+    impactTween:Play()
 end
 
 local function impact(target)
     if not target or not target:IsA("BasePart") then return end
     local oreId = target:GetAttribute("OreId")
-    playSound(target, "rbxasset://sounds/snap.mp3", 0.4, 0.85 + math.random() * 0.25)
+    local pos = target.Position
+    playSound(pos, "rbxasset://sounds/snap.mp3", 0.4, 0.85 + math.random() * 0.25)
     if effectsReduced() then return end
-    makeBurst(target, oreColor(oreId), 9, 0.28, 6, 0.22, 0.04)
-
-    local light = Instance.new("PointLight")
-    light.Color = oreColor(oreId)
-    light.Brightness = 1.4
-    light.Range = 8
-    light.Parent = target
-    TweenService:Create(light, TweenInfo.new(0.16), {Brightness = 0}):Play()
-    Debris:AddItem(light, 0.2)
+    local color = oreColor(oreId)
+    makeBurst(pos, color, 9, 0.28, 6, 0.22, 0.04)
+    flashImpactLight(pos, color)
 end
 
 -- 광물을 캤을 때 위로 떠오르며 사라지는 "+1 돌" 글자
@@ -3945,10 +4023,8 @@ local function floatText(parent, text, color)
     label.TextStrokeTransparency = 0.2
     label.TextStrokeColor3 = Color3.fromRGB(10, 15, 22)
     label.Parent = gui
-    TweenService:Create(gui, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-        {StudsOffset = Vector3.new(0, 8.4, 0)}):Play()
-    TweenService:Create(label, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
-        {TextTransparency = 1, TextStrokeTransparency = 1}):Play()
+    TweenService:Create(gui, FLOAT_MOVE_INFO, {StudsOffset = Vector3.new(0, 8.4, 0)}):Play()
+    TweenService:Create(label, FLOAT_FADE_INFO, {TextTransparency = 1, TextStrokeTransparency = 1}):Play()
     Debris:AddItem(gui, 1.0)
 end
 
@@ -3971,11 +4047,11 @@ local function breakEffect(oreId, position, count)
     local color = oreColor(oreId)
     local ore = Config.oreById(oreId)
     local rare = ore and (ore.DiscoverReward or 0) >= 600
-    playSound(anchor, "rbxasset://sounds/electronicpingshort.wav", rare and 0.7 or 0.55, oreId == "Crystal" and 0.7 or (rare and 0.6 or 0.9))
+    playSound(position, "rbxasset://sounds/electronicpingshort.wav", rare and 0.7 or 0.55, oreId == "Crystal" and 0.7 or (rare and 0.6 or 0.9))
     floatText(anchor, ("+%d %s"):format(count, ore and ore.Name or oreId), color)
     if not effectsReduced() then
         local burstCount = rare and 40 or (oreId == "Crystal" and 34 or 24)
-        makeBurst(anchor, color, burstCount, rare and 0.9 or 0.7, rare and 16 or 13, rare and 0.55 or 0.42, 0.03)
+        makeBurst(position, color, burstCount, rare and 0.9 or 0.7, rare and 16 or 13, rare and 0.55 or 0.42, 0.03)
 
         local sphere = Instance.new("Part")
         sphere.Name = "LocalOreBreakFlash"
@@ -4011,12 +4087,12 @@ local function swing()
     cancelSwingTweens()
     swingTween = TweenService:Create(
         tool,
-        TweenInfo.new(0.10, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+        SWING_TWEEN_INFO,
         {Grip = originalGrip * CFrame.Angles(math.rad(-38), 0, math.rad(22))}
     )
     resetTween = TweenService:Create(
         tool,
-        TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+        RESET_TWEEN_INFO,
         {Grip = originalGrip}
     )
     swingTween:Play()
@@ -5782,6 +5858,37 @@ local function testClient()
     M.remote("OreBroken"):FireClient(C, "Stone", Vector3.new(0, 9, 0), 1)
     check(M.soundCount > soundsFinalBefore, "sound plays after unmute")
 
+    -- pooled effects: repeated breaks and hits reuse emitters, lights and sounds
+    local function countClass(className)
+        local n = 0
+        for _, inst in ipairs(M.workspace:GetDescendants()) do
+            if inst.ClassName == className then n += 1 end
+        end
+        return n
+    end
+    eq(countClass("ParticleEmitter"), 1, "break bursts share one particle emitter")
+    local soundCountBeforePool = M.soundCount
+    for i = 1, 5 do
+        M.remote("OreBroken"):FireClient(C, "Stone", Vector3.new(i, 3, 0), 1)
+    end
+    eq(countClass("ParticleEmitter"), 1, "more breaks still use one emitter")
+    check(countClass("Sound") <= 4, "break sounds use a small pool")
+    eq(M.soundCount, soundCountBeforePool + 5, "pooled sounds still play each time")
+    local hitTarget = M.oresIn(M.mineFolder())[1]
+    local lightsBefore = countClass("PointLight")
+    pickTool.Equipped:Fire({Target = hitTarget})
+    pickTool.Activated:Fire()
+    M.advance(0.3)
+    eq(countClass("PointLight"), lightsBefore + 1, "first impact creates one light host")
+    local emittersBeforeHit = countClass("ParticleEmitter")
+    local soundsBeforeHit = M.soundCount
+    pickTool.Activated:Fire()
+    M.advance(0.3)
+    eq(countClass("PointLight"), lightsBefore + 1, "second impact reuses the light host")
+    eq(countClass("ParticleEmitter"), emittersBeforeHit, "impact reuses the burst emitter")
+    check(countClass("Sound") <= 4, "impact uses the sound pool")
+    eq(M.soundCount, soundsBeforeHit + 1, "impact plays one sound")
+
     -- server settings are applied to the client UI
     M.remote("StateRequest").OnServerEvent:Fire(C, "Settings", {SoundMuted = true, EffectsReduced = true})
     eq(C:GetAttribute("SoundMuted"), true, "client applies muted setting from server state")
@@ -6144,6 +6251,71 @@ local function testDailyGoals()
     eq(d2.Coins, 2, "no daily reward at 1 of 10 on new day")
 end
 
+-- 자동 채굴 탐색 --------------------------------------------------
+local function testOreSearch()
+    local Config, DS = freshMain()
+    M.time = 1800000000
+    local S = M.joinPlayer("S", 91)
+    M.advance(1.05)
+    local d = DS.Get(S)
+    d.RebirthShop.AutoMine = 1
+    local ores = M.oresIn(M.mineFolder())
+    local first, second = ores[1], ores[2]
+    eq(first:GetAttribute("Health"), 3, "first mine ore full health")
+
+    -- nearest ore takes the first automatic hit
+    M.placeNear(S, first.Position + Vector3.new(0, 0, 4))
+    M.advance(2.0) -- auto mine waited 3 seconds on level 0, then runs once
+    eq(first:GetAttribute("Health"), 2, "auto mine hits nearest ore")
+    eq(second:GetAttribute("Health"), 3, "farther ore is untouched")
+
+    -- moving closer to another ore switches the automatic target (level 1 ticks every 3 seconds)
+    M.placeNear(S, second.Position + Vector3.new(0, 0, 4))
+    M.advance(3.05)
+    eq(second:GetAttribute("Health"), 2, "auto mine hits the new nearest ore")
+    eq(first:GetAttribute("Health"), 2, "old nearest ore is untouched after moving")
+
+    -- a destroyed ore is skipped even if its block is still registered
+    local firstPos = first.Position
+    first:Destroy()
+    M.placeNear(S, firstPos + Vector3.new(0, 0, 4))
+    M.advance(3.05)
+    eq(second:GetAttribute("Health"), 1, "destroyed ore is skipped and next nearest is hit")
+
+    -- a respawned ore returns to the search and can be hit again
+    local respawnPos = second.Position
+    second:SetAttribute("Health", 1)
+    M.placeNear(S, respawnPos + Vector3.new(0, 0, 4))
+    M.advance(3.05)
+    eq(second.Parent, nil, "auto mine breaks the damaged ore")
+    M.placeNear(S, Vector3.new(0, 4, 28))
+    M.advance(8.05)
+    local respawned = nil
+    for _, block in ipairs(M.oresIn(M.mineFolder())) do
+        if (block.Position - respawnPos).Magnitude < 0.01 then respawned = block break end
+    end
+    check(respawned ~= nil, "ore respawns at its old position")
+    eq(respawned:GetAttribute("Health"), 3, "respawned ore has full health")
+    M.placeNear(S, respawnPos + Vector3.new(0, 0, 4))
+    M.advance(3.05)
+    check(respawned:GetAttribute("Health") < 3, "auto mine finds the respawned ore again")
+
+    -- locked mines are not scanned; unlocking lets auto mine hit the deep ore
+    local U = M.joinPlayer("U", 92)
+    M.advance(1.05)
+    local dU = DS.Get(U)
+    dU.RebirthShop.AutoMine = 1
+    local deepOre = M.oresIn(M.deepFolder())[1]
+    local deepHp = deepOre:GetAttribute("Health")
+    M.placeNear(U, deepOre.Position + Vector3.new(0, 0, 4))
+    M.advance(2.0) -- auto mine waited 3 seconds on level 0, then runs once
+    eq(deepOre:GetAttribute("Health"), deepHp, "locked deep ore is skipped by auto mine")
+    eq(dU.Stats.Mined, 0, "locked deep mine gives no mined stat")
+    dU.Rebirths = 1
+    M.advance(3.05)
+    eq(deepOre:GetAttribute("Health"), deepHp - 1, "auto mine hits deep ore after rebirth unlocks it")
+end
+
 -- 실행 ------------------------------------------------------------
 testConfig()
 testDataService()
@@ -6152,6 +6324,7 @@ testTutorial()
 testTreasures()
 testMineGoals()
 testDailyGoals()
+testOreSearch()
 testShutdown()
 testClient()
 

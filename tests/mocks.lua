@@ -128,6 +128,8 @@ local function color3(r, g, b) return setmetatable({R = r, G = g, B = b}, {__rob
 function MockColor3.new(r, g, b) return color3(r or 0, g or 0, b or 0) end
 function MockColor3.fromRGB(r, g, b) return color3((r or 0) / 255, (g or 0) / 255, (b or 0) / 255) end
 local MockCFrame = {}
+local MockCFrameMT = {__robx = "CFrame"}
+MockCFrameMT.__mul = function(a, b) return a end
 function MockCFrame.new(a, b, c)
     local pos
     if a == nil then
@@ -137,10 +139,9 @@ function MockCFrame.new(a, b, c)
     else
         pos = mockV3(a, b, c)
     end
-    return setmetatable({Position = pos}, {__robx = "CFrame"})
+    return setmetatable({Position = pos}, MockCFrameMT)
 end
 function MockCFrame.Angles() return MockCFrame.new(mockV3(0, 0, 0)) end
-MockCFrame.__mul = function(a, b) return a end
 local MockEnum = setmetatable({}, {
     __index = function(_, enumName)
         return setmetatable({}, {

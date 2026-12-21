@@ -1709,6 +1709,37 @@ local function testClient()
     M.remote("OreBroken"):FireClient(C, "Stone", Vector3.new(0, 9, 0), 1)
     check(M.soundCount > soundsFinalBefore, "sound plays after unmute")
 
+    -- pooled effects: repeated breaks and hits reuse emitters, lights and sounds
+    local function countClass(className)
+        local n = 0
+        for _, inst in ipairs(M.workspace:GetDescendants()) do
+            if inst.ClassName == className then n += 1 end
+        end
+        return n
+    end
+    eq(countClass("ParticleEmitter"), 1, "break bursts share one particle emitter")
+    local soundCountBeforePool = M.soundCount
+    for i = 1, 5 do
+        M.remote("OreBroken"):FireClient(C, "Stone", Vector3.new(i, 3, 0), 1)
+    end
+    eq(countClass("ParticleEmitter"), 1, "more breaks still use one emitter")
+    check(countClass("Sound") <= 4, "break sounds use a small pool")
+    eq(M.soundCount, soundCountBeforePool + 5, "pooled sounds still play each time")
+    local hitTarget = M.oresIn(M.mineFolder())[1]
+    local lightsBefore = countClass("PointLight")
+    pickTool.Equipped:Fire({Target = hitTarget})
+    pickTool.Activated:Fire()
+    M.advance(0.3)
+    eq(countClass("PointLight"), lightsBefore + 1, "first impact creates one light host")
+    local emittersBeforeHit = countClass("ParticleEmitter")
+    local soundsBeforeHit = M.soundCount
+    pickTool.Activated:Fire()
+    M.advance(0.3)
+    eq(countClass("PointLight"), lightsBefore + 1, "second impact reuses the light host")
+    eq(countClass("ParticleEmitter"), emittersBeforeHit, "impact reuses the burst emitter")
+    check(countClass("Sound") <= 4, "impact uses the sound pool")
+    eq(M.soundCount, soundsBeforeHit + 1, "impact plays one sound")
+
     -- server settings are applied to the client UI
     M.remote("StateRequest").OnServerEvent:Fire(C, "Settings", {SoundMuted = true, EffectsReduced = true})
     eq(C:GetAttribute("SoundMuted"), true, "client applies muted setting from server state")
@@ -2071,6 +2102,71 @@ local function testDailyGoals()
     eq(d2.Coins, 2, "no daily reward at 1 of 10 on new day")
 end
 
+-- 자동 채굴 탐색 --------------------------------------------------
+local function testOreSearch()
+    local Config, DS = freshMain()
+    M.time = 1800000000
+    local S = M.joinPlayer("S", 91)
+    M.advance(1.05)
+    local d = DS.Get(S)
+    d.RebirthShop.AutoMine = 1
+    local ores = M.oresIn(M.mineFolder())
+    local first, second = ores[1], ores[2]
+    eq(first:GetAttribute("Health"), 3, "first mine ore full health")
+
+    -- nearest ore takes the first automatic hit
+    M.placeNear(S, first.Position + Vector3.new(0, 0, 4))
+    M.advance(2.0) -- auto mine waited 3 seconds on level 0, then runs once
+    eq(first:GetAttribute("Health"), 2, "auto mine hits nearest ore")
+    eq(second:GetAttribute("Health"), 3, "farther ore is untouched")
+
+    -- moving closer to another ore switches the automatic target (level 1 ticks every 3 seconds)
+    M.placeNear(S, second.Position + Vector3.new(0, 0, 4))
+    M.advance(3.05)
+    eq(second:GetAttribute("Health"), 2, "auto mine hits the new nearest ore")
+    eq(first:GetAttribute("Health"), 2, "old nearest ore is untouched after moving")
+
+    -- a destroyed ore is skipped even if its block is still registered
+    local firstPos = first.Position
+    first:Destroy()
+    M.placeNear(S, firstPos + Vector3.new(0, 0, 4))
+    M.advance(3.05)
+    eq(second:GetAttribute("Health"), 1, "destroyed ore is skipped and next nearest is hit")
+
+    -- a respawned ore returns to the search and can be hit again
+    local respawnPos = second.Position
+    second:SetAttribute("Health", 1)
+    M.placeNear(S, respawnPos + Vector3.new(0, 0, 4))
+    M.advance(3.05)
+    eq(second.Parent, nil, "auto mine breaks the damaged ore")
+    M.placeNear(S, Vector3.new(0, 4, 28))
+    M.advance(8.05)
+    local respawned = nil
+    for _, block in ipairs(M.oresIn(M.mineFolder())) do
+        if (block.Position - respawnPos).Magnitude < 0.01 then respawned = block break end
+    end
+    check(respawned ~= nil, "ore respawns at its old position")
+    eq(respawned:GetAttribute("Health"), 3, "respawned ore has full health")
+    M.placeNear(S, respawnPos + Vector3.new(0, 0, 4))
+    M.advance(3.05)
+    check(respawned:GetAttribute("Health") < 3, "auto mine finds the respawned ore again")
+
+    -- locked mines are not scanned; unlocking lets auto mine hit the deep ore
+    local U = M.joinPlayer("U", 92)
+    M.advance(1.05)
+    local dU = DS.Get(U)
+    dU.RebirthShop.AutoMine = 1
+    local deepOre = M.oresIn(M.deepFolder())[1]
+    local deepHp = deepOre:GetAttribute("Health")
+    M.placeNear(U, deepOre.Position + Vector3.new(0, 0, 4))
+    M.advance(2.0) -- auto mine waited 3 seconds on level 0, then runs once
+    eq(deepOre:GetAttribute("Health"), deepHp, "locked deep ore is skipped by auto mine")
+    eq(dU.Stats.Mined, 0, "locked deep mine gives no mined stat")
+    dU.Rebirths = 1
+    M.advance(3.05)
+    eq(deepOre:GetAttribute("Health"), deepHp - 1, "auto mine hits deep ore after rebirth unlocks it")
+end
+
 -- 실행 ------------------------------------------------------------
 testConfig()
 testDataService()
@@ -2079,6 +2175,7 @@ testTutorial()
 testTreasures()
 testMineGoals()
 testDailyGoals()
+testOreSearch()
 testShutdown()
 testClient()
 

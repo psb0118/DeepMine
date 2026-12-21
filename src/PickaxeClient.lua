@@ -26,6 +26,33 @@ local visualsMade = false
 local swingTween, resetTween
 local headParts = {}
 
+-- 자주 쓰는 TweenInfo는 한 번만 만들어 둔다.
+local SWING_TWEEN_INFO = TweenInfo.new(0.10, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local RESET_TWEEN_INFO = TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local FLOAT_MOVE_INFO = TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local FLOAT_FADE_INFO = TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+local IMPACT_LIGHT_INFO = TweenInfo.new(0.16)
+
+-- 효과마다 새 인스턴스를 만들지 않고 하나씩 돌려 쓴다.
+local burstHost, burstEmitter
+local impactHost, impactLight, impactTween
+local SOUND_POOL_SIZE = 4
+local soundPool = {}
+local soundCursor = 0
+
+local function makeEffectHost(name)
+    local host = Instance.new("Part")
+    host.Name = name
+    host.Size = Vector3.new(0.2, 0.2, 0.2)
+    host.Anchored = true
+    host.Transparency = 1
+    host.CanCollide = false
+    host.CanTouch = false
+    host.CanQuery = false
+    host.Parent = workspace
+    return host
+end
+
 local function cancelSwingTweens()
     if swingTween then swingTween:Cancel() end
     if resetTween then resetTween:Cancel() end
@@ -113,29 +140,44 @@ local function buildPickaxe()
     end)
 end
 
-local function playSound(parent, soundId, volume, pitch)
+-- 소리는 4개를 돌려 쓰고, 위치만 맞춰 재생한다.
+local function playSound(position, soundId, volume, pitch)
     if soundMuted() then return end
-    local s = Instance.new("Sound")
+    soundCursor = soundCursor % SOUND_POOL_SIZE + 1
+    local entry = soundPool[soundCursor]
+    if not entry or not entry.Host.Parent then
+        local host = makeEffectHost("LocalSoundHost")
+        local s = Instance.new("Sound")
+        s.Parent = host
+        entry = { Host = host, Sound = s }
+        soundPool[soundCursor] = entry
+    end
+    entry.Host.CFrame = CFrame.new(position)
+    local s = entry.Sound
     s.SoundId = soundId
     s.Volume = volume or 0.5
     s.PlaybackSpeed = pitch or 1
-    s.Parent = parent
     s:Play()
-    Debris:AddItem(s, 4)
 end
 
-local function makeBurst(parent, color, count, lifetime, speed, sizeStart, sizeEnd)
-    local attachment = Instance.new("Attachment")
-    attachment.Parent = parent
-
-    local particles = Instance.new("ParticleEmitter")
-    particles.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+-- 파티클 방출기 하나를 옮겨 가며 쓴다. 이미 나온 파티클은 그 자리에 남는다.
+local function makeBurst(position, color, count, lifetime, speed, sizeStart, sizeEnd)
+    if not burstEmitter or not burstHost.Parent then
+        burstHost = makeEffectHost("LocalBurstHost")
+        local attachment = Instance.new("Attachment")
+        attachment.Parent = burstHost
+        burstEmitter = Instance.new("ParticleEmitter")
+        burstEmitter.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+        burstEmitter.Rate = 0
+        burstEmitter.LightEmission = 0.45
+        burstEmitter.Parent = attachment
+    end
+    burstHost.CFrame = CFrame.new(position)
+    local particles = burstEmitter
     particles.Color = ColorSequence.new(color)
     particles.Lifetime = NumberRange.new(lifetime * 0.75, lifetime)
     particles.Speed = NumberRange.new(speed * 0.65, speed)
     particles.SpreadAngle = Vector2.new(180, 180)
-    particles.Rate = 0
-    particles.LightEmission = 0.45
     particles.Size = NumberSequence.new({
         NumberSequenceKeypoint.new(0, sizeStart),
         NumberSequenceKeypoint.new(1, sizeEnd)
@@ -144,25 +186,34 @@ local function makeBurst(parent, color, count, lifetime, speed, sizeStart, sizeE
         NumberSequenceKeypoint.new(0, 0.08),
         NumberSequenceKeypoint.new(1, 1)
     })
-    particles.Parent = attachment
     particles:Emit(count)
-    Debris:AddItem(attachment, lifetime + 0.25)
+end
+
+-- 타격 조명도 하나를 옮겨 가며 밝기만 다시 올린다.
+local function flashImpactLight(position, color)
+    if not impactLight or not impactHost.Parent then
+        impactHost = makeEffectHost("LocalImpactLight")
+        impactLight = Instance.new("PointLight")
+        impactLight.Range = 8
+        impactLight.Parent = impactHost
+    end
+    if impactTween then impactTween:Cancel() end
+    impactHost.CFrame = CFrame.new(position)
+    impactLight.Color = color
+    impactLight.Brightness = 1.4
+    impactTween = TweenService:Create(impactLight, IMPACT_LIGHT_INFO, {Brightness = 0})
+    impactTween:Play()
 end
 
 local function impact(target)
     if not target or not target:IsA("BasePart") then return end
     local oreId = target:GetAttribute("OreId")
-    playSound(target, "rbxasset://sounds/snap.mp3", 0.4, 0.85 + math.random() * 0.25)
+    local pos = target.Position
+    playSound(pos, "rbxasset://sounds/snap.mp3", 0.4, 0.85 + math.random() * 0.25)
     if effectsReduced() then return end
-    makeBurst(target, oreColor(oreId), 9, 0.28, 6, 0.22, 0.04)
-
-    local light = Instance.new("PointLight")
-    light.Color = oreColor(oreId)
-    light.Brightness = 1.4
-    light.Range = 8
-    light.Parent = target
-    TweenService:Create(light, TweenInfo.new(0.16), {Brightness = 0}):Play()
-    Debris:AddItem(light, 0.2)
+    local color = oreColor(oreId)
+    makeBurst(pos, color, 9, 0.28, 6, 0.22, 0.04)
+    flashImpactLight(pos, color)
 end
 
 -- 광물을 캤을 때 위로 떠오르며 사라지는 "+1 돌" 글자
@@ -183,10 +234,8 @@ local function floatText(parent, text, color)
     label.TextStrokeTransparency = 0.2
     label.TextStrokeColor3 = Color3.fromRGB(10, 15, 22)
     label.Parent = gui
-    TweenService:Create(gui, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-        {StudsOffset = Vector3.new(0, 8.4, 0)}):Play()
-    TweenService:Create(label, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
-        {TextTransparency = 1, TextStrokeTransparency = 1}):Play()
+    TweenService:Create(gui, FLOAT_MOVE_INFO, {StudsOffset = Vector3.new(0, 8.4, 0)}):Play()
+    TweenService:Create(label, FLOAT_FADE_INFO, {TextTransparency = 1, TextStrokeTransparency = 1}):Play()
     Debris:AddItem(gui, 1.0)
 end
 
@@ -209,11 +258,11 @@ local function breakEffect(oreId, position, count)
     local color = oreColor(oreId)
     local ore = Config.oreById(oreId)
     local rare = ore and (ore.DiscoverReward or 0) >= 600
-    playSound(anchor, "rbxasset://sounds/electronicpingshort.wav", rare and 0.7 or 0.55, oreId == "Crystal" and 0.7 or (rare and 0.6 or 0.9))
+    playSound(position, "rbxasset://sounds/electronicpingshort.wav", rare and 0.7 or 0.55, oreId == "Crystal" and 0.7 or (rare and 0.6 or 0.9))
     floatText(anchor, ("+%d %s"):format(count, ore and ore.Name or oreId), color)
     if not effectsReduced() then
         local burstCount = rare and 40 or (oreId == "Crystal" and 34 or 24)
-        makeBurst(anchor, color, burstCount, rare and 0.9 or 0.7, rare and 16 or 13, rare and 0.55 or 0.42, 0.03)
+        makeBurst(position, color, burstCount, rare and 0.9 or 0.7, rare and 16 or 13, rare and 0.55 or 0.42, 0.03)
 
         local sphere = Instance.new("Part")
         sphere.Name = "LocalOreBreakFlash"
@@ -249,12 +298,12 @@ local function swing()
     cancelSwingTweens()
     swingTween = TweenService:Create(
         tool,
-        TweenInfo.new(0.10, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+        SWING_TWEEN_INFO,
         {Grip = originalGrip * CFrame.Angles(math.rad(-38), 0, math.rad(22))}
     )
     resetTween = TweenService:Create(
         tool,
-        TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+        RESET_TWEEN_INFO,
         {Grip = originalGrip}
     )
     swingTween:Play()
