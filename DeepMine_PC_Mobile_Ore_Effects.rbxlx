@@ -1257,23 +1257,31 @@ local function startAutoMine(player)
     end)
 end
 
-local function chooseOre(minDepth, maxDepth)
+local function chooseOre(minDepth, maxDepth, biasOres)
     local pool, total = {}, 0
     for _, ore in ipairs(Config.ORES) do
         if ore.Depth &gt;= minDepth and ore.Depth &lt;= maxDepth then
             pool[#pool + 1] = ore
-            total += ore.Chance
+            local chance = ore.Chance
+            if biasOres and biasOres[ore.Id] then
+                chance = chance * 2
+            end
+            total += chance
+            ore._chance = chance
         end
     end
     if total &lt;= 0 then return Config.ORES[1] end
     local roll = rng:NextNumber(0, total)
     local sum = 0
     for _, ore in ipairs(pool) do
-        sum += ore.Chance
+        sum += ore._chance or ore.Chance
         if roll &lt;= sum then
+            ore._chance = nil
+            for _, o in ipairs(pool) do o._chance = nil end
             return ore
         end
     end
+    for _, o in ipairs(pool) do o._chance = nil end
     return pool[1]
 end
 
@@ -1365,6 +1373,7 @@ local AREA_DEFS = {
         LampColor = Color3.fromRGB(130, 190, 255), LightColor = Color3.fromRGB(140, 190, 255),
         LampStartZ = -382, LampCount = 5, LampStep = 22,
         OreStartZ = -392, OreRows = 6, OreRowStep = 16, TierBase = 4, TierRowDiv = 2, MinDepth = 4,
+        BiasOres = {Obsidian = true, Ruby = true},
     },
     {
         Id = "Lava", FolderName = "LavaMine", GateName = "LavaGate", Title = "용암 광산", Required = 3,
@@ -1375,6 +1384,7 @@ local AREA_DEFS = {
         LampColor = Color3.fromRGB(255, 150, 90), LightColor = Color3.fromRGB(255, 140, 80),
         LampStartZ = -606, LampCount = 4, LampStep = 22,
         OreStartZ = -616, OreRows = 4, OreRowStep = 16, TierBase = 7, TierRowDiv = 2, MinDepth = 7,
+        BiasOres = {Magma = true, Prism = true},
     },
     {
         Id = "Frost", FolderName = "FrostMine", GateName = "FrostGate", Title = "빙하 광산", Required = 5,
@@ -1385,6 +1395,7 @@ local AREA_DEFS = {
         LampColor = Color3.fromRGB(170, 220, 255), LightColor = Color3.fromRGB(160, 210, 255),
         LampStartZ = -846, LampCount = 4, LampStep = 22,
         OreStartZ = -856, OreRows = 4, OreRowStep = 16, TierBase = 9, TierRowDiv = 8, MinDepth = 9,
+        BiasOres = {Sapphire = true, StarStone = true},
     },
 }
 
@@ -1588,7 +1599,7 @@ local function createWorld()
             local tier = area.TierBase + math.floor(row / area.TierRowDiv)
             local z = area.OreStartZ - row * area.OreRowStep
             for col = -2, 2 do
-                createOre(chooseOre(area.MinDepth, tier), Vector3.new(col * 12, 3, z), folder)
+                createOre(chooseOre(area.MinDepth, tier, area.BiasOres), Vector3.new(col * 12, 3, z), folder)
             end
         end
         mineAreas[#mineAreas + 1] = {Def = area, Folder = folder}
