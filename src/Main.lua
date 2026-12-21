@@ -222,6 +222,7 @@ local function sendState(player)
             EffectsReduced = d.EffectsReduced == true,
         },
         TutorialStep = d.TutorialStep or 0,
+        FoundTreasures = d.FoundTreasures or {},
     })
     local ls = player:FindFirstChild("leaderstats")
     if ls then
@@ -609,22 +610,24 @@ createOre = function(ore, position, folder)
 end
 
 -- 자동 채굴: 가까운 광물을 찾아 한 대씩 친다. 가방이 가득 차면 조용히 쉰다.
-local function findNearestOre(position, maxDistance)
+-- 환생 횟수가 모자라 잠긴 광산은 아예 살피지 않는다.
+local function findNearestOre(position, maxDistance, rebirths)
     local best, bestDistance = nil, maxDistance
-    local folders = {mineFolder}
-    for _, area in ipairs(mineAreas) do
-        folders[#folders + 1] = area.Folder
-    end
-    for _, folder in ipairs(folders) do
-        if folder then
-            for _, block in ipairs(folder:GetChildren()) do
-                if block:GetAttribute("OreId") and type(block:GetAttribute("Health")) == "number" then
-                    local distance = (block.Position - position).Magnitude
-                    if distance <= bestDistance then
-                        best, bestDistance = block, distance
-                    end
+    local function scan(folder)
+        if not folder then return end
+        for _, block in ipairs(folder:GetChildren()) do
+            if block:GetAttribute("OreId") and type(block:GetAttribute("Health")) == "number" then
+                local distance = (block.Position - position).Magnitude
+                if distance <= bestDistance then
+                    best, bestDistance = block, distance
                 end
             end
+        end
+    end
+    scan(mineFolder)
+    for _, area in ipairs(mineAreas) do
+        if (rebirths or 0) >= area.Def.Required then
+            scan(area.Folder)
         end
     end
     return best
@@ -640,7 +643,7 @@ local function tryAutoMine(player)
     if not hrp or not char:FindFirstChild("StarterPickaxe") then return end
     if not autoSellIfFull(player, d) and countOres(d) >= d.BagCapacity then return end
     local maxDistance = miningReach(d)
-    local block = findNearestOre(hrp.Position, maxDistance)
+    local block = findNearestOre(hrp.Position, maxDistance, d.Rebirths)
     if not block then return end
     local ore = Config.oreById(block:GetAttribute("OreId"))
     if ore then
@@ -776,6 +779,7 @@ local AREA_DEFS = {
         LampStartZ = -382, LampCount = 5, LampStep = 22,
         OreStartZ = -392, OreRows = 6, OreRowStep = 16, TierBase = 4, TierRowDiv = 2, MinDepth = 4,
         BiasOres = {Obsidian = true, Ruby = true},
+        Treasure = {Z = -374, Side = 1},
     },
     {
         Id = "Lava", FolderName = "LavaMine", GateName = "LavaGate", Title = "용암 광산", Required = 3,
@@ -787,6 +791,7 @@ local AREA_DEFS = {
         LampStartZ = -606, LampCount = 4, LampStep = 22,
         OreStartZ = -616, OreRows = 4, OreRowStep = 16, TierBase = 7, TierRowDiv = 2, MinDepth = 7,
         BiasOres = {Magma = true, Prism = true},
+        Treasure = {Z = -602, Side = -1},
     },
     {
         Id = "Frost", FolderName = "FrostMine", GateName = "FrostGate", Title = "빙하 광산", Required = 5,
@@ -798,6 +803,7 @@ local AREA_DEFS = {
         LampStartZ = -846, LampCount = 4, LampStep = 22,
         OreStartZ = -856, OreRows = 4, OreRowStep = 16, TierBase = 9, TierRowDiv = 8, MinDepth = 9,
         BiasOres = {Sapphire = true, StarStone = true},
+        Treasure = {Z = -846, Side = 1},
     },
 }
 
@@ -829,6 +835,62 @@ local function makeGateStation(lobby, area)
         promptObject = area.Title, promptAction = "들어가기", hold = 0,
         onTrigger = function(player) enterMineArea(player, area) end,
     })
+end
+
+-- 숨은 보물상자: 광산 옆 벽에 낸 작은 방에 둔다. 한 번만 열 수 있다.
+-- 통로 바닥의 발광 선이 방 입구까지 이어진다.
+local function makeTreasureRoom(folder, area, prefix, side, z0)
+    local treasure = Config.MINE_TREASURES[area.Id]
+    if not treasure then return end
+    local roomX = side * 45
+    part(folder, prefix .. "TreasureFloor", Vector3.new(18, 2, 16), CFrame.new(roomX, -1, z0), area.FloorColor, Enum.Material.Basalt)
+    part(folder, prefix .. "TreasureOuterWall", Vector3.new(2, 26, 16), CFrame.new(side * 55, 12, z0), area.WallColor, Enum.Material.Rock)
+    part(folder, prefix .. "TreasureWallFront", Vector3.new(18, 26, 2), CFrame.new(roomX, 12, z0 + 9), area.WallColor, Enum.Material.Rock)
+    part(folder, prefix .. "TreasureWallBack", Vector3.new(18, 26, 2), CFrame.new(roomX, 12, z0 - 9), area.WallColor, Enum.Material.Rock)
+    part(folder, prefix .. "TreasureCeiling", Vector3.new(18, 3, 16), CFrame.new(roomX, 25.5, z0), area.CeilingColor, Enum.Material.Rock)
+    local lamp = part(folder, prefix .. "TreasureLamp", Vector3.new(1.5, 0.4, 5), CFrame.new(roomX, 23.75, z0), area.LampColor, Enum.Material.Neon)
+    local light = Instance.new("PointLight")
+    light.Color = area.LightColor
+    light.Brightness = 1.6
+    light.Range = 22
+    light.Shadows = false
+    light.Parent = lamp
+    -- 통로에서 방 입구까지 이어지는 바닥 표시등 (숨은 방을 찾게 하는 단서)
+    part(folder, prefix .. "TreasurePath", Vector3.new(14, 0.1, 1.4), CFrame.new(side * 29, 0.06, z0), area.LampColor, Enum.Material.Neon)
+    local chest = part(folder, prefix .. "Treasure", Vector3.new(4, 2.6, 3), CFrame.new(side * 47, 1.3, z0),
+        Color3.fromRGB(196, 151, 58), Enum.Material.Metal)
+    local lid = part(folder, prefix .. "TreasureLid", Vector3.new(4.3, 0.9, 3.3), CFrame.new(side * 47, 3.05, z0),
+        area.SignColor, Enum.Material.Neon)
+    local glow = Instance.new("PointLight")
+    glow.Color = area.SignColor
+    glow.Brightness = 1.8
+    glow.Range = 16
+    glow.Shadows = false
+    glow.Parent = lid
+    local prompt = Instance.new("ProximityPrompt")
+    prompt.Name = "TreasurePrompt"
+    prompt.ActionText = "열기"
+    prompt.ObjectText = "숨은 보물상자"
+    prompt.HoldDuration = 0.8
+    prompt.MaxActivationDistance = 10
+    prompt.RequiresLineOfSight = false
+    prompt.Parent = chest
+    prompt.Triggered:Connect(function(player)
+        local d = DataService.Get(player)
+        if not d or d.Rebirths < area.Required then return end
+        if type(d.FoundTreasures) ~= "table" then d.FoundTreasures = {} end
+        if d.FoundTreasures[treasure.Id] then
+            notify(player, "이미 열어 본 보물상자입니다.")
+            return
+        end
+        local char = player.Character
+        local hrp = char and char:FindFirstChild("HumanoidRootPart")
+        if not hrp or (hrp.Position - chest.Position).Magnitude > 16 then return end
+        d.FoundTreasures[treasure.Id] = true
+        d.Coins += treasure.Reward
+        notifyAction(player, ("숨은 보물상자 발견! %s (+%d 코인)"):format(treasure.Name, treasure.Reward))
+        sendState(player)
+    end)
 end
 
 local function formatDuration(seconds)
@@ -969,8 +1031,25 @@ local function createWorld()
         local frontEdge = area.FloorZ + half
         local backEdge = area.FloorZ - half
         part(folder, prefix .. "Floor", Vector3.new(70, 2, area.FloorLength), CFrame.new(0, -1, area.FloorZ), area.FloorColor, Enum.Material.Basalt)
-        part(folder, prefix .. "WallWest", Vector3.new(2, 26, area.FloorLength), CFrame.new(-36, 12, area.FloorZ), area.WallColor, Enum.Material.Rock)
-        part(folder, prefix .. "WallEast", Vector3.new(2, 26, area.FloorLength), CFrame.new(36, 12, area.FloorZ), area.WallColor, Enum.Material.Rock)
+        -- 보물 방이 있는 쪽 벽은 입구만큼 나눠 만들고, 나머지 벽은 한 덩어리로 만든다.
+        local treasure = area.Treasure
+        for _, side in ipairs({-1, 1}) do
+            local wallName = (side < 0) and (prefix .. "WallWest") or (prefix .. "WallEast")
+            if treasure and treasure.Side == side then
+                local z0 = treasure.Z
+                local doorHalf = 4
+                local frontLen = frontEdge - (z0 + doorHalf)
+                local backLen = (z0 - doorHalf) - backEdge
+                part(folder, wallName .. "Front", Vector3.new(2, 26, frontLen), CFrame.new(side * 36, 12, (frontEdge + z0 + doorHalf) / 2), area.WallColor, Enum.Material.Rock)
+                part(folder, wallName .. "Back", Vector3.new(2, 26, backLen), CFrame.new(side * 36, 12, (z0 - doorHalf + backEdge) / 2), area.WallColor, Enum.Material.Rock)
+                part(folder, wallName, Vector3.new(2, 17, doorHalf * 2), CFrame.new(side * 36, 17.5, z0), area.WallColor, Enum.Material.Rock)
+            else
+                part(folder, wallName, Vector3.new(2, 26, area.FloorLength), CFrame.new(side * 36, 12, area.FloorZ), area.WallColor, Enum.Material.Rock)
+            end
+        end
+        if treasure then
+            makeTreasureRoom(folder, area, prefix, treasure.Side, treasure.Z)
+        end
         part(folder, prefix .. "Ceiling", Vector3.new(74, 3, area.FloorLength), CFrame.new(0, 25.5, area.FloorZ), area.CeilingColor, Enum.Material.Rock)
         part(folder, prefix .. "BackWall", Vector3.new(74, 26, 2), CFrame.new(0, 12, backEdge - 1), area.WallColor, Enum.Material.Rock)
         part(folder, prefix .. "FrontWall", Vector3.new(74, 26, 2), CFrame.new(0, 12, frontEdge - 1), area.WallColor, Enum.Material.Rock)

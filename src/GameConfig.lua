@@ -39,6 +39,13 @@ Config.MINE_FIRST_VISIT_REWARDS = {
     Frost = 12000,
 }
 
+-- 광산마다 하나씩 숨겨진 방에 있는 보물상자. 한 번만 열 수 있다.
+Config.MINE_TREASURES = {
+    Deep = {Id = "Deep", Name = "심층 보물상자", Reward = 800},
+    Lava = {Id = "Lava", Name = "용암 보물상자", Reward = 5000},
+    Frost = {Id = "Frost", Name = "빙하 보물상자", Reward = 20000},
+}
+
 Config.ORES = {
     {Id = "Stone",    Name = "돌",     Value = 2,    Health = 3,  Chance = 62, Depth = 0, DiscoverReward = 10,   Color = Color3.fromRGB(105, 112, 122), Material = Enum.Material.Slate},
     {Id = "Copper",   Name = "구리",   Value = 8,    Health = 5,  Chance = 22, Depth = 0, DiscoverReward = 25,   Color = Color3.fromRGB(190, 112, 68),  Material = Enum.Material.Metal},
@@ -107,6 +114,7 @@ Config.ACHIEVEMENTS = {
     {Id = "Sell100",    Name = "판매 달인",   Text = "광물 100개 판매하기",     Stat = "Sold",        Goal = 100, Reward = 600},
     {Id = "Rebirth3",   Name = "환생 베테랑", Text = "환생 3회 하기",           Stat = "Rebirths",    Goal = 3,   Reward = 1000},
     {Id = "AllOres",    Name = "광물 박사",   Text = "광물 12종 모두 발견하기", Stat = "Discoveries", Goal = #Config.ORES, Reward = 3000},
+    {Id = "Explorer",   Name = "숨은 보물 탐험가", Text = "숨은 보물상자 3개 모두 열기", Stat = "Treasures", Goal = 3, Reward = 3000},
 }
 
 -- 일일 보상: 한국 시간 자정이 지나면 다시 받는다. 연속 출석(최대 7일)과 환생 횟수에 따라 커진다.
@@ -135,6 +143,7 @@ Config.DEFAULT_DATA = {
     Stats = Config.defaultStats(), Achievements = {}, Discoveries = {}, LastDaily = 0, DailyStreak = 0,
     QuestStep = 1, QuestProgress = 0, RepeatStep = 1, RepeatProgress = 0, LastSeen = 0,
     SoundMuted = false, EffectsReduced = false, VisitedMines = {}, TutorialStep = 0,
+    FoundTreasures = {},
 }
 
 Config.PICKAXE_UPGRADES = {
@@ -278,6 +287,14 @@ function Config.achievementProgress(d, achievement)
         local count = 0
         for _, ore in ipairs(Config.ORES) do
             if d.Discoveries and d.Discoveries[ore.Id] then
+                count += 1
+            end
+        end
+        return count
+    elseif stat == "Treasures" then
+        local count = 0
+        for areaId in pairs(Config.MINE_TREASURES) do
+            if d.FoundTreasures and d.FoundTreasures[areaId] then
                 count += 1
             end
         end

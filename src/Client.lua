@@ -639,6 +639,7 @@ local function updateAchievements(state)
         Rebirths = state.Rebirths or 0,
         RebirthShop = state.Shop or {},
         Discoveries = state.Discoveries or {},
+        FoundTreasures = state.FoundTreasures or {},
     }
     local doneCount = 0
     for _, achievement in ipairs(Config.ACHIEVEMENTS) do

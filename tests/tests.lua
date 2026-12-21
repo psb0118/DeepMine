@@ -185,11 +185,12 @@ local function testConfig()
     eq(Config.shopEffectText("OfflineGain", 1), "오프라인 보상 +20%", "offline gain effect text 1")
     eq(Config.shopEffectText("OfflineGain", 5), "오프라인 보상 +100%", "offline gain effect text 5")
 
-    eq(#Config.ACHIEVEMENTS, 10, "10 achievements")
+    eq(#Config.ACHIEVEMENTS, 11, "11 achievements")
     local sell100 = findById(Config.ACHIEVEMENTS, "Sell100")
     local rebirth3 = findById(Config.ACHIEVEMENTS, "Rebirth3")
     local allOres = findById(Config.ACHIEVEMENTS, "AllOres")
-    check(sell100 and rebirth3 and allOres, "new achievements exist")
+    local explorer = findById(Config.ACHIEVEMENTS, "Explorer")
+    check(sell100 and rebirth3 and allOres and explorer, "new achievements exist")
     eq(sell100.Goal, 100, "sell 100 goal")
     eq(sell100.Reward, 600, "sell 100 reward")
     eq(rebirth3.Goal, 3, "rebirth 3 goal")
@@ -197,6 +198,17 @@ local function testConfig()
     eq(allOres.Goal, 12, "all ores goal uses ore count")
     eq(allOres.Reward, 3000, "all ores reward")
     eq(allOres.Stat, "Discoveries", "all ores stat")
+    eq(explorer.Goal, 3, "explorer goal counts all treasures")
+    eq(explorer.Reward, 3000, "explorer reward")
+    eq(explorer.Stat, "Treasures", "explorer stat")
+    eq(Config.MINE_TREASURES.Deep.Reward, 800, "deep treasure reward")
+    eq(Config.MINE_TREASURES.Lava.Reward, 5000, "lava treasure reward")
+    eq(Config.MINE_TREASURES.Frost.Reward, 20000, "frost treasure reward")
+    eq(Config.MINE_TREASURES.Deep.Name, "심층 보물상자", "deep treasure name")
+    eq(Config.achievementProgress({FoundTreasures = {Deep = true, Lava = true, Fake = true}}, explorer), 2,
+        "treasure progress counts found treasures")
+    eq(Config.achievementProgress({}, explorer), 0, "treasure progress starts at zero")
+    eq(next(Config.DEFAULT_DATA.FoundTreasures), nil, "DEFAULT_DATA starts with no found treasures")
 
     eq(Config.OFFLINE_MIN_SECONDS, 300, "offline minimum")
     eq(Config.OFFLINE_MAX_SECONDS, 14400, "offline maximum 4 hours")
@@ -298,6 +310,7 @@ local function testDataService()
     eq(d.SoundMuted, false, "old save sound muted default")
     eq(d.EffectsReduced, false, "old save effects reduced default")
     eq(next(d.VisitedMines), nil, "old save starts with no visited mines")
+    eq(next(d.FoundTreasures), nil, "old save starts with no found treasures")
     eq(M.store.getByKey["u_42"], 1, "table save does not read backup")
     eq(M.store.getByKey["u_42_backup"], nil, "table save skips backup read")
 
@@ -325,6 +338,7 @@ local function testDataService()
         Discoveries = {Stone = true, Magma = true, StarStone = 1, Diamond = false, Fake = true},
         SoundMuted = true, EffectsReduced = "yes",
         VisitedMines = {Deep = true, Lava = 1, Frost = false, Fake = true},
+        FoundTreasures = {Deep = true, Lava = 1, Frost = false, Fake = true},
     }
     local p46 = M.addPlayer("Disc", 46)
     eq(DS.Load(p46), false, "discovery save loads")
@@ -342,6 +356,10 @@ local function testDataService()
     eq(d46.VisitedMines.Lava, true, "truthy visited lava normalized")
     eq(d46.VisitedMines.Frost, nil, "false visited frost dropped")
     eq(d46.VisitedMines.Fake, nil, "unknown visited mine dropped")
+    eq(d46.FoundTreasures.Deep, true, "found treasure kept")
+    eq(d46.FoundTreasures.Lava, true, "truthy found treasure normalized")
+    eq(d46.FoundTreasures.Frost, nil, "false found treasure dropped")
+    eq(d46.FoundTreasures.Fake, nil, "unknown found treasure dropped")
 
     -- fresh player: main nil, backup nil
     local p47 = M.addPlayer("Fresh", 47)
@@ -358,6 +376,7 @@ local function testDataService()
     eq(d47.SoundMuted, false, "fresh defaults sound muted")
     eq(d47.EffectsReduced, false, "fresh defaults effects reduced")
     eq(next(d47.VisitedMines), nil, "fresh defaults no visited mines")
+    eq(next(d47.FoundTreasures), nil, "fresh defaults no found treasures")
 
     -- junk main falls back to backup
     M.store.data["u_45"] = "junk"
@@ -417,12 +436,14 @@ local function testDataService()
     d52.SoundMuted = true
     d52.EffectsReduced = true
     d52.VisitedMines.Deep = true
+    d52.FoundTreasures.Deep = true
     M.time = 1800000500
     eq(DS.Save(p52), true, "first save succeeds")
     eq(M.store.data["u_52"].Coins, 100, "main save has new coins")
     eq(M.store.data["u_52"].SoundMuted, true, "main save has sound muted")
     eq(M.store.data["u_52"].EffectsReduced, true, "main save has effects reduced")
     eq(M.store.data["u_52"].VisitedMines.Deep, true, "main save has visited mines")
+    eq(M.store.data["u_52"].FoundTreasures.Deep, true, "main save has found treasures")
     eq(M.store.data["u_52"].LastSeen, 1800000500, "save records last seen time")
     eq(M.store.data["u_52_backup"].Coins, 50, "backup keeps previous save")
     eq(M.store.data["u_52_backup"].Version, 3, "backup keeps previous save version")
@@ -1383,10 +1404,13 @@ local function testClient()
     eq(achievementsPanel.Visible, true, "achievements panel opens")
     local achievementsCount = achievementsPanel:FindFirstChild("Count")
     check(achievementsCount ~= nil, "achievements count label exists")
-    eq(achievementsCount.Text, "1 / 10", "achievements count includes shop achievement from auto mine buy")
+    eq(achievementsCount.Text, "1 / 11", "achievements count includes shop achievement from auto mine buy")
     local allOresRow = achievementsPanel:FindFirstChild("AllOres")
     check(allOresRow ~= nil, "all ores achievement row exists")
     eq(allOresRow:FindFirstChild("Progress").Text, "3 / 12", "all ores progress uses discoveries")
+    local explorerRow = achievementsPanel:FindFirstChild("Explorer")
+    check(explorerRow ~= nil, "explorer achievement row exists")
+    eq(explorerRow:FindFirstChild("Progress").Text, "0 / 3", "explorer progress starts at zero")
     achievementsPanel:FindFirstChild("Close").Activated:Fire()
     eq(achievementsPanel.Visible, false, "achievements close hides panel")
 
@@ -1480,7 +1504,7 @@ local function testClient()
     approx(uiScale.Scale, expected, "HUD scale at 360x640 width")
     camera.ViewportSize = Vector2.new(640, 360)
     camera:GetPropertyChangedSignal("ViewportSize"):Fire()
-    local expectedHeight = (360 - 8) / 522
+    local expectedHeight = (360 - 8) / 568
     approx(uiScale.Scale, expectedHeight, "HUD scale limited by height in landscape")
     camera.ViewportSize = Vector2.new(200, 640)
     camera:GetPropertyChangedSignal("ViewportSize"):Fire()
@@ -1538,11 +1562,103 @@ local function testClient()
     eq(C:GetAttribute("EffectsReduced"), false, "client applies normal effects from server state")
 end
 
+-- 숨은 보물상자 ----------------------------------------------------
+local function testTreasures()
+    local Config, DS = freshMain()
+
+    -- each mine has one treasure chest in its own folder
+    local deep, lava, frost = M.deepFolder(), M.lavaFolder(), M.frostFolder()
+    local deepChest = deep:FindFirstChild("DeepTreasure")
+    local lavaChest = lava:FindFirstChild("LavaTreasure")
+    local frostChest = frost:FindFirstChild("FrostTreasure")
+    check(deepChest and lavaChest and frostChest, "each mine has a treasure chest")
+    eq(deepChest.Parent, deep, "deep chest lives in deep folder")
+    eq(lavaChest.Parent, lava, "lava chest lives in lava folder")
+    eq(frostChest.Parent, frost, "frost chest lives in frost folder")
+    local deepPrompt = deepChest:FindFirstChild("TreasurePrompt")
+    check(deepPrompt ~= nil, "treasure chest has prompt")
+    eq(deepPrompt.ActionText, "열기", "treasure prompt action")
+    eq(deepPrompt.ObjectText, "숨은 보물상자", "treasure prompt object")
+    eq(deepPrompt.HoldDuration, 0.8, "treasure prompt hold")
+    check(deep:FindFirstChild("DeepWallEastFront") and deep:FindFirstChild("DeepWallEastBack") and deep:FindFirstChild("DeepWallEast"),
+        "deep treasure wall is split into door pieces")
+    check(deep:FindFirstChild("DeepWallWest") ~= nil, "deep west wall stays whole")
+    check(lava:FindFirstChild("LavaWallWestFront") and lava:FindFirstChild("LavaWallWestBack"), "lava door is on west wall")
+    check(frost:FindFirstChild("FrostWallEastFront") and frost:FindFirstChild("FrostWallEastBack"), "frost door is on east wall")
+    check(deep:FindFirstChild("DeepTreasurePath") and lava:FindFirstChild("LavaTreasurePath") and frost:FindFirstChild("FrostTreasurePath"),
+        "each treasure room has a floor light path")
+    check(#M.oresIn(deep) == 30 and #M.oresIn(lava) == 20 and #M.oresIn(frost) == 20, "treasure chests do not change ore counts")
+
+    -- T: locked, near, repeat, distance, all three, explorer achievement
+    local T = M.joinPlayer("T", 61)
+    M.advance(1.05)
+    local dT = DS.Get(T)
+    M.placeNear(T, deepChest.Position + Vector3.new(0, 0, 4))
+    local function openChest(chest, player)
+        chest:FindFirstChild("TreasurePrompt").Triggered:Fire(player)
+    end
+    openChest(deepChest, T)
+    eq(dT.Coins, 0, "locked rebirth cannot open deep treasure")
+    eq(dT.FoundTreasures.Deep, nil, "locked rebirth does not record deep treasure")
+
+    dT.Achievements.Rebirth1 = true
+    dT.Achievements.Rebirth3 = true
+    dT.Rebirths = 1
+    openChest(deepChest, T)
+    eq(dT.Coins, 800, "deep treasure pays 800 coins")
+    eq(dT.FoundTreasures.Deep, true, "deep treasure recorded")
+    contains(M.lastNotify(T), "숨은 보물상자 발견! 심층 보물상자 (+800 코인)", "deep treasure toast")
+    eq(M.lastState(T).FoundTreasures.Deep, true, "state includes found treasures")
+    openChest(deepChest, T)
+    eq(dT.Coins, 800, "deep treasure pays only once")
+    eq(M.lastNotify(T), "이미 열어 본 보물상자입니다.", "repeat treasure toast")
+
+    -- far away trigger is ignored
+    dT.Rebirths = 3
+    M.placeNear(T, Vector3.new(0, 4, 28))
+    openChest(lavaChest, T)
+    eq(dT.Coins, 800, "far away chest does not pay")
+    eq(dT.FoundTreasures.Lava, nil, "far away chest is not recorded")
+
+    M.placeNear(T, lavaChest.Position + Vector3.new(0, 0, 4))
+    openChest(lavaChest, T)
+    eq(dT.Coins, 5800, "lava treasure pays 5000 coins")
+    eq(dT.FoundTreasures.Lava, true, "lava treasure recorded")
+    check(not dT.Achievements.Explorer, "explorer needs all three treasures")
+
+    dT.Rebirths = 5
+    M.placeNear(T, frostChest.Position + Vector3.new(0, 0, 4))
+    openChest(frostChest, T)
+    eq(dT.FoundTreasures.Frost, true, "frost treasure recorded")
+    eq(dT.Coins, 28800, "frost treasure pays 20000 and explorer pays 3000")
+    eq(dT.Achievements.Explorer, true, "explorer achievement unlocked")
+    contains(M.lastNotify(T), "숨은 보물상자 발견! 빙하 보물상자 (+20000 코인)", "frost treasure toast")
+    contains(M.lastNotify(T), "업적 달성! 숨은 보물 탐험가 (+3000 코인)", "explorer achievement toast")
+
+    -- found treasures persist across rejoin and stay found
+    M.leavePlayer(T)
+    check(M.store.data["u_61"].FoundTreasures.Frost == true and M.store.data["u_61"].FoundTreasures.Deep == true,
+        "found treasures are saved")
+    local T2 = M.joinPlayer("T2", 61)
+    M.advance(1.05)
+    local dT2 = DS.Get(T2)
+    eq(dT2.FoundTreasures.Deep, true, "rejoin restores deep treasure")
+    eq(dT2.FoundTreasures.Lava, true, "rejoin restores lava treasure")
+    eq(dT2.FoundTreasures.Frost, true, "rejoin restores frost treasure")
+    eq(dT2.Achievements.Explorer, true, "rejoin keeps explorer achievement")
+    M.placeNear(T2, frostChest.Position + Vector3.new(0, 0, 4))
+    local coinsBefore = dT2.Coins
+    openChest(frostChest, T2)
+    eq(dT2.Coins, coinsBefore, "rejoin does not pay treasure again")
+    eq(M.lastNotify(T2), "이미 열어 본 보물상자입니다.", "rejoin repeat toast")
+end
+
 -- 실행 ------------------------------------------------------------
 testConfig()
 testDataService()
 testMain()
 testTutorial()
+testTreasures()
 testShutdown()
 testClient()
 
