@@ -346,6 +346,7 @@ check(mainLua.includes("DataService.ApplyReceipt(player, tostring(receiptInfo.Pu
 check(mainLua.includes("player:Kick(\"이미 다른 서버에서 이 계정으로 플레이 중입니다."), "duplicate session is rejected");
 check(dataServiceLua.includes('return false, "LOCK_UNAVAILABLE"'), "lock service outage is distinguished from duplicate sessions");
 check(mainLua.includes("DataService.Release(p)"), "graceful shutdown saves and releases session locks");
+check(dataServiceLua.includes("ExpiresAt = 0"), "graceful lock release expires only the current owner's lock");
 
 
 // --- GameConfig.lua scalars and tables vs web/config.js -------------
