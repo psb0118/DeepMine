@@ -150,7 +150,8 @@ local function acquireLock(player)
         end)
         acquired = type(result) == "table" and result.Token == token
     end)
-    if not ok or not acquired then return false, "SESSION_LOCKED" end
+    if not ok then return false, "LOCK_UNAVAILABLE" end
+    if not acquired then return false, "SESSION_LOCKED" end
     lockTokens[player], lockLost[player], lockHeartbeat[player] = token, nil, true
     task.spawn(function()
         while lockHeartbeat[player] and player.Parent do
