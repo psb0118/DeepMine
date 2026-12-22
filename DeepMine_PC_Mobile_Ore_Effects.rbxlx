@@ -686,22 +686,23 @@ function DataService.ApplyReceipt(player, purchaseId, grant)
     while saving[player] do task.wait(0.1) end
     if lockLost[player] or not lockTokens[player] then return false, false end
     saving[player] = true
-    local snapshot = sanitize(cache[player])
+    local baseSnapshot = sanitize(cache[player])
     local committed, wasProcessed
     local ok = retry("구매 영수증 저장 " .. player.Name, function()
         local result = store:UpdateAsync(dataKey(player), function(raw)
+            -- UpdateAsync 콜백은 재호출될 수 있으므로 매번 새 복사본에서 계산한다.
+            local candidate = sanitize(baseSnapshot)
             local persisted = sanitize(raw)
-            if persisted.ProcessedReceipts[purchaseId] then
+            for id, v in pairs(persisted.ProcessedReceipts) do candidate.ProcessedReceipts[id] = v end
+            if candidate.ProcessedReceipts[purchaseId] then
                 wasProcessed = true
-                for id, v in pairs(persisted.ProcessedReceipts) do snapshot.ProcessedReceipts[id] = v end
-                return snapshot
+                return candidate
             end
-            for id, v in pairs(persisted.ProcessedReceipts) do snapshot.ProcessedReceipts[id] = v end
-            grant(snapshot)
-            snapshot.ProcessedReceipts[purchaseId] = true
-            snapshot.LastSeen = os.time()
+            grant(candidate)
+            candidate.ProcessedReceipts[purchaseId] = true
+            candidate.LastSeen = os.time()
             wasProcessed = false
-            return snapshot
+            return candidate
         end)
         committed = result
     end)
