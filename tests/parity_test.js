@@ -344,6 +344,8 @@ check(dataServiceLua.includes("ProcessedReceipts[purchaseId]"), "processed recei
 check(mainLua.includes("MarketplaceService.ProcessReceipt = function(receiptInfo)"), "Main owns the developer product receipt callback");
 check(mainLua.includes("DataService.ApplyReceipt(player, tostring(receiptInfo.PurchaseId), grant)"), "receipt callback uses atomic DataService grant");
 check(mainLua.includes("player:Kick(\"이미 다른 서버에서 이 계정으로 플레이 중입니다."), "duplicate session is rejected");
+check(dataServiceLua.includes('return false, "LOCK_UNAVAILABLE"'), "lock service outage is distinguished from duplicate sessions");
+check(mainLua.includes("DataService.Release(p)"), "graceful shutdown saves and releases session locks");
 
 
 // --- GameConfig.lua scalars and tables vs web/config.js -------------
