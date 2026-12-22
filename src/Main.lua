@@ -1365,7 +1365,7 @@ game:BindToClose(function()
     for _, p in ipairs(Players:GetPlayers()) do
         pending += 1
         task.spawn(function()
-            DataService.Save(p)
+            DataService.Release(p)
             pending -= 1
         end)
     end
