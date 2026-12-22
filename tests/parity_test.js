@@ -388,7 +388,9 @@ for (const key of TABLE_KEYS) {
   if (key === "ORES") continue;
   eq(norm(Config[key]), normalizeLuaValue(luaConfig[key]), key + " matches GameConfig.lua");
 }
-eq(norm(Config.defaultData()), normalizeLuaValue(luaConfig.DEFAULT_DATA), "defaultData matches GameConfig.DEFAULT_DATA");
+const luaDefaultData = normalizeLuaValue(luaConfig.DEFAULT_DATA);
+delete luaDefaultData.ProcessedReceipts; // server-only receipt ledger is not part of the web preview save model
+eq(norm(Config.defaultData()), luaDefaultData, "web defaultData matches client-visible GameConfig.DEFAULT_DATA fields");
 
 // shopEffectText: Lua format strings + effect values from GameConfig constants.
 const shopText = {
