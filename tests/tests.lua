@@ -1291,6 +1291,34 @@ local function testTutorial()
     eq(d3.TutorialStep, -1, "rejoin preserves completed tutorial")
 end
 
+-- DataStore를 열 수 없을 때 (미게시 로컬 파일, Studio API 접근 꺼짐) --------
+local function testNoDataStore()
+    M.setup()
+    M.datastoreFail = true
+    local Config = M.loadGameConfig()
+    local DS = M.loadDataService()
+    contains(M.lastWarn(), "데이터 저장소를 열지 못했습니다", "datastore open failure logged")
+    M.loadMain()
+    check(M.world() ~= nil, "world is created without datastore")
+    local P = M.joinPlayer("NoStore", 91)
+    local d = DS.Get(P)
+    eq(d.Version, 4, "session-only player gets version 4 defaults")
+    eq(d.Coins, 0, "session-only player starts at zero coins")
+    M.advance(1.5)
+    check(M.notifyContains(P, "저장 서버에 연결하지 못해 이번 플레이 내용은 저장되지 않습니다."),
+        "session-only notice shown without datastore")
+    local ores = M.oresIn(M.mineFolder())
+    check(#ores > 0, "ores exist without datastore")
+    breakOre(P, ores[1], 3)
+    check(d.Stats.Mined >= 1, "mining works without datastore")
+    eq(M.store.saveCalls, 0, "session-only wait does not call datastore")
+    eq(DS.Save(P), false, "save returns false without datastore")
+    eq(DS.Release(P), false, "release returns false without datastore")
+    M.leavePlayer(P)
+    eq(DS.Get(P), nil, "session-only cache cleared on leave")
+    eq(M.store.saveCalls, 0, "leaving does not write without datastore")
+end
+
 -- 서버 종료 시 저장 ------------------------------------------------
 local function testShutdown()
     local Config, DS = freshMain()
@@ -2254,6 +2282,7 @@ testTreasures()
 testMineGoals()
 testDailyGoals()
 testOreSearch()
+testNoDataStore()
 testShutdown()
 testClient()
 

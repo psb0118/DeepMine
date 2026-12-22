@@ -439,6 +439,7 @@ function M.setup()
     M.localPlayer = nil
     M.modules = {}
     M.datastoreCalls = 0
+    M.datastoreFail = false
     M.lastTween = nil
     M.lastSound = nil
     M.closeCallback = nil
@@ -526,6 +527,7 @@ function M.setup()
     end
     local dss = gameObj:GetService("DataStoreService")
     dss.GetDataStore = function(_, name)
+        if M.datastoreFail then error("mock GetDataStore failure") end
         M.datastoreCalls = M.datastoreCalls + 1
         M.datastoreName = name
         return M.store
