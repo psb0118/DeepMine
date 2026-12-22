@@ -1703,6 +1703,36 @@ local function testClient()
     sendState()
     eq(#rows:GetChildren(), 2, "bag rows grow again when ore returns")
 
+    -- guide beam is recreated when the target part appears after a state change
+    local savedQuestStep, savedQuestProgress = d.QuestStep, d.QuestProgress
+    local lobby = M.workspace:FindFirstChild("DeepMineWorld"):FindFirstChild("Lobby")
+    local sellPad = lobby:FindFirstChild("SellPad")
+    local oldBeam = M.workspace:FindFirstChild("GuideBeam")
+    check(oldBeam ~= nil, "guide beam exists before target change")
+    d.QuestStep = 2
+    d.QuestProgress = 0
+    sellPad.Parent = nil
+    sendState()
+    eq(M.workspace:FindFirstChild("GuideBeam"), nil, "guide beam is cleared when target is missing")
+    sellPad.Parent = lobby
+    sendState()
+    local newBeam = M.workspace:FindFirstChild("GuideBeam")
+    check(newBeam ~= nil, "guide beam is rebuilt when target appears later")
+    check(newBeam ~= oldBeam, "rebuilt guide beam is a new part")
+    d.QuestStep = savedQuestStep
+    d.QuestProgress = savedQuestProgress
+    sendState()
+
+    -- tutorial skip records hidden state and later state can show it again
+    local skipBtn = tutorial:FindFirstChild("Skip")
+    skipBtn.Activated:Fire()
+    eq(tutorial.Visible, false, "tutorial skip hides the frame")
+    eq(d.TutorialStep, -1, "tutorial skip reaches server data")
+    d.TutorialStep = 0
+    sendState()
+    eq(tutorial.Visible, true, "tutorial shows again when state says visible")
+    eq(tutorial:FindFirstChild("Text").Text, "튜토리얼: 빛 기둥을 따라가 광물을 3개 캐세요", "tutorial text restored after skip")
+
     -- HUD scale follows width and height
     camera.ViewportSize = Vector2.new(360, 640)
     camera:GetPropertyChangedSignal("ViewportSize"):Fire()
