@@ -2,6 +2,10 @@
 local Config = {}
 
 Config.DATASTORE_NAME = "DeepMine_PlayerData_V2"
+
+-- 실제 상품 ID와 보상량을 등록하기 전에는 개발자 제품 구매를 승인하지 않는다.
+-- 예: [1234567890] = {Type = "Coins", Amount = 500}
+Config.DEVELOPER_PRODUCTS = {}
 Config.DATA_VERSION = 4
 Config.AUTOSAVE_SECONDS = 60
 Config.MAX_MINE_DISTANCE = 28
@@ -163,7 +167,7 @@ Config.DEFAULT_DATA = {
     Stats = Config.defaultStats(), Achievements = {}, Discoveries = {}, LastDaily = 0, DailyStreak = 0,
     QuestStep = 1, QuestProgress = 0, RepeatStep = 1, RepeatProgress = 0, LastSeen = 0,
     SoundMuted = false, EffectsReduced = false, VisitedMines = {}, TutorialStep = 0,
-    FoundTreasures = {}, MineGoals = {}, DailyGoalDay = 0, DailyGoals = {},
+    FoundTreasures = {}, MineGoals = {}, DailyGoalDay = 0, DailyGoals = {}, ProcessedReceipts = {},
 }
 
 Config.PICKAXE_UPGRADES = {
