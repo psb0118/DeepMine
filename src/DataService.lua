@@ -1,47 +1,51 @@
--- Deep Mine: 플레이어 데이터 저장/불러오기
+-- Deep Mine: 플레이어 데이터 저장/불러오기 + 세션 잠금 + 구매 영수증 원자 처리
 local DataStoreService = game:GetService("DataStoreService")
+local HttpService = game:GetService("HttpService")
 local Config = require(game:GetService("ReplicatedStorage").Modules.GameConfig)
 
--- Studio API 접근이 꺼져 있거나 게시하지 않은 로컬 파일이면 여기서 오류가 난다.
--- 이때는 모듈이 멈추지 않게 저장소를 비워 두고, 플레이 중에는 저장하지 않는다(sessionOnly).
 local store
-local storeError
+local lockStore
 do
     local ok, result = pcall(function()
         return DataStoreService:GetDataStore(Config.DATASTORE_NAME)
     end)
     if ok then
         store = result
+        local lockOk, lockResult = pcall(function()
+            return DataStoreService:GetDataStore(Config.DATASTORE_NAME .. "_SessionLocks")
+        end)
+        if lockOk then lockStore = lockResult
+        else warn(("[DeepMine] 세션 잠금 저장소를 열지 못했습니다: %s"):format(tostring(lockResult))) end
     else
-        storeError = tostring(result)
-        warn(("[DeepMine] 데이터 저장소를 열지 못했습니다: %s"):format(storeError))
+        warn(("[DeepMine] 데이터 저장소를 열지 못했습니다: %s"):format(tostring(result)))
     end
 end
+
 local DataService = {}
-local cache = {}
-local sessionOnly = {} -- DataStore를 쓸 수 없어 저장하지 않는 플레이어
-local saving = {}
+local cache, sessionOnly, saving = {}, {}, {}
+local lockTokens, lockHeartbeat, lockLost = {}, {}, {}
 local RETRY_ATTEMPTS = 3
+local LOCK_LEASE_SECONDS = 180
+local LOCK_RENEW_SECONDS = 45
 
 local function defaults()
     local d = Config.DEFAULT_DATA
     return {
-        Version = Config.DATA_VERSION,
-        Coins = d.Coins, PickaxePower = d.PickaxePower, BagCapacity = d.BagCapacity,
+        Version = Config.DATA_VERSION, Coins = d.Coins, PickaxePower = d.PickaxePower, BagCapacity = d.BagCapacity,
         Ores = {}, Rebirths = d.Rebirths, RebirthCoins = d.RebirthCoins,
-        RebirthShop = Config.defaultRebirthShop(),
-        Stats = Config.defaultStats(), Achievements = {}, Discoveries = {}, LastDaily = 0, DailyStreak = 0,
+        RebirthShop = Config.defaultRebirthShop(), Stats = Config.defaultStats(),
+        Achievements = {}, Discoveries = {}, LastDaily = 0, DailyStreak = 0,
         QuestStep = d.QuestStep, QuestProgress = d.QuestProgress,
         RepeatStep = d.RepeatStep, RepeatProgress = d.RepeatProgress, LastSeen = 0,
         SoundMuted = d.SoundMuted == true, EffectsReduced = d.EffectsReduced == true, VisitedMines = {},
         TutorialStep = 0, FoundTreasures = {}, MineGoals = {}, DailyGoalDay = 0, DailyGoals = {},
+        ProcessedReceipts = {},
     }
 end
+local function dataKey(p) return "u_" .. p.UserId end
+local function backupKey(p) return "u_" .. p.UserId .. "_backup" end
+local function lockKey(p) return "u_" .. p.UserId .. "_session" end
 
-local function dataKey(player) return "u_" .. player.UserId end
-local function backupKey(player) return "u_" .. player.UserId .. "_backup" end
-
--- 예전 버전 저장은 빠진 항목을 sanitize가 기본값으로 채워 지금 구조로 바꾼다.
 local function sanitize(raw)
     local d = defaults()
     if type(raw) ~= "table" then return d end
@@ -57,22 +61,14 @@ local function sanitize(raw)
             d.RebirthShop[item.Id] = math.clamp(level, 0, item.MaxLevel)
         end
     end
-    local rawStats = type(raw.Stats) == "table" and raw.Stats or {}
-    d.Stats.Mined = math.clamp(math.floor(tonumber(rawStats.Mined) or 0), 0, 1000000000)
-    d.Stats.Sold = math.clamp(math.floor(tonumber(rawStats.Sold) or 0), 0, 1000000000)
+    local stats = type(raw.Stats) == "table" and raw.Stats or {}
+    d.Stats.Mined = math.clamp(math.floor(tonumber(stats.Mined) or 0), 0, 1000000000)
+    d.Stats.Sold = math.clamp(math.floor(tonumber(stats.Sold) or 0), 0, 1000000000)
     if type(raw.Achievements) == "table" then
-        for _, achievement in ipairs(Config.ACHIEVEMENTS) do
-            if raw.Achievements[achievement.Id] then
-                d.Achievements[achievement.Id] = true
-            end
-        end
+        for _, a in ipairs(Config.ACHIEVEMENTS) do if raw.Achievements[a.Id] then d.Achievements[a.Id] = true end end
     end
     if type(raw.Discoveries) == "table" then
-        for _, ore in ipairs(Config.ORES) do
-            if raw.Discoveries[ore.Id] then
-                d.Discoveries[ore.Id] = true
-            end
-        end
+        for _, ore in ipairs(Config.ORES) do if raw.Discoveries[ore.Id] then d.Discoveries[ore.Id] = true end end
     end
     d.LastDaily = math.max(0, math.floor(tonumber(raw.LastDaily) or 0))
     d.DailyStreak = math.clamp(math.floor(tonumber(raw.DailyStreak) or 0), 0, 1000000)
@@ -81,18 +77,10 @@ local function sanitize(raw)
     d.SoundMuted = raw.SoundMuted == true
     d.EffectsReduced = raw.EffectsReduced == true
     if type(raw.VisitedMines) == "table" then
-        for areaId in pairs(Config.MINE_FIRST_VISIT_REWARDS) do
-            if raw.VisitedMines[areaId] then
-                d.VisitedMines[areaId] = true
-            end
-        end
+        for id in pairs(Config.MINE_FIRST_VISIT_REWARDS) do if raw.VisitedMines[id] then d.VisitedMines[id] = true end end
     end
     if type(raw.FoundTreasures) == "table" then
-        for areaId in pairs(Config.MINE_TREASURES) do
-            if raw.FoundTreasures[areaId] then
-                d.FoundTreasures[areaId] = true
-            end
-        end
+        for id in pairs(Config.MINE_TREASURES) do if raw.FoundTreasures[id] then d.FoundTreasures[id] = true end end
     end
     if type(raw.MineGoals) == "table" then
         for _, goals in pairs(Config.MINE_GOALS) do
@@ -100,9 +88,7 @@ local function sanitize(raw)
                 local n = math.floor(tonumber(raw.MineGoals[goal.Id]) or 0)
                 if n ~= n then n = 0 end
                 n = math.clamp(n, 0, goal.Count)
-                if n > 0 then
-                    d.MineGoals[goal.Id] = n
-                end
+                if n > 0 then d.MineGoals[goal.Id] = n end
             end
         end
     end
@@ -112,93 +98,120 @@ local function sanitize(raw)
             local n = math.floor(tonumber(raw.DailyGoals[goal.Id]) or 0)
             if n ~= n then n = 0 end
             n = math.clamp(n, 0, goal.Count)
-            if n > 0 then
-                d.DailyGoals[goal.Id] = n
-            end
+            if n > 0 then d.DailyGoals[goal.Id] = n end
         end
-    end
-    local maxStep = #Config.QUESTS + 1
-    d.QuestStep = math.clamp(math.floor(tonumber(raw.QuestStep) or 1), 1, maxStep)
-    local quest = Config.QUESTS[d.QuestStep]
-    if quest then
-        d.QuestProgress = math.clamp(math.floor(tonumber(raw.QuestProgress) or 0), 0, quest.Count - 1)
-    else
-        d.QuestProgress = 0
-    end
-    local maxRepeat = math.max(#Config.REPEAT_QUESTS, 1)
-    d.RepeatStep = math.clamp(math.floor(tonumber(raw.RepeatStep) or 1), 1, maxRepeat)
-    local repeatQuest = Config.REPEAT_QUESTS[d.RepeatStep]
-    if repeatQuest then
-        d.RepeatProgress = math.clamp(math.floor(tonumber(raw.RepeatProgress) or 0), 0, repeatQuest.Count - 1)
-    else
-        d.RepeatProgress = 0
     end
     if type(raw.Ores) == "table" then
         for id, amount in pairs(raw.Ores) do
             if type(id) == "string" and type(amount) == "number" and Config.oreById(id) then
                 local n = math.clamp(math.floor(amount), 0, 100000000)
-                if n > 0 then
-                    d.Ores[id] = n
-                end
+                if n > 0 then d.Ores[id] = n end
             end
         end
     end
+    -- 영수증 ID는 중복 지급 방지를 위해 임의로 만료시키지 않는다.
+    if type(raw.ProcessedReceipts) == "table" then
+        for id, value in pairs(raw.ProcessedReceipts) do
+            if type(id) == "string" and value == true then d.ProcessedReceipts[id] = true end
+        end
+    end
+    local maxStep = #Config.QUESTS + 1
+    d.QuestStep = math.clamp(math.floor(tonumber(raw.QuestStep) or 1), 1, maxStep)
+    local quest = Config.QUESTS[d.QuestStep]
+    if quest then d.QuestProgress = math.clamp(math.floor(tonumber(raw.QuestProgress) or 0), 0, quest.Count - 1) else d.QuestProgress = 0 end
+    local maxRepeat = math.max(#Config.REPEAT_QUESTS, 1)
+    d.RepeatStep = math.clamp(math.floor(tonumber(raw.RepeatStep) or 1), 1, maxRepeat)
+    local repeatQuest = Config.REPEAT_QUESTS[d.RepeatStep]
+    if repeatQuest then d.RepeatProgress = math.clamp(math.floor(tonumber(raw.RepeatProgress) or 0), 0, repeatQuest.Count - 1) else d.RepeatProgress = 0 end
     return d
 end
 
-function DataService.Get(player)
-    return cache[player]
-end
+function DataService.Get(player) return cache[player] end
 
--- 실패하면 1초, 2초 쉬고 다시 시도한다. 한 번이라도 성공하면 true.
 local function retry(label, fn)
     for attempt = 1, RETRY_ATTEMPTS do
         local ok, err = pcall(fn)
         if ok then return true end
         warn(("[DeepMine] %s 실패 (%d/%d): %s"):format(label, attempt, RETRY_ATTEMPTS, tostring(err)))
-        if attempt < RETRY_ATTEMPTS then
-            task.wait(attempt)
-        end
+        if attempt < RETRY_ATTEMPTS then task.wait(attempt) end
     end
     return false
 end
 
--- 데이터를 불러온다. 저장 서버를 쓸 수 없으면(예: 스튜디오 API 접근 꺼짐)
--- 기본 데이터로 시작하고 true를 돌려준다. 이때는 저장하지 않는다.
-function DataService.Load(player)
-    -- 저장에 실패해 남아 있는 같은 유저의 예전 세션 데이터는 버린다.
-    for old in pairs(cache) do
-        if old ~= player and old.UserId == player.UserId then
-            cache[old] = nil
-            sessionOnly[old] = nil
-        end
-    end
-    if not store then
-        cache[player] = defaults()
-        sessionOnly[player] = true
-        return true
-    end
-    local loaded
-    local ok = retry(("데이터 불러오기 " .. player.Name), function()
-        loaded = store:GetAsync(dataKey(player))
+local function acquireLock(player)
+    if not lockStore then return false, "LOCK_UNAVAILABLE" end
+    local token = HttpService:GenerateGUID(false)
+    local acquired = false
+    local ok = retry("세션 잠금 획득 " .. player.Name, function()
+        local now = os.time()
+        local result = lockStore:UpdateAsync(lockKey(player), function(old)
+            if type(old) == "table" and tonumber(old.ExpiresAt) and old.ExpiresAt > now and old.Token ~= token then return nil end
+            return {Token = token, JobId = game.JobId, ExpiresAt = now + LOCK_LEASE_SECONDS}
+        end)
+        acquired = type(result) == "table" and result.Token == token
     end)
-    -- 본 저장이 비었거나 망가졌으면 예비 저장에서 되살린다.
+    if not ok then return false, "LOCK_UNAVAILABLE" end
+    if not acquired then return false, "SESSION_LOCKED" end
+    lockTokens[player], lockLost[player], lockHeartbeat[player] = token, nil, true
+    task.spawn(function()
+        while lockHeartbeat[player] and player.Parent do
+            task.wait(LOCK_RENEW_SECONDS)
+            if not lockHeartbeat[player] or not player.Parent then break end
+            local renewed = false
+            local renewOk = retry("세션 잠금 갱신 " .. player.Name, function()
+                local now = os.time()
+                local result = lockStore:UpdateAsync(lockKey(player), function(old)
+                    if type(old) ~= "table" or old.Token ~= token then return nil end
+                    return {Token = token, JobId = game.JobId, ExpiresAt = now + LOCK_LEASE_SECONDS}
+                end)
+                renewed = type(result) == "table" and result.Token == token
+            end)
+            if not renewOk or not renewed then
+                lockLost[player] = true
+                warn(("[DeepMine] %s의 세션 잠금을 잃었습니다. 데이터 보호를 위해 접속을 종료합니다."):format(player.Name))
+                if player.Parent then player:Kick("세션 연결이 만료되어 데이터 보호를 위해 접속을 종료했습니다. 다시 접속해 주세요.") end
+                break
+            end
+        end
+    end)
+    return true
+end
+
+local function releaseLock(player, releaseNow)
+    local token = lockTokens[player]
+    lockHeartbeat[player] = nil
+    if not token or not lockStore then lockTokens[player], lockLost[player] = nil, nil; return end
+    if not releaseNow then
+        -- 저장 실패 시 잠금 TTL을 남겨 오래된 데이터를 다른 서버가 읽지 못하게 한다.
+        lockTokens[player], lockLost[player] = nil, nil
+        return
+    end
+    retry("세션 잠금 해제 " .. player.Name, function()
+        lockStore:UpdateAsync(lockKey(player), function(old)
+            if type(old) == "table" and old.Token == token then
+                -- UpdateAsync 콜백에서 nil을 반환하면 삭제가 아니라 취소되므로 만료 시각을 0으로 만든다.
+                return {Token = token, JobId = game.JobId, ExpiresAt = 0}
+            end
+            return old
+        end)
+    end)
+    lockTokens[player], lockLost[player] = nil, nil
+end
+
+function DataService.Load(player)
+    if not store then cache[player] = defaults(); sessionOnly[player] = true; return true end
+    local locked, lockError = acquireLock(player)
+    if not locked then return false, lockError end
+    local loaded
+    local ok = retry("데이터 불러오기 " .. player.Name, function() loaded = store:GetAsync(dataKey(player)) end)
     if ok and type(loaded) ~= "table" then
         local backup
-        local backupOk = retry(("예비 데이터 불러오기 " .. player.Name), function()
-            backup = store:GetAsync(backupKey(player))
-        end)
-        if backupOk and type(backup) == "table" then
-            loaded = backup
-        end
+        local backupOk = retry("예비 데이터 불러오기 " .. player.Name, function() backup = store:GetAsync(backupKey(player)) end)
+        if backupOk and type(backup) == "table" then loaded = backup end
     end
     if ok then
         local cleanOk, clean = pcall(sanitize, loaded)
-        if cleanOk then
-            cache[player] = clean
-            sessionOnly[player] = nil
-            return false
-        end
+        if cleanOk then cache[player] = clean; sessionOnly[player] = nil; return false end
         warn(("[DeepMine] 데이터 정리 실패 %s: %s"):format(player.Name, tostring(clean)))
     end
     cache[player] = defaults()
@@ -208,49 +221,82 @@ end
 
 function DataService.Save(player)
     local data = cache[player]
-    if not data then return false end
-    if sessionOnly[player] then return false end
-    if not store then return false end
-    while saving[player] do
-        task.wait(0.1)
-    end
-    if cache[player] ~= data then return false end
+    if not data or sessionOnly[player] or not store or lockLost[player] or not lockTokens[player] then return false end
+    while saving[player] do task.wait(0.1) end
+    if cache[player] ~= data or lockLost[player] or not lockTokens[player] then return false end
     saving[player] = true
-    -- 예상하지 못한 오류가 나도 저장 잠금은 반드시 푼다.
     local handled, saved = pcall(function()
         local snapshot = sanitize(data)
         snapshot.LastSeen = os.time()
         local previous
-        local ok = retry(("데이터 저장 " .. player.Name), function()
-            store:UpdateAsync(dataKey(player), function(old)
+        local persisted
+        local ok = retry("데이터 저장 " .. player.Name, function()
+            if lockLost[player] or not lockTokens[player] then error("세션 잠금이 없습니다.") end
+            persisted = store:UpdateAsync(dataKey(player), function(old)
+                if lockLost[player] or not lockTokens[player] then return nil end
                 previous = old
                 return snapshot
             end)
+            if type(persisted) ~= "table" then error("세션 잠금이 만료되어 저장을 취소했습니다.") end
         end)
         if ok and type(previous) == "table" then
-            -- 방금 덮어쓴 이전 저장을 예비 키에 남긴다. 실패해도 본 저장은 이미 성공이다.
-            retry(("예비 데이터 저장 " .. player.Name), function()
-                store:UpdateAsync(backupKey(player), function()
-                    return previous
-                end)
+            retry("예비 데이터 저장 " .. player.Name, function()
+                store:UpdateAsync(backupKey(player), function() return previous end)
             end)
         end
         return ok
     end)
     saving[player] = nil
-    if not handled then
-        warn(("[DeepMine] 데이터 저장 처리 오류 %s: %s"):format(player.Name, tostring(saved)))
-        return false
-    end
+    if not handled then warn(("[DeepMine] 데이터 저장 처리 오류 %s: %s"):format(player.Name, tostring(saved))); return false end
     return saved == true
 end
 
+-- 현재 메모리 데이터와 영수증 기록을 하나의 UpdateAsync로 함께 저장해 보상 유실/중복을 막는다.
+function DataService.ApplyReceipt(player, purchaseId, grant)
+    if type(purchaseId) ~= "string" or purchaseId == "" or type(grant) ~= "function" then return false, false end
+    if not cache[player] or sessionOnly[player] or not store or lockLost[player] or not lockTokens[player] then return false, false end
+    while saving[player] do task.wait(0.1) end
+    if lockLost[player] or not lockTokens[player] then return false, false end
+    saving[player] = true
+    local baseSnapshot = sanitize(cache[player])
+    local committed, wasProcessed
+    local ok = retry("구매 영수증 저장 " .. player.Name, function()
+        local result = store:UpdateAsync(dataKey(player), function(raw)
+            if lockLost[player] or not lockTokens[player] then return nil end
+            -- UpdateAsync 콜백은 재호출될 수 있으므로 매번 새 복사본에서 계산한다.
+            local candidate = sanitize(baseSnapshot)
+            local persisted = sanitize(raw)
+            for id, v in pairs(persisted.ProcessedReceipts) do candidate.ProcessedReceipts[id] = v end
+            if candidate.ProcessedReceipts[purchaseId] then
+                wasProcessed = true
+                return candidate
+            end
+            grant(candidate)
+            candidate.ProcessedReceipts[purchaseId] = true
+            candidate.LastSeen = os.time()
+            wasProcessed = false
+            return candidate
+        end)
+        if type(result) ~= "table" then error("세션 잠금이 만료되어 영수증 저장을 취소했습니다.") end
+        committed = result
+    end)
+    saving[player] = nil
+    if not ok or type(committed) ~= "table" then return false, false end
+    -- 저장 중에도 게임 진행이 이어질 수 있으므로 메모리 전체를 오래된 스냅샷으로 교체하지 않는다.
+    local liveData = cache[player]
+    if not liveData then return false, false end
+    if not wasProcessed then grant(liveData) end
+    liveData.ProcessedReceipts = liveData.ProcessedReceipts or {}
+    liveData.ProcessedReceipts[purchaseId] = true
+    liveData.LastSeen = os.time()
+    return true, wasProcessed == true
+end
+
 function DataService.Release(player)
-    local ok = DataService.Save(player)
-    if ok or sessionOnly[player] then
-        cache[player] = nil
-        sessionOnly[player] = nil
-    end
+    local session = sessionOnly[player] == true
+    local ok = session or DataService.Save(player)
+    cache[player], sessionOnly[player] = nil, nil
+    releaseLock(player, ok)
     return ok
 end
 
@@ -259,15 +305,10 @@ function DataService.StartAutosave()
         while true do
             task.wait(Config.AUTOSAVE_SECONDS)
             local players = {}
-            for player in pairs(cache) do
-                players[#players + 1] = player
-            end
+            for player in pairs(cache) do players[#players + 1] = player end
             for _, player in ipairs(players) do
                 task.spawn(function()
-                    -- 나간 플레이어의 마지막 저장이 뒤늦게 성공하면 메모리에서 지운다.
-                    if DataService.Save(player) and player.Parent == nil then
-                        cache[player] = nil
-                    end
+                    if DataService.Save(player) and player.Parent == nil then cache[player] = nil end
                 end)
             end
         end

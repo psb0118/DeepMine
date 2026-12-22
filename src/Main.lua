@@ -1,5 +1,6 @@
 -- Deep Mine: 서버 메인 스크립트 (월드 생성, 채굴, 판매, 강화, 환생)
 local Players = game:GetService("Players")
+local MarketplaceService = game:GetService("MarketplaceService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
@@ -1202,7 +1203,18 @@ end
 
 local function onPlayer(player)
     sessionStart[player] = os.clock()
-    local isSessionOnly = DataService.Load(player)
+    local isSessionOnly, loadError = DataService.Load(player)
+    if loadError then
+        if player.Parent then
+            if loadError == "SESSION_LOCKED" then
+                player:Kick("이미 다른 서버에서 이 계정으로 플레이 중입니다. 잠시 후 다시 접속해 주세요.")
+            else
+                player:Kick("데이터 보호용 세션 잠금을 설정하지 못했습니다. 잠시 후 다시 접속해 주세요.")
+            end
+        end
+        clearPlayerRuntime(player)
+        return
+    end
     -- 불러오는 동안 플레이어가 나갔으면 데이터를 정리하고 끝낸다.
     if not player.Parent then
         DataService.Release(player)
@@ -1299,6 +1311,43 @@ Remotes.BagUpgradeRequest.OnServerEvent:Connect(upgradeBag)
 Remotes.ShopRequest.OnServerEvent:Connect(buyShopUpgrade)
 Remotes.DailyRequest.OnServerEvent:Connect(claimDaily)
 
+
+-- 개발자 제품 영수증: 보상과 영수증 ID를 한 번의 저장으로 원자 처리한다.
+-- 실제 상품 ID/보상은 GameConfig.DEVELOPER_PRODUCTS에 등록해야 한다.
+MarketplaceService.ProcessReceipt = function(receiptInfo)
+    local player = Players:GetPlayerByUserId(receiptInfo.PlayerId)
+    if not player then return Enum.ProductPurchaseDecision.NotProcessedYet end
+
+    local product = Config.DEVELOPER_PRODUCTS[receiptInfo.ProductId]
+    if type(product) ~= "table" then
+        warn(("[DeepMine] 등록되지 않은 개발자 제품 ID: %s"):format(tostring(receiptInfo.ProductId)))
+        return Enum.ProductPurchaseDecision.NotProcessedYet
+    end
+    local amount = math.floor(tonumber(product.Amount) or 0)
+    if amount <= 0 then
+        warn(("[DeepMine] 개발자 제품 %s의 보상 설정이 잘못되었습니다."):format(tostring(receiptInfo.ProductId)))
+        return Enum.ProductPurchaseDecision.NotProcessedYet
+    end
+
+    local grant
+    if product.Type == "Coins" then
+        grant = function(data) data.Coins += amount end
+    elseif product.Type == "RebirthCoins" then
+        grant = function(data) data.RebirthCoins += amount end
+    else
+        warn(("[DeepMine] 지원하지 않는 개발자 제품 보상 유형: %s"):format(tostring(product.Type)))
+        return Enum.ProductPurchaseDecision.NotProcessedYet
+    end
+
+    local saved, alreadyProcessed = DataService.ApplyReceipt(player, tostring(receiptInfo.PurchaseId), grant)
+    if not saved then return Enum.ProductPurchaseDecision.NotProcessedYet end
+    sendState(player)
+    if not alreadyProcessed then
+        notify(player, ("%s %d개를 지급했습니다."):format(product.Type == "Coins" and "코인" or "환생 코인", amount))
+    end
+    return Enum.ProductPurchaseDecision.PurchaseGranted
+end
+
 Players.PlayerAdded:Connect(onPlayer)
 Players.PlayerRemoving:Connect(function(player)
     DataService.Release(player)
@@ -1316,7 +1365,7 @@ game:BindToClose(function()
     for _, p in ipairs(Players:GetPlayers()) do
         pending += 1
         task.spawn(function()
-            DataService.Save(p)
+            DataService.Release(p)
             pending -= 1
         end)
     end

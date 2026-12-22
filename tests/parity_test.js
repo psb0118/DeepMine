@@ -336,8 +336,21 @@ function lastMsg(messages) {
 
 const luaConfig = parseGameConfig(gameConfigLua);
 
+// --- server-side data safety invariants -----------------------------
+check(dataServiceLua.includes("local function acquireLock(player)"), "DataService acquires per-player session locks");
+check(dataServiceLua.includes("LOCK_RENEW_SECONDS = 45"), "session lock has a renewal interval");
+check(dataServiceLua.includes("function DataService.ApplyReceipt(player, purchaseId, grant)"), "receipt processing is implemented in DataService");
+check(dataServiceLua.includes("ProcessedReceipts[purchaseId]"), "processed receipt IDs are persisted");
+check(mainLua.includes("MarketplaceService.ProcessReceipt = function(receiptInfo)"), "Main owns the developer product receipt callback");
+check(mainLua.includes("DataService.ApplyReceipt(player, tostring(receiptInfo.PurchaseId), grant)"), "receipt callback uses atomic DataService grant");
+check(mainLua.includes("player:Kick(\"이미 다른 서버에서 이 계정으로 플레이 중입니다."), "duplicate session is rejected");
+check(dataServiceLua.includes('return false, "LOCK_UNAVAILABLE"'), "lock service outage is distinguished from duplicate sessions");
+check(mainLua.includes("DataService.Release(p)"), "graceful shutdown saves and releases session locks");
+check(dataServiceLua.includes("ExpiresAt = 0"), "graceful lock release expires only the current owner's lock");
+
+
 // --- GameConfig.lua scalars and tables vs web/config.js -------------
-const WEB_ONLY_CONFIG = new Set(["DATASTORE_NAME", "AUTOSAVE_SECONDS"]);
+const NON_WEB_CONFIG = new Set(["DATASTORE_NAME", "AUTOSAVE_SECONDS", "DEVELOPER_PRODUCTS"]);
 const TABLE_KEYS = [
   "ORES", "TUTORIAL_STEPS", "QUESTS", "REPEAT_QUESTS", "REBIRTH_SHOP", "ACHIEVEMENTS",
   "DAILY_GOALS", "PICKAXE_UPGRADES", "BAG_UPGRADES", "MINE_FIRST_VISIT_REWARDS",
@@ -352,7 +365,7 @@ const CONFIG_FUNCTIONS = [
 let scalarCount = 0;
 for (const key of Object.keys(luaConfig)) {
   const v = luaConfig[key];
-  if (WEB_ONLY_CONFIG.has(key) || key === "Config" || key === "DEFAULT_DATA" || TABLE_KEYS.includes(key)) continue;
+  if (NON_WEB_CONFIG.has(key) || key === "Config" || key === "DEFAULT_DATA" || TABLE_KEYS.includes(key)) continue;
   if (typeof v === "number" || typeof v === "string" || typeof v === "boolean") {
     eq(Config[key], v, key + " matches GameConfig.lua");
     scalarCount += 1;
@@ -378,7 +391,9 @@ for (const key of TABLE_KEYS) {
   if (key === "ORES") continue;
   eq(norm(Config[key]), normalizeLuaValue(luaConfig[key]), key + " matches GameConfig.lua");
 }
-eq(norm(Config.defaultData()), normalizeLuaValue(luaConfig.DEFAULT_DATA), "defaultData matches GameConfig.DEFAULT_DATA");
+const luaDefaultData = normalizeLuaValue(luaConfig.DEFAULT_DATA);
+delete luaDefaultData.ProcessedReceipts; // server-only receipt ledger is not part of the web preview save model
+eq(norm(Config.defaultData()), luaDefaultData, "web defaultData matches client-visible GameConfig.DEFAULT_DATA fields");
 
 // shopEffectText: Lua format strings + effect values from GameConfig constants.
 const shopText = {
