@@ -188,7 +188,10 @@ local function releaseLock(player, releaseNow)
     end
     retry("세션 잠금 해제 " .. player.Name, function()
         lockStore:UpdateAsync(lockKey(player), function(old)
-            if type(old) == "table" and old.Token == token then return nil end
+            if type(old) == "table" and old.Token == token then
+                -- UpdateAsync 콜백에서 nil을 반환하면 삭제가 아니라 취소되므로 만료 시각을 0으로 만든다.
+                return {Token = token, JobId = game.JobId, ExpiresAt = 0}
+            end
             return old
         end)
     end)
