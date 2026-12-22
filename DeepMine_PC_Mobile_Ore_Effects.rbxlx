@@ -663,9 +663,15 @@ function DataService.Save(player)
         local snapshot = sanitize(data)
         snapshot.LastSeen = os.time()
         local previous
+        local persisted
         local ok = retry("데이터 저장 " .. player.Name, function()
             if lockLost[player] or not lockTokens[player] then error("세션 잠금이 없습니다.") end
-            store:UpdateAsync(dataKey(player), function(old) previous = old; return snapshot end)
+            persisted = store:UpdateAsync(dataKey(player), function(old)
+                if lockLost[player] or not lockTokens[player] then return nil end
+                previous = old
+                return snapshot
+            end)
+            if type(persisted) ~= "table" then error("세션 잠금이 만료되어 저장을 취소했습니다.") end
         end)
         if ok and type(previous) == "table" then
             retry("예비 데이터 저장 " .. player.Name, function()
@@ -690,6 +696,7 @@ function DataService.ApplyReceipt(player, purchaseId, grant)
     local committed, wasProcessed
     local ok = retry("구매 영수증 저장 " .. player.Name, function()
         local result = store:UpdateAsync(dataKey(player), function(raw)
+            if lockLost[player] or not lockTokens[player] then return nil end
             -- UpdateAsync 콜백은 재호출될 수 있으므로 매번 새 복사본에서 계산한다.
             local candidate = sanitize(baseSnapshot)
             local persisted = sanitize(raw)
@@ -704,13 +711,18 @@ function DataService.ApplyReceipt(player, purchaseId, grant)
             wasProcessed = false
             return candidate
         end)
+        if type(result) ~= "table" then error("세션 잠금이 만료되어 영수증 저장을 취소했습니다.") end
         committed = result
     end)
     saving[player] = nil
     if not ok or type(committed) ~= "table" then return false, false end
-    local cleanOk, clean = pcall(sanitize, committed)
-    if not cleanOk then return false, false end
-    cache[player] = clean
+    -- 저장 중에도 게임 진행이 이어질 수 있으므로 메모리 전체를 오래된 스냅샷으로 교체하지 않는다.
+    local liveData = cache[player]
+    if not liveData then return false, false end
+    if not wasProcessed then grant(liveData) end
+    liveData.ProcessedReceipts = liveData.ProcessedReceipts or {}
+    liveData.ProcessedReceipts[purchaseId] = true
+    liveData.LastSeen = os.time()
     return true, wasProcessed == true
 end
 
