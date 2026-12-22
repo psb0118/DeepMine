@@ -341,6 +341,25 @@ function Config.dayNumber(timestamp)
     return math.floor((timestamp + Config.DAILY_DAY_OFFSET) / 86400)
 end
 
+-- 한글 UI 글꼴 ---------------------------------------------------
+-- 기본 글꼴 Source Sans에는 한글 글자가 없다. Roblox가 제공하는 한글 글꼴
+-- NanumGothic을 쓰면 '?'나 네모 대신 한글이 그려진다. 클라우드 글꼴을
+-- 불러오지 못하면 예외를 삼키고 기존 글꼴을 그대로 둔다.
+Config.KOREAN_FONT_ID = 12187361718
+
+function Config.applyKoreanFont(inst)
+    if not inst or not Font or not Font.fromId then return false end
+    local current = inst.Font
+    local bold = current ~= nil and current.Name == "SourceSansBold"
+    local weight = bold and Enum.FontWeight.Bold or Enum.FontWeight.Regular
+    local ok, face = pcall(Font.fromId, Config.KOREAN_FONT_ID, weight)
+    if ok and face then
+        inst.FontFace = face
+        return true
+    end
+    return false
+end
+
 return Config
 </ProtectedString>
         </Properties>
@@ -1373,6 +1392,7 @@ createOre = function(ore, position, folder)
     barText.BackgroundTransparency = 1
     barText.Size = UDim2.fromScale(1, 1)
     barText.Font = Enum.Font.SourceSansBold
+    Config.applyKoreanFont(barText)
     barText.TextSize = 11
     barText.TextColor3 = Color3.fromRGB(255, 255, 255)
     barText.TextStrokeTransparency = 0.35
@@ -1512,6 +1532,7 @@ local function makeBoard(parent, name, size, cf, face, bgColor, title, subtitle,
     titleLabel.Position = UDim2.fromScale(0.05, subtitle and 0.08 or 0)
     titleLabel.Size = UDim2.fromScale(0.9, subtitle and 0.52 or 1)
     titleLabel.Font = Enum.Font.SourceSansBold
+    Config.applyKoreanFont(titleLabel)
     titleLabel.Text = title
     titleLabel.TextColor3 = accent or Color3.fromRGB(230, 245, 255)
     titleLabel.TextScaled = true
@@ -1523,6 +1544,7 @@ local function makeBoard(parent, name, size, cf, face, bgColor, title, subtitle,
         sub.Position = UDim2.fromScale(0.05, 0.62)
         sub.Size = UDim2.fromScale(0.9, 0.28)
         sub.Font = Enum.Font.SourceSans
+        Config.applyKoreanFont(sub)
         sub.Text = subtitle
         sub.TextColor3 = Color3.fromRGB(214, 226, 238)
         sub.TextScaled = true
@@ -2285,6 +2307,7 @@ local function floatText(parent, text, color)
     label.BackgroundTransparency = 1
     label.Size = UDim2.fromScale(1, 1)
     label.Font = Enum.Font.SourceSansBold
+    Config.applyKoreanFont(label)
     label.Text = text
     label.TextSize = 26
     label.TextColor3 = color
@@ -2580,6 +2603,7 @@ local function makeSmallButton(parent, name, text, x, y, width, height)
     b.Text = text
     b.TextSize = 11
     b.Font = Enum.Font.SourceSansBold
+    Config.applyKoreanFont(b)
     b.TextColor3 = TEXT_COLOR
     b.Parent = parent
     corner(b, 6)
@@ -2594,6 +2618,7 @@ local function label(parent, name, text, position, size, textSize, color, font, 
     l.Position = position
     l.Size = size
     l.Font = font or Enum.Font.SourceSans
+    Config.applyKoreanFont(l)
     l.Text = text
     l.TextSize = textSize
     l.TextColor3 = color
@@ -2767,6 +2792,7 @@ local function makeButton(name, text, x, y, topColor, bottomColor)
     b.Text = text
     b.TextSize = 14
     b.Font = Enum.Font.SourceSansBold
+    Config.applyKoreanFont(b)
     b.TextColor3 = Color3.new(1, 1, 1)
     b.Parent = buttons
     corner(b, 10)
@@ -3070,6 +3096,7 @@ for i, item in ipairs(Config.REBIRTH_SHOP) do
     buy.Text = ""
     buy.TextSize = 11
     buy.Font = Enum.Font.SourceSansBold
+    Config.applyKoreanFont(buy)
     buy.TextColor3 = Color3.new(1, 1, 1)
     buy.Parent = row
     corner(buy, 8)
@@ -3617,6 +3644,7 @@ local function makeToastLabel()
     t.BackgroundColor3 = PANEL_BG
     t.BackgroundTransparency = 0.1
     t.Font = Enum.Font.SourceSansBold
+    Config.applyKoreanFont(t)
     t.TextSize = 17
     t.TextColor3 = TEXT_COLOR
     t.Visible = true

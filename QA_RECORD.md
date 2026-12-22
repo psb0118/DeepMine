@@ -4,6 +4,8 @@
 
 **2026-12-22 대체 점검:** 이 작업 환경(Linux)에는 Roblox Studio와 실제 휴대폰이 없어 Studio·휴대폰 확인을 실행하지 못했다. 대신 자동 테스트와 빌드 파일 점검으로 S1~S13의 근거를 확인했다. Studio 표의 결과 칸은 모두 `미실행 (대체 확인)`이고, 메모에 자동 대체 근거를 적었다. Studio를 실행할 수 있는 사람은 결과 칸을 `통과` 또는 `실패`로 바꾸어 채운다. 휴대폰·저장 안전성 표는 실행하지 않아 비어 있다.
 
+**2026-12-22 사용자 Studio 확인 (한글 글자):** 파일을 UTF-8로 저장한 뒤 Studio에서 한글 UI 글자가 정상으로 보였다. 원인은 ANSI 저장으로 한글이 깨진 것이었고, 한글 글꼴을 NanumGothic으로 바꾸고 빌드에 UTF-8 검사를 넣은 수정과 함께 확인되었다. S1~S13의 나머지 항목 통과 여부는 아직 기록하지 않았다.
+
 - 빌드 대상: `DeepMine_PC_Mobile_Ore_Effects.rbxlx` (`python3 build.py`로 `src/*.lua`에서 생성)
 - 상세 확인 항목: `CHECKLIST.md` 1~19번
 - 첫 환생 시간 실측 양식: `PLAYTEST.md`
@@ -20,7 +22,7 @@
 | 화면 크기 (PC / 휴대폰 가로 / 세로) |  |
 | DataStore API 접근 (Studio) | 켜짐 / 꺼짐 |
 | 사용한 계정 (새 계정 / 기존 저장 계정) |  |
-| 빌드 파일 크기 (`ls -l`) | 155962바이트 (2026-12-22 재빌드, sha256 `f64649cd…46dad`) |
+| 빌드 파일 크기 (`ls -l`) | 157095바이트 (2026-12-22 한글 글꼴 수정 후 재빌드, sha256 `ede9f67e…7757`) |
 
 ## 1. Studio 빠른 확인 (약 15분)
 
@@ -28,7 +30,7 @@ Studio에서 `.rbxlx`를 열고 Output 창을 연다. 각 줄의 기대 결과�
 
 | # | 할 일 | 기대 결과 | CHECKLIST | 결과 | 메모 |
 | --- | --- | --- | --- | --- | --- |
-| S1 | Play(F5) 후 Output 확인 | 스크립트 오류 없음 | 1번 | 미실행 (대체 확인) | 대체: 빌드 `.rbxlx` XML 파싱 성공, 내장 스크립트 5개가 `src/*.lua`와 바이트까지 일치. 모의 환경에서 스크립트 5개를 모두 불러 Lua 테스트 1029개 통과. 실제 Studio 첫 실행에서 `Main` 7행 오류(DataStore 열기 실패)가 나와 `DataService.lua`를 고쳤고, 재빌드한 파일로 재확인이 필요함. |
+| S1 | Play(F5) 후 Output 확인 | 스크립트 오류 없음 | 1번 | 미실행 (대체 확인) | 대체: 빌드 `.rbxlx` XML 파싱 성공, 내장 스크립트 5개가 `src/*.lua`와 바이트까지 일치. 모의 환경에서 스크립트 5개를 모두 불러 Lua 테스트 1780개 통과. 실제 Studio 첫 실행에서 `Main` 7행 오류(DataStore 열기 실패)가 나와 `DataService.lua`를 고쳤고, 재빌드한 파일로 재확인이 필요함. 사용자 확인(2026-12-22): UTF-8로 저장한 뒤 Studio에서 한글 UI 글자가 정상으로 보임. Output 오류 유무와 나머지 S1~S13 항목은 별도 확인이 필요함. |
 | S2 | 새 계정으로 첫 환생 완료 | Output에 `[DeepMine] <이름> 첫 환생: N분 N초 (채굴 N개, 판매 N개)`가 한 번만 나옴 | 1번 | 미실행 (대체 확인) | 대체: `Main.lua` L444~450은 `d.Rebirths == 1`일 때만 출력. Lua 테스트 실행 로그에 `[DeepMine] A 첫 환생: 0분 5초 (채굴 4개, 판매 35개)` 형식이 찍힘. 두 번째 환생에서 안 나오는 것은 코드 확인만 함. |
 | S3 | 기존 저장 계정으로 접속 | 코인·가방·곡괭이·환생·도감·반복 목표·설정 유지, `Version` 4 | 2번, 8번 | 미실행 (대체 확인) | 대체: 예전 저장(버전 1·3) 이행 테스트 통과. `Version` 4, 코인·가방·도감·반복 목표 유지, 설정 기본값, `VisitedMines` 빈 표 확인. 실제 DataStore 계정 불러오기는 미확인. |
 | S4 | Studio 명령 바로 `Version`·`Coins`·`Ores`·`SoundMuted`·`EffectsReduced`·`VisitedMines` 확인 | 값이 화면과 같음 | 준비 절, 2번 | 미실행 (대체 확인) | 대체: `DataService.lua` 기본값·정리 함수에 같은 이름의 필드가 있음(`Version`, `Coins`, `Ores`, `SoundMuted`, `EffectsReduced`, `VisitedMines`). Studio 명령 실행과 화면 대조는 확인 못 함. |
@@ -107,10 +109,12 @@ Roblox 확인 전에 브라우저에서 같은 규칙을 빠르게 볼 수 있�
 
 2026-12-22 대체 점검 결과:
 
-- 빌드 점검: `DeepMine_PC_Mobile_Ore_Effects.rbxlx` XML 파싱 성공(155962바이트, sha256 `f64649cd…46dad`). 내장 스크립트 5개(`GameConfig`, `DataService`, `Main`, `PickaxeClient`, `Client`)가 `src/*.lua`와 일치.
+- 빌드 점검: `DeepMine_PC_Mobile_Ore_Effects.rbxlx` XML 파싱 성공(157095바이트, sha256 `ede9f67e…7757`). 내장 스크립트 5개(`GameConfig`, `DataService`, `Main`, `PickaxeClient`, `Client`)가 `src/*.lua`와 일치. 파일은 BOM 없는 UTF-8이고 XML 선언도 `utf-8`이며, 한글 글자 5728자가 그대로 들어 있다. `build.py`는 소스가 UTF-8이 아니거나 `U+FFFD`가 있으면 빌드를 멈춘다.
+- 한글 글자 수정(2026-12-22): UI 글꼴이 한글 글자가 없는 `SourceSans`/`SourceSansBold`여서 Roblox 클라우드 대체 글꼴을 못 불러오면 `?`나 네모로 보일 수 있었다. `GameConfig.applyKoreanFont`로 Roblox 제공 한글 글꼴 `NanumGothic`(`rbxassetid://12187361718`)을 HUD·버튼·알림·튜토리얼·`+1 돌` 글자·광물 체력 표시판·안내판에 적용했다. 글꼴을 못 불러오면 기존 글꼴을 그대로 둔다. 글꼴 테스트(751개 검사)를 추가했다.
+- 사용자 Studio 확인(2026-12-22): 파일을 UTF-8로 저장한 뒤 한글 UI 글자가 정상으로 보였다. 원인은 ANSI 저장으로 한글이 깨진 것이었다. S1~S13 전체 실행 결과는 아직 기록 전이다.
 - Studio 첫 실행(사용자 화면): 로컬 `mining.rbxlx`에서 `ServerScriptService.Main` 7행 오류로 월드가 만들어지지 않았다. 원인은 모듈을 불러올 때 `DataStoreService:GetDataStore`가 미게시 로컬 파일·Studio API 꺼짐 상태에서 오류를 낸 것이다. `DataService.lua`에서 `GetDataStore`를 pcall로 감싸고, 저장소를 열지 못하면 sessionOnly로 시작하게 고쳤다. 회귀 테스트 12개를 추가했다.
-- Lua 자동 테스트: `PASSED: 1029  FAILED: 0` (종료 코드 0).
-- 웹 테스트 묶음: 3D 782, 웹 262, 비교 460, HUD 비교 678, 저장 코드 60, 첫 환생 시뮬레이션 점검 7개 통과 (종료 코드 0).
+- Lua 자동 테스트: `PASSED: 1780  FAILED: 0` (종료 코드 0).
+- 웹 테스트 묶음: 3D 782, 웹 262, 비교 462, HUD 비교 678, 저장 코드 60, 첫 환생 시뮬레이션 점검 7개 통과 (종료 코드 0).
 - Roblox Studio: **미실행** (Linux 환경이라 실행 불가). S1~S13은 자동 대체 근거만 기록했다.
 - 실제 휴대폰: **미실행** (기기 없음).
 - DataStore 실제 저장: **미실행** (Studio API 접근 필요).
@@ -122,7 +126,7 @@ Roblox 확인 전에 브라우저에서 같은 규칙을 빠르게 볼 수 있�
 
 | # | 항목 | 상태 | 심각도 | 필요한 조치 |
 | --- | --- | --- | --- | --- |
-| R1 | Studio 빠른 확인 S1~S13 | 일부만 시작. 첫 실행에서 `Main` 7행 오류를 찾아 고침. 재확인 필요 | 높음 (게시 전 필수) | 새로 빌드한 `DeepMine_PC_Mobile_Ore_Effects.rbxlx`를 Studio에서 다시 열어 이 문서 1절을 실행하고 결과 칸을 채운다. 특히 S1 실행 오류, S2 두 번째 환생 로그, S4 저장 값 대조, S6 차단 안내, S10~S12 화면 겹침은 자동으로 대신할 수 없다. |
+| R1 | Studio 빠른 확인 S1~S13 | 일부만 시작. 첫 실행에서 `Main` 7행 오류를 찾아 고쳤고, UTF-8 저장 후 한글 UI 글자가 정상으로 보이는 것은 사용자가 확인함. S1~S13 각 항목은 아직 기록 전 | 높음 (게시 전 필수) | 새로 빌드한 `DeepMine_PC_Mobile_Ore_Effects.rbxlx`를 Studio에서 다시 열어 이 문서 1절을 실행하고 결과 칸을 채운다. 특히 S1 실행 오류, S2 두 번째 환생 로그, S4 저장 값 대조, S6 차단 안내, S10~S12 화면 겹침은 자동으로 대신할 수 없다. |
 | R2 | 휴대폰 실기기 확인 P1~P7 | 미실행 | 높음 (게시 전 필수) | 비공개 테스트에 게시하고 실제 휴대폰으로 확인한다. 노치·홈 바, 회전, 멀티터치, 백그라운드 복귀, 네트워크 끊김을 본다. |
 | R3 | 실제 DataStore 확인 D1~D7 | 미실행. 모의 저장소 테스트만 통과 | 높음 (게시 전 필수) | Studio API 접근을 켜고 3절을 확인한다. D4는 DataStore를 막아, D7은 예전 저장 계정으로 확인한다. |
 | R4 | 세션 잠금 없음 | 알려진 한계. 코드 변경 없음 | 보통 | 같은 계정이 두 서버에 동시에 접속하면 마지막 저장이 이긴다. 세션 잠금 키와 복구 절차를 먼저 설계한다. |

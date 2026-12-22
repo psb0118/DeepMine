@@ -33,6 +33,9 @@
   Config.SHOP_MINE_COOLDOWN_PER_LEVEL = 0.03;
   Config.SHOP_OFFLINE_PER_LEVEL = 0.20;
 
+  // Roblox NanumGothic cloud font asset. The browser preview uses system Korean fonts.
+  Config.KOREAN_FONT_ID = 12187361718;
+
   Config.MINE_FIRST_VISIT_REWARDS = {
     Deep: 500,
     Lava: 3000,

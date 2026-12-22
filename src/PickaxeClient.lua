@@ -228,6 +228,7 @@ local function floatText(parent, text, color)
     label.BackgroundTransparency = 1
     label.Size = UDim2.fromScale(1, 1)
     label.Font = Enum.Font.SourceSansBold
+    Config.applyKoreanFont(label)
     label.Text = text
     label.TextSize = 26
     label.TextColor3 = color

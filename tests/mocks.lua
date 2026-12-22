@@ -163,6 +163,19 @@ local MockNumberSequenceKeypoint = {}
 function MockNumberSequenceKeypoint.new(t, v) return plainType("NumberSequenceKeypoint", {t = t, v = v}) end
 local MockTweenInfo = {}
 function MockTweenInfo.new(...) return plainType("TweenInfo", {...}) end
+local MockFont = {}
+function MockFont.fromId(id, weight, style)
+    if M.fontFail then error("mock Font.fromId failure") end
+    return plainType("Font", {
+        Family = "rbxassetid://" .. tostring(id),
+        Weight = weight or MockEnum.FontWeight.Regular,
+        Style = style or MockEnum.FontStyle.Normal,
+    })
+end
+function MockFont.new(family, weight, style)
+    if M.fontFail then error("mock Font.new failure") end
+    return plainType("Font", {Family = family, Weight = weight, Style = style})
+end
 
 -- Instances -------------------------------------------------------
 local SignalProps = {
@@ -440,6 +453,7 @@ function M.setup()
     M.modules = {}
     M.datastoreCalls = 0
     M.datastoreFail = false
+    M.fontFail = false
     M.lastTween = nil
     M.lastSound = nil
     M.closeCallback = nil
@@ -541,6 +555,7 @@ function M.setup()
     Color3 = MockColor3
     CFrame = MockCFrame
     Enum = MockEnum
+    Font = MockFont
     ColorSequence = MockColorSequence
     ColorSequenceKeypoint = MockColorSequenceKeypoint
     NumberRange = MockNumberRange

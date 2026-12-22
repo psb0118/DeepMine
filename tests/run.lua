@@ -163,6 +163,19 @@ local MockNumberSequenceKeypoint = {}
 function MockNumberSequenceKeypoint.new(t, v) return plainType("NumberSequenceKeypoint", {t = t, v = v}) end
 local MockTweenInfo = {}
 function MockTweenInfo.new(...) return plainType("TweenInfo", {...}) end
+local MockFont = {}
+function MockFont.fromId(id, weight, style)
+    if M.fontFail then error("mock Font.fromId failure") end
+    return plainType("Font", {
+        Family = "rbxassetid://" .. tostring(id),
+        Weight = weight or MockEnum.FontWeight.Regular,
+        Style = style or MockEnum.FontStyle.Normal,
+    })
+end
+function MockFont.new(family, weight, style)
+    if M.fontFail then error("mock Font.new failure") end
+    return plainType("Font", {Family = family, Weight = weight, Style = style})
+end
 
 -- Instances -------------------------------------------------------
 local SignalProps = {
@@ -440,6 +453,7 @@ function M.setup()
     M.modules = {}
     M.datastoreCalls = 0
     M.datastoreFail = false
+    M.fontFail = false
     M.lastTween = nil
     M.lastSound = nil
     M.closeCallback = nil
@@ -541,6 +555,7 @@ function M.setup()
     Color3 = MockColor3
     CFrame = MockCFrame
     Enum = MockEnum
+    Font = MockFont
     ColorSequence = MockColorSequence
     ColorSequenceKeypoint = MockColorSequenceKeypoint
     NumberRange = MockNumberRange
@@ -1064,6 +1079,25 @@ end
 -- 한국 시간 기준 날짜 번호 (자정마다 1씩 오른다)
 function Config.dayNumber(timestamp)
     return math.floor((timestamp + Config.DAILY_DAY_OFFSET) / 86400)
+end
+
+-- 한글 UI 글꼴 ---------------------------------------------------
+-- 기본 글꼴 Source Sans에는 한글 글자가 없다. Roblox가 제공하는 한글 글꼴
+-- NanumGothic을 쓰면 '?'나 네모 대신 한글이 그려진다. 클라우드 글꼴을
+-- 불러오지 못하면 예외를 삼키고 기존 글꼴을 그대로 둔다.
+Config.KOREAN_FONT_ID = 12187361718
+
+function Config.applyKoreanFont(inst)
+    if not inst or not Font or not Font.fromId then return false end
+    local current = inst.Font
+    local bold = current ~= nil and current.Name == "SourceSansBold"
+    local weight = bold and Enum.FontWeight.Bold or Enum.FontWeight.Regular
+    local ok, face = pcall(Font.fromId, Config.KOREAN_FONT_ID, weight)
+    if ok and face then
+        inst.FontFace = face
+        return true
+    end
+    return false
 end
 
 return Config
@@ -2022,6 +2056,7 @@ createOre = function(ore, position, folder)
     barText.BackgroundTransparency = 1
     barText.Size = UDim2.fromScale(1, 1)
     barText.Font = Enum.Font.SourceSansBold
+    Config.applyKoreanFont(barText)
     barText.TextSize = 11
     barText.TextColor3 = Color3.fromRGB(255, 255, 255)
     barText.TextStrokeTransparency = 0.35
@@ -2161,6 +2196,7 @@ local function makeBoard(parent, name, size, cf, face, bgColor, title, subtitle,
     titleLabel.Position = UDim2.fromScale(0.05, subtitle and 0.08 or 0)
     titleLabel.Size = UDim2.fromScale(0.9, subtitle and 0.52 or 1)
     titleLabel.Font = Enum.Font.SourceSansBold
+    Config.applyKoreanFont(titleLabel)
     titleLabel.Text = title
     titleLabel.TextColor3 = accent or Color3.fromRGB(230, 245, 255)
     titleLabel.TextScaled = true
@@ -2172,6 +2208,7 @@ local function makeBoard(parent, name, size, cf, face, bgColor, title, subtitle,
         sub.Position = UDim2.fromScale(0.05, 0.62)
         sub.Size = UDim2.fromScale(0.9, 0.28)
         sub.Font = Enum.Font.SourceSans
+        Config.applyKoreanFont(sub)
         sub.Text = subtitle
         sub.TextColor3 = Color3.fromRGB(214, 226, 238)
         sub.TextScaled = true
@@ -2822,6 +2859,7 @@ local function makeSmallButton(parent, name, text, x, y, width, height)
     b.Text = text
     b.TextSize = 11
     b.Font = Enum.Font.SourceSansBold
+    Config.applyKoreanFont(b)
     b.TextColor3 = TEXT_COLOR
     b.Parent = parent
     corner(b, 6)
@@ -2836,6 +2874,7 @@ local function label(parent, name, text, position, size, textSize, color, font, 
     l.Position = position
     l.Size = size
     l.Font = font or Enum.Font.SourceSans
+    Config.applyKoreanFont(l)
     l.Text = text
     l.TextSize = textSize
     l.TextColor3 = color
@@ -3009,6 +3048,7 @@ local function makeButton(name, text, x, y, topColor, bottomColor)
     b.Text = text
     b.TextSize = 14
     b.Font = Enum.Font.SourceSansBold
+    Config.applyKoreanFont(b)
     b.TextColor3 = Color3.new(1, 1, 1)
     b.Parent = buttons
     corner(b, 10)
@@ -3312,6 +3352,7 @@ for i, item in ipairs(Config.REBIRTH_SHOP) do
     buy.Text = ""
     buy.TextSize = 11
     buy.Font = Enum.Font.SourceSansBold
+    Config.applyKoreanFont(buy)
     buy.TextColor3 = Color3.new(1, 1, 1)
     buy.Parent = row
     corner(buy, 8)
@@ -3859,6 +3900,7 @@ local function makeToastLabel()
     t.BackgroundColor3 = PANEL_BG
     t.BackgroundTransparency = 0.1
     t.Font = Enum.Font.SourceSansBold
+    Config.applyKoreanFont(t)
     t.TextSize = 17
     t.TextColor3 = TEXT_COLOR
     t.Visible = true
@@ -4218,6 +4260,7 @@ local function floatText(parent, text, color)
     label.BackgroundTransparency = 1
     label.Size = UDim2.fromScale(1, 1)
     label.Font = Enum.Font.SourceSansBold
+    Config.applyKoreanFont(label)
     label.Text = text
     label.TextSize = 26
     label.TextColor3 = color
@@ -5669,6 +5712,99 @@ local function testNoDataStore()
     eq(M.store.saveCalls, 0, "leaving does not write without datastore")
 end
 
+-- 한글 글꼴 --------------------------------------------------------
+local function testKoreanFont()
+    local Config, DS = freshMain()
+    eq(Config.KOREAN_FONT_ID, 12187361718, "korean font id is NanumGothic")
+    local P = M.joinPlayer("Font", 93)
+    M.advance(1.05)
+    M.localPlayer = P
+    M.playersService.LocalPlayer = P
+    local camera = M.newInstance("Camera")
+    camera.ViewportSize = Vector2.new(1280, 720)
+    M.workspace.CurrentCamera = camera
+    M.loadClient()
+
+    local playerGui = P:FindFirstChild("PlayerGui")
+    local gui = playerGui:FindFirstChild("DeepMineHUD")
+    local hud = gui:FindFirstChild("HudRoot")
+
+    local function checkFont(inst, labelText)
+        local face = inst.FontFace
+        check(typeof(face) == "Font", labelText .. " has FontFace")
+        if typeof(face) == "Font" then
+            eq(tostring(face.Family), "rbxassetid://" .. tostring(Config.KOREAN_FONT_ID), labelText .. " uses NanumGothic")
+            local legacyBold = inst.Font ~= nil and inst.Font.Name == "SourceSansBold"
+            eq(face.Weight.Name, legacyBold and "Bold" or "Regular", labelText .. " keeps its weight")
+        end
+    end
+
+    local textCount, koreanCount = 0, 0
+    for _, inst in ipairs(gui:GetDescendants()) do
+        if inst.ClassName == "TextLabel" or inst.ClassName == "TextButton" then
+            textCount += 1
+            local text = inst.Text
+            if type(text) == "string" then
+                local _, nonAscii = text:gsub("[\227-\235]", "")
+                if nonAscii > 0 then koreanCount += 1 end
+            end
+            checkFont(inst, inst.Name)
+            check(inst.RichText ~= true, inst.Name .. " does not use RichText")
+        end
+    end
+    check(textCount >= 40, "HUD has many text elements")
+    check(koreanCount >= 10, "HUD has Korean text elements")
+
+    -- toast label created at runtime also uses the Korean font
+    M.remote("Notify"):FireClient(P, "테스트 알림")
+    local toast = hud:FindFirstChild("Toast")
+    check(toast ~= nil and toast.Text == "테스트 알림", "toast created")
+    if toast then checkFont(toast, "Toast") end
+
+    -- pickaxe floating "+1 돌" text
+    local pickTool = P.Character:FindFirstChild("StarterPickaxe")
+    M.loadPickaxeClient(pickTool)
+    M.remote("OreBroken"):FireClient(P, "Stone", Vector3.new(0, 3, 0), 1)
+    local floatLabel
+    for _, inst in ipairs(M.workspace:GetDescendants()) do
+        if inst.Name == "FloatText" then
+            floatLabel = inst:FindFirstChildOfClass("TextLabel")
+        end
+    end
+    check(floatLabel ~= nil, "float text label created")
+    if floatLabel then checkFont(floatLabel, "FloatText") end
+
+    -- world billboard (ore HP) and surface board (station sign) labels
+    local billboardFixed, boardFixed = 0, 0
+    for _, inst in ipairs(M.workspace:GetDescendants()) do
+        if inst.ClassName == "TextLabel" and inst.FontFace ~= nil then
+            local parent = inst.Parent
+            if parent and parent.ClassName == "BillboardGui" then billboardFixed += 1 end
+            if parent and parent.ClassName == "SurfaceGui" then boardFixed += 1 end
+        end
+    end
+    check(billboardFixed >= 1, "ore health billboard uses Korean font")
+    check(boardFixed >= 1, "station boards use Korean font")
+
+    -- when the cloud font cannot be used, labels keep the legacy font without crashing
+    M.setup()
+    M.fontFail = true
+    local Config2 = M.loadGameConfig()
+    M.loadDataService()
+    M.loadMain()
+    local F = M.joinPlayer("FailFont", 94)
+    M.advance(1.05)
+    M.localPlayer = F
+    M.playersService.LocalPlayer = F
+    M.workspace.CurrentCamera = camera
+    M.loadClient()
+    local failGui = F:FindFirstChild("PlayerGui"):FindFirstChild("DeepMineHUD")
+    local failStatus = failGui:FindFirstChild("HudRoot"):FindFirstChild("Status")
+    local coinLabel = failStatus:FindFirstChild("Coins")
+    eq(coinLabel.FontFace, nil, "font fallback leaves FontFace unset")
+    eq(coinLabel.Font.Name, "SourceSansBold", "font fallback keeps legacy bold font")
+end
+
 -- 서버 종료 시 저장 ------------------------------------------------
 local function testShutdown()
     local Config, DS = freshMain()
@@ -6633,6 +6769,7 @@ testMineGoals()
 testDailyGoals()
 testOreSearch()
 testNoDataStore()
+testKoreanFont()
 testShutdown()
 testClient()
 

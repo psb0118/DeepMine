@@ -674,6 +674,7 @@ createOre = function(ore, position, folder)
     barText.BackgroundTransparency = 1
     barText.Size = UDim2.fromScale(1, 1)
     barText.Font = Enum.Font.SourceSansBold
+    Config.applyKoreanFont(barText)
     barText.TextSize = 11
     barText.TextColor3 = Color3.fromRGB(255, 255, 255)
     barText.TextStrokeTransparency = 0.35
@@ -813,6 +814,7 @@ local function makeBoard(parent, name, size, cf, face, bgColor, title, subtitle,
     titleLabel.Position = UDim2.fromScale(0.05, subtitle and 0.08 or 0)
     titleLabel.Size = UDim2.fromScale(0.9, subtitle and 0.52 or 1)
     titleLabel.Font = Enum.Font.SourceSansBold
+    Config.applyKoreanFont(titleLabel)
     titleLabel.Text = title
     titleLabel.TextColor3 = accent or Color3.fromRGB(230, 245, 255)
     titleLabel.TextScaled = true
@@ -824,6 +826,7 @@ local function makeBoard(parent, name, size, cf, face, bgColor, title, subtitle,
         sub.Position = UDim2.fromScale(0.05, 0.62)
         sub.Size = UDim2.fromScale(0.9, 0.28)
         sub.Font = Enum.Font.SourceSans
+        Config.applyKoreanFont(sub)
         sub.Text = subtitle
         sub.TextColor3 = Color3.fromRGB(214, 226, 238)
         sub.TextScaled = true

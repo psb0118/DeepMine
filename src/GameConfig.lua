@@ -328,4 +328,23 @@ function Config.dayNumber(timestamp)
     return math.floor((timestamp + Config.DAILY_DAY_OFFSET) / 86400)
 end
 
+-- 한글 UI 글꼴 ---------------------------------------------------
+-- 기본 글꼴 Source Sans에는 한글 글자가 없다. Roblox가 제공하는 한글 글꼴
+-- NanumGothic을 쓰면 '?'나 네모 대신 한글이 그려진다. 클라우드 글꼴을
+-- 불러오지 못하면 예외를 삼키고 기존 글꼴을 그대로 둔다.
+Config.KOREAN_FONT_ID = 12187361718
+
+function Config.applyKoreanFont(inst)
+    if not inst or not Font or not Font.fromId then return false end
+    local current = inst.Font
+    local bold = current ~= nil and current.Name == "SourceSansBold"
+    local weight = bold and Enum.FontWeight.Bold or Enum.FontWeight.Regular
+    local ok, face = pcall(Font.fromId, Config.KOREAN_FONT_ID, weight)
+    if ok and face then
+        inst.FontFace = face
+        return true
+    end
+    return false
+end
+
 return Config

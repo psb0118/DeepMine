@@ -5,6 +5,7 @@ The existing .rbxlx is used as the template: every Script/ModuleScript/LocalScri
 with a matching Name gets its Source replaced, and all other objects stay as they are.
 """
 import os
+import re
 import tempfile
 import xml.etree.ElementTree as ET
 
@@ -25,11 +26,36 @@ REMOTES = [
 ]
 
 
+UTF8_BOM = b"\xef\xbb\xbf"
+
+
+def read_text_utf8(path):
+    """Read a source file as UTF-8. Reject ANSI/CP949 and already broken text."""
+    with open(path, "rb") as f:
+        data = f.read()
+    if data.startswith(UTF8_BOM):
+        data = data[len(UTF8_BOM):]
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError as e:
+        raise SystemExit(
+            "%s is not UTF-8 (%s). Save it as UTF-8, not ANSI, and build again." % (path, e)
+        )
+    if "\ufffd" in text:
+        raise SystemExit(
+            "%s has broken characters (U+FFFD). Fix the text and save it as UTF-8." % path
+        )
+    return text
+
+
+def count_hangul(text):
+    return len(re.findall(r"[\uac00-\ud7a3]", text))
+
+
 def read_sources():
     sources = {}
     for name in SCRIPTS:
-        with open(os.path.join(SRC, name + ".lua"), encoding="utf-8") as f:
-            sources[name] = f.read()
+        sources[name] = read_text_utf8(os.path.join(SRC, name + ".lua"))
     return sources
 
 
@@ -52,9 +78,19 @@ def collect_scripts(root):
 
 def main():
     sources = read_sources()
-    tree = ET.parse(OUTPUT)
+    original_text = read_text_utf8(OUTPUT)
+    try:
+        tree = ET.parse(OUTPUT)
+    except ET.ParseError as e:
+        raise SystemExit(
+            "cannot read %s as XML (%s). Restore it from git; the place file must be UTF-8." % (OUTPUT, e)
+        )
     root = tree.getroot()
     scripts, remotes = collect_scripts(root)
+    source_hangul = sum(count_hangul(text) for text in sources.values())
+    # The template holds other Korean text (for example the pickaxe ToolTip); keep it intact.
+    old_script_hangul = sum(count_hangul(src) for _, src in scripts.values())
+    expected_hangul = count_hangul(original_text) - old_script_hangul + source_hangul
 
     missing = [name for name in SCRIPTS if name not in scripts]
     if missing:
@@ -90,6 +126,24 @@ def main():
     os.close(fd)
     try:
         tree.write(tmp_path, encoding="utf-8", xml_declaration=True)
+        with open(tmp_path, "rb") as f:
+            written_bytes = f.read()
+        if written_bytes.startswith(UTF8_BOM):
+            raise SystemExit("written place has a UTF-8 BOM; expected plain UTF-8")
+        try:
+            written_text = written_bytes.decode("utf-8")
+        except UnicodeDecodeError as e:
+            raise SystemExit("written place is not valid UTF-8: %s" % e)
+        head = written_text.split("\n", 1)[0]
+        if "encoding='utf-8'" not in head and 'encoding="utf-8"' not in head:
+            raise SystemExit("written place does not declare UTF-8: %s" % head)
+        if "\ufffd" in written_text:
+            raise SystemExit("written place contains broken characters (U+FFFD)")
+        written_hangul = count_hangul(written_text)
+        if written_hangul != expected_hangul:
+            raise SystemExit(
+                "Hangul count mismatch: expected %d, place has %d" % (expected_hangul, written_hangul)
+            )
         # Read the written file back and verify scripts, sources and remotes.
         written_scripts, written_remotes = collect_scripts(ET.parse(tmp_path).getroot())
         for name, expected_class in SCRIPTS.items():
@@ -103,6 +157,7 @@ def main():
             os.remove(tmp_path)
 
     print("wrote %s (%d bytes)" % (OUTPUT, os.path.getsize(OUTPUT)))
+    print("encoding: UTF-8 without BOM, Hangul characters: %d" % written_hangul)
     print("scripts:", ", ".join("%s=%s" % (k, v) for k, v in SCRIPTS.items()))
     print("remotes (%d): %s" % (len(written_remotes), ", ".join(REMOTES)))
 

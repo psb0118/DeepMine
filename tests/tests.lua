@@ -1319,6 +1319,99 @@ local function testNoDataStore()
     eq(M.store.saveCalls, 0, "leaving does not write without datastore")
 end
 
+-- 한글 글꼴 --------------------------------------------------------
+local function testKoreanFont()
+    local Config, DS = freshMain()
+    eq(Config.KOREAN_FONT_ID, 12187361718, "korean font id is NanumGothic")
+    local P = M.joinPlayer("Font", 93)
+    M.advance(1.05)
+    M.localPlayer = P
+    M.playersService.LocalPlayer = P
+    local camera = M.newInstance("Camera")
+    camera.ViewportSize = Vector2.new(1280, 720)
+    M.workspace.CurrentCamera = camera
+    M.loadClient()
+
+    local playerGui = P:FindFirstChild("PlayerGui")
+    local gui = playerGui:FindFirstChild("DeepMineHUD")
+    local hud = gui:FindFirstChild("HudRoot")
+
+    local function checkFont(inst, labelText)
+        local face = inst.FontFace
+        check(typeof(face) == "Font", labelText .. " has FontFace")
+        if typeof(face) == "Font" then
+            eq(tostring(face.Family), "rbxassetid://" .. tostring(Config.KOREAN_FONT_ID), labelText .. " uses NanumGothic")
+            local legacyBold = inst.Font ~= nil and inst.Font.Name == "SourceSansBold"
+            eq(face.Weight.Name, legacyBold and "Bold" or "Regular", labelText .. " keeps its weight")
+        end
+    end
+
+    local textCount, koreanCount = 0, 0
+    for _, inst in ipairs(gui:GetDescendants()) do
+        if inst.ClassName == "TextLabel" or inst.ClassName == "TextButton" then
+            textCount += 1
+            local text = inst.Text
+            if type(text) == "string" then
+                local _, nonAscii = text:gsub("[\227-\235]", "")
+                if nonAscii > 0 then koreanCount += 1 end
+            end
+            checkFont(inst, inst.Name)
+            check(inst.RichText ~= true, inst.Name .. " does not use RichText")
+        end
+    end
+    check(textCount >= 40, "HUD has many text elements")
+    check(koreanCount >= 10, "HUD has Korean text elements")
+
+    -- toast label created at runtime also uses the Korean font
+    M.remote("Notify"):FireClient(P, "테스트 알림")
+    local toast = hud:FindFirstChild("Toast")
+    check(toast ~= nil and toast.Text == "테스트 알림", "toast created")
+    if toast then checkFont(toast, "Toast") end
+
+    -- pickaxe floating "+1 돌" text
+    local pickTool = P.Character:FindFirstChild("StarterPickaxe")
+    M.loadPickaxeClient(pickTool)
+    M.remote("OreBroken"):FireClient(P, "Stone", Vector3.new(0, 3, 0), 1)
+    local floatLabel
+    for _, inst in ipairs(M.workspace:GetDescendants()) do
+        if inst.Name == "FloatText" then
+            floatLabel = inst:FindFirstChildOfClass("TextLabel")
+        end
+    end
+    check(floatLabel ~= nil, "float text label created")
+    if floatLabel then checkFont(floatLabel, "FloatText") end
+
+    -- world billboard (ore HP) and surface board (station sign) labels
+    local billboardFixed, boardFixed = 0, 0
+    for _, inst in ipairs(M.workspace:GetDescendants()) do
+        if inst.ClassName == "TextLabel" and inst.FontFace ~= nil then
+            local parent = inst.Parent
+            if parent and parent.ClassName == "BillboardGui" then billboardFixed += 1 end
+            if parent and parent.ClassName == "SurfaceGui" then boardFixed += 1 end
+        end
+    end
+    check(billboardFixed >= 1, "ore health billboard uses Korean font")
+    check(boardFixed >= 1, "station boards use Korean font")
+
+    -- when the cloud font cannot be used, labels keep the legacy font without crashing
+    M.setup()
+    M.fontFail = true
+    local Config2 = M.loadGameConfig()
+    M.loadDataService()
+    M.loadMain()
+    local F = M.joinPlayer("FailFont", 94)
+    M.advance(1.05)
+    M.localPlayer = F
+    M.playersService.LocalPlayer = F
+    M.workspace.CurrentCamera = camera
+    M.loadClient()
+    local failGui = F:FindFirstChild("PlayerGui"):FindFirstChild("DeepMineHUD")
+    local failStatus = failGui:FindFirstChild("HudRoot"):FindFirstChild("Status")
+    local coinLabel = failStatus:FindFirstChild("Coins")
+    eq(coinLabel.FontFace, nil, "font fallback leaves FontFace unset")
+    eq(coinLabel.Font.Name, "SourceSansBold", "font fallback keeps legacy bold font")
+end
+
 -- 서버 종료 시 저장 ------------------------------------------------
 local function testShutdown()
     local Config, DS = freshMain()
@@ -2283,6 +2376,7 @@ testMineGoals()
 testDailyGoals()
 testOreSearch()
 testNoDataStore()
+testKoreanFont()
 testShutdown()
 testClient()
 

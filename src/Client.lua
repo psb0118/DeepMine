@@ -150,6 +150,7 @@ local function makeSmallButton(parent, name, text, x, y, width, height)
     b.Text = text
     b.TextSize = 11
     b.Font = Enum.Font.SourceSansBold
+    Config.applyKoreanFont(b)
     b.TextColor3 = TEXT_COLOR
     b.Parent = parent
     corner(b, 6)
@@ -164,6 +165,7 @@ local function label(parent, name, text, position, size, textSize, color, font, 
     l.Position = position
     l.Size = size
     l.Font = font or Enum.Font.SourceSans
+    Config.applyKoreanFont(l)
     l.Text = text
     l.TextSize = textSize
     l.TextColor3 = color
@@ -337,6 +339,7 @@ local function makeButton(name, text, x, y, topColor, bottomColor)
     b.Text = text
     b.TextSize = 14
     b.Font = Enum.Font.SourceSansBold
+    Config.applyKoreanFont(b)
     b.TextColor3 = Color3.new(1, 1, 1)
     b.Parent = buttons
     corner(b, 10)
@@ -640,6 +643,7 @@ for i, item in ipairs(Config.REBIRTH_SHOP) do
     buy.Text = ""
     buy.TextSize = 11
     buy.Font = Enum.Font.SourceSansBold
+    Config.applyKoreanFont(buy)
     buy.TextColor3 = Color3.new(1, 1, 1)
     buy.Parent = row
     corner(buy, 8)
@@ -1187,6 +1191,7 @@ local function makeToastLabel()
     t.BackgroundColor3 = PANEL_BG
     t.BackgroundTransparency = 0.1
     t.Font = Enum.Font.SourceSansBold
+    Config.applyKoreanFont(t)
     t.TextSize = 17
     t.TextColor3 = TEXT_COLOR
     t.Visible = true
