@@ -1,0 +1,370 @@
+/* Deep Mine web preview config.
+ * Numbers, texts and item lists are copied from src/GameConfig.lua so the
+ * browser preview follows the same rules as the Roblox game.
+ */
+(function (root) {
+  "use strict";
+
+  const Config = {};
+
+  Config.DATA_VERSION = 4;
+  Config.MAX_MINE_DISTANCE = 28;
+  Config.MINE_COOLDOWN = 0.3;
+  Config.ORE_RESPAWN_SECONDS = 8;
+
+  Config.OFFLINE_MIN_SECONDS = 300;
+  Config.OFFLINE_MAX_SECONDS = 4 * 60 * 60;
+  Config.OFFLINE_BASE_PER_MINUTE = 2;
+  Config.OFFLINE_PER_REBIRTH = 3;
+
+  Config.REBIRTH_VALUE_BONUS = 0.25;
+  Config.REBIRTH_BASE_COST = 1500;
+  Config.REBIRTH_COST_STEP = 1500;
+
+  Config.BASE_WALK_SPEED = 16;
+  Config.SHOP_SPEED_PER_LEVEL = 2;
+  Config.SHOP_VALUE_PER_LEVEL = 0.05;
+  Config.SHOP_LUCK_PER_LEVEL = 0.10;
+  Config.SHOP_REACH_PER_LEVEL = 3;
+  Config.SHOP_REBIRTH_BONUS_PER_LEVEL = 1;
+  Config.AUTO_MINE_BASE_INTERVAL = 3;
+  Config.AUTO_MINE_INTERVAL_STEP = 1;
+  Config.MINE_COOLDOWN_MIN = 0.15;
+  Config.SHOP_MINE_COOLDOWN_PER_LEVEL = 0.03;
+  Config.SHOP_OFFLINE_PER_LEVEL = 0.20;
+
+  Config.MINE_FIRST_VISIT_REWARDS = {
+    Deep: 500,
+    Lava: 3000,
+    Frost: 12000,
+  };
+
+  Config.MINE_TREASURES = {
+    Deep: { Id: "Deep", Name: "심층 보물상자", Reward: 800 },
+    Lava: { Id: "Lava", Name: "용암 보물상자", Reward: 5000 },
+    Frost: { Id: "Frost", Name: "빙하 보물상자", Reward: 20000 },
+  };
+
+  Config.MINE_GOAL_AREAS = [
+    { Id: "Deep", Title: "심층 광산", Required: 1 },
+    { Id: "Lava", Title: "용암 광산", Required: 3 },
+    { Id: "Frost", Title: "빙하 광산", Required: 5 },
+  ];
+  Config.MINE_GOALS = {
+    Deep: [{ Id: "DeepRuby", Text: "루비 5개 캐기", OreId: "Ruby", Count: 5, Reward: 3000 }],
+    Lava: [{ Id: "LavaPrism", Text: "프리즘 3개 캐기", OreId: "Prism", Count: 3, Reward: 10000 }],
+    Frost: [{ Id: "FrostStar", Text: "별빛석 2개 캐기", OreId: "StarStone", Count: 2, Reward: 30000 }],
+  };
+
+  Config.ORES = [
+    { Id: "Stone", Name: "돌", Value: 2, Health: 3, Chance: 62, Depth: 0, DiscoverReward: 10, Color: "#69707a", Material: "Slate" },
+    { Id: "Copper", Name: "구리", Value: 8, Health: 5, Chance: 22, Depth: 0, DiscoverReward: 25, Color: "#be7044", Material: "Metal" },
+    { Id: "Iron", Name: "철", Value: 18, Health: 8, Chance: 11, Depth: 1, DiscoverReward: 60, Color: "#9ba5b1", Material: "Metal" },
+    { Id: "Gold", Name: "금", Value: 55, Health: 12, Chance: 4, Depth: 2, DiscoverReward: 150, Color: "#ffc436", Material: "Metal" },
+    { Id: "Crystal", Name: "수정", Value: 160, Health: 18, Chance: 1, Depth: 3, DiscoverReward: 400, Color: "#5ddcff", Material: "Neon" },
+    { Id: "Obsidian", Name: "흑요석", Value: 420, Health: 24, Chance: 20, Depth: 4, DiscoverReward: 300, Color: "#7855a5", Material: "Slate" },
+    { Id: "Ruby", Name: "루비", Value: 900, Health: 32, Chance: 12, Depth: 5, DiscoverReward: 600, Color: "#e13755", Material: "Neon" },
+    { Id: "Diamond", Name: "다이아", Value: 2000, Health: 46, Chance: 6, Depth: 6, DiscoverReward: 1500, Color: "#96ebff", Material: "Neon" },
+    { Id: "Magma", Name: "용암석", Value: 3000, Health: 40, Chance: 30, Depth: 7, DiscoverReward: 1500, Color: "#ff7846", Material: "Neon" },
+    { Id: "Prism", Name: "프리즘", Value: 7000, Health: 55, Chance: 10, Depth: 8, DiscoverReward: 3000, Color: "#befff0", Material: "Neon" },
+    { Id: "Sapphire", Name: "사파이어", Value: 16000, Health: 70, Chance: 25, Depth: 9, DiscoverReward: 5000, Color: "#508cff", Material: "Neon" },
+    { Id: "StarStone", Name: "별빛석", Value: 40000, Health: 90, Chance: 6, Depth: 9, DiscoverReward: 8000, Color: "#fff5be", Material: "Neon" },
+  ];
+
+  Config.TUTORIAL_STEPS = [
+    { Id: "Mine", Text: "빛 기둥을 따라가 광물을 3개 캐세요", Hint: "빛 기둥을 따라가 광물을 채굴하세요" },
+    { Id: "Sell", Text: "판매소에서 광물 팔기", Hint: "초록색 판매소 발판을 이용하세요" },
+    { Id: "Pickaxe", Text: "곡괭이 강화하기", Hint: "노란색 곡괭이 강화 발판을 이용하세요" },
+    { Id: "Bag", Text: "가방 강화하기", Hint: "파란색 가방 강화 발판을 이용하세요" },
+    { Id: "Rebirth", Text: "환생하기", Hint: "보라색 환생 발판에서 길게 누르세요" },
+  ];
+
+  Config.QUESTS = [
+    { Id: "Mine", Target: "MineBeacon", Text: "광물 3개 캐기", Hint: "빛 기둥을 따라가 광물을 채굴하세요", Count: 3, Reward: 60 },
+    { Id: "Sell", Target: "SellPad", Text: "판매소에서 광물 팔기", Hint: "초록색 판매소 발판을 이용하세요", Count: 1, Reward: 100 },
+    { Id: "Pickaxe", Target: "PickaxePad", Text: "곡괭이 강화하기", Hint: "노란색 곡괭이 강화 발판을 이용하세요", Count: 1, Reward: 200 },
+    { Id: "Bag", Target: "BagPad", Text: "가방 강화하기", Hint: "파란색 가방 강화 발판을 이용하세요", Count: 1, Reward: 300 },
+    { Id: "Rebirth", Target: "RebirthPad", Text: "환생하기", Hint: "보라색 환생 발판에서 길게 누르세요", Count: 1, Reward: 2000 },
+  ];
+
+  Config.REPEAT_QUESTS = [
+    { Id: "Mine", Target: "MineBeacon", Text: "광물 10개 캐기", Hint: "빛 기둥을 따라가 광물을 채굴하세요", Count: 10, Reward: 120 },
+    { Id: "Sell", Target: "SellPad", Text: "광물 10개 판매하기", Hint: "초록색 판매소 발판을 이용하세요", Count: 10, Reward: 160 },
+    { Id: "Mine", Target: "MineBeacon", Text: "광물 20개 캐기", Hint: "빛 기둥을 따라가 광물을 채굴하세요", Count: 20, Reward: 260 },
+    { Id: "Sell", Target: "SellPad", Text: "광물 20개 판매하기", Hint: "초록색 판매소 발판을 이용하세요", Count: 20, Reward: 340 },
+    { Id: "Pickaxe", Target: "PickaxePad", Text: "곡괭이 또는 가방 강화하기", Hint: "노란색 곡괭이 강화 발판이나 퀵 버튼을 이용하세요", AlsoIds: { Bag: true }, Count: 1, Reward: 450 },
+    { Id: "Rebirth", Target: "RebirthPad", Text: "환생하기", Hint: "보라색 환생 발판에서 길게 누르세요", Count: 1, Reward: 800 },
+  ];
+
+  Config.REBIRTH_SHOP = [
+    { Id: "Speed", Name: "이동 속도", MaxLevel: 5, BaseCost: 1, CostStep: 1 },
+    { Id: "Value", Name: "광물 가치", MaxLevel: 5, BaseCost: 1, CostStep: 1 },
+    { Id: "Luck", Name: "행운", MaxLevel: 5, BaseCost: 2, CostStep: 1 },
+    { Id: "AutoSell", Name: "자동 판매", MaxLevel: 1, BaseCost: 5, CostStep: 0 },
+    { Id: "AutoMine", Name: "자동 채굴", MaxLevel: 3, BaseCost: 8, CostStep: 6 },
+    { Id: "Reach", Name: "채굴 거리", MaxLevel: 5, BaseCost: 3, CostStep: 2 },
+    { Id: "RebirthGain", Name: "환생 보상", MaxLevel: 5, BaseCost: 4, CostStep: 3 },
+    { Id: "MiningSpeed", Name: "곡괭이 속도", MaxLevel: 5, BaseCost: 2, CostStep: 2 },
+    { Id: "OfflineGain", Name: "오프라인", MaxLevel: 5, BaseCost: 2, CostStep: 1 },
+  ];
+
+  Config.ACHIEVEMENTS = [
+    { Id: "FirstMine", Name: "첫 채굴", Text: "광물 1개 캐기", Stat: "Mined", Goal: 1, Reward: 20 },
+    { Id: "Sell10", Name: "판매 시작", Text: "광물 10개 판매하기", Stat: "Sold", Goal: 10, Reward: 80 },
+    { Id: "Mine100", Name: "베테랑 광부", Text: "광물 100개 캐기", Stat: "Mined", Goal: 100, Reward: 300 },
+    { Id: "PickaxeMax", Name: "곡괭이 장인", Text: "곡괭이 최고 강화", Stat: "Power", Goal: 8, Reward: 400 },
+    { Id: "BagMax", Name: "가방 장인", Text: "가방 최고 강화", Stat: "BagCapacity", Goal: 200, Reward: 400 },
+    { Id: "Rebirth1", Name: "첫 환생", Text: "환생 1회 하기", Stat: "Rebirths", Goal: 1, Reward: 200 },
+    { Id: "Shop1", Name: "상점 단골", Text: "환생 상점에서 혜택 구매하기", Stat: "ShopLevels", Goal: 1, Reward: 100 },
+    { Id: "Sell100", Name: "판매 달인", Text: "광물 100개 판매하기", Stat: "Sold", Goal: 100, Reward: 600 },
+    { Id: "Rebirth3", Name: "환생 베테랑", Text: "환생 3회 하기", Stat: "Rebirths", Goal: 3, Reward: 1000 },
+    { Id: "AllOres", Name: "광물 박사", Text: "광물 12종 모두 발견하기", Stat: "Discoveries", Goal: 12, Reward: 3000 },
+    { Id: "Explorer", Name: "숨은 보물 탐험가", Text: "숨은 보물상자 3개 모두 열기", Stat: "Treasures", Goal: 3, Reward: 3000 },
+  ];
+
+  Config.DAILY_REWARD = 100;
+  Config.DAILY_STREAK_BONUS = 50;
+  Config.DAILY_STREAK_CAP = 7;
+  Config.DAILY_REBIRTH_BONUS = 100;
+  Config.DAILY_DAY_OFFSET = 9 * 60 * 60;
+
+  Config.DAILY_GOALS = [
+    { Id: "DailyMine", Action: "Mine", Text: "광물 15개 캐기", Count: 15, Reward: 200 },
+    { Id: "DailySell", Action: "Sell", Text: "광물 10개 판매하기", Count: 10, Reward: 200 },
+    { Id: "DailyUpgrade", Action: "Pickaxe", AlsoIds: { Bag: true }, Text: "곡괭이 또는 가방 1회 강화", Count: 1, Reward: 100 },
+  ];
+
+  Config.PICKAXE_UPGRADES = [
+    { Power: 2, Cost: 50 },
+    { Power: 3, Cost: 150 },
+    { Power: 5, Cost: 400 },
+    { Power: 8, Cost: 1000 },
+  ];
+
+  Config.BAG_UPGRADES = [
+    { Capacity: 50, Cost: 100 },
+    { Capacity: 80, Cost: 400 },
+    { Capacity: 120, Cost: 1200 },
+    { Capacity: 200, Cost: 3500 },
+  ];
+
+  Config.MINES = {
+    Mine: {
+      Id: "Mine",
+      Title: "일반 광산",
+      Subtitle: "DEEP MINE · 광물을 캐고, 팔고, 환생하세요!",
+      Required: 0,
+      EnterMessage: "일반 광산에 들어왔습니다.",
+      Rows: 8,
+      Cols: 7,
+      TierForRow: (row) => Math.floor(row / 2),
+      MinDepth: 0,
+      BiasOres: null,
+      Background: "linear-gradient(180deg, #1a1d24 0%, #232831 55%, #2b2f38 100%)",
+      Accent: "#ffd28a",
+      Wall: "#30353f",
+      Lamp: "#ffe2aa",
+      HasTreasure: false,
+    },
+    Deep: {
+      Id: "Deep",
+      Title: "심층 광산",
+      Subtitle: "깊은 곳일수록 귀한 광물이 나옵니다",
+      Required: 1,
+      EnterMessage: "심층 광산에 들어왔습니다. 깊은 곳일수록 귀한 광물이 나옵니다.",
+      Rows: 6,
+      Cols: 5,
+      TierForRow: (row) => 4 + Math.floor(row / 2),
+      MinDepth: 4,
+      BiasOres: { Obsidian: true, Ruby: true },
+      Background: "linear-gradient(180deg, #141723 0%, #1c2233 55%, #242c40 100%)",
+      Accent: "#8cc8ff",
+      Wall: "#222636",
+      Lamp: "#8cbeff",
+      HasTreasure: true,
+    },
+    Lava: {
+      Id: "Lava",
+      Title: "용암 광산",
+      Subtitle: "뜨거운 광물이 기다립니다",
+      Required: 3,
+      EnterMessage: "용암 광산에 들어왔습니다. 뜨거운 광물이 기다립니다.",
+      Rows: 4,
+      Cols: 5,
+      TierForRow: (row) => 7 + Math.floor(row / 2),
+      MinDepth: 7,
+      BiasOres: { Magma: true, Prism: true },
+      Background: "linear-gradient(180deg, #1d1210 0%, #2a1916 55%, #3a2420 100%)",
+      Accent: "#ff9c66",
+      Wall: "#3a2824",
+      Lamp: "#ff965a",
+      HasTreasure: true,
+    },
+    Frost: {
+      Id: "Frost",
+      Title: "빙하 광산",
+      Subtitle: "차가운 별빛 광물이 기다립니다",
+      Required: 5,
+      EnterMessage: "빙하 광산에 들어왔습니다. 차가운 별빛 광물이 기다립니다.",
+      Rows: 4,
+      Cols: 5,
+      TierForRow: () => 9,
+      MinDepth: 9,
+      BiasOres: { Sapphire: true, StarStone: true },
+      Background: "linear-gradient(180deg, #17202c 0%, #202a3a 55%, #2c3a50 100%)",
+      Accent: "#aee1ff",
+      Wall: "#2e3a4e",
+      Lamp: "#aadcff",
+      HasTreasure: true,
+    },
+  };
+
+  Config.defaultRebirthShop = function () {
+    const levels = {};
+    for (const item of Config.REBIRTH_SHOP) levels[item.Id] = 0;
+    return levels;
+  };
+
+  Config.defaultStats = function () {
+    return { Mined: 0, Sold: 0 };
+  };
+
+  Config.defaultData = function () {
+    return {
+      Version: Config.DATA_VERSION,
+      Coins: 0,
+      PickaxePower: 1,
+      BagCapacity: 30,
+      Ores: {},
+      Rebirths: 0,
+      RebirthCoins: 0,
+      RebirthShop: Config.defaultRebirthShop(),
+      Stats: Config.defaultStats(),
+      Achievements: {},
+      Discoveries: {},
+      LastDaily: 0,
+      DailyStreak: 0,
+      QuestStep: 1,
+      QuestProgress: 0,
+      RepeatStep: 1,
+      RepeatProgress: 0,
+      LastSeen: 0,
+      SoundMuted: false,
+      EffectsReduced: false,
+      VisitedMines: {},
+      TutorialStep: 0,
+      FoundTreasures: {},
+      MineGoals: {},
+      DailyGoalDay: 0,
+      DailyGoals: {},
+    };
+  };
+
+  Config.oreById = function (id) {
+    for (const ore of Config.ORES) if (ore.Id === id) return ore;
+    return null;
+  };
+
+  Config.stackValue = function (ore, count, mult) {
+    return Math.floor(ore.Value * count * mult + 0.5);
+  };
+
+  Config.maxPickaxePower = function () {
+    let best = 1;
+    for (const upgrade of Config.PICKAXE_UPGRADES) if (upgrade.Power > best) best = upgrade.Power;
+    return best;
+  };
+
+  Config.rebirthCost = function (rebirths) {
+    return Config.REBIRTH_BASE_COST + Config.REBIRTH_COST_STEP * rebirths;
+  };
+
+  Config.shopItemById = function (id) {
+    for (const item of Config.REBIRTH_SHOP) if (item.Id === id) return item;
+    return null;
+  };
+
+  Config.shopCost = function (item, level) {
+    return item.BaseCost + item.CostStep * level;
+  };
+
+  Config.shopEffectText = function (id, level) {
+    switch (id) {
+      case "Speed": return "걷는 속도 +" + Config.SHOP_SPEED_PER_LEVEL * level;
+      case "Value": return "광물 가치 +" + Math.floor(Config.SHOP_VALUE_PER_LEVEL * 100 * level + 0.5) + "%";
+      case "Luck": return "추가 광물 확률 " + Math.floor(Config.SHOP_LUCK_PER_LEVEL * 100 * level + 0.5) + "%";
+      case "AutoSell": return "가방이 가득 차면 자동 판매";
+      case "AutoMine": return Config.autoMineInterval(level) + "초마다 주변 광물을 자동으로 캡니다";
+      case "Reach": return "채굴 거리 +" + Config.SHOP_REACH_PER_LEVEL * level;
+      case "RebirthGain": return "환생 코인 +" + Config.SHOP_REBIRTH_BONUS_PER_LEVEL * level + "개";
+      case "MiningSpeed": return "채굴 간격 " + Config.mineCooldown(level).toFixed(2) + "초";
+      case "OfflineGain": return "오프라인 보상 +" + Math.floor(Config.SHOP_OFFLINE_PER_LEVEL * 100 * level + 0.5) + "%";
+    }
+    return "";
+  };
+
+  Config.mineCooldown = function (level) {
+    level = Number(level);
+    if (!Number.isFinite(level)) level = 0;
+    level = Math.max(0, Math.floor(level));
+    return Math.max(Config.MINE_COOLDOWN_MIN, Config.MINE_COOLDOWN - Config.SHOP_MINE_COOLDOWN_PER_LEVEL * level);
+  };
+
+  Config.luckChance = function (level) {
+    return Config.SHOP_LUCK_PER_LEVEL * level;
+  };
+
+  Config.autoMineInterval = function (level) {
+    level = Math.max(1, Math.floor(Number(level) || 1));
+    return Math.max(1, Config.AUTO_MINE_BASE_INTERVAL - Config.AUTO_MINE_INTERVAL_STEP * (level - 1));
+  };
+
+  Config.offlineReward = function (elapsedSeconds, rebirths, shopLevel) {
+    let seconds = Number(elapsedSeconds) || 0;
+    if (!Number.isFinite(seconds)) seconds = 0;
+    seconds = Math.min(Config.OFFLINE_MAX_SECONDS, Math.max(0, seconds));
+    if (seconds < Config.OFFLINE_MIN_SECONDS) return { coins: 0, seconds: 0 };
+    const reb = Math.max(0, Math.floor(Number(rebirths) || 0));
+    const perMinute = Config.OFFLINE_BASE_PER_MINUTE + Config.OFFLINE_PER_REBIRTH * reb;
+    const sl = Math.max(0, Math.floor(Number(shopLevel) || 0));
+    const bonus = 1 + Config.SHOP_OFFLINE_PER_LEVEL * sl;
+    const coins = Math.floor(Math.floor(seconds / 60) * perMinute * bonus + 0.5);
+    return { coins: Number.isFinite(coins) ? coins : 0, seconds };
+  };
+
+  Config.dailyReward = function (streak, rebirths) {
+    const days = Math.min(Config.DAILY_STREAK_CAP, Math.max(1, Math.floor(Number(streak) || 1)));
+    return Config.DAILY_REWARD + Config.DAILY_STREAK_BONUS * (days - 1) + Config.DAILY_REBIRTH_BONUS * Math.max(0, Math.floor(Number(rebirths) || 0));
+  };
+
+  Config.achievementProgress = function (d, achievement) {
+    const stat = achievement.Stat;
+    if (stat === "Mined" || stat === "Sold") return (d.Stats && d.Stats[stat]) || 0;
+    if (stat === "Power") return d.PickaxePower || 0;
+    if (stat === "BagCapacity") return d.BagCapacity || 0;
+    if (stat === "Rebirths") return d.Rebirths || 0;
+    if (stat === "ShopLevels") {
+      let total = 0;
+      for (const item of Config.REBIRTH_SHOP) total += Number(d.RebirthShop && d.RebirthShop[item.Id]) || 0;
+      return total;
+    }
+    if (stat === "Discoveries") {
+      let count = 0;
+      for (const ore of Config.ORES) if (d.Discoveries && d.Discoveries[ore.Id]) count += 1;
+      return count;
+    }
+    if (stat === "Treasures") {
+      let count = 0;
+      for (const areaId of Object.keys(Config.MINE_TREASURES)) if (d.FoundTreasures && d.FoundTreasures[areaId]) count += 1;
+      return count;
+    }
+    return 0;
+  };
+
+  Config.dayNumber = function (timestamp) {
+    return Math.floor((timestamp + Config.DAILY_DAY_OFFSET) / 86400);
+  };
+
+  root.DeepMineConfig = Config;
+  if (typeof module !== "undefined" && module.exports) module.exports = Config;
+})(typeof globalThis !== "undefined" ? globalThis : this);

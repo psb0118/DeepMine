@@ -248,6 +248,8 @@ Deep Mine Roblox 시뮬레이터 게임에 환생 상점 혜택 2개 (곡괭이 
 - `CHECKLIST.md`
 - `PLAYTEST.md`
 - `DeepMine_Change_Report.md` (본 파일)
+- `index.html`, `web/config.js`, `web/core.js`, `web/ui.js`, `web/style.css` (GitHub Pages 웹 미리보기)
+- `tests/web_test.js` (웹 미리보기 테스트 262개)
 
 ### 8. 기존 프로젝트와의 호환성
 
@@ -273,6 +275,19 @@ Deep Mine Roblox 시뮬레이터 게임에 환생 상점 혜택 2개 (곡괭이 
 5. 새 상점 행 글자 폭 및 레이아웃 확인
 6. 경제 밸런스 실측 (PLAYTEST.md 기준)
 7. BindToClose 실제 동작 검증
+
+---
+
+## 6. 웹 미리보기 (GitHub Pages)
+
+Roblox Studio를 실행할 수 없을 때 브라우저에서 미리 볼 수 있도록 저장소 루트에 정적 웹 버전을 추가했습니다. GitHub Pages는 이미 `main` 브랜치 `/` 경로로 켜져 있어서, 루트 `index.html`을 푸시하면 https://psb0118.github.io/DeepMine/ 에서 바로 열린다. 별도 빌드나 서버는 필요 없다.
+
+- `web/config.js`: `src/GameConfig.lua`의 광물 12종, 확률·가치·체력, 강화, 환생, 상점 9개, 업적 11개, 일일 목표 3개, 퀘스트·반복 퀘스트, 팁, 광산 4곳 설정을 그대로 옮겼다.
+- `web/core.js`: `Main.lua`와 `DataService.lua`의 규칙(정제, 광물 선택, 판매, 강화, 환생, 상점, 일일 보상, 퀘스트, 일일 목표, 광산 목표, 업적, 알림 순서, 첫 방문 보상, 보물상자, 오프라인 보상, 튜토리얼)을 순수 로직으로 옮겼다.
+- `web/ui.js`, `web/style.css`, `index.html`: `Client.lua`의 HUD 배치·크기·색·문구, 팝업 6개, 가방 접기, 토스트, 튜토리얼, 빛 기둥 안내를 재현했다. 광산은 광석 격자로 표현하고 클릭·길게 누르기로 채굴한다. 사운드는 WebAudio로 합성하며 소리 끄기와 효과 줄이기를 지원한다.
+- 저장: 브라우저 `localStorage` 키 `DeepMine_WebPreview_V1`을 쓰고, 5분~4시간 오프라인 보상과 8초 광물 재생을 웹에서도 적용한다.
+- 확인: `node tests/web_test.js`로 262개 통과. 브라우저에서 로비, 일반 광산 진입, 광물 3회 타격·파괴·재생 대기, 판매, 잠긴 퀵 버튼 안내, 상점·도감·설정 패널, 일일 보상, 튜토리얼 건너뛰기, 새로고침 저장 복원을 직접 확인했다.
+- 한계: 실제 Roblox 3D 월드·서버·DataStore·리더보드·다른 플레이어는 웹에 없다. 웹 미리보기는 Roblox Studio와 실기기 확인을 대신하지 않는다.
 
 ---
 

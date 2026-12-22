@@ -1,0 +1,755 @@
+/* Deep Mine web preview game logic.
+ * This mirrors the server rules in src/Main.lua and src/DataService.lua so
+ * the browser preview behaves like the Roblox game (same prices, rewards,
+ * quests, goals, shop effects and save fields).
+ */
+(function (root) {
+  "use strict";
+
+  const Config = root.DeepMineConfig || (typeof require !== "undefined" ? require("./config.js") : null);
+
+  function clamp(value, lo, hi) {
+    return Math.min(hi, Math.max(lo, value));
+  }
+
+  function num(value, fallback) {
+    const n = Number(value);
+    return Number.isFinite(n) ? n : fallback;
+  }
+
+  // DataService.lua sanitize: fill missing fields with defaults and clamp bad values.
+  function sanitize(raw, config) {
+    config = config || Config;
+    const d = config.defaultData();
+    if (!raw || typeof raw !== "object") return d;
+    d.Version = config.DATA_VERSION;
+    d.Coins = Math.max(0, Math.floor(num(raw.Coins, 0)));
+    d.PickaxePower = clamp(Math.floor(num(raw.PickaxePower, 1)), 1, 100);
+    d.BagCapacity = clamp(Math.floor(num(raw.BagCapacity, d.BagCapacity)), 10, 100000);
+    d.Rebirths = Math.max(0, Math.floor(num(raw.Rebirths, 0)));
+    d.RebirthCoins = Math.max(0, Math.floor(num(raw.RebirthCoins, 0)));
+    if (raw.RebirthShop && typeof raw.RebirthShop === "object") {
+      for (const item of config.REBIRTH_SHOP) {
+        const level = Math.floor(num(raw.RebirthShop[item.Id], 0));
+        d.RebirthShop[item.Id] = clamp(level, 0, item.MaxLevel);
+      }
+    }
+    const rawStats = raw.Stats && typeof raw.Stats === "object" ? raw.Stats : {};
+    d.Stats.Mined = clamp(Math.floor(num(rawStats.Mined, 0)), 0, 1000000000);
+    d.Stats.Sold = clamp(Math.floor(num(rawStats.Sold, 0)), 0, 1000000000);
+    if (raw.Achievements && typeof raw.Achievements === "object") {
+      for (const achievement of config.ACHIEVEMENTS) {
+        if (raw.Achievements[achievement.Id]) d.Achievements[achievement.Id] = true;
+      }
+    }
+    if (raw.Discoveries && typeof raw.Discoveries === "object") {
+      for (const ore of config.ORES) {
+        if (raw.Discoveries[ore.Id]) d.Discoveries[ore.Id] = true;
+      }
+    }
+    d.LastDaily = Math.max(0, Math.floor(num(raw.LastDaily, 0)));
+    d.DailyStreak = clamp(Math.floor(num(raw.DailyStreak, 0)), 0, 1000000);
+    d.LastSeen = Math.max(0, Math.floor(num(raw.LastSeen, 0)));
+    d.TutorialStep = clamp(Math.floor(num(raw.TutorialStep, 0)), -1, config.TUTORIAL_STEPS.length);
+    d.SoundMuted = raw.SoundMuted === true;
+    d.EffectsReduced = raw.EffectsReduced === true;
+    if (raw.VisitedMines && typeof raw.VisitedMines === "object") {
+      for (const areaId of Object.keys(config.MINE_FIRST_VISIT_REWARDS)) {
+        if (raw.VisitedMines[areaId]) d.VisitedMines[areaId] = true;
+      }
+    }
+    if (raw.FoundTreasures && typeof raw.FoundTreasures === "object") {
+      for (const areaId of Object.keys(config.MINE_TREASURES)) {
+        if (raw.FoundTreasures[areaId]) d.FoundTreasures[areaId] = true;
+      }
+    }
+    if (raw.MineGoals && typeof raw.MineGoals === "object") {
+      for (const areaId of Object.keys(config.MINE_GOALS)) {
+        for (const goal of config.MINE_GOALS[areaId]) {
+          let n = Math.floor(num(raw.MineGoals[goal.Id], 0));
+          n = clamp(n, 0, goal.Count);
+          if (n > 0) d.MineGoals[goal.Id] = n;
+        }
+      }
+    }
+    d.DailyGoalDay = Math.max(0, Math.floor(num(raw.DailyGoalDay, 0)));
+    if (raw.DailyGoals && typeof raw.DailyGoals === "object") {
+      for (const goal of config.DAILY_GOALS) {
+        let n = Math.floor(num(raw.DailyGoals[goal.Id], 0));
+        n = clamp(n, 0, goal.Count);
+        if (n > 0) d.DailyGoals[goal.Id] = n;
+      }
+    }
+    const maxStep = config.QUESTS.length + 1;
+    d.QuestStep = clamp(Math.floor(num(raw.QuestStep, 1)), 1, maxStep);
+    const quest = config.QUESTS[d.QuestStep - 1];
+    if (quest) d.QuestProgress = clamp(Math.floor(num(raw.QuestProgress, 0)), 0, quest.Count - 1);
+    else d.QuestProgress = 0;
+    const maxRepeat = Math.max(config.REPEAT_QUESTS.length, 1);
+    d.RepeatStep = clamp(Math.floor(num(raw.RepeatStep, 1)), 1, maxRepeat);
+    const repeatQuest = config.REPEAT_QUESTS[d.RepeatStep - 1];
+    if (repeatQuest) d.RepeatProgress = clamp(Math.floor(num(raw.RepeatProgress, 0)), 0, repeatQuest.Count - 1);
+    else d.RepeatProgress = 0;
+    if (raw.Ores && typeof raw.Ores === "object") {
+      for (const id of Object.keys(raw.Ores)) {
+        const amount = raw.Ores[id];
+        if (typeof amount === "number" && config.oreById(id)) {
+          const n = clamp(Math.floor(amount), 0, 100000000);
+          if (n > 0) d.Ores[id] = n;
+        }
+      }
+    }
+    return d;
+  }
+
+  function chooseOre(config, rng, minDepth, maxDepth, biasOres) {
+    const pool = [];
+    const chances = [];
+    let total = 0;
+    for (const ore of config.ORES) {
+      if (ore.Depth >= minDepth && ore.Depth <= maxDepth) {
+        pool.push(ore);
+        let chance = ore.Chance;
+        if (biasOres && biasOres[ore.Id]) chance = chance * 2;
+        chances.push(chance);
+        total += chance;
+      }
+    }
+    if (total <= 0) return config.ORES[0];
+    const roll = rng() * total;
+    let sum = 0;
+    for (let i = 0; i < pool.length; i++) {
+      sum += chances[i];
+      if (roll <= sum) return pool[i];
+    }
+    return pool[0];
+  }
+
+  function createWorld(config, rng) {
+    const world = {};
+    for (const mineId of Object.keys(config.MINES)) {
+      const def = config.MINES[mineId];
+      const blocks = [];
+      for (let row = 0; row < def.Rows; row++) {
+        const tier = def.TierForRow(row);
+        for (let col = 0; col < def.Cols; col++) {
+          const ore = chooseOre(config, rng, def.MinDepth, tier, def.BiasOres);
+          blocks.push({
+            index: blocks.length,
+            mineId,
+            row,
+            col,
+            oreId: ore.Id,
+            health: ore.Health,
+            maxHealth: ore.Health,
+            alive: true,
+            damaged: false,
+            respawnAt: 0,
+          });
+        }
+      }
+      world[mineId] = blocks;
+    }
+    return world;
+  }
+
+  function formatDuration(seconds) {
+    const minutes = Math.max(1, Math.floor(seconds / 60));
+    if (minutes >= 60) {
+      const hours = Math.floor(minutes / 60);
+      const rest = minutes % 60;
+      if (rest > 0) return hours + "시간 " + rest + "분";
+      return hours + "시간";
+    }
+    return minutes + "분";
+  }
+
+  function createGame(options) {
+    options = options || {};
+    const config = options.config || Config;
+    const hooks = options.hooks || {};
+    const nowSec = options.now || function () { return Date.now() / 1000; };
+    const rng = options.rng || Math.random;
+    const schedule = options.schedule || function (fn, ms) { return setTimeout(fn, ms); };
+
+    const data = sanitize(options.data, config);
+    // Main.lua onPlayer: keep tutorial text in step with quest progress.
+    if (data.TutorialStep !== -1) {
+      if (data.QuestStep > config.QUESTS.length) data.TutorialStep = -1;
+      else data.TutorialStep = clamp(data.QuestStep - 1, 0, config.TUTORIAL_STEPS.length);
+    }
+
+    const world = options.world || createWorld(config, rng);
+    const runtime = {
+      inMine: null,
+      lastMine: -Infinity,
+      stationUsed: { Sell: false, Pickaxe: false, Bag: false },
+      autoTimer: 3,
+    };
+
+    function notify(msg) {
+      if (msg && hooks.onNotify) hooks.onNotify(msg);
+    }
+
+    function countOres() {
+      let n = 0;
+      for (const id of Object.keys(data.Ores)) n += data.Ores[id];
+      return n;
+    }
+
+    function valueMultiplier() {
+      return 1 + config.REBIRTH_VALUE_BONUS * data.Rebirths + config.SHOP_VALUE_PER_LEVEL * data.RebirthShop.Value;
+    }
+
+    function sellTotal() {
+      const mult = valueMultiplier();
+      let total = 0;
+      for (const ore of config.ORES) {
+        const n = data.Ores[ore.Id];
+        if (n && n > 0) total += config.stackValue(ore, n, mult);
+      }
+      return total;
+    }
+
+    function oreSummary() {
+      const parts = [];
+      for (const ore of config.ORES) {
+        const n = data.Ores[ore.Id];
+        if (n && n > 0) parts.push(ore.Name + " " + n);
+      }
+      return parts.join(" · ");
+    }
+
+    function miningReach() {
+      return config.MAX_MINE_DISTANCE + config.SHOP_REACH_PER_LEVEL * data.RebirthShop.Reach;
+    }
+
+    function refreshDailyGoals() {
+      const today = config.dayNumber(Math.floor(nowSec()));
+      if (!data.DailyGoals || typeof data.DailyGoals !== "object") data.DailyGoals = {};
+      if (data.DailyGoalDay !== today) {
+        data.DailyGoalDay = today;
+        data.DailyGoals = {};
+        return true;
+      }
+      return false;
+    }
+
+    function questInfo() {
+      const quest = config.QUESTS[data.QuestStep - 1];
+      if (quest) {
+        return {
+          Id: quest.Id,
+          Target: quest.Target,
+          Step: data.QuestStep,
+          Total: config.QUESTS.length,
+          Label: "목표 " + data.QuestStep + " / " + config.QUESTS.length,
+          Text: quest.Text,
+          Hint: quest.Hint,
+          Progress: data.QuestProgress,
+          Count: quest.Count,
+          Reward: quest.Reward,
+        };
+      }
+      const repeatQuest = config.REPEAT_QUESTS[data.RepeatStep - 1];
+      if (!repeatQuest) return null;
+      return {
+        Id: repeatQuest.Id,
+        Target: repeatQuest.Target,
+        Step: data.RepeatStep,
+        Total: config.REPEAT_QUESTS.length,
+        Repeat: true,
+        Label: "반복 목표 " + data.RepeatStep + " / " + config.REPEAT_QUESTS.length,
+        Text: repeatQuest.Text,
+        Hint: repeatQuest.Hint,
+        Progress: data.RepeatProgress,
+        Count: repeatQuest.Count,
+        Reward: repeatQuest.Reward,
+      };
+    }
+
+    function getState() {
+      refreshDailyGoals();
+      return {
+        Coins: data.Coins,
+        Power: data.PickaxePower,
+        Capacity: data.BagCapacity,
+        Used: countOres(),
+        Ores: data.Ores,
+        Rebirths: data.Rebirths,
+        RebirthCoins: data.RebirthCoins,
+        Shop: data.RebirthShop,
+        Stats: data.Stats,
+        Achievements: data.Achievements,
+        Discoveries: data.Discoveries,
+        Stations: {
+          Sell: runtime.stationUsed.Sell === true,
+          Pickaxe: runtime.stationUsed.Pickaxe === true,
+          Bag: runtime.stationUsed.Bag === true,
+        },
+        Multiplier: valueMultiplier(),
+        SellTotal: sellTotal(),
+        Quest: questInfo(),
+        Settings: {
+          SoundMuted: data.SoundMuted === true,
+          EffectsReduced: data.EffectsReduced === true,
+        },
+        TutorialStep: data.TutorialStep || 0,
+        FoundTreasures: data.FoundTreasures || {},
+        MineGoals: data.MineGoals || {},
+        DailyGoalDay: data.DailyGoalDay || 0,
+        DailyGoals: data.DailyGoals || {},
+      };
+    }
+
+    function questMatches(quest, questId) {
+      if (quest.Id === questId) return true;
+      return quest.AlsoIds != null && quest.AlsoIds[questId] === true;
+    }
+
+    function advanceQuest(questId, amount) {
+      if (!questId) return null;
+      const step = Math.max(1, Math.floor(amount || 1));
+      const quest = config.QUESTS[data.QuestStep - 1];
+      if (quest) {
+        if (!questMatches(quest, questId)) return null;
+        data.QuestProgress += step;
+        if (data.QuestProgress < quest.Count) return null;
+        data.QuestProgress = 0;
+        data.QuestStep += 1;
+        data.Coins += quest.Reward;
+        if (data.TutorialStep !== -1) {
+          if (data.QuestStep > config.QUESTS.length) data.TutorialStep = -1;
+          else data.TutorialStep = clamp(data.QuestStep - 1, 0, config.TUTORIAL_STEPS.length);
+        }
+        let msg = "목표 완료! " + quest.Text + " (+" + quest.Reward + " 코인)";
+        if (!config.QUESTS[data.QuestStep - 1]) {
+          msg += " 모든 목표 완료!";
+          if (data.TutorialStep !== -1) data.TutorialStep = -1;
+        }
+        return msg;
+      }
+      const repeatQuest = config.REPEAT_QUESTS[data.RepeatStep - 1];
+      if (!repeatQuest || !questMatches(repeatQuest, questId)) return null;
+      data.RepeatProgress += step;
+      if (data.RepeatProgress < repeatQuest.Count) return null;
+      data.RepeatProgress = 0;
+      data.RepeatStep = (data.RepeatStep % config.REPEAT_QUESTS.length) + 1;
+      data.Coins += repeatQuest.Reward;
+      return "반복 목표 완료! " + repeatQuest.Text + " (+" + repeatQuest.Reward + " 코인)";
+    }
+
+    function advanceDailyGoals(actionId, amount) {
+      if (!actionId) return null;
+      refreshDailyGoals();
+      const step = Math.max(1, Math.floor(amount || 1));
+      let messages = null;
+      for (const goal of config.DAILY_GOALS) {
+        const matches = goal.Action === actionId || (goal.AlsoIds != null && goal.AlsoIds[actionId] === true);
+        if (matches) {
+          let progress = clamp(Math.floor(num(data.DailyGoals[goal.Id], 0)), 0, goal.Count);
+          if (progress < goal.Count) {
+            progress = Math.min(goal.Count, progress + step);
+            data.DailyGoals[goal.Id] = progress;
+            if (progress >= goal.Count) {
+              data.Coins += goal.Reward;
+              if (!messages) messages = [];
+              messages.push("일일 목표 완료! " + goal.Text + " (+" + goal.Reward + " 코인)");
+            }
+          }
+        }
+      }
+      return messages;
+    }
+
+    function advanceMineGoal(areaId, oreId, amount) {
+      const goals = config.MINE_GOALS[areaId];
+      if (!goals) return null;
+      const step = Math.max(1, Math.floor(amount || 1));
+      for (const goal of goals) {
+        if (goal.OreId === oreId) {
+          let progress = clamp(Math.floor(num(data.MineGoals[goal.Id], 0)), 0, goal.Count);
+          if (progress < goal.Count) {
+            progress = Math.min(goal.Count, progress + step);
+            data.MineGoals[goal.Id] = progress;
+            if (progress >= goal.Count) {
+              data.Coins += goal.Reward;
+              const info = config.MINE_GOAL_AREAS.find(function (a) { return a.Id === areaId; });
+              const title = info ? info.Title : areaId;
+              return "광산 목표 완료! " + title + ": " + goal.Text + " (+" + goal.Reward + " 코인)";
+            }
+          }
+        }
+      }
+      return null;
+    }
+
+    function checkAchievements() {
+      const messages = [];
+      for (const achievement of config.ACHIEVEMENTS) {
+        if (!data.Achievements[achievement.Id] && config.achievementProgress(data, achievement) >= achievement.Goal) {
+          data.Achievements[achievement.Id] = true;
+          data.Coins += achievement.Reward;
+          messages.push("업적 달성! " + achievement.Name + " (+" + achievement.Reward + " 코인)");
+        }
+      }
+      return messages;
+    }
+
+    function notifyAction(actionMsg, questId, amount) {
+      const lines = [];
+      if (actionMsg) lines.push(actionMsg);
+      const doneMsg = advanceQuest(questId, amount);
+      if (doneMsg) lines.push(doneMsg);
+      const dailyMsgs = advanceDailyGoals(questId, amount);
+      if (dailyMsgs) for (const msg of dailyMsgs) lines.push(msg);
+      for (const msg of checkAchievements()) lines.push(msg);
+      if (lines.length > 0) notify(lines.join("\n"));
+    }
+
+    function sendState() {
+      // The browser UI reads getState() when it renders. This call keeps the
+      // daily goal reset timing the same as the Roblox server sendState().
+      refreshDailyGoals();
+      if (hooks.onChange) hooks.onChange();
+    }
+
+    function autoSellIfFull() {
+      if ((data.RebirthShop.AutoSell || 0) < 1 || countOres() < data.BagCapacity) return false;
+      sellInternal(true);
+      return true;
+    }
+
+    function sellInternal(auto) {
+      const total = sellTotal();
+      if (total <= 0) {
+        if (!auto) notify("판매할 광물이 없습니다.");
+        return false;
+      }
+      const summary = oreSummary();
+      const soldCount = countOres();
+      data.Coins += total;
+      data.Stats.Sold += soldCount;
+      data.Ores = {};
+      const prefix = auto ? "가방이 가득 차서 자동 판매! " : "판매 완료! ";
+      notifyAction(prefix + summary + " → " + total + " 코인", "Sell", soldCount);
+      sendState();
+      return true;
+    }
+
+    function sell(auto) {
+      return sellInternal(auto === true);
+    }
+
+    function upgradePickaxe() {
+      let nextUpgrade = null;
+      for (const u of config.PICKAXE_UPGRADES) {
+        if (u.Power > data.PickaxePower) { nextUpgrade = u; break; }
+      }
+      if (!nextUpgrade) {
+        notify("곡괭이가 이미 최고 단계입니다.");
+        return false;
+      }
+      if (data.Coins < nextUpgrade.Cost) {
+        notify("코인이 부족합니다. 필요 " + nextUpgrade.Cost + " / 보유 " + data.Coins);
+        return false;
+      }
+      data.Coins -= nextUpgrade.Cost;
+      data.PickaxePower = nextUpgrade.Power;
+      notifyAction("곡괭이 강화 완료! 공격력 " + data.PickaxePower, "Pickaxe");
+      sendState();
+      return true;
+    }
+
+    function upgradeBag() {
+      let nextUpgrade = null;
+      for (const u of config.BAG_UPGRADES) {
+        if (u.Capacity > data.BagCapacity) { nextUpgrade = u; break; }
+      }
+      if (!nextUpgrade) {
+        notify("가방이 이미 최고 단계입니다.");
+        return false;
+      }
+      if (data.Coins < nextUpgrade.Cost) {
+        notify("코인이 부족합니다. 필요 " + nextUpgrade.Cost + " / 보유 " + data.Coins);
+        return false;
+      }
+      data.Coins -= nextUpgrade.Cost;
+      data.BagCapacity = nextUpgrade.Capacity;
+      notifyAction("가방 강화 완료! 최대 " + data.BagCapacity + "개", "Bag");
+      sendState();
+      return true;
+    }
+
+    function rebirth() {
+      const maxPower = config.maxPickaxePower();
+      if (data.PickaxePower < maxPower) {
+        notify("환생하려면 곡괭이를 최고 단계(공격력 " + maxPower + ")까지 강화해야 합니다.");
+        return false;
+      }
+      const cost = config.rebirthCost(data.Rebirths);
+      if (data.Coins < cost) {
+        notify("코인이 부족합니다. 필요 " + cost + " / 보유 " + data.Coins);
+        return false;
+      }
+      data.Rebirths += 1;
+      const coinReward = data.Rebirths + config.SHOP_REBIRTH_BONUS_PER_LEVEL * data.RebirthShop.RebirthGain;
+      data.RebirthCoins += coinReward;
+      data.Coins = 0;
+      data.PickaxePower = 1;
+      data.BagCapacity = config.defaultData().BagCapacity;
+      data.Ores = {};
+      const bonus = Math.floor((valueMultiplier() - 1) * 100 + 0.5);
+      notifyAction("환생 완료! " + data.Rebirths + "회차 · 광물 가치 +" + bonus + "% · 환생 코인 +" + coinReward, "Rebirth");
+      sendState();
+      return true;
+    }
+
+    function buyShop(itemId) {
+      if (typeof itemId !== "string") return false;
+      const item = config.shopItemById(itemId);
+      if (!item) return false;
+      if (!data.RebirthShop) data.RebirthShop = config.defaultRebirthShop();
+      let level = Math.max(0, Math.floor(num(data.RebirthShop[item.Id], 0)));
+      if (level >= item.MaxLevel) {
+        notify(item.Name + " 강화가 이미 최고 단계입니다.");
+        return false;
+      }
+      const cost = config.shopCost(item, level);
+      if (data.RebirthCoins < cost) {
+        notify("환생 코인이 부족합니다. 필요 " + cost + " / 보유 " + data.RebirthCoins);
+        return false;
+      }
+      data.RebirthCoins -= cost;
+      data.RebirthShop[item.Id] = level + 1;
+      notifyAction("환생 상점 강화 완료! " + config.shopEffectText(item.Id, level + 1));
+      sendState();
+      return true;
+    }
+
+    function claimDaily() {
+      const today = config.dayNumber(Math.floor(nowSec()));
+      if (data.LastDaily >= today) {
+        notify("오늘의 일일 보상은 이미 받았습니다. 내일 다시 받아 주세요.");
+        return false;
+      }
+      if (data.LastDaily === today - 1) data.DailyStreak = (data.DailyStreak || 0) + 1;
+      else data.DailyStreak = 1;
+      const reward = config.dailyReward(data.DailyStreak, data.Rebirths);
+      data.LastDaily = today;
+      data.Coins += reward;
+      notifyAction("일일 보상! " + data.DailyStreak + "일 연속 +" + reward + " 코인");
+      sendState();
+      return true;
+    }
+
+    function markStation(stationId) {
+      if (runtime.stationUsed[stationId]) return false;
+      runtime.stationUsed[stationId] = true;
+      sendState();
+      return true;
+    }
+
+    function enterMine(mineId) {
+      const def = config.MINES[mineId];
+      if (!def) return false;
+      if (data.Rebirths < def.Required) {
+        notify(def.Title + "은 환생 " + def.Required + "회 후에 열립니다.");
+        return false;
+      }
+      runtime.inMine = mineId;
+      let message = def.EnterMessage;
+      const reward = config.MINE_FIRST_VISIT_REWARDS[mineId];
+      if (reward && !data.VisitedMines[mineId]) {
+        data.VisitedMines[mineId] = true;
+        data.Coins += reward;
+        message += "\n첫 방문 보상! +" + reward + " 코인";
+        sendState();
+      }
+      notify(message);
+      return true;
+    }
+
+    function exitMine() {
+      runtime.inMine = null;
+      notify("로비로 돌아왔습니다.");
+      sendState();
+    }
+
+    function openTreasure(areaId) {
+      const treasure = config.MINE_TREASURES[areaId];
+      const def = config.MINES[areaId];
+      if (!treasure || !def) return false;
+      if (data.Rebirths < def.Required) return false;
+      if (data.FoundTreasures[treasure.Id]) {
+        notify("이미 열어 본 보물상자입니다.");
+        return false;
+      }
+      data.FoundTreasures[treasure.Id] = true;
+      data.Coins += treasure.Reward;
+      notifyAction("숨은 보물상자 발견! " + treasure.Name + " (+" + treasure.Reward + " 코인)");
+      sendState();
+      return true;
+    }
+
+    function skipTutorial() {
+      data.TutorialStep = -1;
+      sendState();
+    }
+
+    function mineBlockInternal(block, mineId) {
+      const def = config.MINES[mineId];
+      if (!block || !block.alive || !def) return false;
+      if (def.Id !== "Mine" && data.Rebirths < def.Required) return false;
+      const now = nowSec();
+      const cooldown = config.mineCooldown(data.RebirthShop.MiningSpeed || 0);
+      if (now - runtime.lastMine < cooldown) return false;
+      if (!autoSellIfFull() && countOres() >= data.BagCapacity) {
+        notify("가방이 가득 찼습니다. 판매소에서 광물을 판매해 주세요.");
+        return false;
+      }
+      const ore = config.oreById(block.oreId);
+      if (!ore) return false;
+      runtime.lastMine = now;
+      const hp = block.health - data.PickaxePower;
+      if (hp <= 0) {
+        block.health = 0;
+        block.alive = false;
+        block.damaged = false;
+        block.respawnAt = now + config.ORE_RESPAWN_SECONDS;
+        let gained = 1;
+        if ((data.RebirthShop.Luck || 0) > 0 &&
+            countOres() + 1 < data.BagCapacity &&
+            rng() < config.luckChance(data.RebirthShop.Luck)) {
+          gained = 2;
+        }
+        data.Ores[ore.Id] = (data.Ores[ore.Id] || 0) + gained;
+        data.Stats.Mined += gained;
+        let discoveryMsg = null;
+        if (!data.Discoveries[ore.Id]) {
+          data.Discoveries[ore.Id] = true;
+          const reward = ore.DiscoverReward || 0;
+          data.Coins += reward;
+          discoveryMsg = "도감 등록! " + ore.Name + " (+" + reward + " 코인)";
+        }
+        const area = mineId !== "Mine" ? def : null;
+        const goalMsg = area ? advanceMineGoal(area.Id, ore.Id, gained) : null;
+        let actionMsg = discoveryMsg;
+        if (goalMsg) actionMsg = discoveryMsg ? discoveryMsg + "\n" + goalMsg : goalMsg;
+        if (hooks.onHit) hooks.onHit({ mineId, index: block.index, block, ore, broke: true, gained });
+        notifyAction(actionMsg, "Mine", gained);
+        autoSellIfFull();
+        return true;
+      }
+      block.health = hp;
+      block.damaged = true;
+      if (hooks.onHit) hooks.onHit({ mineId, index: block.index, block, ore, broke: false, gained: 0 });
+      return true;
+    }
+
+    function mineBlockAt(mineId, index) {
+      if (runtime.inMine !== mineId) return false;
+      const blocks = world[mineId];
+      if (!blocks) return false;
+      return mineBlockInternal(blocks[index], mineId);
+    }
+
+    function tryAutoMine() {
+      const level = data.RebirthShop.AutoMine || 0;
+      if (level < 1) return false;
+      if (!runtime.inMine) return false;
+      if (!autoSellIfFull() && countOres() >= data.BagCapacity) return false;
+      const blocks = world[runtime.inMine];
+      if (!blocks) return false;
+      let best = null;
+      for (const block of blocks) {
+        if (block.alive) { best = block; break; }
+      }
+      if (!best) return false;
+      return mineBlockInternal(best, runtime.inMine);
+    }
+
+    function tick(dtSeconds) {
+      const dt = Math.max(0, Number(dtSeconds) || 0);
+      let changed = false;
+      const now = nowSec();
+      for (const mineId of Object.keys(world)) {
+        for (const block of world[mineId]) {
+          if (!block.alive && block.respawnAt > 0 && now >= block.respawnAt) {
+            block.alive = true;
+            block.health = block.maxHealth;
+            block.damaged = false;
+            block.respawnAt = 0;
+            changed = true;
+          }
+        }
+      }
+      runtime.autoTimer -= dt;
+      let guard = 0;
+      while (runtime.autoTimer <= 0 && guard < 20) {
+        guard++;
+        if (tryAutoMine()) changed = true;
+        const level = data.RebirthShop.AutoMine || 0;
+        runtime.autoTimer += level > 0 ? config.autoMineInterval(level) : config.AUTO_MINE_BASE_INTERVAL;
+      }
+      if (changed) sendState();
+      return changed;
+    }
+
+    function exportSave() {
+      const snapshot = sanitize(data, config);
+      snapshot.LastSeen = Math.floor(nowSec());
+      return snapshot;
+    }
+
+    // Main.lua onPlayer: grant offline reward for time away.
+    if (!options.skipOffline) {
+      const lastSeen = data.LastSeen || 0;
+      data.LastSeen = nowSec();
+      if (lastSeen > 0) {
+        const result = config.offlineReward(nowSec() - lastSeen, data.Rebirths, data.RebirthShop.OfflineGain || 0);
+        if (result.coins > 0) {
+          data.Coins += result.coins;
+          const msg = "오프라인 보상! " + formatDuration(result.seconds) + " 동안 +" + result.coins + " 코인";
+          schedule(function () { notify(msg); }, 3400);
+        }
+      }
+    }
+
+    refreshDailyGoals();
+
+    return {
+      config,
+      getData: function () { return data; },
+      getMineBlocks: function (mineId) { return world[mineId] || []; },
+      getInMine: function () { return runtime.inMine; },
+      getState,
+      countOres,
+      valueMultiplier,
+      sellTotal,
+      oreSummary,
+      miningReach,
+      questInfo,
+      refreshDailyGoals,
+      sell,
+      upgradePickaxe,
+      upgradeBag,
+      rebirth,
+      buyShop,
+      claimDaily,
+      markStation,
+      enterMine,
+      exitMine,
+      openTreasure,
+      skipTutorial,
+      mineBlockAt,
+      tryAutoMine,
+      tick,
+      exportSave,
+    };
+  }
+
+  const api = { createGame, sanitize, chooseOre, createWorld, formatDuration };
+  root.DeepMineCore = api;
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+})(typeof globalThis !== "undefined" ? globalThis : this);
