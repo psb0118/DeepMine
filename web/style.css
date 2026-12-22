@@ -910,3 +910,218 @@ body:not(.in-mine) #pickaxe { display: none; }
 @media (prefers-reduced-motion: reduce) {
   * { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+/* ------------------------------------------------------------------ */
+/* 3D world view (third-person default, first-person supported)        */
+/* ------------------------------------------------------------------ */
+#scene {
+  display: block;
+  padding: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+#world-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: auto;
+  touch-action: none;
+  outline: none;
+  background: #10151d;
+}
+#world-vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 46%, rgba(0, 0, 0, 0) 48%, rgba(0, 0, 0, .42) 100%);
+}
+#world-crosshair {
+  display: none;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .85);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .55);
+  z-index: 3;
+  pointer-events: none;
+}
+body.view-first #world-crosshair { display: block; }
+
+#scene-header {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(560px, 100%);
+  max-width: none;
+  margin: 0;
+  text-align: center;
+  z-index: 3;
+  pointer-events: none;
+}
+#scene-title {
+  font-size: 22px;
+  letter-spacing: 3px;
+  color: #dff2ff;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, .75);
+}
+#scene-subtitle {
+  font-size: 13px;
+  color: #c2d3e4;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, .8);
+  margin-top: 2px;
+}
+@media (min-width: 940px) {
+  body.tutorial-on #scene-header { top: 76px; margin-top: 0; }
+}
+@media (max-width: 939px) {
+  #scene-header { display: none; }
+}
+
+body.view-third #pickaxe { display: none; }
+
+#world-controls {
+  position: absolute;
+  inset: 0;
+  z-index: 16;
+  pointer-events: none;
+  font-family: inherit;
+  color: #f4eee4;
+}
+#world-joy {
+  position: absolute;
+  left: 18px;
+  bottom: 22px;
+  width: 112px;
+  height: 112px;
+  border-radius: 50%;
+  background: rgba(14, 20, 28, .42);
+  border: 2px solid rgba(255, 255, 255, .26);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .35);
+  pointer-events: auto;
+  touch-action: none;
+}
+#world-joy-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 48px;
+  height: 48px;
+  margin: -24px 0 0 -24px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffffff, #8fb8d8 72%);
+  border: 2px solid rgba(10, 16, 24, .6);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .45);
+  pointer-events: none;
+}
+#world-actions {
+  position: absolute;
+  right: 18px;
+  bottom: 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+}
+#world-view-btn {
+  pointer-events: auto;
+  border-radius: 999px;
+  padding: 8px 14px;
+  border: 2px solid rgba(255, 255, 255, .26);
+  background: rgba(14, 20, 28, .74);
+  color: #dfeaf5;
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+#world-view-btn:hover { filter: brightness(1.12); }
+#world-view-btn:active { transform: translateY(1px); }
+#world-action {
+  position: relative;
+  overflow: hidden;
+  width: 86px;
+  height: 86px;
+  padding: 0;
+  border-radius: 50%;
+  border: 3px solid #120f0c;
+  background: radial-gradient(circle at 35% 30%, #ffd98a, #c4862d 72%);
+  color: #1a140c;
+  font-weight: 800;
+  font-size: 15px;
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: none;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .45), inset 0 2px 0 rgba(255, 255, 255, .35);
+}
+#world-action:active { transform: translateY(1px); }
+#world-action.is-idle {
+  background: radial-gradient(circle at 35% 30%, #8a94a0, #4a525c 72%);
+  color: #e6edf5;
+}
+#world-action-label {
+  position: relative;
+  z-index: 1;
+  display: block;
+  line-height: 1.15;
+  pointer-events: none;
+}
+#world-action-hold {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 0%;
+  background: rgba(255, 255, 255, .42);
+  pointer-events: none;
+}
+#world-prompt {
+  position: absolute;
+  left: 50%;
+  bottom: 150px;
+  transform: translateX(-50%);
+  max-width: min(72vw, 420px);
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgba(14, 20, 28, .84);
+  border: 1px solid rgba(120, 222, 255, .45);
+  color: #eaf4ff;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .35);
+}
+#world-prompt[hidden] { display: none; }
+#world-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 26px;
+  transform: translateX(-50%);
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(14, 20, 28, .5);
+  color: rgba(230, 240, 250, .78);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+@media (hover: none), (pointer: coarse) {
+  #world-hint { display: none; }
+}
+@media (max-width: 939px) {
+  #world-hint { display: none; }
+  .toast { bottom: 300px; }
+  #world-prompt { bottom: 235px; }
+  .tutorial { top: 336px; }
+}
+

@@ -7,6 +7,7 @@
 
   const Config = window.DeepMineConfig;
   const Core = window.DeepMineCore;
+  const World3D = window.DeepMineWorld;
   const SAVE_KEY = "DeepMine_WebPreview_V1";
   const DEFAULTS = Config.defaultData();
 
@@ -314,6 +315,7 @@
   // ------------------------------------------------------------------
   const el = {};
   let core = null;
+  let world = null;
 
   function hudButton(name, text, x, y, top, bottom) {
     return `<button class="hud-btn" id="${name}" style="left:${x}px;top:${y}px;--top:${top};--bottom:${bottom}">${text}</button>`;
@@ -621,13 +623,12 @@
   }
 
   function handleHit(info) {
-    const blockEl = document.querySelector('#mine-grid .ore-block[data-index="' + info.index + '"]');
     let x = window.innerWidth / 2;
     let y = window.innerHeight / 2;
-    if (blockEl) {
-      const rect = blockEl.getBoundingClientRect();
-      x = rect.left + rect.width / 2;
-      y = rect.top + rect.height / 2;
+    if (world) {
+      const pt = world.oreScreenPoint(info.index);
+      if (pt) { x = pt.x; y = pt.y; }
+      world.swing();
     }
     swingPickaxe();
     if (info.broke) {
@@ -861,218 +862,60 @@
   // ------------------------------------------------------------------
   let currentSceneKey = null;
 
-  const LOBBY_CARDS = [
-    { key: "mine", target: "MineBeacon", title: "일반 광산", subtitle: "빛 기둥을 따라가 광물을 캐보세요", action: "광물 캐기", color: "#50c8f0", kind: "enter", mineId: "Mine", icon: "⛏" },
-    { key: "sell", target: "SellPad", title: "판매소", subtitle: "광물을 코인으로", action: "광물 판매", color: "#2f9d73", icon: "💰" },
-    { key: "pickaxe", target: "PickaxePad", title: "곡괭이 강화", subtitle: "공격력 강화", action: "강화하기", color: "#cc973a", icon: "🔨" },
-    { key: "bag", target: "BagPad", title: "가방 강화", subtitle: "최대 칸 수 확장", action: "강화하기", color: "#3a84cc", icon: "🎒" },
-    { key: "rebirth", target: "RebirthPad", title: "환생", subtitle: "가치 +25%, 처음부터", action: "환생하기 (길게 누르기)", color: "#9c54cc", kind: "rebirth", hold: 1200, icon: "✦" },
-    { key: "deep", title: "심층 광산", subtitle: "환생 1회 후 개방", action: "들어가기", color: "#466ebe", kind: "enter", mineId: "Deep", icon: "◆" },
-    { key: "lava", title: "용암 광산", subtitle: "환생 3회 후 개방", action: "들어가기", color: "#c45634", kind: "enter", mineId: "Lava", icon: "▲" },
-    { key: "frost", title: "빙하 광산", subtitle: "환생 5회 후 개방", action: "들어가기", color: "#4896c8", kind: "enter", mineId: "Frost", icon: "❄" },
-  ];
-
-  function bindHold(button, ms, onComplete) {
-    const fill = $(".hold-fill", button);
-    let raf = null;
-    let startAt = 0;
-    let done = false;
-    function stop(cancel) {
-      if (raf) cancelAnimationFrame(raf);
-      raf = null;
-      if (cancel && fill) fill.style.width = "0%";
-    }
-    function step(now) {
-      const p = Math.min(1, (now - startAt) / ms);
-      if (fill) fill.style.width = (p * 100) + "%";
-      if (p >= 1) {
-        if (!done) {
-          done = true;
-          stop(false);
-          onComplete();
-        }
-      } else if (!done) {
-        raf = requestAnimationFrame(step);
-      }
-    }
-    button.addEventListener("pointerdown", function (e) {
-      if (e.button !== undefined && e.button !== 0) return;
-      e.preventDefault();
-      done = false;
-      startAt = performance.now();
-      if (fill) fill.style.width = "0%";
-      raf = requestAnimationFrame(step);
-    });
-    ["pointerup", "pointerleave", "pointercancel"].forEach(function (ev) {
-      button.addEventListener(ev, function () {
-        if (!done) stop(true);
-      });
-    });
-  }
-
-  function buildLobbyScene() {
-    el.sceneTitle.textContent = "로비";
-    el.sceneSubtitle.textContent = "발판을 눌러 판매·강화·환생·광산 이동을 하세요";
-    el.sceneTools.innerHTML = "";
-    el.mineView.hidden = true;
-    el.lobbyView.hidden = false;
-    el.lobbyView.innerHTML = `
-      <div class="lobby-board">
-        <div class="board-title">DEEP MINE</div>
-        <div class="board-sub">광물을 캐고, 팔고, 환생하세요! · 로비</div>
-      </div>
-      <div class="lobby-grid">
-        ${LOBBY_CARDS.map(function (card) {
-          return `<div class="lobby-card" data-card="${card.key}" ${card.target ? `data-target="${card.target}"` : ""} style="--pad:${card.color}">
-            <div class="card-icon">${card.icon}</div>
-            <div class="card-title">${card.title}</div>
-            <div class="card-sub">${card.subtitle}</div>
-            <button class="pad-btn ${card.hold ? "hold-btn" : ""}" data-pad="${card.key}">
-              ${card.hold ? '<span class="hold-fill"></span>' : ""}
-              <span class="hold-label">${card.action}</span>
-            </button>
-          </div>`;
-        }).join("")}
-      </div>
-    `;
-    for (const card of LOBBY_CARDS) {
-      const btn = $('.lobby-card[data-card="' + card.key + '"] .pad-btn', el.lobbyView);
-      if (card.kind === "enter") {
-        btn.addEventListener("click", function () {
-          playClick();
-          core.enterMine(card.mineId);
-          renderAll();
-        });
-      } else if (card.kind === "rebirth") {
-        bindHold(btn, card.hold, function () {
-          core.rebirth();
-          renderAll();
-        });
-      } else {
-        btn.addEventListener("click", function () {
-          playClick();
-          if (card.key === "sell") {
-            core.markStation("Sell");
-            core.sell(false);
-          } else if (card.key === "pickaxe") {
-            core.markStation("Pickaxe");
-            core.upgradePickaxe();
-          } else if (card.key === "bag") {
-            core.markStation("Bag");
-            core.upgradeBag();
-          }
-          renderAll();
-        });
-      }
-    }
-  }
-
-  function buildMineScene(mineId) {
-    const def = Config.MINES[mineId];
-    const blocks = core.getMineBlocks(mineId);
-    el.sceneTitle.textContent = def.Title;
-    el.sceneSubtitle.textContent = def.Subtitle;
-    let tools = "";
-    if (def.HasTreasure) {
-      tools += `<button class="pad-btn hold-btn small" id="chest-btn"><span class="hold-fill"></span><span class="hold-label">숨은 보물상자 열기</span></button>`;
-    }
-    tools += `<button class="pad-btn small" id="exit-mine-btn">로비로 돌아가기</button>`;
-    el.sceneTools.innerHTML = tools;
-    el.lobbyView.hidden = true;
-    el.mineView.hidden = false;
-    el.mineGrid.style.gridTemplateColumns = "repeat(" + def.Cols + ", minmax(0, 1fr))";
-    el.mineGrid.innerHTML = blocks.map(function (b) {
-      const ore = Config.oreById(b.oreId);
-      return `<button class="ore-block${ore.Material === "Neon" ? " neon" : ""}" data-index="${b.index}" data-ore="${ore.Id}" style="--ore:${ore.Color}">
-        <span class="ore-name">${ore.Name}</span>
-        <span class="ore-bar"><span class="ore-fill"></span><span class="ore-hp"></span></span>
-        <span class="ore-respawn"></span>
-      </button>`;
-    }).join("");
-    $("#exit-mine-btn").addEventListener("click", function () {
-      playClick();
-      stopHold();
-      core.exitMine();
-      renderAll();
-    });
-    if (def.HasTreasure) {
-      bindHold($("#chest-btn"), 800, function () {
-        core.openTreasure(mineId);
-        renderAll();
-      });
-    }
-    $("#cds-bg").style.background = def.Background;
-    el.mineGrid.style.setProperty("--mine-lamp", def.Lamp);
-  }
-
-  function updateLobby(state) {
-    const target = state.Quest && state.Quest.Target;
-    $all(".lobby-card[data-target]", el.lobbyView).forEach(function (card) {
-      card.classList.toggle("guide", card.dataset.target === target);
-    });
-    const rebirths = state.Rebirths || 0;
-    for (const card of LOBBY_CARDS) {
-      if (card.kind !== "enter" || card.mineId === "Mine") continue;
-      const def = Config.MINES[card.mineId];
-      const node = $('.lobby-card[data-card="' + card.key + '"]', el.lobbyView);
-      if (node) node.classList.toggle("locked", rebirths < def.Required);
-    }
-    // show the rebirth gain preview on the card button? keep static label from config.
-  }
-
-  function updateMineView(state) {
-    const mineId = core.getInMine();
-    if (!mineId) return;
-    const blocks = core.getMineBlocks(mineId);
-    const now = Date.now() / 1000;
-    const nodes = el.mineGrid.children;
-    for (let i = 0; i < blocks.length; i++) {
-      const b = blocks[i];
-      const node = nodes[i];
-      if (!node) continue;
-      const ore = Config.oreById(b.oreId);
-      if (node.dataset.ore !== b.oreId) {
-        node.dataset.ore = b.oreId;
-        node.style.setProperty("--ore", ore.Color);
-        node.classList.toggle("neon", ore.Material === "Neon");
-        $(".ore-name", node).textContent = ore.Name;
-      }
-      node.classList.toggle("dead", !b.alive);
-      node.classList.toggle("damaged", b.alive && b.damaged);
-      const fill = $(".ore-fill", node);
-      const hpText = $(".ore-hp", node);
-      const respawn = $(".ore-respawn", node);
-      if (b.alive) {
-        fill.style.width = (clamp(b.health / b.maxHealth, 0, 1) * 100) + "%";
-        hpText.textContent = b.damaged ? Math.max(b.health, 0) + " / " + b.maxHealth : "";
-        respawn.textContent = "";
-      } else {
-        respawn.textContent = Math.max(0, Math.ceil(b.respawnAt - now)) + "초";
-      }
-    }
-    const chestBtn = $("#chest-btn");
-    if (chestBtn && Config.MINES[mineId].HasTreasure) {
-      const treasure = Config.MINE_TREASURES[mineId];
-      const found = state.FoundTreasures && state.FoundTreasures[treasure.Id];
-      chestBtn.classList.toggle("found", !!found);
-      $(".hold-label", chestBtn).textContent = found ? "숨은 보물상자 (열림)" : "숨은 보물상자 열기";
-    }
-  }
 
   function renderScene(state) {
     const inMine = core.getInMine();
     const key = inMine || "Lobby";
     document.body.classList.toggle("in-mine", !!inMine);
+    if (!world) return;
     if (key !== currentSceneKey) {
       currentSceneKey = key;
-      if (inMine) buildMineScene(inMine);
-      else {
-        $("#cds-bg").style.background = "radial-gradient(circle at 50% 0%, #1d3440 0%, #141a22 45%, #0f1319 100%)";
-        buildLobbyScene();
-      }
+      const layout = world.enter(key);
+      el.sceneTitle.textContent = layout.isMine ? layout.title : "로비";
+      el.sceneSubtitle.textContent = layout.isMine ? layout.subtitle : "발판으로 이동해 판매·강화·환생·광산에 들어가세요";
+      $("#cds-bg").style.background = layout.background;
     }
-    if (inMine) updateMineView(state);
-    else updateLobby(state);
+    world.sync(state);
+  }
+
+  // World 3D pad, ore and chest interactions still go through core rules.
+  function onWorldInteract(target) {
+    if (!target) return;
+    if (target.kind === "ore") {
+      const mineId = core.getInMine();
+      if (!mineId) return;
+      core.mineBlockAt(mineId, target.index);
+      renderAll();
+      return;
+    }
+    if (target.kind === "chest") {
+      const mineId = core.getInMine();
+      if (!mineId) return;
+      playClick();
+      core.openTreasure(mineId);
+      renderAll();
+      return;
+    }
+    if (target.kind === "pad") {
+      playClick();
+      if (target.key === "sell") {
+        core.markStation("Sell");
+        core.sell(false);
+      } else if (target.key === "pickaxe") {
+        core.markStation("Pickaxe");
+        core.upgradePickaxe();
+      } else if (target.key === "bag") {
+        core.markStation("Bag");
+        core.upgradeBag();
+      } else if (target.key === "rebirth") {
+        core.rebirth();
+      } else if (target.key === "exit") {
+        core.exitMine();
+      } else if (target.mineId) {
+        core.enterMine(target.mineId);
+      }
+      renderAll();
+    }
   }
 
   // ------------------------------------------------------------------
@@ -1092,37 +935,6 @@
     else if (station === "Pickaxe") core.upgradePickaxe();
     else core.upgradeBag();
     renderAll();
-  }
-
-  // ------------------------------------------------------------------
-  // Ore hold mining
-  // ------------------------------------------------------------------
-  let holdTimer = null;
-  function stopHold() {
-    if (holdTimer) clearInterval(holdTimer);
-    holdTimer = null;
-  }
-
-  function startHoldMine(index) {
-    stopHold();
-    const mineId = core.getInMine();
-    if (!mineId) return;
-    const firstOk = core.mineBlockAt(mineId, index);
-    renderAll();
-    if (!firstOk) return;
-    const block = core.getMineBlocks(mineId)[index];
-    if (!block || !block.alive) return;
-    const data = core.getData();
-    const delay = Math.round((Config.mineCooldown(data.RebirthShop.MiningSpeed || 0) + 0.01) * 1000);
-    holdTimer = setInterval(function () {
-      const currentMine = core.getInMine();
-      if (currentMine !== mineId) { stopHold(); return; }
-      const b = core.getMineBlocks(mineId)[index];
-      if (!b || !b.alive) { stopHold(); return; }
-      const ok = core.mineBlockAt(mineId, index);
-      renderAll();
-      if (!ok) stopHold();
-    }, delay);
   }
 
   // ------------------------------------------------------------------
@@ -1149,12 +961,6 @@
     root.style.width = (w / scale) + "px";
     root.style.height = (h / scale) + "px";
     root.style.transform = "scale(" + scale + ")";
-    const scene = $("#scene");
-    if (w < 940) {
-      scene.style.padding = Math.ceil(340 * scale + 16) + "px 12px 120px";
-    } else {
-      scene.style.padding = "16px " + Math.ceil(252 * scale + 12) + "px 120px " + Math.ceil(296 * scale) + "px";
-    }
   }
 
   // ------------------------------------------------------------------
@@ -1182,10 +988,6 @@
   function init() {
     el.sceneTitle = $("#scene-title");
     el.sceneSubtitle = $("#scene-subtitle");
-    el.sceneTools = $("#scene-tools");
-    el.lobbyView = $("#lobby-view");
-    el.mineView = $("#mine-view");
-    el.mineGrid = $("#mine-grid");
     buildHud();
 
     core = Core.createGame({
@@ -1197,6 +999,28 @@
       },
       schedule: function (fn, ms) { return setTimeout(fn, ms); },
     });
+
+    if (World3D) {
+      world = World3D.create({
+        canvas: $("#world-canvas"),
+        config: Config,
+        elements: {
+          joy: $("#world-joy"),
+          joyKnob: $("#world-joy-knob"),
+          prompt: $("#world-prompt"),
+          action: $("#world-action"),
+          actionLabel: $("#world-action-label"),
+          actionHold: $("#world-action-hold"),
+          viewBtn: $("#world-view-btn"),
+        },
+        getBlocks: function (mineId) { return core.getMineBlocks(mineId); },
+        getMineDelayMs: function () {
+          const data = core.getData();
+          return Math.round((Config.mineCooldown(data.RebirthShop.MiningSpeed || 0) + 0.01) * 1000);
+        },
+        onInteract: onWorldInteract,
+      });
+    }
 
     // HUD buttons
     el.btnSell.addEventListener("click", function () { handleQuickAction("Sell"); });
@@ -1254,18 +1078,6 @@
       showToast(HudText.settings.effectsToast(data.EffectsReduced));
     });
 
-    // ore grid pointer hold
-    el.mineGrid.addEventListener("pointerdown", function (e) {
-      const blockEl = e.target.closest(".ore-block");
-      if (!blockEl) return;
-      if (e.button !== undefined && e.button !== 0) return;
-      e.preventDefault();
-      startHoldMine(Number(blockEl.dataset.index));
-    });
-    ["pointerup", "pointercancel", "blur"].forEach(function (ev) {
-      window.addEventListener(ev, stopHold);
-    });
-
     window.addEventListener("resize", updateHudScale);
     window.addEventListener("pagehide", saveNow);
     window.addEventListener("beforeunload", saveNow);
@@ -1284,12 +1096,11 @@
       lastTick = now;
       const changed = core.tick(dt);
       if (changed) renderAll();
-      else if (core.getInMine()) updateMineView(core.getState());
     }, 100);
     setInterval(saveNow, 5000);
 
     // expose a small hook for debugging from the browser console
-    window.__deepMine = { core, renderAll, showToast };
+    window.__deepMine = { core, renderAll, showToast, world: world };
   }
 
   if (typeof module !== "undefined" && module.exports) {

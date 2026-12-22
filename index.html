@@ -4,28 +4,39 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <title>Deep Mine — 웹 미리보기</title>
-  <meta name="description" content="Roblox Deep Mine 게임을 브라우저에서 미리 보는 페이지입니다. 같은 규칙과 HUD로 채굴·판매·강화·환생을 해 볼 수 있습니다.">
+  <meta name="description" content="Roblox Deep Mine 게임을 브라우저에서 3인칭·1인칭 3D로 미리 보는 페이지입니다. 같은 규칙과 HUD로 채굴·판매·강화·환생을 해 볼 수 있습니다.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%2322201e'/%3E%3Ctext y='.82em' x='14' font-size='68'%3E%E2%9B%8F%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="web/style.css">
 </head>
 <body>
   <div id="cds-bg"></div>
   <main id="scene">
+    <canvas id="world-canvas" aria-label="3D 게임 화면"></canvas>
+    <div id="world-vignette" aria-hidden="true"></div>
+    <div id="world-crosshair" aria-hidden="true"></div>
     <header id="scene-header">
       <div id="scene-title">DEEP MINE</div>
       <div id="scene-subtitle">광물을 캐고, 팔고, 환생하세요!</div>
-      <div id="scene-tools"></div>
     </header>
-    <section id="lobby-view"></section>
-    <section id="mine-view" hidden>
-      <div id="mine-grid"></div>
-    </section>
+    <div id="world-controls">
+      <div id="world-joy" aria-label="이동 조이스틱"><div id="world-joy-knob"></div></div>
+      <div id="world-prompt" hidden></div>
+      <div id="world-hint">WASD/방향키 이동 · 드래그 시점 · E 상호작용 · V 시점 전환</div>
+      <div id="world-actions">
+        <button id="world-view-btn" type="button" aria-label="시점 전환">시점: 3인칭</button>
+        <button id="world-action" type="button" aria-label="상호작용">
+          <span id="world-action-label">상호작용</span>
+          <span id="world-action-hold" aria-hidden="true"></span>
+        </button>
+      </div>
+    </div>
   </main>
   <div id="pickaxe" aria-hidden="true">⛏</div>
   <div id="fx-layer" aria-hidden="true"></div>
   <div id="hud-root"><div id="hud"></div></div>
   <script src="web/config.js"></script>
   <script src="web/core.js"></script>
+  <script src="web/world3d.js"></script>
   <script src="web/ui.js"></script>
 </body>
 </html>
