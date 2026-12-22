@@ -217,8 +217,10 @@ InstanceMT.__newindex = function(self, key, value)
         end
     elseif key == "Position" then
         rawget(self, "_props").CFrame = MockCFrame.new(value)
+        rawset(self, "_writeCount", (rawget(self, "_writeCount") or 0) + 1)
     else
         rawget(self, "_props")[key] = value
+        rawset(self, "_writeCount", (rawget(self, "_writeCount") or 0) + 1)
     end
 end
 
@@ -397,6 +399,7 @@ end
 local logs = {warn = {}}
 function M.warnCount() return #logs.warn end
 function M.lastWarn() return logs.warn[#logs.warn] end
+function M.writeCount(inst) return rawget(inst, "_writeCount") or 0 end
 
 function M.resetRandom()
     M.randomQueue = {}

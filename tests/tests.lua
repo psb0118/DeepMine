@@ -1641,6 +1641,7 @@ local function testClient()
     M.remote("Notify"):FireClient(C, longMsg)
     local toastLabel = hud:FindFirstChild("Toast")
     eq(countToasts(hud), 1, "only one toast at a time")
+    eq(toastLabel, welcome, "toast label is reused")
     eq(toastLabel.Text, longMsg, "toast text is full message")
     eq(toastLabel.TextWrapped, true, "toast wraps text")
     eq(toastLabel.AutomaticSize.Name, "Y", "toast auto sizes height")
@@ -1654,6 +1655,53 @@ local function testClient()
     eq(countToasts(hud), 1, "new toast replaces old toast")
     M.advance(3.2)
     eq(countToasts(hud), 0, "toast removed after delay")
+    M.remote("Notify"):FireClient(C, "첫 알림")
+    local reusedToast = hud:FindFirstChild("Toast")
+    M.advance(1.0)
+    M.remote("Notify"):FireClient(C, "둘째 알림")
+    eq(hud:FindFirstChild("Toast"), reusedToast, "toast label reused for next message")
+    M.advance(2.2) -- past the first toast's fade timer, before the second toast expires
+    eq(countToasts(hud), 1, "old toast timer does not remove new toast")
+    eq(hud:FindFirstChild("Toast").Text, "둘째 알림", "new toast text stays")
+    M.advance(1.0)
+    eq(countToasts(hud), 0, "new toast removed after its own delay")
+
+    -- HUD updates only when displayed values change
+    d.Ores = {Stone = 2, Gold = 1}
+    sendState()
+    local stoneRow = rows:FindFirstChild("Stone")
+    local watched = {
+        status:FindFirstChild("Coins"), status:FindFirstChild("Bag"),
+        status:FindFirstChild("QuestStep"), status:FindFirstChild("QuestText"),
+        stoneRow:FindFirstChild("Count"), stoneRow:FindFirstChild("Value"),
+        shopPanel:FindFirstChild("AutoMine"):FindFirstChild("Buy"),
+        achievementsPanel:FindFirstChild("FirstMine"):FindFirstChild("Progress"),
+        dailyGoalsPanel:FindFirstChild("DailyMine"):FindFirstChild("Progress"),
+        collectionPanel:FindFirstChild("Stone"):FindFirstChild("Status"),
+        tutorial:FindFirstChild("Text"),
+    }
+    local function watchedWrites()
+        local n = 0
+        for _, inst in ipairs(watched) do n += M.writeCount(inst) end
+        return n
+    end
+    local writesBefore = watchedWrites()
+    sendState()
+    eq(watchedWrites(), writesBefore, "unchanged state writes no HUD values")
+    eq(rows:FindFirstChild("Stone"), stoneRow, "bag row is reused across state updates")
+    eq(#rows:GetChildren(), 2, "bag row count stays the same")
+    d.Ores = {Stone = 3, Gold = 1}
+    sendState()
+    eq(rows:FindFirstChild("Stone"), stoneRow, "bag row stays after count change")
+    eq(stoneRow:FindFirstChild("Count").Text, "×3", "bag count updates when changed")
+    eq(stoneRow:FindFirstChild("Value").Text, "6 코인", "bag value updates when changed")
+    d.Ores = {Stone = 3}
+    sendState()
+    check(rows:FindFirstChild("Gold") == nil, "removed ore row is destroyed")
+    eq(#rows:GetChildren(), 1, "bag rows shrink after ore removed")
+    d.Ores = {Stone = 2, Gold = 1}
+    sendState()
+    eq(#rows:GetChildren(), 2, "bag rows grow again when ore returns")
 
     -- HUD scale follows width and height
     camera.ViewportSize = Vector2.new(360, 640)

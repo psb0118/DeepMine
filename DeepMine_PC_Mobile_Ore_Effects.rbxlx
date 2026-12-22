@@ -2541,6 +2541,15 @@ local function setButtonEnabled(button, enabled)
     end
 end
 
+-- 버튼의 켜짐/꺼짐 모양이 그대로면 색을 다시 계산하지 않는다.
+local buttonEnabledShown = {}
+local function showButtonEnabled(button, enabled)
+    if buttonEnabledShown[button] ~= enabled then
+        buttonEnabledShown[button] = enabled
+        setButtonEnabled(button, enabled)
+    end
+end
+
 local function makeSmallButton(parent, name, text, x, y, width, height)
     local b = Instance.new("TextButton")
     b.Name = name
@@ -2623,6 +2632,34 @@ local function formatNumber(value)
         if replaced == 0 then break end
     end
     return text
+end
+
+-- 화면에 이미 보여 준 값과 같으면 다시 쓰지 않는다. 같은 상태가 여러 번 와도 글자·색·막대를 새로 대입하지 않는다.
+local shownProps = {}
+local function setShown(inst, prop, value)
+    local cache = shownProps[inst]
+    if not cache then
+        cache = {}
+        shownProps[inst] = cache
+    end
+    if cache[prop] ~= value then
+        cache[prop] = value
+        inst[prop] = value
+    end
+end
+local function setShownText(inst, text)
+    setShown(inst, "Text", text)
+end
+local function setShownBar(fill, scale)
+    local cache = shownProps[fill]
+    if not cache then
+        cache = {}
+        shownProps[fill] = cache
+    end
+    if cache.FillScale ~= scale then
+        cache.FillScale = scale
+        fill.Size = UDim2.fromScale(scale, 1)
+    end
 end
 
 -- 왼쪽 위 패널: 상태 + 안내 목표 --------------------------------
@@ -2777,21 +2814,21 @@ end
 local function updateUpgradeButton(station, state, coins)
     local def = quickButtons[station]
     if not quickUnlocked[station] then
-        def.Button.Text = def.LockedText
-        def.Button.TextSize = 12
-        setButtonEnabled(def.Button, false)
+        setShownText(def.Button, def.LockedText)
+        setShown(def.Button, "TextSize", 12)
+        showButtonEnabled(def.Button, false)
         return
     end
     local nextUpgrade = nextUpgradeFor(def, state)
     if not nextUpgrade then
-        def.Button.Text = def.MaxText
-        def.Button.TextSize = 13
-        setButtonEnabled(def.Button, false)
+        setShownText(def.Button, def.MaxText)
+        setShown(def.Button, "TextSize", 13)
+        showButtonEnabled(def.Button, false)
         return
     end
-    def.Button.Text = ("%s 강화\n%s 코인"):format(def.Name, formatNumber(nextUpgrade.Cost))
-    def.Button.TextSize = 12
-    setButtonEnabled(def.Button, coins &gt;= nextUpgrade.Cost)
+    setShownText(def.Button, ("%s 강화\n%s 코인"):format(def.Name, formatNumber(nextUpgrade.Cost)))
+    setShown(def.Button, "TextSize", 12)
+    showButtonEnabled(def.Button, coins &gt;= nextUpgrade.Cost)
 end
 
 local function updateActionButtons(state)
@@ -2799,9 +2836,9 @@ local function updateActionButtons(state)
     if not state then
         for station, def in pairs(quickButtons) do
             quickUnlocked[station] = false
-            def.Button.Text = def.LockedText
-            def.Button.TextSize = 12
-            setButtonEnabled(def.Button, false)
+            setShownText(def.Button, def.LockedText)
+            setShown(def.Button, "TextSize", 12)
+            showButtonEnabled(def.Button, false)
         end
         return
     end
@@ -2814,9 +2851,9 @@ local function updateActionButtons(state)
     end
 
     local sell = quickButtons.Sell
-    sell.Button.Text = quickUnlocked.Sell and "판매" or sell.LockedText
-    sell.Button.TextSize = quickUnlocked.Sell and 14 or 12
-    setButtonEnabled(sell.Button, quickUnlocked.Sell)
+    setShownText(sell.Button, quickUnlocked.Sell and "판매" or sell.LockedText)
+    setShown(sell.Button, "TextSize", quickUnlocked.Sell and 14 or 12)
+    showButtonEnabled(sell.Button, quickUnlocked.Sell)
 
     local coins = math.floor(state.Coins or 0)
     updateUpgradeButton("Pickaxe", state, coins)
@@ -2910,51 +2947,72 @@ bagToggle.Activated:Connect(function()
 end)
 applyBagLayout()
 
+-- 가방 줄은 한 번 만들고 그대로 쓴다. 개수·가치가 바뀐 줄만 글자를 고치고, 사라진 광물의 줄만 지운다.
+local bagRowCache = {}
+local bagShownCount = nil
+
+local function makeBagRow(ore)
+    local rowFrame = Instance.new("Frame")
+    rowFrame.Name = ore.Id
+    rowFrame.BackgroundTransparency = 1
+    rowFrame.Position = UDim2.fromOffset(0, 0)
+    rowFrame.Size = UDim2.fromOffset(200, 20)
+    rowFrame.Parent = bagRows
+
+    local dot = Instance.new("Frame")
+    dot.Name = "Dot"
+    dot.Position = UDim2.fromOffset(0, 5)
+    dot.Size = UDim2.fromOffset(10, 10)
+    dot.BackgroundColor3 = ore.Color
+    dot.BorderSizePixel = 0
+    dot.Parent = rowFrame
+    corner(dot, 5)
+
+    label(rowFrame, "Name", ore.Name, UDim2.fromOffset(16, 0), UDim2.fromOffset(54, 20), 14, TEXT_COLOR)
+    local count = label(rowFrame, "Count", "", UDim2.fromOffset(70, 0), UDim2.fromOffset(44, 20), 14, TEXT_COLOR, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
+    local value = label(rowFrame, "Value", "", UDim2.fromOffset(114, 0), UDim2.fromOffset(86, 20), 13, GOLD, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
+    return { Row = rowFrame, Count = count, Value = value, Y = -1 }
+end
+
 local function updateBagPanel(state)
     local ores = state.Ores or {}
     local mult = state.Multiplier or 1
-    for _, child in ipairs(bagRows:GetChildren()) do
-        child:Destroy()
-    end
     local y = 0
     local shown = 0
     for _, ore in ipairs(Config.ORES) do
         local n = math.floor(ores[ore.Id] or 0)
+        local entry = bagRowCache[ore.Id]
         if n &gt; 0 then
-            local rowFrame = Instance.new("Frame")
-            rowFrame.Name = ore.Id
-            rowFrame.BackgroundTransparency = 1
-            rowFrame.Position = UDim2.fromOffset(0, y)
-            rowFrame.Size = UDim2.fromOffset(200, 20)
-            rowFrame.Parent = bagRows
-
-            local dot = Instance.new("Frame")
-            dot.Name = "Dot"
-            dot.Position = UDim2.fromOffset(0, 5)
-            dot.Size = UDim2.fromOffset(10, 10)
-            dot.BackgroundColor3 = ore.Color
-            dot.BorderSizePixel = 0
-            dot.Parent = rowFrame
-            corner(dot, 5)
-
-            label(rowFrame, "Name", ore.Name, UDim2.fromOffset(16, 0), UDim2.fromOffset(54, 20), 14, TEXT_COLOR)
-            label(rowFrame, "Count", "×" .. n, UDim2.fromOffset(70, 0), UDim2.fromOffset(44, 20), 14, TEXT_COLOR, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
+            if not entry then
+                entry = makeBagRow(ore)
+                bagRowCache[ore.Id] = entry
+            end
+            setShownText(entry.Count, "×" .. n)
             local value = Config.stackValue(ore, n, mult)
-            label(rowFrame, "Value", formatNumber(value) .. " 코인", UDim2.fromOffset(114, 0), UDim2.fromOffset(86, 20), 13, GOLD, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
-
+            setShownText(entry.Value, formatNumber(value) .. " 코인")
+            if entry.Y ~= y then
+                entry.Y = y
+                entry.Row.Position = UDim2.fromOffset(0, y)
+            end
             y += 20
             shown += 1
+        elseif entry then
+            entry.Row:Destroy()
+            bagRowCache[ore.Id] = nil
         end
     end
-    local rowsHeight = math.max(shown, 1) * 20
-    local totalY = 28 + rowsHeight + 2
-    bagEmptyShown = shown == 0
-    bagRows.Size = UDim2.fromOffset(200, rowsHeight)
-    bagTotalLabel.Position = UDim2.fromOffset(14, totalY)
-    bagTotalValue.Position = UDim2.fromOffset(112, totalY)
-    bagTotalValue.Text = formatNumber(state.SellTotal or 0) .. " 코인"
-    bagExpandedHeight = totalY + 28
-    applyBagLayout()
+    setShownText(bagTotalValue, formatNumber(state.SellTotal or 0) .. " 코인")
+    if bagShownCount ~= shown then
+        bagShownCount = shown
+        local rowsHeight = math.max(shown, 1) * 20
+        local totalY = 28 + rowsHeight + 2
+        bagEmptyShown = shown == 0
+        bagRows.Size = UDim2.fromOffset(200, rowsHeight)
+        bagTotalLabel.Position = UDim2.fromOffset(14, totalY)
+        bagTotalValue.Position = UDim2.fromOffset(112, totalY)
+        bagExpandedHeight = totalY + 28
+        applyBagLayout()
+    end
 end
 
 -- 환생 상점 패널: 환생 코인으로 영구 혜택을 산다 ---------------
@@ -3008,20 +3066,20 @@ end
 local function updateShop(state)
     local coins = math.floor(state.RebirthCoins or 0)
     local levels = state.Shop or {}
-    shopCoinLabel.Text = "환생 코인 " .. formatNumber(coins)
+    setShownText(shopCoinLabel, "환생 코인 " .. formatNumber(coins))
     for _, item in ipairs(Config.REBIRTH_SHOP) do
         local row = shopRows[item.Id]
         local level = math.clamp(math.floor(tonumber(levels[item.Id]) or 0), 0, item.MaxLevel)
-        row.Level.Text = ("%d / %d"):format(level, item.MaxLevel)
+        setShownText(row.Level, ("%d / %d"):format(level, item.MaxLevel))
         -- 0단계일 때는 다음 단계(1단계)에서 얻는 효과를 미리 보여 준다.
-        row.Effect.Text = Config.shopEffectText(item.Id, math.max(level, 1))
+        setShownText(row.Effect, Config.shopEffectText(item.Id, math.max(level, 1)))
         if level &gt;= item.MaxLevel then
-            row.Button.Text = "최고 단계"
-            setButtonEnabled(row.Button, false)
+            setShownText(row.Button, "최고 단계")
+            showButtonEnabled(row.Button, false)
         else
             local cost = Config.shopCost(item, level)
-            row.Button.Text = formatNumber(cost) .. " 환생 코인"
-            setButtonEnabled(row.Button, coins &gt;= cost)
+            setShownText(row.Button, formatNumber(cost) .. " 환생 코인")
+            showButtonEnabled(row.Button, coins &gt;= cost)
         end
     end
 end
@@ -3055,7 +3113,40 @@ for i, achievement in ipairs(Config.ACHIEVEMENTS) do
     achievementRows[achievement.Id] = { Name = nameLabel, Progress = progressLabel }
 end
 
+-- 업적 표시에 쓰는 값만 모아 서명을 만든다. 서명이 그대로면 진행도를 다시 계산하지 않는다.
+local achievementKey = nil
+local function achievementSignature(state)
+    local stats = state.Stats or {}
+    local unlocked = state.Achievements or {}
+    local shop = state.Shop or {}
+    local parts = {
+        "m" .. tostring(stats.Mined or 0),
+        "s" .. tostring(stats.Sold or 0),
+        "p" .. tostring(state.Power or 1),
+        "c" .. tostring(state.Capacity or 0),
+        "r" .. tostring(state.Rebirths or 0),
+    }
+    for _, item in ipairs(Config.REBIRTH_SHOP) do
+        parts[#parts + 1] = tostring(shop[item.Id] or 0)
+    end
+    local discoveries = state.Discoveries or {}
+    for _, ore in ipairs(Config.ORES) do
+        parts[#parts + 1] = discoveries[ore.Id] and "1" or "0"
+    end
+    local treasures = state.FoundTreasures or {}
+    for _, info in ipairs(Config.MINE_GOAL_AREAS) do
+        parts[#parts + 1] = treasures[info.Id] and "1" or "0"
+    end
+    for _, achievement in ipairs(Config.ACHIEVEMENTS) do
+        parts[#parts + 1] = unlocked[achievement.Id] and "1" or "0"
+    end
+    return table.concat(parts, ",")
+end
+
 local function updateAchievements(state)
+    local key = achievementSignature(state)
+    if key == achievementKey then return end
+    achievementKey = key
     local unlocked = state.Achievements or {}
     -- 서버 데이터와 같은 이름으로 맞춰 진행도를 계산한다.
     local data = {
@@ -3072,17 +3163,17 @@ local function updateAchievements(state)
         local row = achievementRows[achievement.Id]
         if unlocked[achievement.Id] then
             doneCount += 1
-            row.Name.TextColor3 = GREEN
-            row.Progress.Text = "완료"
-            row.Progress.TextColor3 = GREEN
+            setShown(row.Name, "TextColor3", GREEN)
+            setShownText(row.Progress, "완료")
+            setShown(row.Progress, "TextColor3", GREEN)
         else
             local progress = math.clamp(math.floor(Config.achievementProgress(data, achievement)), 0, achievement.Goal)
-            row.Name.TextColor3 = TEXT_COLOR
-            row.Progress.Text = ("%d / %d"):format(progress, achievement.Goal)
-            row.Progress.TextColor3 = ACCENT
+            setShown(row.Name, "TextColor3", TEXT_COLOR)
+            setShownText(row.Progress, ("%d / %d"):format(progress, achievement.Goal))
+            setShown(row.Progress, "TextColor3", ACCENT)
         end
     end
-    achievementCountLabel.Text = ("%d / %d"):format(doneCount, #Config.ACHIEVEMENTS)
+    setShownText(achievementCountLabel, ("%d / %d"):format(doneCount, #Config.ACHIEVEMENTS))
 end
 
 updateAchievements({})
@@ -3133,9 +3224,19 @@ for i, info in ipairs(Config.MINE_GOAL_AREAS) do
     mineGoalRows[info.Id] = { Progress = progress, BarFill = barFill, Goal = goal }
 end
 
+local mineGoalsKey = nil
 local function updateMineGoals(state)
     local saved = (state and state.MineGoals) or {}
     local rebirths = math.floor((state and state.Rebirths) or 0)
+    -- 표시에 쓰는 값(환생 횟수·목표 진행도)만 모아 서명을 만든다.
+    local parts = { tostring(rebirths) }
+    for _, info in ipairs(Config.MINE_GOAL_AREAS) do
+        local goal = Config.MINE_GOALS[info.Id] and Config.MINE_GOALS[info.Id][1]
+        if goal then parts[#parts + 1] = tostring(tonumber(saved[goal.Id]) or 0) end
+    end
+    local key = table.concat(parts, ",")
+    if key == mineGoalsKey then return end
+    mineGoalsKey = key
     local doneCount = 0
     for _, info in ipairs(Config.MINE_GOAL_AREAS) do
         local row = mineGoalRows[info.Id]
@@ -3144,24 +3245,24 @@ local function updateMineGoals(state)
             local progress = math.clamp(math.floor(tonumber(saved[goal.Id]) or 0), 0, goal.Count)
             if progress &gt;= goal.Count then doneCount += 1 end
             if rebirths &lt; info.Required then
-                row.Progress.Text = ("환생 %d회 후"):format(info.Required)
-                row.Progress.TextColor3 = MUTED
-                row.BarFill.Size = UDim2.fromScale(0, 1)
-                row.BarFill.BackgroundColor3 = MUTED
+                setShownText(row.Progress, ("환생 %d회 후"):format(info.Required))
+                setShown(row.Progress, "TextColor3", MUTED)
+                setShownBar(row.BarFill, 0)
+                setShown(row.BarFill, "BackgroundColor3", MUTED)
             elseif progress &gt;= goal.Count then
-                row.Progress.Text = "완료"
-                row.Progress.TextColor3 = GREEN
-                row.BarFill.Size = UDim2.fromScale(1, 1)
-                row.BarFill.BackgroundColor3 = GREEN
+                setShownText(row.Progress, "완료")
+                setShown(row.Progress, "TextColor3", GREEN)
+                setShownBar(row.BarFill, 1)
+                setShown(row.BarFill, "BackgroundColor3", GREEN)
             else
-                row.Progress.Text = ("%d / %d"):format(progress, goal.Count)
-                row.Progress.TextColor3 = ACCENT
-                row.BarFill.Size = UDim2.fromScale(math.clamp(progress / goal.Count, 0, 1), 1)
-                row.BarFill.BackgroundColor3 = ACCENT
+                setShownText(row.Progress, ("%d / %d"):format(progress, goal.Count))
+                setShown(row.Progress, "TextColor3", ACCENT)
+                setShownBar(row.BarFill, math.clamp(progress / goal.Count, 0, 1))
+                setShown(row.BarFill, "BackgroundColor3", ACCENT)
             end
         end
     end
-    mineGoalsCountLabel.Text = ("%d / %d"):format(doneCount, #Config.MINE_GOAL_AREAS)
+    setShownText(mineGoalsCountLabel, ("%d / %d"):format(doneCount, #Config.MINE_GOAL_AREAS))
 end
 
 updateMineGoals({})
@@ -3210,26 +3311,35 @@ for i, goal in ipairs(Config.DAILY_GOALS) do
     dailyGoalRows[goal.Id] = { Progress = progress, BarFill = barFill }
 end
 
+local dailyGoalsKey = nil
 local function updateDailyGoals(state)
     local saved = (state and state.DailyGoals) or {}
+    -- 일일 목표 진행도만 모아 서명을 만든다. 그대로면 다시 계산하지 않는다.
+    local parts = {}
+    for _, goal in ipairs(Config.DAILY_GOALS) do
+        parts[#parts + 1] = tostring(tonumber(saved[goal.Id]) or 0)
+    end
+    local key = table.concat(parts, ",")
+    if key == dailyGoalsKey then return end
+    dailyGoalsKey = key
     local doneCount = 0
     for _, goal in ipairs(Config.DAILY_GOALS) do
         local row = dailyGoalRows[goal.Id]
         local progress = math.clamp(math.floor(tonumber(saved[goal.Id]) or 0), 0, goal.Count)
         if progress &gt;= goal.Count then
             doneCount += 1
-            row.Progress.Text = "완료"
-            row.Progress.TextColor3 = GREEN
-            row.BarFill.Size = UDim2.fromScale(1, 1)
-            row.BarFill.BackgroundColor3 = GREEN
+            setShownText(row.Progress, "완료")
+            setShown(row.Progress, "TextColor3", GREEN)
+            setShownBar(row.BarFill, 1)
+            setShown(row.BarFill, "BackgroundColor3", GREEN)
         else
-            row.Progress.Text = ("진행 %d / %d"):format(progress, goal.Count)
-            row.Progress.TextColor3 = ACCENT
-            row.BarFill.Size = UDim2.fromScale(math.clamp(progress / goal.Count, 0, 1), 1)
-            row.BarFill.BackgroundColor3 = ACCENT
+            setShownText(row.Progress, ("진행 %d / %d"):format(progress, goal.Count))
+            setShown(row.Progress, "TextColor3", ACCENT)
+            setShownBar(row.BarFill, math.clamp(progress / goal.Count, 0, 1))
+            setShown(row.BarFill, "BackgroundColor3", ACCENT)
         end
     end
-    dailyGoalsCountLabel.Text = ("%d / %d"):format(doneCount, #Config.DAILY_GOALS)
+    setShownText(dailyGoalsCountLabel, ("%d / %d"):format(doneCount, #Config.DAILY_GOALS))
 end
 
 updateDailyGoals({})
@@ -3269,21 +3379,29 @@ for i, ore in ipairs(Config.ORES) do
     collectionRows[ore.Id] = label(row, "Status", "미발견", UDim2.fromOffset(120, 4), UDim2.fromOffset(64, 18), 10, MUTED, Enum.Font.SourceSansBold, Enum.TextXAlignment.Right)
 end
 
+local collectionKey = nil
 local function updateCollection(state)
     local discovered = state.Discoveries or {}
+    local parts = {}
+    for _, ore in ipairs(Config.ORES) do
+        parts[#parts + 1] = discovered[ore.Id] and "1" or "0"
+    end
+    local key = table.concat(parts)
+    if key == collectionKey then return end
+    collectionKey = key
     local count = 0
     for _, ore in ipairs(Config.ORES) do
         local statusLabel = collectionRows[ore.Id]
         if discovered[ore.Id] then
             count += 1
-            statusLabel.Text = "발견"
-            statusLabel.TextColor3 = GREEN
+            setShownText(statusLabel, "발견")
+            setShown(statusLabel, "TextColor3", GREEN)
         else
-            statusLabel.Text = "미발견"
-            statusLabel.TextColor3 = MUTED
+            setShownText(statusLabel, "미발견")
+            setShown(statusLabel, "TextColor3", MUTED)
         end
     end
-    collectionCountLabel.Text = ("%d / %d"):format(count, #Config.ORES)
+    setShownText(collectionCountLabel, ("%d / %d"):format(count, #Config.ORES))
 end
 
 updateCollection({})
@@ -3398,32 +3516,46 @@ end
 
 -- 목표 표시 갱신 ---------------------------------------------
 
+local questShownKey = nil
 local function updateQuest(quest)
+    -- 표시에 쓰는 값이 모두 같으면 빛 기둥 위치도 다시 잡지 않는다.
+    local key
     if quest then
-        questStepLabel.Text = quest.Label or ("목표 %d / %d"):format(quest.Step, quest.Total)
-        questTextLabel.Text = quest.Text
-        questRewardLabel.Text = ("보상 %d 코인"):format(quest.Reward)
-        questHintLabel.Text = quest.Hint
-        barFill.BackgroundColor3 = ACCENT
-        barFill.Size = UDim2.fromScale(math.clamp(quest.Progress / quest.Count, 0, 1), 1)
+        key = table.concat({
+            tostring(quest.Label or quest.Step or ""), tostring(quest.Total or ""),
+            tostring(quest.Text or ""), tostring(quest.Reward or ""), tostring(quest.Hint or ""),
+            tostring(quest.Progress or ""), tostring(quest.Count or ""), tostring(quest.Target or ""),
+        }, "\0")
     else
-        questStepLabel.Text = "안내 목표"
-        questTextLabel.Text = "모든 목표 완료!"
-        questRewardLabel.Text = ""
-        questHintLabel.Text = "이제 자유롭게 플레이하세요."
-        barFill.BackgroundColor3 = GREEN
-        barFill.Size = UDim2.fromScale(1, 1)
+        key = "none"
+    end
+    if key == questShownKey then return end
+    questShownKey = key
+    if quest then
+        setShownText(questStepLabel, quest.Label or ("목표 %d / %d"):format(quest.Step, quest.Total))
+        setShownText(questTextLabel, quest.Text)
+        setShownText(questRewardLabel, ("보상 %d 코인"):format(quest.Reward))
+        setShownText(questHintLabel, quest.Hint)
+        setShown(barFill, "BackgroundColor3", ACCENT)
+        setShownBar(barFill, math.clamp(quest.Progress / quest.Count, 0, 1))
+    else
+        setShownText(questStepLabel, "안내 목표")
+        setShownText(questTextLabel, "모든 목표 완료!")
+        setShownText(questRewardLabel, "")
+        setShownText(questHintLabel, "이제 자유롭게 플레이하세요.")
+        setShown(barFill, "BackgroundColor3", GREEN)
+        setShownBar(barFill, 1)
     end
     setGuideTarget(quest)
 end
 
 local function updateStatus(state)
-    coinsLabel.Text = "코인 " .. formatNumber(state.Coins or 0)
-    bagLabel.Text = ("가방 %d / %d"):format(math.floor(state.Used or 0), math.floor(state.Capacity or 0))
-    powerLabel.Text = ("곡괭이 공격력 %d"):format(math.floor(state.Power or 1))
+    setShownText(coinsLabel, "코인 " .. formatNumber(state.Coins or 0))
+    setShownText(bagLabel, ("가방 %d / %d"):format(math.floor(state.Used or 0), math.floor(state.Capacity or 0)))
+    setShownText(powerLabel, ("곡괭이 공격력 %d"):format(math.floor(state.Power or 1)))
     local mult = state.Multiplier or (1 + (state.Rebirths or 0) * Config.REBIRTH_VALUE_BONUS)
     local bonus = math.floor((mult - 1) * 100 + 0.5)
-    rebirthLabel.Text = ("환생 %d회 · 광물 가치 +%d%%"):format(math.floor(state.Rebirths or 0), bonus)
+    setShownText(rebirthLabel, ("환생 %d회 · 광물 가치 +%d%%"):format(math.floor(state.Rebirths or 0), bonus))
     updateShop(state)
     updateAchievements(state)
     updateMineGoals(state)
@@ -3436,11 +3568,11 @@ end
 -- 화면 위쪽 알림 메시지 ----------------------------------------
 
 local toast = nil
+local toastFadeTween = nil
+local toastVersion = 0
+local TOAST_FADE_INFO = TweenInfo.new(0.4)
 
-showToast = function(msg)
-    if toast then
-        toast:Destroy()
-    end
+local function makeToastLabel()
     local t = Instance.new("TextLabel")
     t.Name = "Toast"
     t.AnchorPoint = Vector2.new(0.5, 1)
@@ -3451,7 +3583,6 @@ showToast = function(msg)
     t.BackgroundColor3 = PANEL_BG
     t.BackgroundTransparency = 0.1
     t.Font = Enum.Font.SourceSansBold
-    t.Text = msg
     t.TextSize = 17
     t.TextColor3 = TEXT_COLOR
     t.Visible = true
@@ -3469,16 +3600,39 @@ showToast = function(msg)
     pad.PaddingTop = UDim.new(0, 10)
     pad.PaddingBottom = UDim.new(0, 10)
     pad.Parent = t
-    toast = t
+    return t
+end
+
+-- 알림은 라벨 하나를 다시 쓴다. 새 알림이 오면 번호가 달라져 이전 알림의 타이머는 건너뛴다.
+showToast = function(msg)
+    toastVersion += 1
+    local version = toastVersion
+    if toastFadeTween then
+        toastFadeTween:Cancel()
+        toastFadeTween = nil
+    end
+    local t = toast
+    if t and t.Parent then
+        t.Text = msg
+        t.BackgroundTransparency = 0.1
+        t.TextTransparency = 0
+    else
+        t = makeToastLabel()
+        t.Text = msg
+        toast = t
+    end
     task.delay(2.7, function()
-        if toast == t then
-            TweenService:Create(t, TweenInfo.new(0.4), {BackgroundTransparency = 1, TextTransparency = 1}):Play()
+        if toast == t and toastVersion == version and t.Parent then
+            toastFadeTween = TweenService:Create(t, TOAST_FADE_INFO, {BackgroundTransparency = 1, TextTransparency = 1})
+            toastFadeTween:Play()
         end
     end)
-    -- 새 알림이 먼저 사라졌더라도 이미 지운 알림을 또 지우는 것은 안전하다.
     task.delay(3.15, function()
-        if toast == t then toast = nil end
-        t:Destroy()
+        if toast == t and toastVersion == version then
+            toast = nil
+            toastFadeTween = nil
+            t:Destroy()
+        end
     end)
 end
 
@@ -3507,11 +3661,14 @@ tutorialSkip.Activated:Connect(function()
     tutorialFrame.Visible = false
 end)
 
-local tutorialInitialized = false
+local tutorialShownKey = nil
 local function updateTutorial(state)
     local step = state and state.TutorialStep
     if type(step) ~= "number" or step &lt; 0 then
-        tutorialFrame.Visible = false
+        if tutorialShownKey ~= "hidden" then
+            tutorialShownKey = "hidden"
+            tutorialFrame.Visible = false
+        end
         return
     end
     local tutorialStep = Config.TUTORIAL_STEPS and Config.TUTORIAL_STEPS[step + 1]
@@ -3526,7 +3683,10 @@ local function updateTutorial(state)
             text = "튜토리얼: 자유롭게 플레이하세요"
         end
     end
-    tutorialText.Text = text
+    local key = "shown\0" .. text
+    if key == tutorialShownKey then return end
+    tutorialShownKey = key
+    setShownText(tutorialText, text)
     tutorialFrame.Visible = true
 end
 
