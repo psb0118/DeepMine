@@ -8,6 +8,7 @@
   const Config = window.DeepMineConfig;
   const Core = window.DeepMineCore;
   const SAVE_KEY = "DeepMine_WebPreview_V1";
+  const DEFAULTS = Config.defaultData();
 
   const COLORS = {
     panelBg: "#22201e",
@@ -38,6 +39,230 @@
   }
 
   function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
+  function luaOr(value, fallback) { return value == null || value === false ? fallback : value; }
+
+  // Pure HUD text helpers. They mirror src/Client.lua so tests can compare
+  // every label and displayed value without a browser DOM.
+  const HudText = {
+    formatNumber: formatNumber,
+    colors: COLORS,
+    welcome: "DEEP MINE에 오신 것을 환영합니다! 빛 기둥을 따라가 광물을 채굴해 보세요.",
+    toastTimes: { fadeMs: 2700, hideMs: 3150 },
+    labels: {
+      title: "DEEP MINE",
+      bag: "가방",
+      close: "닫기",
+      skip: "건너뛰기",
+      shop: "환생 상점",
+      achievements: "업적",
+      mineGoals: "광산 목표",
+      dailyGoals: "일일 목표",
+      collection: "광물 도감",
+      settings: "설정",
+      emptyBag: "비어 있음",
+      totalLabel: "판매 합계",
+      collapse: "접기",
+      expand: "펼치기",
+      collectionButton: "도감",
+      settingsButton: "설정",
+      shopHint: "환생 시 획득",
+      menu: {
+        sell: "판매", pickaxe: "곡괭이", bag: "가방", daily: "일일 보상",
+        shop: "상점", achievements: "업적", mineGoals: "광산 목표", dailyGoals: "일일 목표",
+      },
+      noneQuest: { step: "안내 목표", text: "모든 목표 완료!", hint: "이제 자유롭게 플레이하세요." },
+    },
+    count: function (done, total) { return done + " / " + total; },
+    initialHud: function () {
+      const firstQuest = Config.QUESTS[0];
+      const status = HudText.status({});
+      return {
+        questStep: "목표 1 / " + Config.QUESTS.length,
+        coins: status.coins,
+        bag: "가방 0 / " + DEFAULTS.BagCapacity,
+        power: status.power,
+        rebirth: status.rebirth,
+        questText: firstQuest.Text,
+        questReward: "보상 " + firstQuest.Reward + " 코인",
+        questHint: firstQuest.Hint,
+        shopCoins: HudText.shop.coins(DEFAULTS.RebirthCoins),
+        sound: HudText.settings.sound(DEFAULTS.SoundMuted),
+        effects: HudText.settings.effects(DEFAULTS.EffectsReduced),
+        bagTotal: HudText.bag.total(0),
+        counts: {
+          achievements: HudText.count(0, Config.ACHIEVEMENTS.length),
+          mineGoals: HudText.count(0, Config.MINE_GOAL_AREAS.length),
+          dailyGoals: HudText.count(0, Config.DAILY_GOALS.length),
+          collection: HudText.count(0, Config.ORES.length),
+        },
+      };
+    },
+    status: function (state) {
+      state = state || {};
+      const mult = luaOr(state.Multiplier, 1 + luaOr(state.Rebirths, 0) * Config.REBIRTH_VALUE_BONUS);
+      const bonus = Math.floor((mult - 1) * 100 + 0.5);
+      return {
+        coins: "코인 " + formatNumber(luaOr(state.Coins, 0)),
+        bag: "가방 " + Math.floor(luaOr(state.Used, 0)) + " / " + Math.floor(luaOr(state.Capacity, 0)),
+        power: "곡괭이 공격력 " + Math.floor(luaOr(state.Power, 1)),
+        rebirth: "환생 " + Math.floor(luaOr(state.Rebirths, 0)) + "회 · 광물 가치 +" + bonus + "%",
+      };
+    },
+    quest: function (quest) {
+      if (!quest) {
+        return {
+          step: HudText.labels.noneQuest.step, text: HudText.labels.noneQuest.text, reward: "",
+          hint: HudText.labels.noneQuest.hint, fill: 1, done: true,
+        };
+      }
+      return {
+        step: quest.Label || ("목표 " + quest.Step + " / " + quest.Total),
+        text: quest.Text,
+        reward: "보상 " + quest.Reward + " 코인",
+        hint: quest.Hint,
+        fill: clamp(quest.Progress / quest.Count, 0, 1),
+        done: false,
+      };
+    },
+    quickTexts: {
+      Sell: { LockedText: "판매\n발판 이용", Guide: "로비의 초록색 판매소 발판을 먼저 이용해 주세요." },
+      Pickaxe: {
+        Name: "곡괭이", LockedText: "곡괭이\n발판 이용",
+        Guide: "로비의 노란색 곡괭이 강화 발판을 먼저 이용해 주세요.",
+        MaxText: "곡괭이 MAX", MaxToast: "곡괭이가 이미 최고 단계입니다.",
+      },
+      Bag: {
+        Name: "가방", LockedText: "가방\n발판 이용",
+        Guide: "로비의 파란색 가방 강화 발판을 먼저 이용해 주세요.",
+        MaxText: "가방 MAX", MaxToast: "가방이 이미 최고 단계입니다.",
+      },
+    },
+    nextUpgrade: function (def, state) {
+      const current = Math.floor(luaOr(state && state[def.Stat], def.Default));
+      for (const upgrade of def.Upgrades) {
+        if (upgrade[def.Stat] > current) return upgrade;
+      }
+      return null;
+    },
+    quickButton: function (station, def, state, unlocked) {
+      if (station === "Sell") {
+        return unlocked ? { text: "판매", size: 14, disabled: false } : { text: def.LockedText, size: 12, disabled: true };
+      }
+      if (!unlocked) return { text: def.LockedText, size: 12, disabled: true };
+      const nextUpgrade = HudText.nextUpgrade(def, state);
+      if (!nextUpgrade) return { text: def.MaxText, size: 13, disabled: true };
+      const coins = Math.floor(luaOr(state && state.Coins, 0));
+      return {
+        text: def.Name + " 강화\n" + formatNumber(nextUpgrade.Cost) + " 코인",
+        size: 12,
+        disabled: coins < nextUpgrade.Cost,
+      };
+    },
+    poorCoins: function (cost, coins) {
+      return "코인이 부족합니다. 필요 " + formatNumber(cost) + " / 보유 " + formatNumber(coins);
+    },
+    quickToast: function (station, def, state, unlocked) {
+      if (!unlocked) return def.Guide;
+      if (station === "Sell") return null;
+      const nextUpgrade = HudText.nextUpgrade(def, state);
+      if (!nextUpgrade) return def.MaxToast;
+      const coins = Math.floor(luaOr(state && state.Coins, 0));
+      if (coins < nextUpgrade.Cost) return HudText.poorCoins(nextUpgrade.Cost, coins);
+      return null;
+    },
+    bag: {
+      count: function (n) { return "×" + n; },
+      value: function (value) { return formatNumber(value) + " 코인"; },
+      total: function (total) { return formatNumber(luaOr(total, 0)) + " 코인"; },
+      toggle: function (collapsed) { return collapsed ? HudText.labels.expand : HudText.labels.collapse; },
+      layout: function (shown, collapsed) {
+        const rowsHeight = Math.max(shown, 1) * 20;
+        const totalY = 28 + rowsHeight + 2;
+        const expandedHeight = totalY + 28;
+        return {
+          rowsHeight: rowsHeight,
+          totalY: totalY,
+          expandedHeight: expandedHeight,
+          height: collapsed ? 34 : expandedHeight,
+        };
+      },
+    },
+    shop: {
+      coins: function (coins) { return "환생 코인 " + formatNumber(luaOr(coins, 0)); },
+      row: function (item, state) {
+        const coins = Math.floor(luaOr(state && state.RebirthCoins, 0));
+        const rawLevel = luaOr(state && state.Shop && state.Shop[item.Id], 0);
+        const level = clamp(Math.floor(Number(rawLevel) || 0), 0, item.MaxLevel);
+        const row = {
+          level: HudText.count(level, item.MaxLevel),
+          effect: Config.shopEffectText(item.Id, Math.max(level, 1)),
+          buy: "",
+          disabled: false,
+        };
+        if (level >= item.MaxLevel) {
+          row.buy = "최고 단계";
+          row.disabled = true;
+        } else {
+          const cost = Config.shopCost(item, level);
+          row.buy = formatNumber(cost) + " 환생 코인";
+          row.disabled = coins < cost;
+        }
+        return row;
+      },
+    },
+    achievement: {
+      reward: function (reward) { return "+" + reward + " 코인"; },
+      progress: function (achievement, unlocked, data) {
+        if (unlocked) return { text: "완료", done: true };
+        const progress = clamp(Math.floor(Config.achievementProgress(data, achievement)), 0, achievement.Goal);
+        return { text: progress + " / " + achievement.Goal, done: false };
+      },
+    },
+    mineGoal: {
+      row: function (info, goal, saved, rebirths) {
+        const progress = clamp(Math.floor(Number(luaOr(saved, 0)) || 0), 0, goal.Count);
+        const result = { done: progress >= goal.Count, fill: 0, text: "", state: "progress" };
+        if (rebirths < info.Required) {
+          result.text = "환생 " + info.Required + "회 후";
+          result.state = "locked";
+        } else if (result.done) {
+          result.text = "완료";
+          result.fill = 1;
+          result.state = "done";
+        } else {
+          result.text = progress + " / " + goal.Count;
+          result.fill = clamp(progress / goal.Count, 0, 1);
+        }
+        return result;
+      },
+    },
+    dailyGoal: {
+      row: function (goal, saved) {
+        const progress = clamp(Math.floor(Number(luaOr(saved, 0)) || 0), 0, goal.Count);
+        if (progress >= goal.Count) return { text: "완료", fill: 1, done: true };
+        return { text: "진행 " + progress + " / " + goal.Count, fill: clamp(progress / goal.Count, 0, 1), done: false };
+      },
+    },
+    collection: {
+      reward: function (reward) { return "첫 발견 +" + luaOr(reward, 0) + " 코인"; },
+      status: function (found) { return found ? "발견" : "미발견"; },
+    },
+    settings: {
+      sound: function (muted) { return muted ? "소리: 꺼짐" : "소리: 켜짐"; },
+      effects: function (reduced) { return reduced ? "효과: 줄이기" : "효과: 보통"; },
+      soundToast: function (muted) { return muted ? "소리를 껐습니다." : "소리를 켰습니다."; },
+      effectsToast: function (reduced) { return reduced ? "화면 효과를 줄였습니다." : "화면 효과를 보통으로 되돌렸습니다."; },
+    },
+    tutorial: function (state) {
+      state = state || {};
+      const step = state.TutorialStep;
+      if (typeof step !== "number" || step < 0) return null;
+      const tutorialStep = Config.TUTORIAL_STEPS[step];
+      if (tutorialStep) return "튜토리얼: " + tutorialStep.Text;
+      if (state.Quest) return "튜토리얼: " + state.Quest.Text;
+      return "튜토리얼: 자유롭게 플레이하세요";
+    },
+  };
 
   // ------------------------------------------------------------------
   // Audio (small generated sounds, no external files)
@@ -96,6 +321,7 @@
 
   function buildHud() {
     const hud = $("#hud");
+    const init = HudText.initialHud();
     const shopRowsHtml = Config.REBIRTH_SHOP.map(function (item, i) {
       return `<div class="shop-row popup-row" data-shop="${item.Id}" style="top:${52 + i * 46}px">
         <span class="r-name">${item.Name}</span>
@@ -108,7 +334,7 @@
     const achRowsHtml = Config.ACHIEVEMENTS.map(function (a, i) {
       return `<div class="ach-row popup-row" data-ach="${a.Id}" style="top:${40 + i * 46}px">
         <span class="r-name">${a.Name}</span>
-        <span class="r-reward">+${a.Reward} 코인</span>
+        <span class="r-reward">${HudText.achievement.reward(a.Reward)}</span>
         <span class="r-text">${a.Text}</span>
         <span class="r-progress" data-field="progress"></span>
       </div>`;
@@ -118,7 +344,7 @@
       const goal = Config.MINE_GOALS[info.Id] && Config.MINE_GOALS[info.Id][0];
       return `<div class="mg-row popup-row" data-area="${info.Id}" style="top:${40 + i * 70}px">
         <span class="r-name">${info.Title}</span>
-        <span class="r-reward">${goal ? "+" + goal.Reward + " 코인" : ""}</span>
+        <span class="r-reward">${goal ? HudText.achievement.reward(goal.Reward) : ""}</span>
         <span class="r-text">${goal ? goal.Text : ""}</span>
         <span class="r-progress" data-field="progress"></span>
         <div class="bar-bg"><div class="bar-fill" data-field="fill"></div></div>
@@ -128,7 +354,7 @@
     const dailyGoalRowsHtml = Config.DAILY_GOALS.map(function (goal, i) {
       return `<div class="dg-row popup-row" data-goal="${goal.Id}" style="top:${40 + i * 58}px">
         <span class="r-name">${goal.Text}</span>
-        <span class="r-reward">+${goal.Reward} 코인</span>
+        <span class="r-reward">${HudText.achievement.reward(goal.Reward)}</span>
         <span class="r-progress" data-field="progress"></span>
         <div class="bar-bg"><div class="bar-fill" data-field="fill"></div></div>
       </div>`;
@@ -140,7 +366,7 @@
       return `<div class="col-row popup-row" data-ore="${ore.Id}" style="left:${14 + column * 198}px;top:${52 + rowIndex * 44}px">
         <span class="dot" style="background:${ore.Color}"></span>
         <span class="r-name">${ore.Name}</span>
-        <span class="r-reward">첫 발견 +${ore.DiscoverReward || 0} 코인</span>
+        <span class="r-reward">${HudText.collection.reward(ore.DiscoverReward)}</span>
         <span class="r-status" data-field="status"></span>
       </div>`;
     }).join("");
@@ -148,94 +374,94 @@
     hud.innerHTML = `
       <div class="panel status-panel">
         <div class="status-top">
-          <span class="logo">DEEP MINE</span>
-          <span id="quest-step" class="quest-step">목표 1 / 5</span>
+          <span class="logo">${HudText.labels.title}</span>
+          <span id="quest-step" class="quest-step">${init.questStep}</span>
         </div>
-        <div id="coins-label" class="coins-label">코인 0</div>
-        <div id="bag-label" class="stat-line">가방 0 / 30</div>
-        <div id="power-label" class="stat-line">곡괭이 공격력 1</div>
-        <div id="rebirth-label" class="rebirth-line">환생 0회 · 광물 가치 +0%</div>
+        <div id="coins-label" class="coins-label">${init.coins}</div>
+        <div id="bag-label" class="stat-line">${init.bag}</div>
+        <div id="power-label" class="stat-line">${init.power}</div>
+        <div id="rebirth-label" class="rebirth-line">${init.rebirth}</div>
         <div class="divider"></div>
         <div class="quest-row">
-          <span id="quest-text" class="quest-text"></span>
-          <span id="quest-reward" class="quest-reward"></span>
+          <span id="quest-text" class="quest-text">${init.questText}</span>
+          <span id="quest-reward" class="quest-reward">${init.questReward}</span>
         </div>
-        <div id="quest-hint" class="quest-hint"></div>
+        <div id="quest-hint" class="quest-hint">${init.questHint}</div>
         <div class="bar-bg quest-bar"><div id="quest-bar" class="bar-fill"></div></div>
       </div>
 
       <div class="buttons">
-        ${hudButton("btn-sell", "판매", 0, 0, "#40ba8a", "#1c7652")}
-        ${hudButton("btn-pickaxe", "곡괭이", 93, 0, "#e6aa42", "#98621c")}
-        ${hudButton("btn-bag", "가방", 186, 0, "#4490dc", "#22589a")}
-        ${hudButton("btn-daily", "일일 보상", 186, 48, "#dc9434", "#945c1c")}
-        ${hudButton("btn-shop", "상점", 0, 48, "#9862d0", "#5c3692")}
-        ${hudButton("btn-achievements", "업적", 93, 48, "#449ab0", "#266478")}
-        ${hudButton("btn-mine-goals", "광산 목표", 186, 96, "#e27a50", "#96482c")}
-        ${hudButton("btn-daily-goals", "일일 목표", 0, 96, "#46a898", "#22685e")}
+        ${hudButton("btn-sell", HudText.labels.menu.sell, 0, 0, "#40ba8a", "#1c7652")}
+        ${hudButton("btn-pickaxe", HudText.labels.menu.pickaxe, 93, 0, "#e6aa42", "#98621c")}
+        ${hudButton("btn-bag", HudText.labels.menu.bag, 186, 0, "#4490dc", "#22589a")}
+        ${hudButton("btn-daily", HudText.labels.menu.daily, 186, 48, "#dc9434", "#945c1c")}
+        ${hudButton("btn-shop", HudText.labels.menu.shop, 0, 48, "#9862d0", "#5c3692")}
+        ${hudButton("btn-achievements", HudText.labels.menu.achievements, 93, 48, "#449ab0", "#266478")}
+        ${hudButton("btn-mine-goals", HudText.labels.menu.mineGoals, 186, 96, "#e27a50", "#96482c")}
+        ${hudButton("btn-daily-goals", HudText.labels.menu.dailyGoals, 0, 96, "#46a898", "#22685e")}
       </div>
 
       <div class="panel bag-panel" id="bag-panel">
         <div class="bag-head">
-          <span class="bag-title">가방</span>
-          <button class="mini-btn" id="btn-collection" style="left:46px;width:48px">도감</button>
-          <button class="mini-btn" id="btn-settings" style="left:98px;width:48px">설정</button>
-          <button class="mini-btn" id="btn-bag-toggle" style="left:150px;width:62px">접기</button>
+          <span class="bag-title">${HudText.labels.bag}</span>
+          <button class="mini-btn" id="btn-collection" style="left:46px;width:48px">${HudText.labels.collectionButton}</button>
+          <button class="mini-btn" id="btn-settings" style="left:98px;width:48px">${HudText.labels.settingsButton}</button>
+          <button class="mini-btn" id="btn-bag-toggle" style="left:150px;width:62px">${HudText.labels.collapse}</button>
         </div>
-        <div id="bag-empty" class="bag-empty">비어 있음</div>
+        <div id="bag-empty" class="bag-empty">${HudText.labels.emptyBag}</div>
         <div id="bag-rows"></div>
-        <div id="bag-total-label" class="bag-total-label">판매 합계</div>
-        <div id="bag-total-value" class="bag-total-value">0 코인</div>
+        <div id="bag-total-label" class="bag-total-label">${HudText.labels.totalLabel}</div>
+        <div id="bag-total-value" class="bag-total-value">${init.bagTotal}</div>
       </div>
 
       <div id="tutorial" class="tutorial" hidden>
         <span id="tutorial-text"></span>
-        <button id="tutorial-skip" class="mini-btn">건너뛰기</button>
+        <button id="tutorial-skip" class="mini-btn">${HudText.labels.skip}</button>
       </div>
 
       <div id="toast" class="toast" hidden></div>
 
       <div class="popup panel" id="shop-panel" style="width:320px;height:${SHOP_PANEL_HEIGHT}px">
-        <div class="popup-title" style="color:${COLORS.violet}">환생 상점</div>
-        <button class="mini-btn popup-close" data-close="shop-panel" style="left:262px">닫기</button>
-        <div class="shop-coins" id="shop-coins">환생 코인 0</div>
-        <div class="shop-hint">환생 시 획득</div>
+        <div class="popup-title" style="color:${COLORS.violet}">${HudText.labels.shop}</div>
+        <button class="mini-btn popup-close" data-close="shop-panel" style="left:262px">${HudText.labels.close}</button>
+        <div class="shop-coins" id="shop-coins">${init.shopCoins}</div>
+        <div class="shop-hint">${HudText.labels.shopHint}</div>
         ${shopRowsHtml}
       </div>
 
       <div class="popup panel" id="achievements-panel" style="width:320px;height:${ACHIEVEMENTS_PANEL_HEIGHT}px">
-        <div class="popup-title">업적</div>
-        <div class="popup-count" id="achievements-count">0 / ${Config.ACHIEVEMENTS.length}</div>
-        <button class="mini-btn popup-close" data-close="achievements-panel" style="left:262px">닫기</button>
+        <div class="popup-title">${HudText.labels.achievements}</div>
+        <div class="popup-count" id="achievements-count">${init.counts.achievements}</div>
+        <button class="mini-btn popup-close" data-close="achievements-panel" style="left:262px">${HudText.labels.close}</button>
         ${achRowsHtml}
       </div>
 
       <div class="popup panel" id="mine-goals-panel" style="width:320px;height:${MINE_GOALS_PANEL_HEIGHT}px">
-        <div class="popup-title">광산 목표</div>
-        <div class="popup-count" id="mine-goals-count">0 / ${Config.MINE_GOAL_AREAS.length}</div>
-        <button class="mini-btn popup-close" data-close="mine-goals-panel" style="left:262px">닫기</button>
+        <div class="popup-title">${HudText.labels.mineGoals}</div>
+        <div class="popup-count" id="mine-goals-count">${init.counts.mineGoals}</div>
+        <button class="mini-btn popup-close" data-close="mine-goals-panel" style="left:262px">${HudText.labels.close}</button>
         ${mineGoalRowsHtml}
       </div>
 
       <div class="popup panel" id="daily-goals-panel" style="width:320px;height:${DAILY_GOALS_PANEL_HEIGHT}px">
-        <div class="popup-title">일일 목표</div>
-        <div class="popup-count" id="daily-goals-count">0 / ${Config.DAILY_GOALS.length}</div>
-        <button class="mini-btn popup-close" data-close="daily-goals-panel" style="left:262px">닫기</button>
+        <div class="popup-title">${HudText.labels.dailyGoals}</div>
+        <div class="popup-count" id="daily-goals-count">${init.counts.dailyGoals}</div>
+        <button class="mini-btn popup-close" data-close="daily-goals-panel" style="left:262px">${HudText.labels.close}</button>
         ${dailyGoalRowsHtml}
       </div>
 
       <div class="popup panel" id="collection-panel" style="width:${COLLECTION_PANEL_WIDTH}px;height:${COLLECTION_PANEL_HEIGHT}px">
-        <div class="popup-title">광물 도감</div>
-        <div class="popup-count" id="collection-count" style="left:250px;width:100px">0 / ${Config.ORES.length}</div>
-        <button class="mini-btn popup-close" data-close="collection-panel" style="left:${COLLECTION_PANEL_WIDTH - 60}px">닫기</button>
+        <div class="popup-title">${HudText.labels.collection}</div>
+        <div class="popup-count" id="collection-count" style="left:250px;width:100px">${init.counts.collection}</div>
+        <button class="mini-btn popup-close" data-close="collection-panel" style="left:${COLLECTION_PANEL_WIDTH - 60}px">${HudText.labels.close}</button>
         ${collectionRowsHtml}
       </div>
 
       <div class="popup panel" id="settings-panel" style="width:320px;height:${52 + 2 * 46 + 10}px">
-        <div class="popup-title">설정</div>
-        <button class="mini-btn popup-close" data-close="settings-panel" style="left:262px">닫기</button>
-        <button class="mini-btn toggle-btn" id="sound-toggle">소리: 켜짐</button>
-        <button class="mini-btn toggle-btn" id="effects-toggle">효과: 보통</button>
+        <div class="popup-title">${HudText.labels.settings}</div>
+        <button class="mini-btn popup-close" data-close="settings-panel" style="left:262px">${HudText.labels.close}</button>
+        <button class="mini-btn toggle-btn" id="sound-toggle">${init.sound}</button>
+        <button class="mini-btn toggle-btn" id="effects-toggle">${init.effects}</button>
       </div>
     `;
 
@@ -309,11 +535,11 @@
     t.classList.remove("fade");
     // restart the fade transition
     void t.offsetWidth;
-    toastFadeTimer = setTimeout(function () { t.classList.add("fade"); }, 2700);
+    toastFadeTimer = setTimeout(function () { t.classList.add("fade"); }, HudText.toastTimes.fadeMs);
     toastHideTimer = setTimeout(function () {
       t.hidden = true;
       t.classList.remove("fade");
-    }, 3150);
+    }, HudText.toastTimes.hideMs);
   }
 
   // ------------------------------------------------------------------
@@ -445,7 +671,7 @@
     el.bagTotalLabel.style.display = bagCollapsed ? "none" : "block";
     el.bagTotalValue.style.display = bagCollapsed ? "none" : "block";
     el.bagEmpty.style.display = (!bagCollapsed && bagShownCount === 0) ? "block" : "none";
-    el.bagToggle.textContent = bagCollapsed ? "펼치기" : "접기";
+    el.bagToggle.textContent = HudText.bag.toggle(bagCollapsed);
     el.bagPanel.style.height = (bagCollapsed ? 34 : bagExpandedHeight) + "px";
   }
 
@@ -453,25 +679,13 @@
   // Render: status, quick buttons, bag, popups, tutorial
   // ------------------------------------------------------------------
   function nextUpgradeFor(def, state) {
-    const current = Math.floor(state[def.Stat] || def.Default);
-    for (const upgrade of def.Upgrades) {
-      if (upgrade[def.Stat] > current) return upgrade;
-    }
-    return null;
+    return HudText.nextUpgrade(def, state);
   }
 
   const quickDefs = {
-    Sell: { Guide: "로비의 초록색 판매소 발판을 먼저 이용해 주세요.", LockedText: "판매\n발판 이용" },
-    Pickaxe: {
-      Name: "곡괭이", Upgrades: Config.PICKAXE_UPGRADES, Stat: "Power", Default: 1,
-      Guide: "로비의 노란색 곡괭이 강화 발판을 먼저 이용해 주세요.", LockedText: "곡괭이\n발판 이용",
-      MaxText: "곡괭이 MAX", MaxToast: "곡괭이가 이미 최고 단계입니다.",
-    },
-    Bag: {
-      Name: "가방", Upgrades: Config.BAG_UPGRADES, Stat: "Capacity", Default: 30,
-      Guide: "로비의 파란색 가방 강화 발판을 먼저 이용해 주세요.", LockedText: "가방\n발판 이용",
-      MaxText: "가방 MAX", MaxToast: "가방이 이미 최고 단계입니다.",
-    },
+    Sell: Object.assign({}, HudText.quickTexts.Sell),
+    Pickaxe: Object.assign({ Upgrades: Config.PICKAXE_UPGRADES, Stat: "Power", Default: DEFAULTS.PickaxePower }, HudText.quickTexts.Pickaxe),
+    Bag: Object.assign({ Upgrades: Config.BAG_UPGRADES, Stat: "Capacity", Default: DEFAULTS.BagCapacity }, HudText.quickTexts.Bag),
   };
 
   function quickUnlocked(station, state) {
@@ -487,104 +701,79 @@
   }
 
   function renderStatus(state) {
-    const quest = state.Quest;
-    el.questStep.textContent = quest ? (quest.Label || ("목표 " + quest.Step + " / " + quest.Total)) : "안내 목표";
-    el.coinsLabel.textContent = "코인 " + formatNumber(state.Coins || 0);
-    el.bagLabel.textContent = "가방 " + Math.floor(state.Used || 0) + " / " + Math.floor(state.Capacity || 0);
-    el.powerLabel.textContent = "곡괭이 공격력 " + Math.floor(state.Power || 1);
-    const mult = state.Multiplier || (1 + (state.Rebirths || 0) * Config.REBIRTH_VALUE_BONUS);
-    const bonus = Math.floor((mult - 1) * 100 + 0.5);
-    el.rebirthLabel.textContent = "환생 " + Math.floor(state.Rebirths || 0) + "회 · 광물 가치 +" + bonus + "%";
-    if (quest) {
-      el.questText.textContent = quest.Text;
-      el.questReward.textContent = "보상 " + quest.Reward + " 코인";
-      el.questHint.textContent = quest.Hint;
-      el.questBar.style.width = (clamp(quest.Progress / quest.Count, 0, 1) * 100) + "%";
-      el.questBar.style.background = COLORS.accent;
-    } else {
-      el.questStep.textContent = "안내 목표";
-      el.questText.textContent = "모든 목표 완료!";
-      el.questReward.textContent = "";
-      el.questHint.textContent = "이제 자유롭게 플레이하세요.";
-      el.questBar.style.width = "100%";
-      el.questBar.style.background = COLORS.green;
-    }
+    const st = HudText.status(state);
+    el.coinsLabel.textContent = st.coins;
+    el.bagLabel.textContent = st.bag;
+    el.powerLabel.textContent = st.power;
+    el.rebirthLabel.textContent = st.rebirth;
+    const q = HudText.quest(state.Quest);
+    el.questStep.textContent = q.step;
+    el.questText.textContent = q.text;
+    el.questReward.textContent = q.reward;
+    el.questHint.textContent = q.hint;
+    el.questBar.style.width = (q.fill * 100) + "%";
+    el.questBar.style.background = q.done ? COLORS.green : COLORS.accent;
   }
 
   function renderButtons(state) {
-    const sellUnlocked = quickUnlocked("Sell", state);
-    setHudButton(el.btnSell, sellUnlocked ? "판매" : quickDefs.Sell.LockedText, sellUnlocked ? 14 : 12, !sellUnlocked);
-
-    const pickUnlocked = quickUnlocked("Pickaxe", state);
-    const pickNext = nextUpgradeFor(quickDefs.Pickaxe, state);
-    if (!pickUnlocked) setHudButton(el.btnPickaxe, quickDefs.Pickaxe.LockedText, 12, true);
-    else if (!pickNext) setHudButton(el.btnPickaxe, quickDefs.Pickaxe.MaxText, 13, true);
-    else setHudButton(el.btnPickaxe, "곡괭이 강화\n" + formatNumber(pickNext.Cost) + " 코인", 12, (state.Coins || 0) < pickNext.Cost);
-
-    const bagUnlocked = quickUnlocked("Bag", state);
-    const bagNext = nextUpgradeFor(quickDefs.Bag, state);
-    if (!bagUnlocked) setHudButton(el.btnBag, quickDefs.Bag.LockedText, 12, true);
-    else if (!bagNext) setHudButton(el.btnBag, quickDefs.Bag.MaxText, 13, true);
-    else setHudButton(el.btnBag, "가방 강화\n" + formatNumber(bagNext.Cost) + " 코인", 12, (state.Coins || 0) < bagNext.Cost);
+    const sell = HudText.quickButton("Sell", quickDefs.Sell, state, quickUnlocked("Sell", state));
+    setHudButton(el.btnSell, sell.text, sell.size, sell.disabled);
+    const pick = HudText.quickButton("Pickaxe", quickDefs.Pickaxe, state, quickUnlocked("Pickaxe", state));
+    setHudButton(el.btnPickaxe, pick.text, pick.size, pick.disabled);
+    const bag = HudText.quickButton("Bag", quickDefs.Bag, state, quickUnlocked("Bag", state));
+    setHudButton(el.btnBag, bag.text, bag.size, bag.disabled);
   }
 
   function renderBag(state) {
     const ores = state.Ores || {};
-    const mult = state.Multiplier || 1;
+    const mult = luaOr(state.Multiplier, 1);
     let y = 0;
     let shown = 0;
     const rowsHtml = [];
     for (const ore of Config.ORES) {
-      const n = Math.floor(ores[ore.Id] || 0);
+      const n = Math.floor(luaOr(ores[ore.Id], 0));
       if (n > 0) {
         const value = Config.stackValue(ore, n, mult);
         rowsHtml.push(`<div class="bag-row" data-bag-ore="${ore.Id}" style="top:${y}px">
           <span class="dot" style="background:${ore.Color}"></span>
           <span class="b-name">${ore.Name}</span>
-          <span class="b-count">×${n}</span>
-          <span class="b-value">${formatNumber(value)} 코인</span>
+          <span class="b-count">${HudText.bag.count(n)}</span>
+          <span class="b-value">${HudText.bag.value(value)}</span>
         </div>`);
         y += 20;
         shown += 1;
       }
     }
     el.bagRows.innerHTML = rowsHtml.join("");
-    const rowsHeight = Math.max(shown, 1) * 20;
-    const totalY = 28 + rowsHeight + 2;
+    const layout = HudText.bag.layout(shown, bagCollapsed);
     bagShownCount = shown;
     el.bagRows.style.top = "28px";
-    el.bagRows.style.height = rowsHeight + "px";
-    el.bagTotalLabel.style.top = totalY + "px";
-    el.bagTotalValue.style.top = totalY + "px";
-    el.bagTotalValue.textContent = formatNumber(state.SellTotal || 0) + " 코인";
-    bagExpandedHeight = totalY + 28;
+    el.bagRows.style.height = layout.rowsHeight + "px";
+    el.bagTotalLabel.style.top = layout.totalY + "px";
+    el.bagTotalValue.style.top = layout.totalY + "px";
+    el.bagTotalValue.textContent = HudText.bag.total(state.SellTotal);
+    bagExpandedHeight = layout.expandedHeight;
     applyBagLayout();
   }
 
   function renderPanels(state) {
     // shop
-    el.shopCoins.textContent = "환생 코인 " + formatNumber(state.RebirthCoins || 0);
+    el.shopCoins.textContent = HudText.shop.coins(state.RebirthCoins);
     for (const item of Config.REBIRTH_SHOP) {
       const row = el.shopRows[item.Id];
-      const level = clamp(Math.floor(Number(state.Shop && state.Shop[item.Id]) || 0), 0, item.MaxLevel);
-      $('[data-field="level"]', row).textContent = level + " / " + item.MaxLevel;
-      $('[data-field="effect"]', row).textContent = Config.shopEffectText(item.Id, Math.max(level, 1));
+      const info = HudText.shop.row(item, state);
+      $('[data-field="level"]', row).textContent = info.level;
+      $('[data-field="effect"]', row).textContent = info.effect;
       const buy = $(".buy-btn", row);
-      if (level >= item.MaxLevel) {
-        buy.textContent = "최고 단계";
-        buy.classList.add("is-disabled");
-      } else {
-        const cost = Config.shopCost(item, level);
-        buy.textContent = formatNumber(cost) + " 환생 코인";
-        buy.classList.toggle("is-disabled", (state.RebirthCoins || 0) < cost);
-      }
+      buy.textContent = info.buy;
+      buy.classList.toggle("is-disabled", info.disabled);
     }
 
     // achievements
     const unlocked = state.Achievements || {};
     const dataLike = {
-      Stats: state.Stats || {}, PickaxePower: state.Power || 1, BagCapacity: state.Capacity || 0,
-      Rebirths: state.Rebirths || 0, RebirthShop: state.Shop || {}, Discoveries: state.Discoveries || {},
+      Stats: state.Stats || {}, PickaxePower: luaOr(state.Power, 1), BagCapacity: luaOr(state.Capacity, 0),
+      Rebirths: luaOr(state.Rebirths, 0), RebirthShop: state.Shop || {}, Discoveries: state.Discoveries || {},
       FoundTreasures: state.FoundTreasures || {},
     };
     let achDone = 0;
@@ -592,23 +781,17 @@
       const row = el.achRows[achievement.Id];
       const nameEl = $(".r-name", row);
       const progressEl = $('[data-field="progress"]', row);
-      if (unlocked[achievement.Id]) {
-        achDone += 1;
-        nameEl.style.color = COLORS.green;
-        progressEl.textContent = "완료";
-        progressEl.style.color = COLORS.green;
-      } else {
-        const progress = clamp(Math.floor(Config.achievementProgress(dataLike, achievement)), 0, achievement.Goal);
-        nameEl.style.color = COLORS.text;
-        progressEl.textContent = progress + " / " + achievement.Goal;
-        progressEl.style.color = COLORS.accent;
-      }
+      const info = HudText.achievement.progress(achievement, unlocked[achievement.Id], dataLike);
+      if (info.done) achDone += 1;
+      nameEl.style.color = info.done ? COLORS.green : COLORS.text;
+      progressEl.textContent = info.text;
+      progressEl.style.color = info.done ? COLORS.green : COLORS.accent;
     }
-    el.achievementsCount.textContent = achDone + " / " + Config.ACHIEVEMENTS.length;
+    el.achievementsCount.textContent = HudText.count(achDone, Config.ACHIEVEMENTS.length);
 
     // mine goals
     const savedGoals = state.MineGoals || {};
-    const rebirths = Math.floor(state.Rebirths || 0);
+    const rebirths = Math.floor(luaOr(state.Rebirths, 0));
     let goalDone = 0;
     for (const info of Config.MINE_GOAL_AREAS) {
       const row = el.mineGoalRows[info.Id];
@@ -616,26 +799,15 @@
       if (!goal) continue;
       const progressEl = $('[data-field="progress"]', row);
       const fillEl = $('[data-field="fill"]', row);
-      const progress = clamp(Math.floor(Number(savedGoals[goal.Id]) || 0), 0, goal.Count);
-      if (rebirths < info.Required) {
-        progressEl.textContent = "환생 " + info.Required + "회 후";
-        progressEl.style.color = COLORS.muted;
-        fillEl.style.width = "0%";
-        fillEl.style.background = COLORS.muted;
-      } else if (progress >= goal.Count) {
-        goalDone += 1;
-        progressEl.textContent = "완료";
-        progressEl.style.color = COLORS.green;
-        fillEl.style.width = "100%";
-        fillEl.style.background = COLORS.green;
-      } else {
-        progressEl.textContent = progress + " / " + goal.Count;
-        progressEl.style.color = COLORS.accent;
-        fillEl.style.width = (clamp(progress / goal.Count, 0, 1) * 100) + "%";
-        fillEl.style.background = COLORS.accent;
-      }
+      const res = HudText.mineGoal.row(info, goal, savedGoals[goal.Id], rebirths);
+      if (res.done) goalDone += 1;
+      progressEl.textContent = res.text;
+      const color = res.state === "locked" ? COLORS.muted : (res.state === "done" ? COLORS.green : COLORS.accent);
+      progressEl.style.color = color;
+      fillEl.style.width = (res.fill * 100) + "%";
+      fillEl.style.background = color;
     }
-    el.mineGoalsCount.textContent = goalDone + " / " + Config.MINE_GOAL_AREAS.length;
+    el.mineGoalsCount.textContent = HudText.count(goalDone, Config.MINE_GOAL_AREAS.length);
 
     // daily goals
     const savedDaily = state.DailyGoals || {};
@@ -644,56 +816,41 @@
       const row = el.dailyGoalRows[goal.Id];
       const progressEl = $('[data-field="progress"]', row);
       const fillEl = $('[data-field="fill"]', row);
-      const progress = clamp(Math.floor(Number(savedDaily[goal.Id]) || 0), 0, goal.Count);
-      if (progress >= goal.Count) {
-        dailyDone += 1;
-        progressEl.textContent = "완료";
-        progressEl.style.color = COLORS.green;
-        fillEl.style.width = "100%";
-        fillEl.style.background = COLORS.green;
-      } else {
-        progressEl.textContent = "진행 " + progress + " / " + goal.Count;
-        progressEl.style.color = COLORS.accent;
-        fillEl.style.width = (clamp(progress / goal.Count, 0, 1) * 100) + "%";
-        fillEl.style.background = COLORS.accent;
-      }
+      const res = HudText.dailyGoal.row(goal, savedDaily[goal.Id]);
+      if (res.done) dailyDone += 1;
+      progressEl.textContent = res.text;
+      const color = res.done ? COLORS.green : COLORS.accent;
+      progressEl.style.color = color;
+      fillEl.style.width = (res.fill * 100) + "%";
+      fillEl.style.background = color;
     }
-    el.dailyGoalsCount.textContent = dailyDone + " / " + Config.DAILY_GOALS.length;
+    el.dailyGoalsCount.textContent = HudText.count(dailyDone, Config.DAILY_GOALS.length);
 
     // collection
     const discovered = state.Discoveries || {};
     let colCount = 0;
     for (const ore of Config.ORES) {
       const statusEl = $('[data-field="status"]', el.collectionRows[ore.Id]);
-      if (discovered[ore.Id]) {
-        colCount += 1;
-        statusEl.textContent = "발견";
-        statusEl.style.color = COLORS.green;
-      } else {
-        statusEl.textContent = "미발견";
-        statusEl.style.color = COLORS.muted;
-      }
+      const found = !!discovered[ore.Id];
+      if (found) colCount += 1;
+      statusEl.textContent = HudText.collection.status(found);
+      statusEl.style.color = found ? COLORS.green : COLORS.muted;
     }
-    el.collectionCount.textContent = colCount + " / " + Config.ORES.length;
+    el.collectionCount.textContent = HudText.count(colCount, Config.ORES.length);
 
     // settings
     const settings = state.Settings || {};
-    el.soundToggle.textContent = settings.SoundMuted ? "소리: 꺼짐" : "소리: 켜짐";
-    el.effectsToggle.textContent = settings.EffectsReduced ? "효과: 줄이기" : "효과: 보통";
+    el.soundToggle.textContent = HudText.settings.sound(settings.SoundMuted === true);
+    el.effectsToggle.textContent = HudText.settings.effects(settings.EffectsReduced === true);
   }
 
   function renderTutorial(state) {
-    const step = state.TutorialStep;
-    if (typeof step !== "number" || step < 0) {
+    const text = HudText.tutorial(state);
+    if (text == null) {
       el.tutorial.hidden = true;
       document.body.classList.remove("tutorial-on");
       return;
     }
-    const tutorialStep = Config.TUTORIAL_STEPS[step];
-    let text;
-    if (tutorialStep) text = "튜토리얼: " + tutorialStep.Text;
-    else if (state.Quest) text = "튜토리얼: " + state.Quest.Text;
-    else text = "튜토리얼: 자유롭게 플레이하세요";
     el.tutorialText.textContent = text;
     el.tutorial.hidden = false;
     document.body.classList.add("tutorial-on");
@@ -924,22 +1081,15 @@
   function handleQuickAction(station) {
     playClick();
     const state = core.getState();
-    if (!quickUnlocked(station, state)) {
-      showToast(quickDefs[station].Guide);
-      return;
-    }
-    if (station === "Sell") {
-      core.sell(false);
-      renderAll();
-      return;
-    }
+    const unlocked = quickUnlocked(station, state);
     const def = quickDefs[station];
-    const nextUpgrade = nextUpgradeFor(def, state);
-    const coins = Math.floor(state.Coins || 0);
-    if (!nextUpgrade) showToast(def.MaxToast);
-    else if (coins < nextUpgrade.Cost) {
-      showToast("코인이 부족합니다. 필요 " + formatNumber(nextUpgrade.Cost) + " / 보유 " + formatNumber(coins));
-    } else if (station === "Pickaxe") core.upgradePickaxe();
+    const toast = HudText.quickToast(station, def, state, unlocked);
+    if (toast) {
+      showToast(toast);
+      return;
+    }
+    if (station === "Sell") core.sell(false);
+    else if (station === "Pickaxe") core.upgradePickaxe();
     else core.upgradeBag();
     renderAll();
   }
@@ -1093,7 +1243,7 @@
       if (!data.SoundMuted) playClick();
       renderAll();
       saveNow();
-      showToast(data.SoundMuted ? "소리를 껐습니다." : "소리를 켰습니다.");
+      showToast(HudText.settings.soundToast(data.SoundMuted));
     });
     el.effectsToggle.addEventListener("click", function () {
       const data = core.getData();
@@ -1101,7 +1251,7 @@
       playClick();
       renderAll();
       saveNow();
-      showToast(data.EffectsReduced ? "화면 효과를 줄였습니다." : "화면 효과를 보통으로 되돌렸습니다.");
+      showToast(HudText.settings.effectsToast(data.EffectsReduced));
     });
 
     // ore grid pointer hold
@@ -1125,7 +1275,7 @@
 
     updateHudScale();
     renderAll();
-    showToast("DEEP MINE에 오신 것을 환영합니다! 빛 기둥을 따라가 광물을 채굴해 보세요.");
+    showToast(HudText.welcome);
 
     let lastTick = performance.now();
     setInterval(function () {
@@ -1142,6 +1292,11 @@
     window.__deepMine = { core, renderAll, showToast };
   }
 
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
-  else init();
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = HudText;
+  } else if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init);
+  } else {
+    init();
+  }
 })();

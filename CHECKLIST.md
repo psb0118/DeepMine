@@ -1,6 +1,6 @@
 # Studio·실기기 확인 목록
 
-자동 테스트 1017개(로직), 웹 미리보기 테스트 262개, Lua·웹 비교 테스트 460개는 서버·클라이언트 로직과 웹 규칙만 확인한다. 아래 항목은 아직 실제 화면과 기기에서 확인하지 않았다. Studio와 휴대폰에서 직접 확인한다.
+자동 테스트 1017개(로직), 웹 미리보기 테스트 262개, Lua·웹 비교 테스트 460개, HUD 문구·표시 값 비교 테스트 678개는 서버·클라이언트 로직과 웹 규칙만 확인한다. 아래 항목은 아직 실제 화면과 기기에서 확인하지 않았다. Studio와 휴대폰에서 직접 확인한다.
 
 ## 이번 변경 확인 순서
 
@@ -281,6 +281,7 @@ cd tests && python3 make_run.py && /tmp/luau/luau run.lua
 python3 build.py
 node tests/web_test.js
 node tests/parity_test.js
+node tests/ui_parity_test.js
 ```
 
-`node tests/parity_test.js`는 `src/GameConfig.lua`·`src/Main.lua`·`src/DataService.lua`를 읽어 `web/config.js`·`web/core.js`의 설정, 광산 격자, 정제 한계, 계산식, 알림 문구를 비교한다. Lua 쪽 값을 바꾸면 이 테스트도 함께 고친다.
+`node tests/parity_test.js`는 `src/GameConfig.lua`·`src/Main.lua`·`src/DataService.lua`를 읽어 `web/config.js`·`web/core.js`의 설정, 광산 격자, 정제 한계, 계산식, 알림 문구를 비교한다. `node tests/ui_parity_test.js`는 `src/Client.lua`의 HUD 문구·형식·색과 `web/ui.js`의 `HudText` 도우미 결과를 비교한다. Lua 쪽 값을 바꾸면 이 테스트도 함께 고친다.
