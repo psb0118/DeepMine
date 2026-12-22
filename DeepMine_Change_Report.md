@@ -97,7 +97,13 @@
 | `src/PickaxeClient.lua` | swing busy 지연 0.28 → 0.24초 (애니메이션 겹침 방지). |
 | `src/Client.lua` | `updateShop` level 계산에 `tonumber` 적용. |
 | `tests/tests.lua` | 1017개 테스트 (신규 혜택, 쿨다운, 오프라인 보상, 튜토리얼, 숨은 보물상자, 저장 이행 등). |
-| `CHECKLIST.md` | 18개 절, 1017개 테스트 기준, 상점 혜택·보물·목표·일일 목표·성능 절. |
+| `CHECKLIST.md` | 19개 절, 1017개 테스트 기준, 상점 혜택·보물·목표·일일 목표·성능·웹 미리보기 절. |
+| `web/savecode.js` | (추가) 웹 저장 코드 `DEEPMINE1:` 인코딩·검증·디코딩. |
+| `tests/savecode_test.js` | (추가) 저장 코드 테스트 60개. |
+| `tests/playtest_sim.js` | (추가) 첫 환생 자동 시뮬레이션과 점검 7개. |
+| `QA_RECORD.md` | (추가) Studio·휴대폰·DataStore 확인 기록서. |
+| `.github/workflows/web-tests.yml` | (추가) Node 테스트와 빌드 최신성 검사 CI. |
+| `tests/run_web_tests.sh` | (추가) 로컬·CI 공용 웹 테스트 실행 스크립트. |
 | `PLAYTEST.md` | 조정 지점 표, 자동 확인 명령. |
 | `DeepMine_PC_Mobile_Ore_Effects.rbxlx` | 빌드 155,293바이트. |
 
@@ -252,7 +258,12 @@ Deep Mine Roblox 시뮬레이터 게임에 환생 상점 혜택 2개 (곡괭이 
 - `tests/web_test.js` (웹 미리보기 테스트 262개)
 - `tests/parity_test.js` (Lua·웹 설정/규칙 비교 테스트 460개)
 - `tests/ui_parity_test.js` (Client.lua HUD 문구·표시 값 비교 테스트 678개)
-- `tests/world3d_test.js` (3D 월드·3인칭/1인칭 카메라 테스트 752개)
+- `tests/world3d_test.js` (3D 월드·카메라·점프·저장 코드 연결 테스트 782개)
+- `tests/savecode_test.js` (저장 코드 테스트 60개)
+- `tests/playtest_sim.js` (첫 환생 시뮬레이션, 점검 7개)
+- `web/savecode.js` (웹 저장 코드 도구)
+- `QA_RECORD.md` (Studio·휴대폰·DataStore 확인 기록서)
+- `.github/workflows/web-tests.yml`, `tests/run_web_tests.sh` (CI)
 
 ### 8. 기존 프로젝트와의 호환성
 
@@ -293,8 +304,42 @@ Roblox Studio를 실행할 수 없을 때 브라우저에서 미리 볼 수 있�
 - 확인: `node tests/web_test.js`로 262개 통과. 브라우저에서 3D 로비 표시, 조이스틱·WASD 이동, 시점 회전, E로 일반 광산 진입, 광물 3회 타격·파괴·7초 남음 표시·8초 뒤 재생, 부수기 연출 문구, 판매소 버튼 이용, 환생 길게 누르기 진행 바와 안내 알림, 심층 광산 입장·첫 방문 보상·보물상자 길게 열기, 출구 발판으로 로비 복귀, 3인칭/1인칭 전환과 시점 버튼·십자선 표시를 확인했다. 1280×720·1024×659·390×844 크기에서 화면을 확인했고, 390×844에서 조이스틱·버튼·튜토리얼·알림이 겹치지 않고 가로 스크롤이 없었다. 이는 데스크톱 브라우저의 화면 크기 흉내이며 실제 휴대폰 터치 확인은 아니다.
 - Lua·웹 비교: `node tests/parity_test.js`로 460개 통과. `src/GameConfig.lua`·`src/Main.lua`·`src/DataService.lua`에서 상수·표·정제 한계·계산식·알림 문구를 읽어 `web/config.js`·`web/core.js`와 비교한다. 이 테스트가 처음 실행에서 `QUESTS`의 가방 힌트 문구 차이("파란색 가방 강화 발판" → Lua와 같은 "파란색 가방 발판")를 찾아 웹 설정을 고쳤다.
 - HUD 문구 비교: `web/ui.js`의 HUD 문구·숫자·색 표시를 `HudText` 도우미로 모으고 `node tests/ui_parity_test.js`로 678개 통과. `src/Client.lua`의 문자열·형식·색 상수를 읽어 상태창, 빠른 버튼 3개와 안내 알림, 가방, 상점, 업적, 광산 목표, 일일 목표, 도감, 설정, 튜토리얼, 시작 알림과 표시 시간을 비교한다. 광산 목표 완료 수는 Client.lua처럼 잠금 여부와 관계없이 진행도로 세도록 맞췄다. 로컬 브라우저에서 HUD, 패널 6개, 가방 접기가 정상 표시되는 것을 확인했다.
-- 3D 월드 비교: `node tests/world3d_test.js`로 752개 통과. 시점·근평면 자르기·투영 계산, 로비와 광산 4곳의 방 크기·행·열·발판·보물상자 배치가 `web/config.js` 값과 같은지, 이동·충돌·벽 제한, 3인칭/1인칭 카메라 위치와 벽 클램프, 광물·발판·보물상자 대상 선택(잠금 발판·죽은 광물 제외·Reach 레벨), 안내 문구와 대상을 확인한다.
+- 3D 월드 비교: `node tests/world3d_test.js`로 782개 통과. 시점·근평면 자르기·투영 계산, 로비와 광산 4곳의 방 크기·행·열·발판·보물상자 배치가 `web/config.js` 값과 같은지, 이동·충돌·벽 제한, 3인칭/1인칭 카메라 위치와 벽 클램프, 광물·발판·보물상자 대상 선택(잠금 발판·죽은 광물 제외·Reach 레벨), 안내 문구와 대상을 확인한다.
 - 한계: 웹 3D는 간단한 블록 모양을 캔버스로 그린 미리보기이며 Roblox의 실제 월드 모델·물리·서버·DataStore·리더보드·다른 플레이어는 없다. 웹 미리보기는 Roblox Studio와 실기기 확인을 대신하지 않는다.
+
+---
+
+## 7. 우선순위 작업 7건 (2026-12-22)
+
+### 7.1 완료한 작업
+
+1. **Studio·휴대폰 확인 기록서**: `QA_RECORD.md`를 추가했다. Studio 빠른 확인 S1~S13, 휴대폰 실기기 P1~P7, DataStore 안전성 D1~D7, 웹 참고 확인 W1~W9 기록표와 통과 기준을 담았다. `python3 build.py`로 최신 `.rbxlx`를 다시 만들었다. 실제 Studio/휴대폰 실행은 하지 못했고 기록표는 비어 있다.
+2. **첫 환생 시뮬레이션**: `tests/playtest_sim.js`를 추가했다. `web/core.js`로 저장 없는 새 게임을 시작해 안내 목표만 따라 첫 환생까지 100판을 돌린다. eager(가방이 차면 다음 가방 강화 구매)와 saver(첫 가방 강화만 구매) 두 정책을 잰다. 100판 모두 성공, 씨앗 1번 결정성, 최소 시간 하한, p90 상한을 점검한다.
+3. **모바일·성능 다듬기**: `web/style.css`에 안전 영역(`env(safe-area-inset-*)`), `overscroll-behavior: none`, 짧은 가로 화면(높이 460px 이하) 레이아웃을 추가했다. `web/world3d.js`는 240만 픽셀 상한과 프레임 시간에 따른 자동 해상도 조절(`renderDprFor`, 해상도 단계 0.6~1)을 쓴다. 실제 휴대폰 대신 브라우저 화면 크기와 합성 멀티터치로 확인했다.
+4. **3D 조작 감각**: Space 키와 화면 "점프" 버튼을 추가하고 중력·착지 계산을 순수 함수 `stepJump`·`startJump`로 분리했다. 3인칭 카메라가 벽에 밀려 가까워지면 캐릭터가 흐려지다가 사라진다(`avatarAlphaFor`). 1인칭 광산에서는 캔버스로 그린 3D 곡괭이를 보여 주고 채굴 시 휘두른다. DOM 이모지 곡괭이는 1인칭에서도 숨긴다.
+5. **웹 저장 코드 도구 + Roblox 저장 점검**: `web/savecode.js`(`DEEPMINE1:` 접두사 + base64)와 설정 패널의 저장 코드 내보내기·불러오기·진행 초기화 대화상자를 추가했다. 잘못된 코드는 한국어 오류를 표시하고 저장을 덮어쓰지 않으며, 불러오기는 `Core.sanitize`를 거치고, 초기화·불러오기 직후에는 자동 저장을 멈춰 예전 값이 되살아나지 않는다. 입력 중에는 WASD·V·E·Space가 캐릭터에 전달되지 않는다. Roblox `DataService.lua`는 이미 3회 재시도·백업 키 복구·`sessionOnly` 안내·60초 자동 저장·`BindToClose`가 있어 코드를 바꾸지 않았고 `QA_RECORD.md` D1~D7로 확인 항목화했다. **세션 잠금은 없다** (동시 접속 시 마지막 저장이 이김).
+6. **GitHub Actions CI**: `.github/workflows/web-tests.yml`에서 Node 테스트·첫 환생 시뮬레이션(`tests/run_web_tests.sh`)과 `python3 build.py` 후 `.rbxlx` 변경 여부 검사를 실행한다. 로컬에서 같은 명령을 실행해 통과를 확인했다.
+7. **측정 기반 밸런스 조정**: 시뮬레이션에서 첫 환생 병목은 선택 가방 강화 비용이었다. `Config.BAG_UPGRADES` 비용을 100/400/1200/3500 → 100/300/700/2000으로 낮추고 용량은 그대로 두었다. (Lua·웹 동시 수정, `tests/tests.lua` 기대값 수정) eager 평균 10분 40초 → 7분 55초, p90 13분 15초 → 10분 10초, 최대 17분 54초 → 12분 39초. saver는 3분 18초로 그대로다. 실제 플레이 실측은 `PLAYTEST.md` 기록표로 남겨 두었다.
+
+### 7.2 새 파일과 변경 파일
+
+- 추가: `web/savecode.js`, `tests/savecode_test.js`, `tests/playtest_sim.js`, `QA_RECORD.md`, `.github/workflows/web-tests.yml`, `tests/run_web_tests.sh`
+- 변경: `index.html`, `web/world3d.js`, `web/ui.js`, `web/style.css`, `web/config.js`, `src/GameConfig.lua`, `tests/world3d_test.js`, `tests/tests.lua`, `PLAYTEST.md`, `CHECKLIST.md`, `DeepMine_Change_Report.md`, `DeepMine_PC_Mobile_Ore_Effects.rbxlx`
+
+### 7.3 검증 결과
+
+- Lua 로직 테스트: `PASSED: 1017 FAILED: 0`
+- Node 테스트: world3d 782, web 262, parity 460, ui_parity 678, savecode 60 모두 통과
+- 첫 환생 시뮬레이션: 점검 7개 통과 (100판 성공)
+- 빌드: `python3 build.py` 성공, 리모트 10개·스크립트 5개, `.rbxlx`는 소스와 일치
+- 웹 브라우저 확인(1280×720, 390×844, 844×390): Space 점프 상승·착지, 1인칭 광산 곡괭이 캔버스 표시와 휘두름, 설정 패널 5줄과 저장 코드 대화상자 표시, 내보내기 코드(`DEEPMINE1:`) 생성, 잘못된 코드 오류 문구, 코드 불러오기로 코인 4321 복구·저장 반영, 초기화 후 코인 0·저장 삭제, 입력란에서 WASD·E·V 키를 눌러도 캐릭터·시점이 변하지 않음, 390×844·844×390에서 버튼 겹침 없음·가로 스크롤 없음, 합성 멀티터치로 조이스틱 이동·시점 회전·점프 동시 동작, 콘솔 오류 없음을 확인했다. 화면 크기 흉내와 합성 이벤트이며 실제 휴대폰 터치 확인은 아니다. Roblox Studio와 실제 휴대폰은 이 환경에서 실행하지 못했다.
+
+### 7.4 남은 한계
+
+- Roblox Studio·실제 휴대폰·실제 DataStore 저장은 실행하지 못했다. `QA_RECORD.md`로 확인할 항목을 정리했다.
+- DataStore 세션 잠금은 없다.
+- 첫 환생 시간은 고정 이동 시간 모델의 시뮬레이션 값이며 실제 플레이 실측이 아니다.
+- 웹 3D 화면의 자동 해상도 조절은 코드와 화면 크기별 동작만 확인했고 실제 저사양 휴대폰 프레임 측정은 하지 않았다.
 
 ---
 

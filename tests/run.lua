@@ -911,9 +911,9 @@ Config.PICKAXE_UPGRADES = {
 
 Config.BAG_UPGRADES = {
     {Capacity = 50,  Cost = 100},
-    {Capacity = 80,  Cost = 400},
-    {Capacity = 120, Cost = 1200},
-    {Capacity = 200, Cost = 3500},
+    {Capacity = 80,  Cost = 300},
+    {Capacity = 120, Cost = 700},
+    {Capacity = 200, Cost = 2000},
 }
 
 function Config.oreById(id)
@@ -4422,7 +4422,7 @@ local function testConfig()
         eq(u.Cost, pickCosts[i], "pickaxe cost " .. i)
         eq(u.Power, pickPowers[i], "pickaxe power " .. i)
     end
-    local bagCosts = {100, 400, 1200, 3500}
+    local bagCosts = {100, 300, 700, 2000}
     local bagCaps = {50, 80, 120, 200}
     for i, u in ipairs(Config.BAG_UPGRADES) do
         eq(u.Cost, bagCosts[i], "bag cost " .. i)

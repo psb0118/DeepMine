@@ -363,20 +363,55 @@ eq(P.respawnSeconds(0, 1700000000), 0, "alive ore has no countdown");
 approx(P.lerpAngle(3.0, -3.0, 0.5), Math.PI, "turn interpolation takes the short way around", 0.01);
 approx(P.lerpAngle(0, Math.PI / 2, 1), Math.PI / 2, "turn interpolation reaches the target", 1e-9);
 
+// --- jump, avatar fade, swing and adaptive resolution (pure) --------
+P.stepJump(0, P.JUMP_SPEED, 0.05);
+const jumpRise = P.stepJump(0, P.JUMP_SPEED, 0.1);
+check(jumpRise.y > 0, "jump rises from the ground");
+check(jumpRise.vy < P.JUMP_SPEED, "gravity slows the rise");
+const jumpTop = (function () {
+  let y = 0, vy = P.JUMP_SPEED, peak = 0, steps = 0;
+  while (steps < 200) {
+    const s = P.stepJump(y, vy, 0.016);
+    y = s.y; vy = s.vy; steps++;
+    peak = Math.max(peak, y);
+    if (y === 0 && vy === 0) break;
+  }
+  return { peak: peak, landed: y === 0 && vy === 0, steps: steps };
+})();
+check(jumpTop.peak > 1 && jumpTop.peak < 2, "jump peak is about one block high");
+check(jumpTop.landed && jumpTop.steps < 80, "jump returns to the floor");
+eq(P.startJump(0, 0), P.JUMP_SPEED, "startJump launches from the ground");
+eq(P.startJump(0.8, -2), -2, "startJump does not double jump in the air");
+eq(P.stepJump(0, 0, 0.05).y, 0, "grounded player stays on the floor");
+eq(P.avatarAlphaFor("first", { x: 0, z: 0 }, { x: 0, z: 0 }), 0, "avatar is hidden in first person");
+eq(P.avatarAlphaFor("third", { x: 0, z: 0.5 }, { x: 0, z: 0 }), 0, "avatar hides when the camera is pushed close");
+eq(P.avatarAlphaFor("third", { x: 0, z: 5.4 }, { x: 0, z: 0 }), 1, "avatar is fully visible at normal third-person distance");
+const halfAlpha = P.avatarAlphaFor("third", { x: 0, z: (P.AVATAR_FADE_START + P.AVATAR_FADE_END) / 2 }, { x: 0, z: 0 });
+check(halfAlpha > 0 && halfAlpha < 1, "avatar fades in between the close and full thresholds");
+eq(P.swingProgress(1000, 1000, 240), 0, "swing progress is zero when the swing ends");
+eq(P.swingProgress(1100, 1000, 240), 0, "swing progress is zero for a finished swing");
+approx(P.swingProgress(1120, 1240, 240), 0.5, "swing progress runs from start to end", 1e-9);
+eq(P.renderDprFor(390, 844, 3, 1), 2, "mobile DPR is capped at 2");
+check(P.renderDprFor(3840, 2160, 1, 1) * 3840 * P.renderDprFor(3840, 2160, 1, 1) * 2160 <= P.MAX_RENDER_PIXELS + 1, "4K backing store is capped by the pixel budget");
+const scaledDpr = P.renderDprFor(1280, 720, 2, 0.6);
+check(scaledDpr < P.renderDprFor(1280, 720, 2, 1), "lower render scale reduces the backing DPR");
+check(P.renderDprFor(1280, 720, 2, 0.1) >= 0.5, "render DPR never drops below the floor");
+
 // --- page wiring (no external libraries, 3D scene hooks) ------------
 const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
 const uiSource = fs.readFileSync(path.join(ROOT, "web/ui.js"), "utf8");
 const worldSource = fs.readFileSync(path.join(ROOT, "web/world3d.js"), "utf8");
 const css = fs.readFileSync(path.join(ROOT, "web/style.css"), "utf8");
-for (const id of ["world-canvas", "world-vignette", "world-crosshair", "world-joy", "world-joy-knob", "world-prompt", "world-hint", "world-view-btn", "world-action", "world-action-label", "world-action-hold"]) {
+for (const id of ["world-canvas", "world-vignette", "world-crosshair", "world-joy", "world-joy-knob", "world-prompt", "world-hint", "world-view-btn", "world-jump-btn", "world-action", "world-action-label", "world-action-hold"]) {
   check(html.includes('id="' + id + '"'), "index.html has #" + id);
 }
 check(html.includes('<script src="web/world3d.js"></script>'), "index.html loads web/world3d.js");
 check(html.indexOf("web/world3d.js") < html.indexOf("web/ui.js"), "world3d.js loads before ui.js");
 const scriptSrcs = html.match(/<script[^>]+src="([^"]+)"/g) || [];
-check(scriptSrcs.length === 4, "index.html loads config, core, world3d and ui scripts");
+check(scriptSrcs.length === 5, "index.html loads config, core, world3d, savecode and ui scripts");
+check(html.indexOf("web/savecode.js") < html.indexOf("web/ui.js"), "savecode.js loads before ui.js");
 check(scriptSrcs.every(function (tag) { return !/https?:\/\//.test(tag); }), "web preview scripts are all local (no CDN)");
-for (const call of ["World3D.create(", "world.enter(", "world.sync(", "world.oreScreenPoint(", "world.swing("]) {
+for (const call of ["World3D.create(", "world.enter(", "world.sync(", "world.oreScreenPoint(", "world.swing(", "jumpBtn:"]) {
   check(uiSource.includes(call), "web/ui.js uses " + call);
 }
 check(!uiSource.includes("mine-grid"), "old 2D ore grid is gone from ui.js");
@@ -392,5 +427,14 @@ check(css.includes("#world-canvas"), "style.css styles the 3D canvas");
 check(css.includes("body.view-first #world-crosshair"), "first-person crosshair rule exists");
 check(css.includes("body.view-third #pickaxe"), "third-person hides the first-person pickaxe overlay");
 check(css.includes("#world-action-hold"), "hold progress style exists");
+check(worldSource.includes("function drawFirstPersonPickaxe") && worldSource.includes("drawFirstPersonPickaxe(now)"), "first-person pickaxe is drawn on the canvas");
+check(css.includes("body.view-first #pickaxe"), "first-person hides the DOM pickaxe emoji");
+check(worldSource.includes("code === \"Space\"") && worldSource.includes("function jump()"), "Space and jump button trigger the jump");
+check(worldSource.includes("avatarAlphaFor(mode, cam, player)"), "third-person avatar uses the camera-close fade");
+check(worldSource.includes("renderDprFor(w, h, root.devicePixelRatio") && worldSource.includes("avg > 0.022"), "render resolution adapts to frame time and pixel budget");
+check(worldSource.includes("isTypingTarget(e.target)"), "typing in the save dialog does not move the player");
+check(css.includes("env(safe-area-inset-bottom") && css.includes("overscroll-behavior: none"), "mobile safe-area and overscroll styles exist");
+check(css.includes("max-height: 460px") && css.includes("orientation: landscape"), "short landscape layout exists");
+check(css.includes("#world-jump-btn"), "jump button style exists");
 
 console.log("WORLD 3D TESTS PASSED: " + passed);

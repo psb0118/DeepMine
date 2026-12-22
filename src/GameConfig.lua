@@ -175,9 +175,9 @@ Config.PICKAXE_UPGRADES = {
 
 Config.BAG_UPGRADES = {
     {Capacity = 50,  Cost = 100},
-    {Capacity = 80,  Cost = 400},
-    {Capacity = 120, Cost = 1200},
-    {Capacity = 200, Cost = 3500},
+    {Capacity = 80,  Cost = 300},
+    {Capacity = 120, Cost = 700},
+    {Capacity = 200, Cost = 2000},
 }
 
 function Config.oreById(id)

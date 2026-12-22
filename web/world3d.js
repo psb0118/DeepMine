@@ -27,6 +27,13 @@
   const FIRST_ORE_BACK = 11;
   const ROOM_BACK_MARGIN = 8;
   const VIEW_KEY = "DeepMine_WebViewMode_V1";
+  const JUMP_SPEED = 8.4;
+  const GRAVITY = -26;
+  const SWING_MS = 240;
+  const AVATAR_FADE_START = 1.5;
+  const AVATAR_FADE_END = 2.9;
+  const MAX_RENDER_PIXELS = 2400000;
+  const MIN_RENDER_SCALE = 0.6;
   const FONT = '"Source Sans 3", "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif';
   const GUIDE_COLOR = "#78deff";
   const WALK_Y = 0;
@@ -286,6 +293,43 @@
     return { x: cx, y: cy, z: cz, yaw: yaw, pitch: pitch, mode: "third" };
   }
 
+  // Jump physics (pure): returns the next height and vertical speed.
+  function stepJump(y, vy, dt) {
+    const t = Math.max(0, Math.min(0.1, Number(dt) || 0));
+    let ny = (Number(y) || 0) + (Number(vy) || 0) * t;
+    let nvy = (Number(vy) || 0) + GRAVITY * t;
+    if (ny <= 0) { ny = 0; nvy = 0; }
+    return { y: ny, vy: nvy };
+  }
+  function startJump(y, vy) {
+    return (Number(y) || 0) <= 0.001 ? JUMP_SPEED : (Number(vy) || 0);
+  }
+
+  // Avatar fade when the third-person camera is pushed close by a wall.
+  function avatarAlphaFor(mode, cam, player) {
+    if (mode !== "third" || !cam || !player) return 0;
+    const d = Math.hypot(cam.x - player.x, cam.z - player.z);
+    if (d <= AVATAR_FADE_START) return 0;
+    if (d >= AVATAR_FADE_END) return 1;
+    return Math.round(((d - AVATAR_FADE_START) / (AVATAR_FADE_END - AVATAR_FADE_START)) * 100) / 100;
+  }
+
+  // 0 before/after a swing, 0..1 while the swing plays.
+  function swingProgress(now, swingUntil, duration) {
+    const d = Math.max(1, Number(duration) || SWING_MS);
+    if (!(swingUntil > now)) return 0;
+    const elapsed = d - (swingUntil - now);
+    return clamp(elapsed / d, 0, 1);
+  }
+
+  // Backing-store DPR with a pixel budget and an adaptive quality scale.
+  function renderDprFor(w, h, deviceDpr, scale) {
+    const base = clamp(Number(deviceDpr) || 1, 0.5, 2);
+    const s = clamp(Number(scale) || 1, MIN_RENDER_SCALE, 1);
+    const cap = Math.sqrt(MAX_RENDER_PIXELS / Math.max(1, w * h));
+    return Math.max(0.5, Math.min(base * s, cap));
+  }
+
   function oreReachFor(shopReachLevel) {
     const level = Math.max(0, Math.floor(Number(shopReachLevel) || 0));
     return Math.min(8, BASE_ORE_REACH + REACH_PER_LEVEL * level);
@@ -442,8 +486,11 @@
     let rafId = null;
     let lastT = 0;
     let running = true;
+    let renderScale = 1;
+    let fpsFrames = 0;
+    let fpsElapsed = 0;
 
-    const player = { x: 0, z: 0, y: 0, yaw: 0, walkPhase: 0, moving: false, swingUntil: 0 };
+    const player = { x: 0, z: 0, y: 0, vy: 0, yaw: 0, walkPhase: 0, moving: false, swingUntil: 0 };
 
     const keys = new Set();
     const joy = { x: 0, y: 0, pointerId: null };
@@ -479,7 +526,7 @@
     function resize() {
       const w = Math.max(1, root.innerWidth || 1);
       const h = Math.max(1, root.innerHeight || 1);
-      const dpr = Math.min(2, root.devicePixelRatio || 1);
+      const dpr = renderDprFor(w, h, root.devicePixelRatio || 1, renderScale);
       lastSize = { w: w, h: h, dpr: dpr };
       lastFocal = focalFor(w, h);
       canvas.width = Math.round(w * dpr);
@@ -495,6 +542,8 @@
       if (layout.key === "Lobby" && fromMine && layout.exitSpawn) spawn = layout.exitSpawn;
       player.x = spawn.x;
       player.z = spawn.z;
+      player.y = 0;
+      player.vy = 0;
       player.yaw = spawn.yaw || 0;
       player.walkPhase = 0;
       player.moving = false;
@@ -613,9 +662,19 @@
       fireInteract(t);
     }
 
+    function jump() {
+      player.vy = startJump(player.y, player.vy);
+    }
+
     // Input events --------------------------------------------
+    function isTypingTarget(target) {
+      if (!target) return false;
+      const tag = target.tagName;
+      return tag === "INPUT" || tag === "TEXTAREA" || target.isContentEditable === true;
+    }
     function onKeyDown(e) {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (isTypingTarget(e.target)) return;
       const code = e.code;
       if (code === "KeyV") {
         if (!e.repeat) toggleView();
@@ -623,6 +682,11 @@
       }
       if (code === "KeyE") {
         if (!e.repeat) startPress("key");
+        e.preventDefault();
+        return;
+      }
+      if (code === "Space") {
+        if (!e.repeat) jump();
         e.preventDefault();
         return;
       }
@@ -740,6 +804,18 @@
           toggleView();
           if (elements.viewBtn.blur) elements.viewBtn.blur();
         });
+      }
+      if (elements.jumpBtn) {
+        elements.jumpBtn.addEventListener("pointerdown", function (e) {
+          if (e.button !== undefined && e.button !== 0) return;
+          e.preventDefault();
+          jump();
+        });
+        elements.jumpBtn.addEventListener("click", function () {
+          jump();
+          if (elements.jumpBtn.blur) elements.jumpBtn.blur();
+        });
+        elements.jumpBtn.addEventListener("contextmenu", function (e) { e.preventDefault(); });
       }
     }
 
@@ -989,6 +1065,7 @@
           fill: shade(color, def.f * boost),
           stroke: boxOpts.stroke || "rgba(8,10,14,0.32)",
           opaque: boxOpts.opaque !== false,
+          alpha: boxOpts.alpha != null ? boxOpts.alpha : 1,
         });
       }
     }
@@ -1036,6 +1113,9 @@
 
     function addPlayerBoxes(faces, now) {
       if (mode !== "third" || !layout) return;
+      const cam = cameraFor(mode, player, camYaw, camPitch, layout.bounds);
+      const alpha = avatarAlphaFor(mode, cam, player);
+      if (alpha <= 0.01) return;
       const yaw = player.yaw;
       const rv = right(yaw);
       const fv = forward(yaw, 0);
@@ -1048,7 +1128,8 @@
       }
       function part(lx, ly, lz, sx, sy, sz, color, extra) {
         const w = local(lx, ly, lz);
-        addBox(faces, { x: w.x, y: w.y, z: w.z, sx: sx, sy: sy, sz: sz, yaw: yaw }, color, extra);
+        const boxOpts = Object.assign({}, extra || {}, { alpha: alpha });
+        addBox(faces, { x: w.x, y: w.y, z: w.z, sx: sx, sy: sy, sz: sz, yaw: yaw }, color, boxOpts);
       }
       const move = player.moving ? 1 : 0;
       const phase = player.walkPhase || 0;
@@ -1081,6 +1162,7 @@
     function renderFaces(faces) {
       faces.sort(function (a, b) { return b.z - a.z; });
       for (const face of faces) {
+        ctx.globalAlpha = face.alpha != null ? face.alpha : 1;
         ctx.beginPath();
         const pts = face.pts;
         ctx.moveTo(pts[0].x, pts[0].y);
@@ -1092,6 +1174,7 @@
         ctx.lineWidth = 1;
         ctx.stroke();
       }
+      ctx.globalAlpha = 1;
     }
 
     function beamAnchor(state, blocks) {
@@ -1280,6 +1363,66 @@
       }
     }
 
+    function drawFirstPersonPickaxe(now) {
+      if (mode !== "first" || !layout || !layout.isMine) return;
+      const state = stateCache || {};
+      const reduced = !!(state.Settings && state.Settings.EffectsReduced);
+      const w = lastSize.w;
+      const h = lastSize.h;
+      const p = swingProgress(now, player.swingUntil, SWING_MS);
+      const swing = p > 0 ? Math.sin(p * Math.PI) : 0;
+      const scale = clamp(h / 760, 0.72, 1.45);
+      const bob = player.moving ? Math.sin(now / 110) * 3 : Math.sin(now / 700) * 1.5;
+      ctx.save();
+      ctx.translate(w - 78 * scale - swing * 32 * scale, h + bob - 10 - swing * 46 * scale);
+      ctx.rotate(-0.32 - swing * 0.55);
+      ctx.scale(scale, scale);
+      // Wooden handle
+      ctx.fillStyle = "#7a4a24";
+      roundRectPath(-9, -158, 18, 158, 7);
+      ctx.fill();
+      ctx.fillStyle = "#a86c39";
+      roundRectPath(-5, -154, 6, 146, 3);
+      ctx.fill();
+      // Grip wraps
+      ctx.fillStyle = "#3c2a1a";
+      ctx.fillRect(-9, -34, 18, 10);
+      ctx.fillRect(-9, -58, 18, 6);
+      // Blocky steel head
+      ctx.fillStyle = "#8f9aa8";
+      roundRectPath(-64, -182, 128, 28, 10);
+      ctx.fill();
+      ctx.fillStyle = "#d4dde8";
+      roundRectPath(-56, -178, 112, 11, 5);
+      ctx.fill();
+      ctx.fillStyle = "#5d6673";
+      roundRectPath(-16, -186, 32, 38, 8);
+      ctx.fill();
+      // Pointed tips
+      ctx.fillStyle = "#b8c4d2";
+      ctx.beginPath();
+      ctx.moveTo(-64, -182);
+      ctx.lineTo(-84, -170);
+      ctx.lineTo(-64, -154);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(64, -182);
+      ctx.lineTo(84, -170);
+      ctx.lineTo(64, -154);
+      ctx.closePath();
+      ctx.fill();
+      if (swing > 0.15 && !reduced) {
+        ctx.strokeStyle = "rgba(255,255,255," + (0.5 * swing).toFixed(2) + ")";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(40, -190);
+        ctx.lineTo(72, -198);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     function draw(now) {
       if (!layout) return;
       const w = lastSize.w;
@@ -1319,14 +1462,35 @@
           ctx.stroke();
         }
       }
+      drawFirstPersonPickaxe(now);
     }
 
     function tickFrame(now) {
       if (!running) return;
       rafId = root.requestAnimationFrame(tickFrame);
       if (!layout) return;
-      const dt = lastT ? Math.min(0.05, Math.max(0, (now - lastT) / 1000)) : 0;
+      const rawDt = lastT ? Math.max(0, (now - lastT) / 1000) : 0;
+      const dt = Math.min(0.05, rawDt);
       lastT = now;
+      // Adaptive render resolution: lower the backing DPR when frames run slow.
+      if (rawDt > 0 && rawDt < 0.5) {
+        fpsFrames += 1;
+        fpsElapsed += rawDt;
+        if (fpsElapsed >= 1.5) {
+          const avg = fpsElapsed / fpsFrames;
+          const prev = renderScale;
+          if (avg > 0.022) renderScale = Math.max(MIN_RENDER_SCALE, renderScale - 0.12);
+          else if (avg < 0.015) renderScale = Math.min(1, renderScale + 0.06);
+          if (Math.abs(renderScale - prev) > 0.001) resize();
+          fpsFrames = 0;
+          fpsElapsed = 0;
+        }
+      }
+      if (player.y > 0 || player.vy !== 0) {
+        const j = stepJump(player.y, player.vy, dt);
+        player.y = j.y;
+        player.vy = j.vy;
+      }
       const state = stateCache || {};
       const shop = state.Shop || {};
       const speed = (config.BASE_WALK_SPEED || 16) +
@@ -1398,7 +1562,9 @@
       toggleView: toggleView,
       getViewMode: function () { return mode; },
       getLayout: function () { return layout; },
-      getPlayer: function () { return { x: player.x, z: player.z, yaw: player.yaw, moving: player.moving }; },
+      getPlayer: function () { return { x: player.x, y: player.y, z: player.z, vy: player.vy, yaw: player.yaw, moving: player.moving }; },
+      jump: jump,
+      getRenderInfo: function () { return { scale: renderScale, dpr: lastSize.dpr, width: canvas.width, height: canvas.height }; },
       getCamera: function () { return lastBasis ? { x: lastBasis.x, y: lastBasis.y, z: lastBasis.z, yaw: lastBasis.yaw, pitch: lastBasis.pitch } : null; },
       getNearest: function () { return nearest; },
       oreScreenPoint: function (index) {
@@ -1429,6 +1595,11 @@
       stepPlayer: stepPlayer, resolveObstacles: resolveObstacles, cameraFor: cameraFor,
       oreReachFor: oreReachFor, findNearestTarget: findNearestTarget, promptFor: promptFor,
       guidePadKey: guidePadKey, viewButtonLabel: viewButtonLabel, respawnSeconds: respawnSeconds, lerpAngle: lerpAngle,
+      JUMP_SPEED: JUMP_SPEED, GRAVITY: GRAVITY, SWING_MS: SWING_MS,
+      AVATAR_FADE_START: AVATAR_FADE_START, AVATAR_FADE_END: AVATAR_FADE_END,
+      MAX_RENDER_PIXELS: MAX_RENDER_PIXELS, MIN_RENDER_SCALE: MIN_RENDER_SCALE,
+      stepJump: stepJump, startJump: startJump, avatarAlphaFor: avatarAlphaFor,
+      swingProgress: swingProgress, renderDprFor: renderDprFor,
     },
   };
 

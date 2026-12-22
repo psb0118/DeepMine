@@ -21,9 +21,10 @@
     <div id="world-controls">
       <div id="world-joy" aria-label="이동 조이스틱"><div id="world-joy-knob"></div></div>
       <div id="world-prompt" hidden></div>
-      <div id="world-hint">WASD/방향키 이동 · 드래그 시점 · E 상호작용 · V 시점 전환</div>
+      <div id="world-hint">WASD/방향키 이동 · Space 점프 · 드래그 시점 · E 상호작용 · V 시점 전환</div>
       <div id="world-actions">
         <button id="world-view-btn" type="button" aria-label="시점 전환">시점: 3인칭</button>
+        <button id="world-jump-btn" type="button" aria-label="점프">점프</button>
         <button id="world-action" type="button" aria-label="상호작용">
           <span id="world-action-label">상호작용</span>
           <span id="world-action-hold" aria-hidden="true"></span>
@@ -37,6 +38,7 @@
   <script src="web/config.js"></script>
   <script src="web/core.js"></script>
   <script src="web/world3d.js"></script>
+  <script src="web/savecode.js"></script>
   <script src="web/ui.js"></script>
 </body>
 </html>

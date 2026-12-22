@@ -1125,3 +1125,155 @@ body.view-third #pickaxe { display: none; }
   .tutorial { top: 336px; }
 }
 
+
+/* ---- Save tools dialog (web preview only) ---- */
+.web-tool-btn {
+  position: absolute;
+  left: 14px;
+  width: 292px;
+  height: 40px;
+  font-size: 13px;
+}
+.web-tool-btn.danger {
+  background: #7a2f2f;
+  color: #ffe9e4;
+}
+#save-dialog {
+  width: 440px;
+}
+#save-dialog-close {
+  position: absolute;
+  top: 9px;
+  right: 12px;
+  width: 48px;
+  height: 24px;
+  padding: 0;
+  font-size: 12px;
+}
+#save-dialog-note {
+  position: absolute;
+  top: 36px;
+  left: 16px;
+  width: 408px;
+  height: 24px;
+  font-size: 12px;
+  color: #d9cdb9;
+  text-align: left;
+  line-height: 16px;
+}
+#save-dialog-text {
+  position: absolute;
+  top: 62px;
+  left: 16px;
+  width: 408px;
+  height: 126px;
+  box-sizing: border-box;
+  padding: 8px;
+  resize: none;
+  border: 1px solid #6d5b43;
+  border-radius: 8px;
+  background: #1b1a18;
+  color: #f4eee4;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 11px;
+  line-height: 15px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+#save-dialog-text[hidden] {
+  display: none;
+}
+#save-dialog-error {
+  position: absolute;
+  top: 192px;
+  left: 16px;
+  width: 408px;
+  height: 18px;
+  font-size: 12px;
+  text-align: left;
+  color: #ff9a9a;
+}
+#save-dialog-actions {
+  position: absolute;
+  right: 16px;
+  bottom: 12px;
+  display: flex;
+  gap: 8px;
+}
+#save-dialog-actions .mini-btn {
+  position: static;
+  width: 86px;
+  height: 30px;
+  padding: 0;
+  font-size: 13px;
+}
+#save-dialog-actions .mini-btn[hidden] {
+  display: none;
+}
+
+/* ---- First-person canvas pickaxe replaces the DOM emoji ---- */
+body.view-first #pickaxe { display: none; }
+
+/* ---- Jump button ---- */
+#world-jump-btn {
+  pointer-events: auto;
+  border-radius: 999px;
+  padding: 8px 14px;
+  border: 2px solid rgba(255, 255, 255, .3);
+  background: rgba(30, 58, 82, .78);
+  color: #e6f4ff;
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+  touch-action: none;
+}
+#world-jump-btn:hover { filter: brightness(1.12); }
+#world-jump-btn:active { transform: translateY(1px); }
+
+/* ---- Mobile safe areas and short/landscape screens ---- */
+html, body {
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
+#world-joy {
+  left: calc(18px + env(safe-area-inset-left, 0px));
+  bottom: calc(22px + env(safe-area-inset-bottom, 0px));
+}
+#world-actions {
+  right: calc(18px + env(safe-area-inset-right, 0px));
+  bottom: calc(22px + env(safe-area-inset-bottom, 0px));
+}
+#world-prompt {
+  bottom: calc(150px + env(safe-area-inset-bottom, 0px));
+}
+#scene-header {
+  top: calc(10px + env(safe-area-inset-top, 0px));
+}
+@media (max-height: 460px) and (orientation: landscape) {
+  #world-joy {
+    width: 96px;
+    height: 96px;
+    left: calc(12px + env(safe-area-inset-left, 0px));
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+  #world-joy-knob { width: 42px; height: 42px; margin: -21px 0 0 -21px; }
+  #world-actions {
+    right: calc(12px + env(safe-area-inset-right, 0px));
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    gap: 6px;
+  }
+  #world-view-btn, #world-jump-btn {
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+  #world-action { width: 70px; height: 70px; font-size: 13px; }
+  #world-prompt { bottom: calc(100px + env(safe-area-inset-bottom, 0px)); }
+  #scene-header { display: none; }
+  .toast { bottom: 110px; }
+  .tutorial { top: 74px; }
+}
+@media (max-width: 939px) {
+  #world-prompt { bottom: calc(235px + env(safe-area-inset-bottom, 0px)); }
+  .toast { bottom: calc(300px + env(safe-area-inset-bottom, 0px)); }
+  .tutorial { top: calc(336px + env(safe-area-inset-top, 0px)); }
+}

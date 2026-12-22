@@ -8,6 +8,7 @@
   const Config = window.DeepMineConfig;
   const Core = window.DeepMineCore;
   const World3D = window.DeepMineWorld;
+  const SaveCode = window.DeepMineSaveCode;
   const SAVE_KEY = "DeepMine_WebPreview_V1";
   const DEFAULTS = Config.defaultData();
 
@@ -459,11 +460,26 @@
         ${collectionRowsHtml}
       </div>
 
-      <div class="popup panel" id="settings-panel" style="width:320px;height:${52 + 2 * 46 + 10}px">
+      <div class="popup panel" id="settings-panel" style="width:320px;height:${52 + 5 * 46 + 10}px">
         <div class="popup-title">${HudText.labels.settings}</div>
         <button class="mini-btn popup-close" data-close="settings-panel" style="left:262px">${HudText.labels.close}</button>
         <button class="mini-btn toggle-btn" id="sound-toggle">${init.sound}</button>
         <button class="mini-btn toggle-btn" id="effects-toggle">${init.effects}</button>
+        <button class="mini-btn web-tool-btn" id="save-export" style="top:144px">저장 코드 내보내기</button>
+        <button class="mini-btn web-tool-btn" id="save-import" style="top:190px">저장 코드 불러오기</button>
+        <button class="mini-btn web-tool-btn danger" id="save-reset" style="top:236px">진행 초기화</button>
+      </div>
+
+      <div class="popup panel" id="save-dialog" style="width:440px;height:250px;z-index:40">
+        <div class="popup-title" id="save-dialog-title">저장 코드</div>
+        <button class="mini-btn" id="save-dialog-close">${HudText.labels.close}</button>
+        <div id="save-dialog-note"></div>
+        <textarea id="save-dialog-text" spellcheck="false" autocomplete="off"></textarea>
+        <div id="save-dialog-error"></div>
+        <div id="save-dialog-actions">
+          <button class="mini-btn" id="save-dialog-copy">복사</button>
+          <button class="mini-btn" id="save-dialog-apply">적용</button>
+        </div>
       </div>
     `;
 
@@ -503,6 +519,17 @@
     el.collectionCount = $("#collection-count", hud);
     el.soundToggle = $("#sound-toggle", hud);
     el.effectsToggle = $("#effects-toggle", hud);
+    el.saveExport = $("#save-export", hud);
+    el.saveImport = $("#save-import", hud);
+    el.saveReset = $("#save-reset", hud);
+    el.saveDialog = $("#save-dialog", hud);
+    el.saveDialogTitle = $("#save-dialog-title", hud);
+    el.saveDialogNote = $("#save-dialog-note", hud);
+    el.saveDialogText = $("#save-dialog-text", hud);
+    el.saveDialogError = $("#save-dialog-error", hud);
+    el.saveDialogCopy = $("#save-dialog-copy", hud);
+    el.saveDialogApply = $("#save-dialog-apply", hud);
+    el.saveDialogClose = $("#save-dialog-close", hud);
     el.panels = {
       "shop-panel": $("#shop-panel", hud),
       "achievements-panel": $("#achievements-panel", hud),
@@ -964,8 +991,11 @@
   }
 
   // ------------------------------------------------------------------
-  // Save
+  // Save and save-code tools
   // ------------------------------------------------------------------
+  let saveDisabled = false;
+  let saveDialogMode = null;
+
   function loadSave() {
     try {
       const raw = localStorage.getItem(SAVE_KEY);
@@ -976,10 +1006,111 @@
     }
   }
   function saveNow() {
-    if (!core) return;
+    if (!core || saveDisabled) return;
     try {
       localStorage.setItem(SAVE_KEY, JSON.stringify(core.exportSave()));
     } catch (e) { /* private mode or quota: preview still runs */ }
+  }
+
+  function setSaveDialogMessage(text, ok) {
+    el.saveDialogError.textContent = text || "";
+    el.saveDialogError.style.color = ok ? COLORS.green : "#ff9a9a";
+  }
+
+  function openSaveDialog(mode) {
+    if (!el.saveDialog) return;
+    saveDialogMode = mode;
+    setSaveDialogMessage("", false);
+    el.saveDialogText.hidden = false;
+    el.saveDialogCopy.hidden = false;
+    el.saveDialogApply.hidden = false;
+    if (mode === "export") {
+      el.saveDialogTitle.textContent = "저장 코드 내보내기";
+      el.saveDialogNote.textContent = "아래 코드를 복사해 보관하세요. 같은 코드를 불러오면 지금 진행이 복구됩니다.";
+      let code = "";
+      try { code = SaveCode ? SaveCode.encode(core.exportSave()) : ""; } catch (e) { code = ""; }
+      el.saveDialogText.readOnly = true;
+      el.saveDialogText.value = code;
+      el.saveDialogCopy.hidden = false;
+      el.saveDialogApply.hidden = true;
+      if (!code) setSaveDialogMessage("저장 코드를 만들 수 없습니다.", false);
+      el.saveDialogText.focus();
+      el.saveDialogText.select();
+    } else if (mode === "import") {
+      el.saveDialogTitle.textContent = "저장 코드 불러오기";
+      el.saveDialogNote.textContent = "저장 코드를 붙여넣고 적용을 누르면 그 진행으로 바뀝니다. 지금 진행은 덮어써집니다.";
+      el.saveDialogText.readOnly = false;
+      el.saveDialogText.value = "";
+      el.saveDialogCopy.hidden = true;
+      el.saveDialogApply.hidden = false;
+      el.saveDialogApply.textContent = "적용";
+      el.saveDialogText.focus();
+    } else {
+      el.saveDialogTitle.textContent = "진행 초기화";
+      el.saveDialogNote.textContent = "모든 진행과 저장을 지우고 처음부터 시작합니다. 되돌릴 수 없습니다.";
+      el.saveDialogText.hidden = true;
+      el.saveDialogText.readOnly = true;
+      el.saveDialogText.value = "";
+      el.saveDialogCopy.hidden = true;
+      el.saveDialogApply.hidden = false;
+      el.saveDialogApply.textContent = "초기화";
+    }
+    el.saveDialog.classList.add("open");
+  }
+
+  function closeSaveDialog() {
+    if (!el.saveDialog) return;
+    el.saveDialog.classList.remove("open");
+    saveDialogMode = null;
+    setSaveDialogMessage("", false);
+  }
+
+  function copySaveCode() {
+    const text = el.saveDialogText.value || "";
+    if (!text) return;
+    function fallback() {
+      el.saveDialogText.focus();
+      el.saveDialogText.select();
+      let ok = false;
+      try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+      setSaveDialogMessage(ok ? "복사했습니다." : "복사할 수 없으면 코드를 직접 선택해 복사하세요.", ok);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () {
+        setSaveDialogMessage("복사했습니다.", true);
+      }, fallback);
+    } else {
+      fallback();
+    }
+  }
+
+  function applySaveDialog() {
+    if (saveDialogMode === "reset") {
+      saveDisabled = true;
+      try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* ignore */ }
+      window.location.reload();
+      return;
+    }
+    if (saveDialogMode !== "import") return;
+    const res = SaveCode ? SaveCode.decode(el.saveDialogText.value) : { ok: false, error: "저장 코드 도구를 불러오지 못했습니다." };
+    if (!res.ok) {
+      setSaveDialogMessage(res.error, false);
+      return;
+    }
+    let clean = null;
+    try { clean = Core.sanitize(res.save, Config); } catch (e) { clean = null; }
+    if (!clean || typeof clean !== "object") {
+      setSaveDialogMessage("저장 데이터를 확인할 수 없습니다.", false);
+      return;
+    }
+    try {
+      saveDisabled = true;
+      localStorage.setItem(SAVE_KEY, JSON.stringify(clean));
+      window.location.reload();
+    } catch (e) {
+      saveDisabled = false;
+      setSaveDialogMessage("저장을 쓸 수 없습니다. 브라우저 저장 공간을 확인해 주세요.", false);
+    }
   }
 
   // ------------------------------------------------------------------
@@ -1012,6 +1143,7 @@
           actionLabel: $("#world-action-label"),
           actionHold: $("#world-action-hold"),
           viewBtn: $("#world-view-btn"),
+          jumpBtn: $("#world-jump-btn"),
         },
         getBlocks: function (mineId) { return core.getMineBlocks(mineId); },
         getMineDelayMs: function () {
@@ -1076,6 +1208,15 @@
       renderAll();
       saveNow();
       showToast(HudText.settings.effectsToast(data.EffectsReduced));
+    });
+    el.saveExport.addEventListener("click", function () { playClick(); openSaveDialog("export"); });
+    el.saveImport.addEventListener("click", function () { playClick(); openSaveDialog("import"); });
+    el.saveReset.addEventListener("click", function () { playClick(); openSaveDialog("reset"); });
+    el.saveDialogClose.addEventListener("click", function () { playClick(); closeSaveDialog(); });
+    el.saveDialogCopy.addEventListener("click", function () { playClick(); copySaveCode(); });
+    el.saveDialogApply.addEventListener("click", function () { playClick(); applySaveDialog(); });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && el.saveDialog && el.saveDialog.classList.contains("open")) closeSaveDialog();
     });
 
     window.addEventListener("resize", updateHudScale);
