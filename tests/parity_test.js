@@ -1,0 +1,958 @@
+// Node checks that Roblox Lua settings/rules and the web preview stay in sync.
+// Reads src/GameConfig.lua, src/Main.lua, src/DataService.lua and compares them
+// with web/config.js and web/core.js.
+const assert = require("assert");
+const fs = require("fs");
+const path = require("path");
+const Config = require("../web/config.js");
+const Core = require("../web/core.js");
+
+const ROOT = path.join(__dirname, "..");
+const read = (rel) => fs.readFileSync(path.join(ROOT, rel), "utf8");
+const gameConfigLua = read("src/GameConfig.lua");
+const mainLua = read("src/Main.lua");
+const dataServiceLua = read("src/DataService.lua");
+
+let passed = 0;
+function check(cond, label) {
+  assert.ok(cond, label);
+  passed += 1;
+}
+function eq(actual, expected, label) {
+  assert.deepStrictEqual(actual, expected, label + " (expected " + JSON.stringify(expected) + ", got " + JSON.stringify(actual) + ")");
+  passed += 1;
+}
+function norm(value) { return JSON.parse(JSON.stringify(value)); }
+
+// --- small Lua literal parser ---------------------------------------
+function tokenize(src) {
+  const tokens = [];
+  let i = 0;
+  while (i < src.length) {
+    const c = src[i];
+    if (c === "-" && src[i + 1] === "-") {
+      const long = src.slice(i).match(/^--\[(=*)\[/);
+      if (long) {
+        const close = "]" + long[1] + "]";
+        const end = src.indexOf(close, i + long[0].length);
+        i = end < 0 ? src.length : end + close.length;
+      } else {
+        const nl = src.indexOf("\n", i);
+        i = nl < 0 ? src.length : nl + 1;
+      }
+      continue;
+    }
+    if (/\s/.test(c)) { i += 1; continue; }
+    if (c === '"' || c === "'") {
+      let j = i + 1;
+      let out = "";
+      while (j < src.length && src[j] !== c) {
+        if (src[j] === "\\") {
+          const e = src[j + 1];
+          out += e === "n" ? "\n" : e === "t" ? "\t" : e;
+          j += 2;
+        } else { out += src[j]; j += 1; }
+      }
+      tokens.push({ k: "str", v: out });
+      i = j + 1;
+      continue;
+    }
+    if (/[0-9]/.test(c) || (c === "." && /[0-9]/.test(src[i + 1] || ""))) {
+      const m = src.slice(i).match(/^[0-9]+(?:\.[0-9]+)?/);
+      tokens.push({ k: "num", v: Number(m[0]) });
+      i += m[0].length;
+      continue;
+    }
+    const m = src.slice(i).match(/^[A-Za-z_][A-Za-z0-9_]*/);
+    if (m) { tokens.push({ k: "id", v: m[0] }); i += m[0].length; continue; }
+    tokens.push({ k: "sym", v: c });
+    i += 1;
+  }
+  return tokens;
+}
+
+function makeParser(tokens, env) {
+  let pos = 0;
+  const peek = (o) => tokens[pos + (o || 0)];
+  const isSym = (v, o) => { const t = peek(o); return !!t && t.k === "sym" && t.v === v; };
+  const isId = (v, o) => { const t = peek(o); return !!t && t.k === "id" && t.v === v; };
+  function expectSym(v) {
+    if (!isSym(v)) throw new Error("expected " + v + " at token " + pos + " got " + JSON.stringify(peek()));
+    pos += 1;
+  }
+  function parseArgs() {
+    expectSym("(");
+    const args = [];
+    if (!isSym(")")) {
+      args.push(parseExpr());
+      while (isSym(",")) { pos += 1; args.push(parseExpr()); }
+    }
+    expectSym(")");
+    return args;
+  }
+  function parseTable() {
+    expectSym("{");
+    const arr = [];
+    const obj = {};
+    let hasKey = false;
+    while (!isSym("}")) {
+      if (isSym("[")) {
+        pos += 1;
+        const key = parseExpr();
+        expectSym("]"); expectSym("=");
+        obj[String(key)] = parseExpr();
+        hasKey = true;
+      } else if (peek() && peek().k === "id" && isSym("=", 1)) {
+        const key = peek().v;
+        pos += 2;
+        obj[key] = parseExpr();
+        hasKey = true;
+      } else {
+        arr.push(parseExpr());
+      }
+      if (isSym(",") || isSym(";")) pos += 1;
+      else break;
+    }
+    expectSym("}");
+    if (hasKey) {
+      for (let i = 0; i < arr.length; i++) obj[String(i + 1)] = arr[i];
+      return obj;
+    }
+    return arr;
+  }
+  function parsePrimary() {
+    const t = peek();
+    if (!t) throw new Error("unexpected end of tokens");
+    if (t.k === "num" || t.k === "str") { pos += 1; return t.v; }
+    if (isSym("{")) return parseTable();
+    if (isSym("(")) { pos += 1; const v = parseExpr(); expectSym(")"); return v; }
+    if (t.k === "id") {
+      if (t.v === "true") { pos += 1; return true; }
+      if (t.v === "false") { pos += 1; return false; }
+      if (t.v === "nil") { pos += 1; return null; }
+      pos += 1;
+      if (t.v === "Color3" && isSym(".") && isId("fromRGB", 1)) {
+        pos += 2;
+        const args = parseArgs();
+        return { __rgb: args };
+      }
+      if ((t.v === "Vector3" || t.v === "CFrame" || t.v === "UDim2" || t.v === "UDim") && isSym(".") && peek(1) && peek(1).k === "id") {
+        pos += 2;
+        if (isSym("(")) parseArgs();
+        return { __builtin: t.v };
+      }
+      if (t.v === "Enum") {
+        if (isSym(".") && peek(1) && peek(1).k === "id") pos += 2;
+        if (isSym(".") && peek(1) && peek(1).k === "id") {
+          const name = peek(1).v;
+          pos += 2;
+          return { __enum: name };
+        }
+        return { __enum: "" };
+      }
+      if (Object.prototype.hasOwnProperty.call(env, t.v)) return env[t.v];
+      return { __ref: t.v };
+    }
+    throw new Error("unexpected token " + JSON.stringify(t) + " at " + pos);
+  }
+  function parsePostfix() {
+    let v = parsePrimary();
+    while (true) {
+      if (isSym(".") && peek(1) && peek(1).k === "id") {
+        const name = peek(1).v;
+        pos += 2;
+        if (v && v.__enum !== undefined) { v = { __enum: name }; continue; }
+        v = v == null ? undefined : v[name];
+        continue;
+      }
+      if (isSym("(")) {
+        const args = parseArgs();
+        if (typeof v !== "function") throw new Error("call on non-function at token " + pos);
+        v = v.apply(null, args);
+        continue;
+      }
+      break;
+    }
+    return v;
+  }
+  function parseUnary() {
+    if (isSym("-")) { pos += 1; return -parseUnary(); }
+    if (isSym("#")) {
+      pos += 1;
+      const v = parseUnary();
+      return v && typeof v === "object" ? Object.keys(v).length : (v ? v.length : 0);
+    }
+    return parsePostfix();
+  }
+  function parseMul() {
+    let v = parseUnary();
+    while (isSym("*") || isSym("/")) {
+      const op = peek().v;
+      pos += 1;
+      const r = parseUnary();
+      v = op === "*" ? v * r : v / r;
+    }
+    return v;
+  }
+  function parseExpr() {
+    let v = parseMul();
+    while (isSym("+") || isSym("-")) {
+      const op = peek().v;
+      pos += 1;
+      const r = parseMul();
+      v = op === "+" ? v + r : v - r;
+    }
+    return v;
+  }
+  return {
+    parseExpr, isSym, isId, get pos() { return pos; }, set pos(p) { pos = p; },
+  };
+}
+
+// Parse every top-level `Config.NAME = <literal>` in GameConfig.lua.
+function parseGameConfig(src) {
+  const tokens = tokenize(src);
+  const env = {};
+  env.Config = env;
+  env.defaultRebirthShop = function () {
+    const levels = {};
+    for (const item of env.REBIRTH_SHOP) levels[item.Id] = 0;
+    return levels;
+  };
+  env.defaultStats = function () { return { Mined: 0, Sold: 0 }; };
+  const p = makeParser(tokens, env);
+  while (p.pos < tokens.length) {
+    const t2 = tokens[p.pos + 2];
+    if (p.isId("Config") && p.isSym(".", 1) && t2 && t2.k === "id" && p.isSym("=", 3)) {
+      const name = t2.v;
+      p.pos += 4;
+      env[name] = p.parseExpr();
+    } else {
+      p.pos += 1;
+    }
+  }
+  return env;
+}
+
+function parseAreaDefs(src) {
+  const tokens = tokenize(src);
+  let start = -1;
+  for (let i = 0; i < tokens.length - 1; i++) {
+    if (tokens[i].k === "id" && tokens[i].v === "AREA_DEFS" && tokens[i + 1].k === "sym" && tokens[i + 1].v === "=") {
+      start = i + 2;
+      break;
+    }
+  }
+  if (start < 0) throw new Error("AREA_DEFS not found in Main.lua");
+  const p = makeParser(tokens.slice(start), {});
+  return p.parseExpr();
+}
+
+function rgbHex(value) {
+  if (!value || !value.__rgb) return null;
+  return "#" + value.__rgb.map((n) => Math.round(n).toString(16).padStart(2, "0")).join("");
+}
+function luaEnum(value) {
+  return value && typeof value === "object" && value.__enum !== undefined ? value.__enum : value;
+}
+function normalizeLuaValue(v) {
+  if (Array.isArray(v)) return v.length === 0 ? {} : v.map(normalizeLuaValue);
+  if (v && typeof v === "object") {
+    if (v.__rgb) return rgbHex(v);
+    if (v.__enum !== undefined) return v.__enum;
+    if (v.__builtin !== undefined) return v.__builtin;
+    const out = {};
+    for (const k of Object.keys(v)) out[k] = normalizeLuaValue(v[k]);
+    return out;
+  }
+  return v;
+}
+
+// --- Lua text helpers ------------------------------------------------
+function luaLiterals(src) {
+  const out = [];
+  const re = /"((?:[^"\\\n]|\\.)*)"/g;
+  let m;
+  while ((m = re.exec(src))) {
+    out.push(m[1].replace(/\\(.)/g, (_, c) => (c === "n" ? "\n" : c === "t" ? "\t" : c)));
+  }
+  return out;
+}
+function luaLiteral(src, needle) {
+  const hits = luaLiterals(src).filter((s) => s.includes(needle));
+  if (hits.length === 0) throw new Error("Lua string literal not found: " + needle);
+  return hits[0];
+}
+function luaExactLiteral(src, exact) {
+  check(luaLiterals(src).includes(exact), "Lua string literal exists: " + exact);
+  return exact;
+}
+// Format a Lua string.format template (%s, %d, %% and %.Nf) with JS values.
+function fmt(template, args) {
+  let i = 0;
+  return template.replace(/%%|%\.(\d+)f|%[sdif]/g, (spec, digits) => {
+    if (spec === "%%") return "%";
+    const value = args[i++];
+    if (spec === "%d") return String(Math.floor(value));
+    if (spec === "%s") return String(value);
+    if (spec === "%f") return String(value);
+    return Number(value).toFixed(Number(digits));
+  });
+}
+function luaRule(src, re, label) {
+  const m = src.match(re);
+  if (!m) throw new Error("Lua rule not found: " + label);
+  passed += 1;
+  return m;
+}
+
+function seeded(seed) {
+  let s = seed >>> 0;
+  return function () {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function newGame(extra) {
+  const clock = { t: 1800000000 };
+  const messages = [];
+  const schedule = [];
+  const game = Core.createGame(Object.assign({
+    now: () => clock.t,
+    rng: seeded(7),
+    schedule: (fn) => { schedule.push(fn); },
+    skipOffline: true,
+    hooks: { onNotify: (msg) => messages.push(msg) },
+  }, extra || {}));
+  return { game, clock, messages, schedule, data: game.getData() };
+}
+function lastMsg(messages) {
+  if (!messages.length) throw new Error("expected at least one message");
+  return messages[messages.length - 1];
+}
+
+const luaConfig = parseGameConfig(gameConfigLua);
+
+// --- GameConfig.lua scalars and tables vs web/config.js -------------
+const WEB_ONLY_CONFIG = new Set(["DATASTORE_NAME", "AUTOSAVE_SECONDS"]);
+const TABLE_KEYS = [
+  "ORES", "TUTORIAL_STEPS", "QUESTS", "REPEAT_QUESTS", "REBIRTH_SHOP", "ACHIEVEMENTS",
+  "DAILY_GOALS", "PICKAXE_UPGRADES", "BAG_UPGRADES", "MINE_FIRST_VISIT_REWARDS",
+  "MINE_TREASURES", "MINE_GOAL_AREAS", "MINE_GOALS",
+];
+const CONFIG_FUNCTIONS = [
+  "defaultRebirthShop", "defaultStats", "oreById", "stackValue", "maxPickaxePower",
+  "rebirthCost", "shopItemById", "shopCost", "shopEffectText", "mineCooldown",
+  "luckChance", "autoMineInterval", "offlineReward", "dailyReward", "achievementProgress", "dayNumber",
+];
+
+let scalarCount = 0;
+for (const key of Object.keys(luaConfig)) {
+  const v = luaConfig[key];
+  if (WEB_ONLY_CONFIG.has(key) || key === "Config" || key === "DEFAULT_DATA" || TABLE_KEYS.includes(key)) continue;
+  if (typeof v === "number" || typeof v === "string" || typeof v === "boolean") {
+    eq(Config[key], v, key + " matches GameConfig.lua");
+    scalarCount += 1;
+  } else if (typeof v !== "function") {
+    check(false, "unmapped GameConfig.lua entry: " + key);
+  }
+}
+check(scalarCount >= 25, "checked all scalar GameConfig constants (" + scalarCount + ")");
+for (const key of Object.keys(Config)) {
+  if (typeof Config[key] === "function" || key === "MINES") continue;
+  check(Object.prototype.hasOwnProperty.call(luaConfig, key), "web config key " + key + " exists in GameConfig.lua");
+}
+for (const fn of CONFIG_FUNCTIONS) {
+  check(gameConfigLua.includes("function Config." + fn + "("), "GameConfig.lua defines " + fn);
+  eq(typeof Config[fn], "function", "web config exposes " + fn);
+}
+
+eq(norm(Config.ORES), luaConfig.ORES.map((o) => ({
+  Id: o.Id, Name: o.Name, Value: o.Value, Health: o.Health, Chance: o.Chance, Depth: o.Depth,
+  DiscoverReward: o.DiscoverReward, Color: rgbHex(o.Color), Material: luaEnum(o.Material),
+})), "ORES match GameConfig.lua");
+for (const key of TABLE_KEYS) {
+  if (key === "ORES") continue;
+  eq(norm(Config[key]), normalizeLuaValue(luaConfig[key]), key + " matches GameConfig.lua");
+}
+eq(norm(Config.defaultData()), normalizeLuaValue(luaConfig.DEFAULT_DATA), "defaultData matches GameConfig.DEFAULT_DATA");
+
+// shopEffectText: Lua format strings + effect values from GameConfig constants.
+const shopText = {
+  Speed: luaLiteral(gameConfigLua, "걷는 속도 +"),
+  Value: luaLiteral(gameConfigLua, "광물 가치 +"),
+  Luck: luaLiteral(gameConfigLua, "추가 광물 확률 "),
+  AutoSell: luaLiteral(gameConfigLua, "가방이 가득 차면 자동 판매"),
+  AutoMine: luaLiteral(gameConfigLua, "초마다 주변 광물을 자동으로 캡니다"),
+  Reach: luaLiteral(gameConfigLua, "채굴 거리 +"),
+  RebirthGain: luaLiteral(gameConfigLua, "환생 코인 +"),
+  MiningSpeed: luaLiteral(gameConfigLua, "채굴 간격 "),
+  OfflineGain: luaLiteral(gameConfigLua, "오프라인 보상 +"),
+};
+for (const item of Config.REBIRTH_SHOP) {
+  for (let level = 0; level <= item.MaxLevel; level++) {
+    let expected;
+    if (item.Id === "Speed") expected = fmt(shopText.Speed, [Config.SHOP_SPEED_PER_LEVEL * level]);
+    else if (item.Id === "Value") expected = fmt(shopText.Value, [Math.floor(Config.SHOP_VALUE_PER_LEVEL * 100 * level + 0.5)]);
+    else if (item.Id === "Luck") expected = fmt(shopText.Luck, [Math.floor(Config.SHOP_LUCK_PER_LEVEL * 100 * level + 0.5)]);
+    else if (item.Id === "AutoSell") expected = shopText.AutoSell;
+    else if (item.Id === "AutoMine") expected = fmt(shopText.AutoMine, [Config.autoMineInterval(level)]);
+    else if (item.Id === "Reach") expected = fmt(shopText.Reach, [Config.SHOP_REACH_PER_LEVEL * level]);
+    else if (item.Id === "RebirthGain") expected = fmt(shopText.RebirthGain, [Config.SHOP_REBIRTH_BONUS_PER_LEVEL * level]);
+    else if (item.Id === "MiningSpeed") expected = fmt(shopText.MiningSpeed, [Config.mineCooldown(level)]);
+    else if (item.Id === "OfflineGain") expected = fmt(shopText.OfflineGain, [Math.floor(Config.SHOP_OFFLINE_PER_LEVEL * 100 * level + 0.5)]);
+    else check(false, "unhandled shop item " + item.Id);
+    eq(Config.shopEffectText(item.Id, level), expected, "shopEffectText " + item.Id + " level " + level + " matches GameConfig.lua");
+  }
+}
+
+// --- DataService.lua sanitize clamps vs web/core.js sanitize ----------
+const powerBounds = luaRule(dataServiceLua, /d\.PickaxePower = math\.clamp\(math\.floor\(tonumber\(raw\.PickaxePower\) or 1\), (-?\d+), (-?\d+)\)/, "PickaxePower clamp").slice(1);
+const bagBounds = luaRule(dataServiceLua, /d\.BagCapacity = math\.clamp\(math\.floor\(tonumber\(raw\.BagCapacity\) or d\.BagCapacity\), (-?\d+), (-?\d+)\)/, "BagCapacity clamp").slice(1);
+const minedBounds = luaRule(dataServiceLua, /d\.Stats\.Mined = math\.clamp\([^\n]*, (-?\d+), (-?\d+)\)/, "Stats.Mined clamp").slice(1);
+const soldBounds = luaRule(dataServiceLua, /d\.Stats\.Sold = math\.clamp\([^\n]*, (-?\d+), (-?\d+)\)/, "Stats.Sold clamp").slice(1);
+const streakBounds = luaRule(dataServiceLua, /d\.DailyStreak = math\.clamp\(math\.floor\(tonumber\(raw\.DailyStreak\) or 0\), (-?\d+), (-?\d+)\)/, "DailyStreak clamp").slice(1);
+const oreBounds = luaRule(dataServiceLua, /local n = math\.clamp\(math\.floor\(amount\), (-?\d+), (-?\d+)\)/, "Ores count clamp").slice(1);
+luaRule(dataServiceLua, /d\.TutorialStep = math\.clamp\(math\.floor\(tonumber\(raw\.TutorialStep\) or 0\), (-?\d+), #Config\.TUTORIAL_STEPS\)/, "TutorialStep clamp");
+luaRule(dataServiceLua, /d\.Version = Config\.DATA_VERSION/, "Version reset");
+luaRule(dataServiceLua, /d\.Coins = math\.max\(0, math\.floor\(tonumber\(raw\.Coins\) or 0\)\)/, "Coins clamp");
+luaRule(dataServiceLua, /d\.Rebirths = math\.max\(0, math\.floor\(tonumber\(raw\.Rebirths\) or 0\)\)/, "Rebirths clamp");
+luaRule(dataServiceLua, /d\.SoundMuted = raw\.SoundMuted == true/, "SoundMuted boolean rule");
+luaRule(dataServiceLua, /d\.EffectsReduced = raw\.EffectsReduced == true/, "EffectsReduced boolean rule");
+luaRule(dataServiceLua, /local maxStep = #Config\.QUESTS \+ 1/, "QuestStep max");
+luaRule(dataServiceLua, /d\.QuestStep = math\.clamp\([^\n]*, 1, maxStep\)/, "QuestStep clamp");
+luaRule(dataServiceLua, /d\.QuestProgress = math\.clamp\(math\.floor\(tonumber\(raw\.QuestProgress\) or 0\), 0, quest\.Count - 1\)/, "QuestProgress clamp");
+luaRule(dataServiceLua, /local maxRepeat = math\.max\(#Config\.REPEAT_QUESTS, 1\)/, "RepeatStep max");
+luaRule(dataServiceLua, /d\.RepeatStep = math\.clamp\([^\n]*, 1, maxRepeat\)/, "RepeatStep clamp");
+luaRule(dataServiceLua, /d\.RepeatProgress = math\.clamp\(math\.floor\(tonumber\(raw\.RepeatProgress\) or 0\), 0, repeatQuest\.Count - 1\)/, "RepeatProgress clamp");
+check((dataServiceLua.match(/n = math\.clamp\(n, 0, goal\.Count\)/g) || []).length === 2, "mine goals and daily goals clamp to goal.Count");
+luaRule(dataServiceLua, /and Config\.oreById\(id\) then/, "unknown ores filtered");
+
+{
+  const low = Core.sanitize({
+    Version: 1, Coins: -50, PickaxePower: -999, BagCapacity: -999, Rebirths: -1, RebirthCoins: -1,
+    DailyStreak: -999, TutorialStep: -999, LastDaily: -1, LastSeen: -1, DailyGoalDay: -5,
+    Stats: { Mined: -5, Sold: -5 }, Ores: { Stone: -5 }, QuestStep: -5, RepeatStep: -5,
+    MineGoals: { DeepRuby: -2 }, DailyGoals: { DailyMine: -2 },
+  });
+  eq(low.Version, Config.DATA_VERSION, "sanitize sets current data version");
+  eq(low.Coins, 0, "negative coins become 0");
+  eq(low.PickaxePower, Number(powerBounds[0]), "PickaxePower lower clamp from DataService.lua");
+  eq(low.BagCapacity, Number(bagBounds[0]), "BagCapacity lower clamp from DataService.lua");
+  eq(low.Rebirths, 0, "negative rebirths become 0");
+  eq(low.RebirthCoins, 0, "negative rebirth coins become 0");
+  eq(low.DailyStreak, Number(streakBounds[0]), "DailyStreak lower clamp from DataService.lua");
+  eq(low.TutorialStep, -1, "TutorialStep lower clamp from DataService.lua");
+  eq(low.LastDaily, 0, "negative LastDaily becomes 0");
+  eq(low.LastSeen, 0, "negative LastSeen becomes 0");
+  eq(low.DailyGoalDay, 0, "negative DailyGoalDay becomes 0");
+  eq(low.Stats.Mined, Number(minedBounds[0]), "Stats.Mined lower clamp from DataService.lua");
+  eq(low.Stats.Sold, Number(soldBounds[0]), "Stats.Sold lower clamp from DataService.lua");
+  eq(low.Ores.Stone, undefined, "negative ore count dropped");
+  eq(Object.keys(low.MineGoals).length, 0, "negative mine goal dropped");
+  eq(Object.keys(low.DailyGoals).length, 0, "negative daily goal dropped");
+  eq(low.QuestStep, 1, "QuestStep lower clamp");
+  eq(low.RepeatStep, 1, "RepeatStep lower clamp");
+}
+{
+  const high = Core.sanitize({
+    PickaxePower: 999999, BagCapacity: 99999999, DailyStreak: 99999999, TutorialStep: 999999,
+    Stats: { Mined: 99999999999, Sold: 99999999999 }, Ores: { Stone: 999999999999 },
+    QuestStep: 999, RepeatStep: 999, MineGoals: { DeepRuby: 999 },
+    DailyGoals: { DailyMine: 999 },
+  });
+  eq(high.PickaxePower, Number(powerBounds[1]), "PickaxePower upper clamp from DataService.lua");
+  eq(high.BagCapacity, Number(bagBounds[1]), "BagCapacity upper clamp from DataService.lua");
+  eq(high.DailyStreak, Number(streakBounds[1]), "DailyStreak upper clamp from DataService.lua");
+  eq(high.TutorialStep, Config.TUTORIAL_STEPS.length, "TutorialStep upper clamp = TUTORIAL_STEPS length");
+  eq(high.Stats.Mined, Number(minedBounds[1]), "Stats.Mined upper clamp from DataService.lua");
+  eq(high.Stats.Sold, Number(soldBounds[1]), "Stats.Sold upper clamp from DataService.lua");
+  eq(high.Ores.Stone, Number(oreBounds[1]), "Ores count upper clamp from DataService.lua");
+  eq(high.QuestStep, Config.QUESTS.length + 1, "QuestStep upper clamp = QUESTS length + 1");
+  eq(high.QuestProgress, 0, "QuestProgress is 0 after guide quests");
+  eq(high.RepeatStep, Config.REPEAT_QUESTS.length, "RepeatStep upper clamp");
+  eq(high.RepeatProgress, Config.REPEAT_QUESTS[Config.REPEAT_QUESTS.length - 1].Count - 1, "RepeatProgress clamp = RepeatStep Count - 1");
+  eq(high.MineGoals.DeepRuby, Config.MINE_GOALS.Deep[0].Count, "MineGoal clamps to goal.Count");
+  eq(high.DailyGoals.DailyMine, Config.DAILY_GOALS[0].Count, "DailyGoal clamps to goal.Count");
+}
+{
+  const progress = Core.sanitize({ QuestStep: 1, QuestProgress: 999, RepeatStep: 1, RepeatProgress: 999 });
+  eq(progress.QuestProgress, Config.QUESTS[0].Count - 1, "QuestProgress clamp = QuestStep Count - 1");
+  eq(progress.RepeatProgress, Config.REPEAT_QUESTS[0].Count - 1, "RepeatProgress clamp = RepeatStep Count - 1");
+  const bools = Core.sanitize({ SoundMuted: "yes", EffectsReduced: 1 });
+  eq(bools.SoundMuted, false, "non-boolean SoundMuted becomes false");
+  eq(bools.EffectsReduced, false, "non-boolean EffectsReduced becomes false");
+  const boolsOn = Core.sanitize({ SoundMuted: true, EffectsReduced: true });
+  eq(boolsOn.SoundMuted, true, "boolean SoundMuted kept");
+  eq(boolsOn.EffectsReduced, true, "boolean EffectsReduced kept");
+  const filtered = Core.sanitize({
+    Achievements: { FirstMine: true, Fake: true }, Discoveries: { Stone: true, Fake: true },
+    VisitedMines: { Deep: true, Fake: true }, FoundTreasures: { Deep: true, Fake: true },
+    MineGoals: { DeepRuby: 2, Fake: 5 }, DailyGoals: { DailyMine: 2, Fake: 5 },
+  });
+  eq(Object.keys(filtered.Achievements), ["FirstMine"], "unknown achievements removed");
+  eq(Object.keys(filtered.Discoveries), ["Stone"], "unknown discoveries removed");
+  eq(Object.keys(filtered.VisitedMines), ["Deep"], "unknown visited mines removed");
+  eq(Object.keys(filtered.FoundTreasures), ["Deep"], "unknown treasures removed");
+  eq(Object.keys(filtered.MineGoals), ["DeepRuby"], "unknown mine goals removed");
+  eq(Object.keys(filtered.DailyGoals), ["DailyMine"], "unknown daily goals removed");
+}
+
+// --- Main.lua AREA_DEFS and mine grids vs web/config.js MINES ------
+const areaDefs = parseAreaDefs(mainLua);
+check(Array.isArray(areaDefs) && areaDefs.length === 3, "Main.lua AREA_DEFS has 3 areas");
+eq(Object.keys(Config.MINES).sort(), ["Deep", "Frost", "Lava", "Mine"], "web mines list matches Main.lua");
+const areaColsRule = luaRule(mainLua, /for col = (-?\d+), (-?\d+) do\s*\n\s*createOre\(chooseOre\(area\.MinDepth, tier, area\.BiasOres\)/, "area ore columns loop");
+const areaCols = Number(areaColsRule[2]) - Number(areaColsRule[1]) + 1;
+for (const area of areaDefs) {
+  const mine = Config.MINES[area.Id];
+  check(!!mine, "web has mine " + area.Id);
+  eq(mine.Title, area.Title, area.Id + " title matches Main.lua");
+  eq(mine.Required, area.Required, area.Id + " required rebirths match Main.lua");
+  eq(mine.EnterMessage, area.EnterMessage, area.Id + " enter message matches Main.lua");
+  eq(mine.Rows, area.OreRows, area.Id + " rows match Main.lua");
+  eq(mine.Cols, areaCols, area.Id + " columns match Main.lua");
+  eq(mine.MinDepth, area.MinDepth, area.Id + " min depth matches Main.lua");
+  eq(norm(mine.BiasOres), normalizeLuaValue(area.BiasOres), area.Id + " bias ores match Main.lua");
+  eq(mine.HasTreasure, area.Treasure != null, area.Id + " treasure flag matches Main.lua");
+  for (let row = 0; row < mine.Rows; row++) {
+    eq(mine.TierForRow(row), area.TierBase + Math.floor(row / area.TierRowDiv), area.Id + " tier for row " + row + " matches Main.lua");
+  }
+  const goalArea = Config.MINE_GOAL_AREAS.find((g) => g.Id === area.Id);
+  check(!!goalArea, "mine goal area " + area.Id);
+  eq(goalArea.Title, area.Title, area.Id + " goal area title matches AREA_DEFS");
+  eq(goalArea.Required, area.Required, area.Id + " goal area required matches AREA_DEFS");
+}
+const normalMineRule = luaRule(mainLua, /for row = 0, (\d+) do\s*\n\s*local tier = math\.floor\(row \/ (\d+)\)/, "normal mine row loop");
+const normalColsRule = luaRule(mainLua, /for col = (-?\d+), (-?\d+) do\s*\n\s*local ore = chooseOre\(0, tier\)/, "normal mine column loop");
+luaRule(mainLua, /local ore = chooseOre\(0, tier\)/, "normal mine chooseOre(0, tier)");
+{
+  const mine = Config.MINES.Mine;
+  eq(mine.Rows, Number(normalMineRule[1]) + 1, "Mine rows match Main.lua");
+  eq(mine.Cols, Number(normalColsRule[2]) - Number(normalColsRule[1]) + 1, "Mine columns match Main.lua");
+  eq(mine.MinDepth, 0, "Mine min depth matches Main.lua");
+  eq(mine.Required, 0, "Mine has no rebirth requirement");
+  eq(mine.BiasOres, null, "Mine has no bias ores");
+  eq(mine.HasTreasure, false, "Mine has no treasure");
+  for (let row = 0; row < mine.Rows; row++) {
+    eq(mine.TierForRow(row), Math.floor(row / Number(normalMineRule[2])), "Mine tier for row " + row + " matches Main.lua");
+  }
+}
+luaRule(mainLua, /task\.wait\(Config\.ORE_RESPAWN_SECONDS\)/, "ore respawn uses Config.ORE_RESPAWN_SECONDS");
+
+// --- Main.lua rule formulas vs web/core.js ---------------------------
+const vmFormula = luaRule(mainLua, /local function valueMultiplier\(d\)\s*\n\s*return ([^\n]+)/, "valueMultiplier formula")[1].trim();
+eq(vmFormula, "1 + Config.REBIRTH_VALUE_BONUS * d.Rebirths + Config.SHOP_VALUE_PER_LEVEL * d.RebirthShop.Value", "Main.lua valueMultiplier formula text");
+{
+  const { game, data } = newGame({ data: { Rebirths: 2, RebirthShop: { Value: 3 } } });
+  eq(game.valueMultiplier(), 1 + Config.REBIRTH_VALUE_BONUS * data.Rebirths + Config.SHOP_VALUE_PER_LEVEL * data.RebirthShop.Value, "core valueMultiplier follows Main.lua formula");
+}
+const reachFormula = luaRule(mainLua, /local function miningReach\(d\)\s*\n\s*return ([^\n]+)/, "miningReach formula")[1].trim();
+eq(reachFormula, "Config.MAX_MINE_DISTANCE + Config.SHOP_REACH_PER_LEVEL * d.RebirthShop.Reach", "Main.lua miningReach formula text");
+{
+  const { game, data } = newGame({ data: { RebirthShop: { Reach: 2 } } });
+  eq(game.miningReach(), Config.MAX_MINE_DISTANCE + Config.SHOP_REACH_PER_LEVEL * data.RebirthShop.Reach, "core miningReach follows Main.lua formula");
+}
+luaRule(mainLua, /total \+= Config\.stackValue\(ore, n, mult\)/, "sellTotal uses Config.stackValue");
+const oreSummaryFmt = luaLiteral(mainLua, "%s %d");
+const oreSep = luaLiteral(mainLua, " · ");
+{
+  const { game, data } = newGame({ data: { Ores: { Stone: 2, Gold: 1 } } });
+  const stone = Config.oreById("Stone");
+  const gold = Config.oreById("Gold");
+  const total = Config.stackValue(stone, 2, game.valueMultiplier()) + Config.stackValue(gold, 1, game.valueMultiplier());
+  eq(game.sellTotal(), total, "core sellTotal follows stackValue");
+  eq(game.oreSummary(), fmt(oreSummaryFmt, [stone.Name, 2]) + oreSep + fmt(oreSummaryFmt, [gold.Name, 1]), "core oreSummary format matches Main.lua");
+}
+
+// --- Main.lua tutorial sync, respawn, luck, auto sell, auto mine ---
+luaRule(mainLua, /if d\.TutorialStep ~= -1 then\s*\n\s*if d\.QuestStep > #Config\.QUESTS then\s*\n\s*d\.TutorialStep = -1\s*\n\s*else\s*\n\s*d\.TutorialStep = math\.clamp\(d\.QuestStep - 1, 0, #Config\.TUTORIAL_STEPS\)/, "tutorial follows quest step");
+{
+  eq(newGame({ data: { QuestStep: 3, TutorialStep: 0 } }).data.TutorialStep, 2, "tutorial follows quest step");
+  eq(newGame({ data: { QuestStep: Config.QUESTS.length + 1, TutorialStep: 0 } }).data.TutorialStep, -1, "tutorial ends after guide quests");
+  eq(newGame({ data: { QuestStep: 1, TutorialStep: -1 } }).data.TutorialStep, -1, "skipped tutorial stays off");
+}
+{
+  const { game, clock } = newGame({ data: { Achievements: { FirstMine: true }, Discoveries: { Stone: true }, TutorialStep: -1 } });
+  game.enterMine("Mine");
+  const b = game.getMineBlocks("Mine")[0];
+  b.oreId = "Stone"; b.health = 1;
+  game.mineBlockAt("Mine", 0);
+  clock.t += Config.ORE_RESPAWN_SECONDS - 0.01;
+  game.tick(0.01);
+  check(!b.alive, "ore stays broken before Config.ORE_RESPAWN_SECONDS");
+  clock.t += 0.02;
+  game.tick(0.01);
+  check(b.alive, "ore respawns at Config.ORE_RESPAWN_SECONDS");
+  eq(b.health, b.maxHealth, "respawned ore has full health");
+}
+luaRule(mainLua, /if biasOres and biasOres\[ore\.Id\] then\s*\n\s*chance = chance \* 2/, "chooseOre bias doubles chance");
+{
+  const pools = [
+    { min: 0, max: 3, bias: null },
+    { min: 4, max: 6, bias: { Obsidian: true, Ruby: true } },
+    { min: 7, max: 8, bias: { Magma: true, Prism: true } },
+    { min: 9, max: 9, bias: { Sapphire: true, StarStone: true } },
+  ];
+  for (const pool of pools) {
+    const eligible = Config.ORES.filter((o) => o.Depth >= pool.min && o.Depth <= pool.max);
+    const weights = eligible.map((o) => o.Chance * (pool.bias && pool.bias[o.Id] ? 2 : 1));
+    const total = weights.reduce((a, b) => a + b, 0);
+    for (const roll of [0, 0.01, 0.2, 0.5, 0.8, 0.99]) {
+      let expected = eligible[0].Id;
+      let sum = 0;
+      for (let i = 0; i < eligible.length; i++) {
+        sum += weights[i];
+        if (roll * total <= sum) { expected = eligible[i].Id; break; }
+      }
+      eq(Core.chooseOre(Config, () => roll, pool.min, pool.max, pool.bias).Id, expected, "chooseOre bias rule roll " + roll + " pool " + pool.min + "-" + pool.max);
+    }
+  }
+}
+luaRule(mainLua, /if d\.RebirthShop\.Luck > 0\s*\n\s*and countOres\(d\) \+ 1 < d\.BagCapacity\s*\n\s*and rng:NextNumber\(0, 1\) < Config\.luckChance\(d\.RebirthShop\.Luck\) then\s*\n\s*gained = 2/, "luck extra ore rule");
+{
+  function luckRun(ores, rngValue, luck) {
+    const shop = { Luck: luck };
+    if (luck === 0) shop.Luck = 0;
+    const { game, data } = newGame({
+      rng: () => rngValue,
+      data: { Achievements: { FirstMine: true }, Discoveries: { Stone: true }, TutorialStep: -1, Ores: ores || {}, RebirthShop: shop },
+    });
+    game.enterMine("Mine");
+    const b = game.getMineBlocks("Mine")[0];
+    b.oreId = "Stone"; b.health = 1;
+    check(game.mineBlockAt("Mine", 0), "luck test hit");
+    return data;
+  }
+  const empty = luckRun({}, 0.05, 1);
+  eq(empty.Ores.Stone, 2, "luck gives one extra ore when roll < luckChance");
+  eq(empty.Stats.Mined, 2, "luck extra ore counts in Mined");
+  eq(luckRun({ Stone: 28 }, 0.05, 1).Ores.Stone, 30, "luck gives extra ore when countOres + 1 < BagCapacity");
+  eq(luckRun({ Stone: 29 }, 0.05, 1).Ores.Stone, 30, "luck skips extra ore when countOres + 1 = BagCapacity");
+  eq(luckRun({}, 0.0, 0).Ores.Stone, 1, "no luck bonus at Luck 0");
+  eq(luckRun({}, 0.2, 1).Ores.Stone, 1, "no luck bonus when roll >= luckChance");
+}
+luaRule(mainLua, /if d\.RebirthShop\.AutoSell < 1 or countOres\(d\) < d\.BagCapacity then return false end/, "auto sell only when bag full and AutoSell bought");
+{
+  const { game, data, messages } = newGame({
+    data: { BagCapacity: Config.BAG_UPGRADES[0].Capacity, Ores: { Stone: Config.BAG_UPGRADES[0].Capacity }, RebirthShop: { AutoSell: 1 }, Achievements: { FirstMine: true, Sell10: true, Sell100: true }, Discoveries: { Stone: true }, TutorialStep: -1 },
+  });
+  game.enterMine("Mine");
+  const stone = Config.oreById("Stone");
+  const total = Config.stackValue(stone, Config.BAG_UPGRADES[0].Capacity, game.valueMultiplier());
+  const b = game.getMineBlocks("Mine")[0];
+  b.oreId = "Stone"; b.health = 1;
+  check(game.mineBlockAt("Mine", 0), "mining succeeds after AutoSell clears the full bag");
+  eq(data.Stats.Sold, Config.BAG_UPGRADES[0].Capacity, "AutoSell sold the full bag");
+  eq(data.Ores.Stone, 1, "mined ore stays in the bag after AutoSell");
+  const prefixRule = luaRule(mainLua, /local prefix = auto and "([^"]+)" or "([^"]+)"/, "sell prefix rule");
+  const sellFmt = luaLiteral(mainLua, " → %d 코인");
+  const firstLine = lastMsg(messages).split("\n")[0];
+  eq(firstLine, fmt(sellFmt, [prefixRule[1], fmt(oreSummaryFmt, [stone.Name, Config.BAG_UPGRADES[0].Capacity]), total]), "auto sell message matches Main.lua");
+}
+{
+  const { game, messages } = newGame({
+    data: { BagCapacity: Config.BAG_UPGRADES[0].Capacity, Ores: { Stone: Config.BAG_UPGRADES[0].Capacity }, Achievements: { FirstMine: true }, Discoveries: { Stone: true } },
+  });
+  game.enterMine("Mine");
+  const b = game.getMineBlocks("Mine")[0];
+  b.oreId = "Stone"; b.health = 1;
+  check(!game.mineBlockAt("Mine", 0), "full bag without AutoSell blocks mining");
+  eq(lastMsg(messages), luaLiteral(mainLua, "가방이 가득 찼습니다. 판매소에서 광물을 판매해 주세요."), "full bag message matches Main.lua");
+}
+luaRule(mainLua, /local interval = level > 0 and Config\.autoMineInterval\(level\) or Config\.AUTO_MINE_BASE_INTERVAL/, "auto mine interval rule");
+luaRule(mainLua, /local level = d\.RebirthShop\.AutoMine or 0\s*\n\s*if level < 1 then return end/, "auto mine needs level 1");
+{
+  const { game, clock } = newGame({ data: { RebirthShop: { AutoMine: 2 }, Achievements: { FirstMine: true }, Discoveries: { Stone: true }, TutorialStep: -1 } });
+  game.enterMine("Mine");
+  const blocks = game.getMineBlocks("Mine");
+  for (const b of blocks) { b.oreId = "Stone"; b.health = 1; b.alive = true; }
+  clock.t += 3.05;
+  check(game.tick(3.0), "auto mine tick acts");
+  check(!blocks[0].alive, "auto mine breaks the first alive ore");
+  const interval = Config.autoMineInterval(2);
+  clock.t += interval - 0.1;
+  game.tick(interval - 0.1);
+  check(blocks[1].alive, "auto mine waits autoMineInterval before the next hit");
+  clock.t += 0.2;
+  game.tick(0.2);
+  check(!blocks[1].alive, "auto mine acts again at autoMineInterval");
+}
+
+// --- Upgrades, rebirth, shop, daily reward messages and rules --------
+const pickMaxMsg = luaLiteral(mainLua, "곡괭이가 이미 최고 단계입니다.");
+const bagMaxMsg = luaLiteral(mainLua, "가방이 이미 최고 단계입니다.");
+const pickDoneFmt = luaLiteral(mainLua, "곡괭이 강화 완료! 공격력 ");
+const bagDoneFmt = luaLiteral(mainLua, "가방 강화 완료! 최대 ");
+const poorFmt = luaLiteral(mainLua, "코인이 부족합니다. 필요 ");
+luaRule(mainLua, /for _, u in ipairs\(Config\.PICKAXE_UPGRADES\) do\s*\n\s*if u\.Power > d\.PickaxePower then/, "pickaxe upgrade loop");
+luaRule(mainLua, /for _, u in ipairs\(Config\.BAG_UPGRADES\) do\s*\n\s*if u\.Capacity > d\.BagCapacity then/, "bag upgrade loop");
+luaRule(mainLua, /if d\.Coins < nextUpgrade\.Cost then\s*\n\s*notify\(player, \("코인이 부족합니다\. 필요 %d \/ 보유 %d"\):format\(nextUpgrade\.Cost, d\.Coins\)\)/, "upgrade cost guard");
+{
+  const { game, data, messages } = newGame();
+  const firstUp = Config.PICKAXE_UPGRADES[0];
+  const firstBag = Config.BAG_UPGRADES[0];
+  game.upgradePickaxe();
+  eq(lastMsg(messages), fmt(poorFmt, [firstUp.Cost, 0]), "pickaxe poor message matches Main.lua");
+  data.Coins = firstUp.Cost;
+  game.upgradePickaxe();
+  eq(lastMsg(messages).split("\n")[0], fmt(pickDoneFmt, [firstUp.Power]), "pickaxe upgrade message matches Main.lua");
+  eq(data.PickaxePower, firstUp.Power, "pickaxe power from PICKAXE_UPGRADES");
+  data.Coins = 0;
+  game.upgradeBag();
+  eq(lastMsg(messages), fmt(poorFmt, [firstBag.Cost, 0]), "bag poor message matches Main.lua");
+  data.Coins = firstBag.Cost;
+  game.upgradeBag();
+  eq(lastMsg(messages).split("\n")[0], fmt(bagDoneFmt, [firstBag.Capacity]), "bag upgrade message matches Main.lua");
+  eq(data.BagCapacity, firstBag.Capacity, "bag capacity from BAG_UPGRADES");
+  data.PickaxePower = Config.maxPickaxePower();
+  game.upgradePickaxe();
+  eq(lastMsg(messages), pickMaxMsg, "pickaxe max message matches Main.lua");
+  data.BagCapacity = Config.BAG_UPGRADES[Config.BAG_UPGRADES.length - 1].Capacity;
+  game.upgradeBag();
+  eq(lastMsg(messages), bagMaxMsg, "bag max message matches Main.lua");
+}
+
+luaRule(mainLua, /local maxPower = Config\.maxPickaxePower\(\)\s*\n\s*if d\.PickaxePower < maxPower then\s*\n\s*notify\(player, \("환생하려면 곡괭이를 최고 단계\(공격력 %d\)까지 강화해야 합니다\."\):format\(maxPower\)\)/, "rebirth max pickaxe guard");
+luaRule(mainLua, /local cost = Config\.rebirthCost\(d\.Rebirths\)\s*\n\s*if d\.Coins < cost then\s*\n\s*notify\(player, \("코인이 부족합니다\. 필요 %d \/ 보유 %d"\):format\(cost, d\.Coins\)\)/, "rebirth cost guard");
+const rebirthRewardLine = luaRule(mainLua, /local coinReward = ([^\n]+)/, "rebirth coin reward formula")[1].trim();
+eq(rebirthRewardLine, "d.Rebirths + Config.SHOP_REBIRTH_BONUS_PER_LEVEL * d.RebirthShop.RebirthGain", "Main.lua rebirth reward formula text");
+const rebirthFmt = luaLiteral(mainLua, "환생 완료!");
+const maxPickFmt = luaLiteral(mainLua, "환생하려면 곡괭이를 최고 단계");
+{
+  const maxPower = Config.maxPickaxePower();
+  const { game, data, messages } = newGame({ data: { PickaxePower: maxPower - 1, Coins: 999999 } });
+  check(!game.rebirth(), "rebirth blocked below max pickaxe");
+  eq(lastMsg(messages), fmt(maxPickFmt, [maxPower]), "rebirth max pickaxe message matches Main.lua");
+  data.PickaxePower = maxPower;
+  data.Coins = Config.rebirthCost(0) - 1;
+  check(!game.rebirth(), "rebirth blocked without enough coins");
+  eq(lastMsg(messages), fmt(poorFmt, [Config.rebirthCost(0), data.Coins]), "rebirth poor message matches Main.lua");
+}
+{
+  const cost = Config.rebirthCost(0);
+  const { game, data, messages } = newGame({
+    data: { PickaxePower: Config.maxPickaxePower(), Coins: cost, Ores: { Stone: 3 }, RebirthShop: { RebirthGain: 2 }, Achievements: { PickaxeMax: true, Rebirth1: true, Shop1: true }, TutorialStep: -1 },
+  });
+  check(game.rebirth(), "rebirth succeeds with max pickaxe and cost");
+  const reward = data.Rebirths + Config.SHOP_REBIRTH_BONUS_PER_LEVEL * data.RebirthShop.RebirthGain;
+  eq(reward, 1 + Config.SHOP_REBIRTH_BONUS_PER_LEVEL * 2, "rebirth coin reward follows Main.lua formula");
+  eq(data.RebirthCoins, reward, "rebirth coins added");
+  eq(data.Rebirths, 1, "rebirth count 1");
+  eq(data.Coins, 0, "coins reset on rebirth");
+  eq(data.PickaxePower, 1, "pickaxe reset on rebirth");
+  eq(data.BagCapacity, Config.defaultData().BagCapacity, "bag reset to default");
+  eq(Object.keys(data.Ores).length, 0, "bag cleared on rebirth");
+  const bonus = Math.floor((game.valueMultiplier() - 1) * 100 + 0.5);
+  eq(lastMsg(messages).split("\n")[0], fmt(rebirthFmt, [data.Rebirths, bonus, reward]), "rebirth message matches Main.lua");
+}
+
+luaRule(mainLua, /if level >= item\.MaxLevel then\s*\n\s*notify\(player, \("%s 강화가 이미 최고 단계입니다\."\):format\(item\.Name\)\)/, "shop max level guard");
+luaRule(mainLua, /if d\.RebirthCoins < cost then\s*\n\s*notify\(player, \("환생 코인이 부족합니다\. 필요 %d \/ 보유 %d"\):format\(cost, d\.RebirthCoins\)\)/, "shop cost guard");
+luaRule(mainLua, /notifyAction\(player, \("환생 상점 강화 완료! %s"\):format\(Config\.shopEffectText\(item\.Id, level \+ 1\)\)\)/, "shop effect message");
+const shopPoorFmt = luaLiteral(mainLua, "환생 코인이 부족합니다.");
+const shopMaxFmt = luaLiteral(mainLua, "강화가 이미 최고 단계입니다.");
+const shopDoneFmt = luaLiteral(mainLua, "환생 상점 강화 완료!");
+{
+  const { game, data, messages } = newGame({ data: { RebirthCoins: 0, Achievements: { Shop1: true } } });
+  const item = Config.REBIRTH_SHOP[0];
+  game.buyShop(item.Id);
+  eq(lastMsg(messages), fmt(shopPoorFmt, [Config.shopCost(item, 0), 0]), "shop poor message matches Main.lua");
+  data.RebirthCoins = Config.shopCost(item, 0);
+  game.buyShop(item.Id);
+  eq(lastMsg(messages).split("\n")[0], fmt(shopDoneFmt, [Config.shopEffectText(item.Id, 1)]), "shop buy message matches Main.lua");
+  eq(data.RebirthShop[item.Id], 1, "shop level rises from 0 to 1");
+  data.RebirthShop[item.Id] = item.MaxLevel;
+  game.buyShop(item.Id);
+  eq(lastMsg(messages), fmt(shopMaxFmt, [item.Name]), "shop max message matches Main.lua");
+}
+
+luaRule(mainLua, /if d\.LastDaily >= today then\s*\n\s*notify\(player, "오늘의 일일 보상은 이미 받았습니다\. 내일 다시 받아 주세요\."\)/, "daily once per day guard");
+luaRule(mainLua, /if d\.LastDaily == today - 1 then\s*\n\s*d\.DailyStreak = \(d\.DailyStreak or 0\) \+ 1/, "daily streak continues");
+const dailyFmt = luaLiteral(mainLua, "일일 보상!");
+const dailyAlready = luaLiteral(mainLua, "오늘의 일일 보상은 이미 받았습니다.");
+{
+  const today = Config.dayNumber(1800000000);
+  const { game, data, messages } = newGame({ data: { LastDaily: today - 1, DailyStreak: 2, Rebirths: 1 } });
+  check(game.claimDaily(), "daily reward claimed");
+  eq(data.DailyStreak, 3, "daily streak continues");
+  eq(lastMsg(messages).split("\n")[0], fmt(dailyFmt, [3, Config.dailyReward(3, 1)]), "daily reward message matches Main.lua");
+  eq(data.LastDaily, today, "LastDaily set to today");
+  check(!game.claimDaily(), "daily reward blocked on the same day");
+  eq(lastMsg(messages), dailyAlready, "daily already message matches Main.lua");
+}
+
+// --- Offline reward, mine gates, first visit, treasure ---------------
+const hourMinFmt = luaExactLiteral(mainLua, "%d시간 %d분");
+const hourFmt = luaExactLiteral(mainLua, "%d시간");
+const minFmt = luaExactLiteral(mainLua, "%d분");
+eq(Core.formatDuration(0), fmt(minFmt, [1]), "formatDuration 0s matches Main.lua");
+eq(Core.formatDuration(600), fmt(minFmt, [10]), "formatDuration 10m matches Main.lua");
+eq(Core.formatDuration(3600), fmt(hourFmt, [1]), "formatDuration 1h matches Main.lua");
+eq(Core.formatDuration(3900), fmt(hourMinFmt, [1, 5]), "formatDuration 1h 5m matches Main.lua");
+const offlineFmt = luaLiteral(mainLua, "오프라인 보상!");
+const offlineDelay = Number(luaRule(mainLua, /task\.delay\(([\d.]+), function\(\)\s*\n\s*if player\.Parent then\s*\n\s*notify\(player, offlineMsg\)/, "offline toast delay")[1]);
+luaRule(mainLua, /if lastSeen <= 0 then return nil end/, "offline reward skipped on first join");
+{
+  const scheduled = [];
+  const first = Core.createGame({ now: () => 1800000000, rng: seeded(1), schedule: (fn, ms) => scheduled.push({ fn, ms }), data: {}, hooks: {} });
+  eq(scheduled.length, 0, "no offline toast on first join");
+  eq(first.getData().Coins, 0, "no offline coins on first join");
+}
+{
+  const clock = { t: 1800000000 };
+  const scheduled = [];
+  const messages = [];
+  const game = Core.createGame({
+    now: () => clock.t, rng: seeded(5),
+    schedule: (fn, ms) => scheduled.push({ fn, ms }),
+    data: { LastSeen: clock.t - 600, RebirthShop: { OfflineGain: 1 } },
+    hooks: { onNotify: (m) => messages.push(m) },
+  });
+  const expected = Config.offlineReward(600, 0, 1);
+  eq(game.getData().Coins, expected.coins, "offline coins follow Config.offlineReward");
+  eq(scheduled.length, 1, "offline toast scheduled once");
+  eq(scheduled[0].ms, offlineDelay * 1000, "offline toast delay matches Main.lua task.delay");
+  scheduled[0].fn();
+  eq(messages[0], fmt(offlineFmt, [Core.formatDuration(600), expected.coins]), "offline message matches Main.lua");
+}
+
+luaRule(mainLua, /notify\(player, \("%s은 환생 %d회 후에 열립니다\."\):format\(area\.Title, area\.Required\)\)/, "locked mine message");
+luaRule(mainLua, /if reward and not d\.VisitedMines\[area\.Id\] then\s*\n\s*d\.VisitedMines\[area\.Id\] = true\s*\n\s*d\.Coins \+= reward\s*\n\s*message = message \.\. \("\\n첫 방문 보상! \+%d 코인"\):format\(reward\)/, "first visit reward rule");
+const lockedFmt = luaLiteral(mainLua, "은 환생 %d회 후에 열립니다.");
+const firstVisitFmt = luaLiteral(mainLua, "첫 방문 보상!");
+{
+  const { game, data, messages } = newGame();
+  check(!game.enterMine("Deep"), "locked mine blocks entry");
+  eq(lastMsg(messages), fmt(lockedFmt, [Config.MINES.Deep.Title, Config.MINES.Deep.Required]), "locked mine message matches Main.lua");
+  data.Rebirths = 1;
+  const reward = Config.MINE_FIRST_VISIT_REWARDS.Deep;
+  const coinsBefore = data.Coins;
+  check(game.enterMine("Deep"), "unlocked mine entry");
+  eq(lastMsg(messages), Config.MINES.Deep.EnterMessage + fmt(firstVisitFmt, [reward]), "first visit message matches Main.lua");
+  eq(data.Coins, coinsBefore + reward, "first visit reward added");
+  eq(data.VisitedMines.Deep, true, "visited mine recorded");
+  game.exitMine();
+  eq(lastMsg(messages), luaLiteral(mainLua, "로비로 돌아왔습니다."), "exit mine message matches Main.lua");
+}
+
+luaRule(mainLua, /if not d or d\.Rebirths < area\.Required then return end\s*\n\s*if type\(d\.FoundTreasures\) ~= "table" then d\.FoundTreasures = \{\} end\s*\n\s*if d\.FoundTreasures\[treasure\.Id\] then\s*\n\s*notify\(player, "이미 열어 본 보물상자입니다\."\)/, "treasure rebirth and once guard");
+const treasureFmt = luaLiteral(mainLua, "숨은 보물상자 발견!");
+const treasureAlready = luaLiteral(mainLua, "이미 열어 본 보물상자입니다.");
+{
+  const locked = newGame();
+  check(!locked.game.openTreasure("Deep"), "treasure blocked before rebirth requirement");
+  eq(locked.messages.length, 0, "blocked treasure gives no message");
+  const { game, data, messages } = newGame({ data: { Rebirths: 1, Achievements: { Rebirth1: true } } });
+  const treasure = Config.MINE_TREASURES.Deep;
+  const coinsBefore = data.Coins;
+  check(game.openTreasure("Deep"), "treasure opens after rebirth requirement");
+  eq(lastMsg(messages), fmt(treasureFmt, [treasure.Name, treasure.Reward]), "treasure message matches Main.lua");
+  eq(data.Coins, coinsBefore + treasure.Reward, "treasure reward added");
+  eq(data.FoundTreasures[treasure.Id], true, "treasure recorded");
+  check(!game.openTreasure("Deep"), "treasure opens only once");
+  eq(lastMsg(messages), treasureAlready, "treasure already message matches Main.lua");
+}
+
+// --- Quest, daily goal, mine goal, achievement, discovery messages ---
+const questFmt = luaLiteral(mainLua, "목표 완료!");
+const allDone = luaLiteral(mainLua, "모든 목표 완료!");
+const repeatFmt = luaLiteral(mainLua, "반복 목표 완료!");
+const dailyGoalFmt = luaLiteral(mainLua, "일일 목표 완료!");
+const mineGoalFmt = luaLiteral(mainLua, "광산 목표 완료!");
+const achievementFmt = luaLiteral(mainLua, "업적 달성!");
+const discoveryFmt = luaLiteral(mainLua, "도감 등록!");
+const questLabelFmt = luaLiteral(mainLua, "목표 %d / %d");
+const repeatLabelFmt = luaLiteral(mainLua, "반복 목표 %d / %d");
+luaRule(mainLua, /msg = msg \.\. " 모든 목표 완료!"/, "all quests done suffix");
+luaRule(mainLua, /for _, msg in ipairs\(checkAchievements\(d\)\) do\s*\n\s*lines\[#lines \+ 1\] = msg/, "achievement checks run after actions");
+{
+  const { game, data, messages } = newGame();
+  eq(game.questInfo().Label, fmt(questLabelFmt, [1, Config.QUESTS.length]), "guide quest label matches Main.lua");
+  game.enterMine("Mine");
+  const b = game.getMineBlocks("Mine")[0];
+  b.oreId = "Stone"; b.health = 1;
+  game.mineBlockAt("Mine", 0);
+  const stone = Config.oreById("Stone");
+  const ach = Config.ACHIEVEMENTS.find((a) => a.Id === "FirstMine");
+  eq(lastMsg(messages), fmt(discoveryFmt, [stone.Name, stone.DiscoverReward]) + "\n" + fmt(achievementFmt, [ach.Name, ach.Reward]), "discovery and achievement messages match Main.lua");
+  eq(data.Coins, stone.DiscoverReward + ach.Reward, "discovery and achievement rewards added");
+}
+{
+  const { game, data, messages } = newGame({ data: { QuestProgress: 2, Achievements: { FirstMine: true }, Discoveries: { Stone: true } } });
+  game.enterMine("Mine");
+  const b = game.getMineBlocks("Mine")[0];
+  b.oreId = "Stone"; b.health = 1;
+  game.mineBlockAt("Mine", 0);
+  const q = Config.QUESTS[0];
+  check(lastMsg(messages).split("\n").includes(fmt(questFmt, [q.Text, q.Reward])), "quest complete message matches Main.lua");
+  eq(data.QuestStep, 2, "quest step advances after completion");
+}
+{
+  const lastQuest = Config.QUESTS[Config.QUESTS.length - 1];
+  const cost = Config.rebirthCost(0);
+  const { game, data, messages } = newGame({
+    data: { QuestStep: Config.QUESTS.length, PickaxePower: Config.maxPickaxePower(), Coins: cost, Achievements: { FirstMine: true, PickaxeMax: true, Rebirth1: true }, TutorialStep: 0 },
+  });
+  check(game.rebirth(), "final guide quest rebirth succeeds");
+  check(lastMsg(messages).split("\n").includes(fmt(questFmt, [lastQuest.Text, lastQuest.Reward]) + allDone), "all quests done message matches Main.lua");
+  eq(data.TutorialStep, -1, "tutorial ends after all guide quests");
+}
+{
+  const rq = Config.REPEAT_QUESTS[0];
+  const { game, data, messages } = newGame({
+    data: { QuestStep: Config.QUESTS.length + 1, RepeatStep: 1, RepeatProgress: rq.Count - 1, Achievements: { FirstMine: true }, Discoveries: { Stone: true } },
+  });
+  eq(game.questInfo().Label, fmt(repeatLabelFmt, [1, Config.REPEAT_QUESTS.length]), "repeat quest label matches Main.lua");
+  game.enterMine("Mine");
+  const b = game.getMineBlocks("Mine")[0];
+  b.oreId = "Stone"; b.health = 1;
+  game.mineBlockAt("Mine", 0);
+  check(lastMsg(messages).split("\n").includes(fmt(repeatFmt, [rq.Text, rq.Reward])), "repeat quest message matches Main.lua");
+  eq(data.RepeatStep, 2, "repeat quest step advances");
+}
+{
+  const today = Config.dayNumber(1800000000);
+  const goal = Config.DAILY_GOALS[0];
+  const { game, messages } = newGame({
+    data: { DailyGoalDay: today, DailyGoals: { DailyMine: goal.Count - 1 }, Achievements: { FirstMine: true }, Discoveries: { Stone: true } },
+  });
+  game.enterMine("Mine");
+  const b = game.getMineBlocks("Mine")[0];
+  b.oreId = "Stone"; b.health = 1;
+  game.mineBlockAt("Mine", 0);
+  check(lastMsg(messages).split("\n").includes(fmt(dailyGoalFmt, [goal.Text, goal.Reward])), "daily goal message matches Main.lua");
+}
+{
+  const goal = Config.MINE_GOALS.Deep[0];
+  const areaInfo = Config.MINE_GOAL_AREAS.find((a) => a.Id === "Deep");
+  const { game, data, messages } = newGame({
+    data: { Rebirths: 1, TutorialStep: -1, Achievements: { FirstMine: true }, Discoveries: { Ruby: true }, MineGoals: { DeepRuby: goal.Count - 1 } },
+  });
+  game.enterMine("Deep");
+  const b = game.getMineBlocks("Deep")[0];
+  b.oreId = "Ruby"; b.health = 1;
+  game.mineBlockAt("Deep", 0);
+  check(lastMsg(messages).split("\n").includes(fmt(mineGoalFmt, [areaInfo.Title, goal.Text, goal.Reward])), "mine goal message matches Main.lua");
+  eq(data.MineGoals.DeepRuby, goal.Count, "mine goal progress reaches its count");
+}
+{
+  const empty = newGame();
+  empty.game.sell(false);
+  eq(lastMsg(empty.messages), luaLiteral(mainLua, "판매할 광물이 없습니다."), "empty sell message matches Main.lua");
+}
+{
+  const { game, data, messages } = newGame({ data: { Ores: { Stone: 2 }, Achievements: { FirstMine: true }, Discoveries: { Stone: true } } });
+  const prefixRule = luaRule(mainLua, /local prefix = auto and "([^"]+)" or "([^"]+)"/, "sell prefix rule");
+  const sellFmt = luaLiteral(mainLua, " → %d 코인");
+  const total = game.sellTotal();
+  game.sell(false);
+  eq(lastMsg(messages).split("\n")[0], fmt(sellFmt, [prefixRule[2], fmt(oreSummaryFmt, [Config.oreById("Stone").Name, 2]), total]), "sell message matches Main.lua");
+  eq(data.Stats.Sold, 2, "sell counts all sold ores");
+  eq(data.Ores.Stone, undefined, "bag is empty after sell");
+}
+
+console.log("PARITY TESTS PASSED: " + passed);

@@ -83,7 +83,7 @@
     { Id: "Mine", Target: "MineBeacon", Text: "광물 3개 캐기", Hint: "빛 기둥을 따라가 광물을 채굴하세요", Count: 3, Reward: 60 },
     { Id: "Sell", Target: "SellPad", Text: "판매소에서 광물 팔기", Hint: "초록색 판매소 발판을 이용하세요", Count: 1, Reward: 100 },
     { Id: "Pickaxe", Target: "PickaxePad", Text: "곡괭이 강화하기", Hint: "노란색 곡괭이 강화 발판을 이용하세요", Count: 1, Reward: 200 },
-    { Id: "Bag", Target: "BagPad", Text: "가방 강화하기", Hint: "파란색 가방 강화 발판을 이용하세요", Count: 1, Reward: 300 },
+    { Id: "Bag", Target: "BagPad", Text: "가방 강화하기", Hint: "파란색 가방 발판을 이용하세요", Count: 1, Reward: 300 },
     { Id: "Rebirth", Target: "RebirthPad", Text: "환생하기", Hint: "보라색 환생 발판에서 길게 누르세요", Count: 1, Reward: 2000 },
   ];
 

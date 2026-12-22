@@ -250,6 +250,7 @@ Deep Mine Roblox 시뮬레이터 게임에 환생 상점 혜택 2개 (곡괭이 
 - `DeepMine_Change_Report.md` (본 파일)
 - `index.html`, `web/config.js`, `web/core.js`, `web/ui.js`, `web/style.css` (GitHub Pages 웹 미리보기)
 - `tests/web_test.js` (웹 미리보기 테스트 262개)
+- `tests/parity_test.js` (Lua·웹 설정/규칙 비교 테스트 460개)
 
 ### 8. 기존 프로젝트와의 호환성
 
@@ -287,6 +288,7 @@ Roblox Studio를 실행할 수 없을 때 브라우저에서 미리 볼 수 있�
 - `web/ui.js`, `web/style.css`, `index.html`: `Client.lua`의 HUD 배치·크기·색·문구, 팝업 6개, 가방 접기, 토스트, 튜토리얼, 빛 기둥 안내를 재현했다. 광산은 광석 격자로 표현하고 클릭·길게 누르기로 채굴한다. 사운드는 WebAudio로 합성하며 소리 끄기와 효과 줄이기를 지원한다.
 - 저장: 브라우저 `localStorage` 키 `DeepMine_WebPreview_V1`을 쓰고, 5분~4시간 오프라인 보상과 8초 광물 재생을 웹에서도 적용한다.
 - 확인: `node tests/web_test.js`로 262개 통과. 브라우저에서 로비, 일반 광산 진입, 광물 3회 타격·파괴·재생 대기, 판매, 잠긴 퀵 버튼 안내, 상점·도감·설정 패널, 일일 보상, 튜토리얼 건너뛰기, 새로고침 저장 복원을 직접 확인했다.
+- Lua·웹 비교: `node tests/parity_test.js`로 460개 통과. `src/GameConfig.lua`·`src/Main.lua`·`src/DataService.lua`에서 상수·표·정제 한계·계산식·알림 문구를 읽어 `web/config.js`·`web/core.js`와 비교한다. 이 테스트가 처음 실행에서 `QUESTS`의 가방 힌트 문구 차이("파란색 가방 강화 발판" → Lua와 같은 "파란색 가방 발판")를 찾아 웹 설정을 고쳤다.
 - 한계: 실제 Roblox 3D 월드·서버·DataStore·리더보드·다른 플레이어는 웹에 없다. 웹 미리보기는 Roblox Studio와 실기기 확인을 대신하지 않는다.
 
 ---
