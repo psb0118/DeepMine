@@ -357,12 +357,12 @@ check(mainLua.includes("TimeByMine = progression.CurrentRebirthTimeByMine or {}"
 check(mainLua.includes("progression.CurrentRebirthTimeByMine = {Main = 0, Deep = 0, Lava = 0, Frost = 0}"), "per-rebirth mine time resets after rebirth");
 check(mainLua.includes("task.wait(1)"), "mine presence is sampled every second");
 check(mainLua.includes("math.clamp(now - previous, 0, 2)"), "long server stalls cannot inflate mine time");
-check(mainLua.includes("Players.PlayerRemoving:Connect(function(player)\\n    checkpointMineTime(player)"), "mine time is checkpointed when a player leaves");
+check(mainLua.includes("Players.PlayerRemoving:Connect(function(player)\n    checkpointMineTime(player)"), "mine time is checkpointed when a player leaves");
 check(mainLua.includes("game:BindToClose(function()") && mainLua.includes("checkpointMineTime(p)"), "mine time is checkpointed during shutdown");
 check(mainLua.includes("mine_seconds=Main:%d,Deep:%d,Lava:%d,Frost:%d"), "mine time is included in analytics logs");
 check(mainLua.includes("d.Progression.CoinsFromSales"), "sales revenue is tracked separately");
 check(mainLua.includes("table.remove(progression.RebirthHistory, 1)"), "rebirth history is bounded to recent entries");
-check(/Players\\.PlayerRemoving:Connect\\(function\\(player\\)\\s*checkpointMineTime\\(player\\)\\s*checkpointProgress\\(player\\)[\\s\\S]*?DataService\\.Release\\(player\\)/.test(mainLua), "player leave checkpoints mine and progression time before save");
+check(/Players\.PlayerRemoving:Connect\(function\(player\)\s*checkpointMineTime\(player\)\s*checkpointProgress\(player\)[\s\S]*?DataService\.Release\(player\)/.test(mainLua), "player leave checkpoints mine and progression time before save");
 check(mainLua.includes("[DeepMine][Progression] %s | rebirth="), "rebirth analytics are written to server logs");
 check(mainLua.includes("[DeepMine][Progression] %s | leave |"), "session summary is written to server logs");
 
