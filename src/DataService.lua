@@ -319,8 +319,12 @@ local function confirmLock(player)
         current = lockStore:UpdateAsync(lockKey(player), function(old)
             if type(old) == "table" and old.Token == token
                 and (tonumber(old.ExpiresAt) or 0) > now then
-                -- 저장 직전에 소유권을 확인하면서 임대도 새로 연장해 쓰기 직전 만료 위험을 줄인다.
-                return {Token = token, JobId = game.JobId, ExpiresAt = now + LOCK_LEASE_SECONDS}
+                -- 저장 직전에 소유권을 확인하면서, 플레이 중일 때만 임대도 새로 연장해 쓰기 직전 만료 위험을 줄인다.
+                -- 나간 플레이어의 저장 재시도는 남은 임대(최대 120초)를 늘리지 않는다.
+                if not leaving[player] then
+                    return {Token = token, JobId = game.JobId, ExpiresAt = now + LOCK_LEASE_SECONDS}
+                end
+                return old
             end
             return nil
         end)

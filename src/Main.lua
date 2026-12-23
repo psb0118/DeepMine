@@ -920,6 +920,9 @@ local function makeBoard(parent, name, size, cf, face, bgColor, title, subtitle,
     end
 end
 
+-- 발판 프롬프트를 받아들이는 최대 거리. 실제 활성 거리(10)보다 여유를 둔다.
+local STATION_MAX_DISTANCE = 16
+
 -- 발판을 처음 이용한 순간을 기억하고, 화면 버튼 잠금을 풀기 위해 상태를 보낸다.
 local function markStation(stationId, action)
     return function(player)
@@ -951,7 +954,13 @@ local function makeStation(parent, cfg)
     prompt.MaxActivationDistance = 10
     prompt.RequiresLineOfSight = false
     prompt.Parent = pad
-    prompt.Triggered:Connect(cfg.onTrigger)
+    prompt.Triggered:Connect(function(player)
+        -- 프롬프트 요청은 클라이언트가 보낸다. 발판에서 먼 요청은 서버에서 버린다.
+        local char = player.Character
+        local hrp = char and char:FindFirstChild("HumanoidRootPart")
+        if not hrp or (hrp.Position - cfg.pos).Magnitude > STATION_MAX_DISTANCE then return end
+        cfg.onTrigger(player)
+    end)
 end
 
 local function teleportTo(player, position)
@@ -1421,7 +1430,6 @@ local function allowStateRequest(player)
     bucket.Tokens -= 1
     return true
 end
-
 Remotes.StateRequest.OnServerEvent:Connect(function(player, action, payload)
     local d = DataService.Get(player)
     if not d then return end

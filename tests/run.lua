@@ -462,11 +462,16 @@ function M.setup()
     local function makeMockStore()
         local store = {
             data = {}, getFail = 0, saveFail = 0, getCalls = 0, saveCalls = 0,
-            getByKey = {}, saveByKey = {},
+            getByKey = {}, saveByKey = {}, getFailByKey = {},
         }
         function store:GetAsync(key)
             self.getCalls = self.getCalls + 1
             self.getByKey[key] = (self.getByKey[key] or 0) + 1
+            local keyFailures = self.getFailByKey[key] or 0
+            if keyFailures > 0 then
+                self.getFailByKey[key] = keyFailures - 1
+                error("mock GetAsync failure for " .. key)
+            end
             if self.getFail > 0 then
                 self.getFail = self.getFail - 1
                 error("mock GetAsync failure")
@@ -478,6 +483,7 @@ function M.setup()
             self.saveByKey[key] = (self.saveByKey[key] or 0) + 1
             if self.saveFail > 0 then
                 self.saveFail = self.saveFail - 1
+                if self.onSaveFailure then self.onSaveFailure(key, self.saveFail) end
                 error("mock UpdateAsync failure")
             end
             local new = transform(M.deepcopy(self.data[key]))
@@ -756,6 +762,9 @@ end
 function M.triggerPad(padName, player)
     local pad = M.lobbyPart(padName)
     local prompt = pad:FindFirstChild("StationPrompt")
+    -- 실제 플레이처럼 발판 위에 선 플레이어가 프롬프트를 누른 것으로 맞춘다.
+    local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+    if hrp then hrp.Position = pad.Position + mockV3(0, 4, 0) end
     prompt.Triggered:Fire(player)
 end
 function M.placeNear(player, position)
@@ -1394,16 +1403,39 @@ function DataService.Load(player)
     if not locked then return false, lockError end
     local loaded
     local ok = retry("데이터 불러오기 " .. player.Name, function() loaded = store:GetAsync(dataKey(player)) end)
-    if ok and type(loaded) ~= "table" then
+    if not ok then
+        cache[player] = defaults()
+        sessionOnly[player] = true
+        return true
+    end
+    if type(loaded) ~= "table" then
+        local mainWasCorrupt = loaded ~= nil
         local backup
         local backupOk = retry("예비 데이터 불러오기 " .. player.Name, function() backup = store:GetAsync(backupKey(player)) end)
-        if backupOk and type(backup) == "table" then loaded = backup end
+        if not backupOk then
+            -- 본 데이터가 없거나 손상됐을 때 백업 조회까지 실패했다면 새 계정으로 간주하지 않는다.
+            -- 기본값으로 플레이·저장하면 복구 가능한 백업을 덮어쓸 수 있으므로 임시 세션으로 제한한다.
+            cache[player] = defaults()
+            sessionOnly[player] = true
+            return true
+        end
+        if type(backup) == "table" then
+            loaded = backup
+        elseif mainWasCorrupt then
+            -- 본 키가 손상됐고 백업도 없는 경우 역시 자동 초기화로 기존 데이터를 덮어쓰지 않는다.
+            warn(("[DeepMine] %s의 본 데이터가 손상됐고 백업도 없습니다. 임시 세션으로 시작합니다."):format(player.Name))
+            cache[player] = defaults()
+            sessionOnly[player] = true
+            return true
+        end
     end
-    if ok then
-        local cleanOk, clean = pcall(sanitize, loaded)
-        if cleanOk then cache[player] = clean; sessionOnly[player] = nil; return false end
-        warn(("[DeepMine] 데이터 정리 실패 %s: %s"):format(player.Name, tostring(clean)))
+    local cleanOk, clean = pcall(sanitize, loaded)
+    if cleanOk then
+        cache[player] = clean
+        sessionOnly[player] = nil
+        return false
     end
+    warn(("[DeepMine] 데이터 정리 실패 %s: %s"):format(player.Name, tostring(clean)))
     cache[player] = defaults()
     sessionOnly[player] = true
     return true
@@ -1413,13 +1445,41 @@ end
 local function confirmLock(player)
     local token = lockTokens[player]
     if not token or not lockStore then return false, false end
-    local now = os.time()
-    local held = false
+    local current
     local ok = retry("세션 잠금 확인 " .. player.Name, function()
-        local current = lockStore:GetAsync(lockKey(player))
-        held = type(current) == "table" and current.Token == token and (tonumber(current.ExpiresAt) or 0) > now
+        -- GetAsync는 짧은 로컬 캐시를 반환할 수 있으므로 UpdateAsync로 최신 값을 조건부 확인한다.
+        local now = os.time()
+        current = lockStore:UpdateAsync(lockKey(player), function(old)
+            if type(old) == "table" and old.Token == token
+                and (tonumber(old.ExpiresAt) or 0) > now then
+                -- 저장 직전에 소유권을 확인하면서, 플레이 중일 때만 임대도 새로 연장해 쓰기 직전 만료 위험을 줄인다.
+                -- 나간 플레이어의 저장 재시도는 남은 임대(최대 120초)를 늘리지 않는다.
+                if not leaving[player] then
+                    return {Token = token, JobId = game.JobId, ExpiresAt = now + LOCK_LEASE_SECONDS}
+                end
+                return old
+            end
+            return nil
+        end)
     end)
+    local held = type(current) == "table" and current.Token == token
+        and (tonumber(current.ExpiresAt) or 0) > os.time()
     return ok, held
+end
+
+-- 저장 직전에 잠금 소유권을 확인해, 만료·탈취된 세션이 오래된 데이터를 쓰지 않게 한다.
+local function verifyLockOwnership(player)
+    local checked, held = confirmLock(player)
+    if not checked then return false, "LOCK_UNAVAILABLE" end
+    if not held then
+        lockLost[player] = true
+        warn(("[DeepMine] %s의 세션 잠금 소유권을 잃었습니다. 저장을 중단합니다."):format(player.Name))
+        if player.Parent then
+            player:Kick("세션 연결이 만료되어 데이터 보호를 위해 접속을 종료했습니다. 다시 접속해 주세요.")
+        end
+        return false, "LOCK_LOST"
+    end
+    return true
 end
 
 -- 나간 플레이어의 저장 재시도 기한을 정하고, 잠금 임대를 LOCK_LEAVE_SECONDS 뒤로 줄인다.
@@ -1447,26 +1507,23 @@ function DataService.Save(player)
     if cache[player] ~= data or lockLost[player] or not lockTokens[player] then return false end
     saving[player] = true
     local handled, saved = pcall(function()
-        if leaving[player] then
-            -- 나간 플레이어의 재시도: 기한이 지났거나 잠금이 더 이상 이 서버 것이 아니면 저장하지 않는다.
-            if os.time() >= (lockLeaveDeadline[player] or 0) then
-                warn(("[DeepMine] %s의 퇴장 저장을 %d초 안에 끝내지 못해 멈춥니다."):format(player.Name, LOCK_LEAVE_SECONDS))
-                lockLost[player] = true
-                return false
-            end
-            local checked, held = confirmLock(player)
-            if not checked then return false end -- 잠금 저장소 오류. 다음 자동 저장에서 다시 시도한다.
-            if not held then
-                lockLost[player] = true
-                return false
-            end
+        if leaving[player] and os.time() >= (lockLeaveDeadline[player] or 0) then
+            warn(("[DeepMine] %s의 퇴장 저장을 %d초 안에 끝내지 못해 멈춥니다."):format(player.Name, LOCK_LEAVE_SECONDS))
+            lockLost[player] = true
+            return false
         end
         local snapshot = sanitize(data)
         snapshot.LastSeen = os.time()
         local previous
         local persisted
         local ok = retry("데이터 저장 " .. player.Name, function()
+            -- 재시도 대기 중 잠금이 넘어갈 수 있으므로 모든 실제 쓰기 시도 직전에 다시 확인한다.
             if lockLost[player] or not lockTokens[player] then error("세션 잠금이 없습니다.") end
+            local ownsLock, lockError = verifyLockOwnership(player)
+            if not ownsLock then
+                if lockError == "LOCK_UNAVAILABLE" then error("세션 잠금 저장소 확인 실패") end
+                error("세션 잠금 소유권 상실")
+            end
             persisted = store:UpdateAsync(dataKey(player), function(old)
                 if lockLost[player] or not lockTokens[player] then return nil end
                 previous = old
@@ -1496,6 +1553,9 @@ function DataService.ApplyReceipt(player, purchaseId, grant)
     local baseSnapshot = sanitize(cache[player])
     local committed, wasProcessed
     local ok = retry("구매 영수증 저장 " .. player.Name, function()
+        if lockLost[player] then error("세션 잠금 소유권 상실") end
+        local ownsLock, lockError = verifyLockOwnership(player)
+        if not ownsLock then error(lockError == "LOCK_UNAVAILABLE" and "세션 잠금 저장소 확인 실패" or "세션 잠금 소유권 상실") end
         local result = store:UpdateAsync(dataKey(player), function(raw)
             if lockLost[player] or not lockTokens[player] then return nil end
             -- UpdateAsync 콜백은 재호출될 수 있으므로 매번 새 복사본에서 계산한다.
@@ -1603,6 +1663,9 @@ local progressionCheckpoint = {} -- 플레이 시간 통계를 마지막으로 �
 local mineTimeCheckpoint = {} -- 광산 체류 시간 측정 시각
 local mineIdAtPosition
 local stationsUsed = {} -- 접속 중 판매소·곡괭이·가방 발판을 이용했는지 (저장하지 않음)
+local stateRequestBuckets = {} -- 플레이어별 StateRequest 토큰 버킷
+local STATE_REQUEST_BURST = 20
+local STATE_REQUEST_REFILL_PER_SECOND = 2
 local LOBBY_SPAWN_POS = Vector3.new(0, 4, 28)
 
 -- 도우미 ----------------------------------------------------
@@ -1632,6 +1695,7 @@ local function clearPlayerRuntime(player)
     progressionCheckpoint[player] = nil
     mineTimeCheckpoint[player] = nil
     stationsUsed[player] = nil
+    stateRequestBuckets[player] = nil
 end
 
 -- 플레이 시간을 메모리에 누적한다. DataStore에는 자동 저장 주기로 반영한다.
@@ -2500,6 +2564,9 @@ local function makeBoard(parent, name, size, cf, face, bgColor, title, subtitle,
     end
 end
 
+-- 발판 프롬프트를 받아들이는 최대 거리. 실제 활성 거리(10)보다 여유를 둔다.
+local STATION_MAX_DISTANCE = 16
+
 -- 발판을 처음 이용한 순간을 기억하고, 화면 버튼 잠금을 풀기 위해 상태를 보낸다.
 local function markStation(stationId, action)
     return function(player)
@@ -2531,7 +2598,13 @@ local function makeStation(parent, cfg)
     prompt.MaxActivationDistance = 10
     prompt.RequiresLineOfSight = false
     prompt.Parent = pad
-    prompt.Triggered:Connect(cfg.onTrigger)
+    prompt.Triggered:Connect(function(player)
+        -- 프롬프트 요청은 클라이언트가 보낸다. 발판에서 먼 요청은 서버에서 버린다.
+        local char = player.Character
+        local hrp = char and char:FindFirstChild("HumanoidRootPart")
+        if not hrp or (hrp.Position - cfg.pos).Magnitude > STATION_MAX_DISTANCE then return end
+        cfg.onTrigger(player)
+    end)
 end
 
 local function teleportTo(player, position)
@@ -2979,29 +3052,57 @@ Remotes.MineRequest.OnServerEvent:Connect(function(player, block)
         mineBlock(player, block, ore)
     end
 end)
-Remotes.SellRequest.OnServerEvent:Connect(sell)
--- 설정 변경은 기존 StateRequest를 함께 쓴다. 값이 boolean일 때만 받는다.
+Remotes.SellRequest.OnServerEvent:Connect(function(player)
+    -- 자동 판매 여부는 서버 내부 조건으로만 결정한다. 클라이언트 인자를 신뢰하지 않는다.
+    sell(player, false)
+end)
+-- StateRequest는 초기 상태 동기화, 설정, 튜토리얼 진행에만 사용한다.
+-- 순간적인 UI 이벤트는 허용하되, 지속적인 반복 요청은 플레이어별 토큰 버킷으로 제한한다.
+local function allowStateRequest(player)
+    local now = os.clock()
+    local bucket = stateRequestBuckets[player]
+    if not bucket then
+        bucket = {Tokens = STATE_REQUEST_BURST, UpdatedAt = now}
+        stateRequestBuckets[player] = bucket
+    else
+        local elapsed = math.max(0, now - bucket.UpdatedAt)
+        bucket.Tokens = math.min(STATE_REQUEST_BURST,
+            bucket.Tokens + elapsed * STATE_REQUEST_REFILL_PER_SECOND)
+        bucket.UpdatedAt = now
+    end
+    if bucket.Tokens < 1 then return false end
+    bucket.Tokens -= 1
+    return true
+end
 Remotes.StateRequest.OnServerEvent:Connect(function(player, action, payload)
-    if action == "Settings" then
-        local d = DataService.Get(player)
-        if d and type(payload) == "table" then
-            if type(payload.SoundMuted) == "boolean" then d.SoundMuted = payload.SoundMuted end
-            if type(payload.EffectsReduced) == "boolean" then d.EffectsReduced = payload.EffectsReduced end
-        end
-    elseif action == "TutorialSkip" then
-        local d = DataService.Get(player)
-        if d then d.TutorialStep = -1 end
-    elseif action == "TutorialComplete" then
-        local d = DataService.Get(player)
-        if d and (d.TutorialStep or 0) >= 0 then d.TutorialStep = -1 end
-    elseif action == "TutorialAdvance" then
-        local d = DataService.Get(player)
-        if d and (d.TutorialStep or 0) >= 0 then
-            if d.TutorialStep + 1 >= #Config.TUTORIAL_STEPS then
-                d.TutorialStep = -1
-            else
-                d.TutorialStep += 1
-            end
+    local d = DataService.Get(player)
+    if not d then return end
+
+    -- nil action은 클라이언트 최초 상태 동기화 요청으로 유지한다.
+    local isSync = action == nil
+    local isSettings = action == "Settings" and type(payload) == "table"
+    local setSound = isSettings and type(payload.SoundMuted) == "boolean"
+    local setEffects = isSettings and type(payload.EffectsReduced) == "boolean"
+    local isTutorialSkip = action == "TutorialSkip"
+    local isTutorialComplete = action == "TutorialComplete" and (d.TutorialStep or 0) >= 0
+    local isTutorialAdvance = action == "TutorialAdvance" and (d.TutorialStep or 0) >= 0
+
+    if not (isSync or (isSettings and (setSound or setEffects))
+        or isTutorialSkip or isTutorialComplete or isTutorialAdvance) then
+        return
+    end
+    if not allowStateRequest(player) then return end
+
+    if isSettings then
+        if setSound then d.SoundMuted = payload.SoundMuted end
+        if setEffects then d.EffectsReduced = payload.EffectsReduced end
+    elseif isTutorialSkip or isTutorialComplete then
+        d.TutorialStep = -1
+    elseif isTutorialAdvance then
+        if d.TutorialStep + 1 >= #Config.TUTORIAL_STEPS then
+            d.TutorialStep = -1
+        else
+            d.TutorialStep += 1
         end
     end
     sendState(player)
@@ -5217,6 +5318,27 @@ local function testDataService()
     eq(d47.DailyGoalDay, 0, "fresh defaults daily goal day 0")
     eq(next(d47.DailyGoals), nil, "fresh defaults no daily goals")
 
+    -- if the main key is missing but backup lookup fails, do not treat the account as fresh.
+    local p54 = M.addPlayer("BackupUnavailable", 54)
+    M.store.data["u_54_backup"] = {Version = 3, Coins = 654}
+    M.store.getFailByKey["u_54_backup"] = 3
+    eq(DS.Load(p54), true, "missing main with unavailable backup uses session only")
+    eq(DS.Get(p54).Coins, 0, "backup lookup failure does not pretend backup data loaded")
+    local savesBeforeBackupFailure = M.store.saveCalls
+    eq(DS.Save(p54), false, "backup lookup failure cannot save defaults")
+    eq(M.store.saveCalls, savesBeforeBackupFailure, "backup lookup failure skips datastore writes")
+    eq(DS.Release(p54), false, "backup lookup failure releases temporary session")
+    eq(M.store.data["u_54"], nil, "backup lookup failure does not create a default main record")
+    eq(M.store.data["u_54_backup"].Coins, 654, "backup lookup failure preserves recoverable backup")
+
+    -- corrupt main with no backup must not be silently overwritten by defaults.
+    local p55 = M.addPlayer("CorruptWithoutBackup", 55)
+    M.store.data["u_55"] = "corrupt"
+    eq(DS.Load(p55), true, "corrupt main without backup uses session only")
+    eq(DS.Save(p55), false, "corrupt main without backup cannot save defaults")
+    eq(M.store.data["u_55"], "corrupt", "corrupt main remains untouched")
+    eq(DS.Release(p55), false, "corrupt main temporary session releases cleanly")
+
     -- junk main falls back to backup
     M.store.data["u_45"] = "junk"
     M.store.data["u_45_backup"] = {Version = 3, Coins = 444, LastSeen = 123, Rebirths = 1}
@@ -5280,7 +5402,7 @@ local function testDataService()
     d52.MineGoals.DeepRuby = 4
     d52.DailyGoalDay = 20000
     d52.DailyGoals.DailyMine = 7
-    M.time = 1800000500
+    M.time = 1800000100
     eq(DS.Save(p52), true, "first save succeeds")
     eq(M.store.data["u_52"].Coins, 100, "main save has new coins")
     eq(M.store.data["u_52"].SoundMuted, true, "main save has sound muted")
@@ -5290,14 +5412,14 @@ local function testDataService()
     eq(M.store.data["u_52"].MineGoals.DeepRuby, 4, "main save has mine goal progress")
     eq(M.store.data["u_52"].DailyGoalDay, 20000, "main save has daily goal day")
     eq(M.store.data["u_52"].DailyGoals.DailyMine, 7, "main save has daily goal progress")
-    eq(M.store.data["u_52"].LastSeen, 1800000500, "save records last seen time")
+    eq(M.store.data["u_52"].LastSeen, 1800000100, "save records last seen time")
     eq(M.store.data["u_52_backup"].Coins, 50, "backup keeps previous save")
     eq(M.store.data["u_52_backup"].Version, 3, "backup keeps previous save version")
     eq(M.store.data["u_52_backup"].SoundMuted, nil, "backup keeps previous save fields")
     eq(M.store.saveByKey["u_52"], 1, "one main write")
     eq(M.store.saveByKey["u_52_backup"], 1, "one backup write")
     d52.Coins = 200
-    M.time = 1800000600
+    M.time = 1800000110
     eq(DS.Save(p52), true, "second save succeeds")
     eq(M.store.data["u_52"].Coins, 200, "main save has second coins")
     eq(M.store.data["u_52_backup"].Coins, 100, "backup now keeps first save")
@@ -5397,7 +5519,12 @@ local function testDataService()
     -- normal release
     local p50 = M.addPlayer("Normal", 50)
     eq(DS.Load(p50), false, "normal loads")
+    local initialLockExpiry = M.lockStore.data["u_50_session"].ExpiresAt
+    M.time += 30
     DS.Get(p50).Coins = 8
+    eq(DS.Save(p50), true, "normal save succeeds")
+    eq(M.lockStore.data["u_50_session"].ExpiresAt, M.time + 180, "save ownership check renews lock lease")
+    check(M.lockStore.data["u_50_session"].ExpiresAt > initialLockExpiry, "save extends the previous lock expiry")
     eq(DS.Release(p50), true, "normal release saves")
     eq(DS.Get(p50), nil, "normal release clears cache")
     eq(M.store.data["u_50"].Coins, 8, "normal release wrote data")
@@ -5417,6 +5544,46 @@ local function testDataService()
     eq(M.lockStore.data["u_60_session"].ExpiresAt, 0, "owner release expires lock")
     eq(DS.Load(p60b), false, "second session can load after release")
     eq(DS.Release(p60b), true, "second session releases cleanly")
+
+    -- 접속 중 잠금이 다른 서버로 넘어가면 일반 저장과 구매 영수증 저장을 모두 차단한다.
+    local p61 = M.addPlayer("ActiveLockStolenSave", 61)
+    M.store.data["u_61"] = {Version = 4, Coins = 100}
+    eq(DS.Load(p61), false, "active stolen-lock save player loads")
+    DS.Get(p61).Coins = 999
+    M.lockStore.data["u_61_session"] = {Token = "other-server", JobId = "other", ExpiresAt = M.time + 500}
+    eq(DS.Save(p61), false, "active player cannot save after lock takeover")
+    eq(M.store.data["u_61"].Coins, 100, "stale active save does not overwrite stored data")
+    eq(DS.Get(p61).Coins, 999, "stale active save leaves cache for safe cleanup")
+
+    local p62 = M.addPlayer("ActiveLockStolenReceipt", 62)
+    M.store.data["u_62"] = {Version = 4, Coins = 200}
+    eq(DS.Load(p62), false, "active stolen-lock receipt player loads")
+    local grantCalled = false
+    M.lockStore.data["u_62_session"] = {Token = "other-server", JobId = "other", ExpiresAt = M.time + 500}
+    local receiptSaved = DS.ApplyReceipt(p62, "purchase-62", function(data)
+        grantCalled = true
+        data.Coins += 50
+    end)
+    eq(receiptSaved, false, "active player cannot apply receipt after lock takeover")
+    eq(grantCalled, false, "stale receipt does not grant in memory")
+    eq(M.store.data["u_62"].Coins, 200, "stale receipt does not overwrite stored data")
+    eq(M.store.data["u_62"].ProcessedReceipts, nil, "stale receipt is not marked processed")
+
+    -- 첫 저장 시도 실패 후 재시도 대기 중 잠금이 다른 서버로 넘어가면 두 번째 쓰기를 차단한다.
+    local p63 = M.addPlayer("LockTakenDuringSaveRetry", 63)
+    M.store.data["u_63"] = {Version = 4, Coins = 300}
+    eq(DS.Load(p63), false, "retry takeover player loads")
+    DS.Get(p63).Coins = 777
+    M.store.saveFail = 1
+    M.store.onSaveFailure = function(key)
+        if key == "u_63" then
+            M.lockStore.data["u_63_session"] = {Token = "retry-takeover", JobId = "other", ExpiresAt = M.time + 500}
+            M.store.onSaveFailure = nil
+        end
+    end
+    eq(DS.Save(p63), false, "save retry stops after lock takeover")
+    eq(M.store.data["u_63"].Coins, 300, "retry after lock takeover does not overwrite newer data")
+    eq(M.store.saveByKey["u_63"], 1, "only the failed stale write attempt was made")
 end
 
 -- 퇴장한 플레이어의 저장이 계속 실패해도 잠금은 120초 뒤에 풀리고 재시도를 멈춘다. ----
@@ -5547,7 +5714,8 @@ local function testMain()
     eq(d.QuestStep, 2, "guide quest 1 complete")
     eq(d.Coins, 90, "guide quest 1 reward")
     contains(M.lastNotify(A), "목표 완료! 광물 3개 캐기 (+60 코인)", "guide quest complete toast")
-    M.remote("SellRequest").OnServerEvent:Fire(A)
+    M.remote("SellRequest").OnServerEvent:Fire(A, true)
+    contains(M.lastNotify(A), "판매 완료!", "client cannot spoof automatic sell message")
     eq(d.QuestStep, 3, "guide quest 2 complete")
     eq(d.Coins, 196, "sell total + guide sell reward")
     eq(d.Ores.Stone, nil, "bag cleared after sell")
@@ -5765,7 +5933,7 @@ local function testMain()
     M.triggerPad("FrostGatePad", B)
     eq(M.lastNotify(B), "빙하 광산은 환생 5회 후에 열립니다.", "frost mine locked before rebirth 5")
     local posAfter = B.Character:FindFirstChild("HumanoidRootPart").Position
-    eq(posAfter.Z, posB.Z, "locked gates do not teleport")
+    check(posAfter.Z > -100, "locked gates do not teleport")
     local deepLocked = M.oresIn(M.deepFolder())[1]
     local lockedHp = deepLocked:GetAttribute("Health")
     M.placeNear(B, deepLocked.Position + Vector3.new(0, 0, 4))
@@ -5860,7 +6028,7 @@ local function testMain()
     M.placeNear(D, Vector3.new(0, 4, 28))
     M.triggerPad("LavaGatePad", D)
     eq(M.lastNotify(D), "용암 광산은 환생 3회 후에 열립니다.", "lava gate locked at rebirth 2")
-    eq(hrpD.Position.Z, 28, "locked lava gate does not teleport")
+    check(hrpD.Position.Z > -100, "locked lava gate does not teleport")
     dD.Rebirths = 3
     M.triggerPad("LavaGatePad", D)
     eq(hrpD.Position.Z, -600, "lava gate teleports at rebirth 3")
@@ -5869,9 +6037,10 @@ local function testMain()
     eq(dD.VisitedMines.Lava, true, "lava visit recorded")
     local lava = M.lavaFolder()
     eq(#M.oresIn(lava), 20, "lava mine has 20 ores")
+    M.placeNear(D, Vector3.new(0, 4, 28))
     M.triggerPad("FrostGatePad", D)
     eq(M.lastNotify(D), "빙하 광산은 환생 5회 후에 열립니다.", "frost gate locked at rebirth 3")
-    eq(hrpD.Position.Z, -600, "locked frost gate keeps position")
+    check(hrpD.Position.Z > -100, "locked frost gate does not teleport")
     local lavaBreak = M.oresIn(lava)[1]
     lavaBreak:SetAttribute("Health", 1)
     lavaBreak:SetAttribute("MaxHealth", 1)
@@ -6004,6 +6173,8 @@ local function testMain()
     eq(dA.EffectsReduced, true, "invalid effects setting value ignored")
     dA.VisitedMines.Deep = true
     M.time = 1800100200
+    -- 테스트가 시계를 200초 이동시키므로, 플레이 중 하트비트가 갱신한 임대를 모의한다.
+    M.lockStore.data["u_1_session"].ExpiresAt = M.time + 180
     eq(DS.Save(A), true, "A saves")
     local storedA = M.store.data["u_1"]
     eq(storedA.Version, 4, "saved A version 4")
@@ -6117,6 +6288,54 @@ local function testMain()
     eq(dH.Stats.Sold, 0, "no sale without auto sell")
     eq(dH.Ores.Stone, 5, "bag kept when auto sell is not owned")
     eq(M.lastNotify(H), "가방이 가득 찼습니다. 판매소에서 광물을 판매해 주세요.", "full bag warning toast")
+end
+
+-- StateRequest 제한 ------------------------------------------------
+local function testStateRequestRateLimit()
+    local _, DS = freshMain()
+    local P = M.joinPlayer("StateRate", 90)
+    M.advance(1.05)
+    local d = DS.Get(P)
+    local before = #M.clientMessages("StateUpdate", P)
+
+    -- 최초 동기화와 설정 변경을 포함해 짧은 순간의 정상 UI 요청은 버스트 한도까지 허용한다.
+    for i = 1, 20 do
+        M.remote("StateRequest").OnServerEvent:Fire(P, "Settings", {
+            SoundMuted = i % 2 == 0,
+            EffectsReduced = true,
+        })
+    end
+    eq(#M.clientMessages("StateUpdate", P), before + 20, "StateRequest allows configured burst")
+    eq(d.SoundMuted, true, "accepted settings requests still update values")
+    eq(d.EffectsReduced, true, "accepted settings requests update effects")
+
+    -- 한도를 넘긴 요청은 데이터 변경과 StateUpdate 전송 모두 하지 않는다.
+    M.remote("StateRequest").OnServerEvent:Fire(P, "Settings", {SoundMuted = false})
+    eq(d.SoundMuted, true, "rate-limited settings request does not mutate data")
+    eq(#M.clientMessages("StateUpdate", P), before + 20, "rate-limited request does not send state")
+
+    -- 잘못된 작업명과 payload는 상태 전송을 유발하지 않는다.
+    M.remote("StateRequest").OnServerEvent:Fire(P, "UnknownAction", {})
+    M.remote("StateRequest").OnServerEvent:Fire(P, "Settings", {SoundMuted = "bad"})
+    eq(#M.clientMessages("StateUpdate", P), before + 20, "invalid requests do not send state")
+
+    -- 토큰은 초당 2개씩 회복한다.
+    M.advance(0.5)
+    M.remote("StateRequest").OnServerEvent:Fire(P, "Settings", {SoundMuted = false})
+    eq(d.SoundMuted, false, "token refills after half a second")
+    eq(#M.clientMessages("StateUpdate", P), before + 21, "refilled token allows next request")
+
+    -- 제한은 플레이어별로 분리된다.
+    local Q = M.joinPlayer("StateRateOther", 91)
+    M.advance(1.05)
+    local qBefore = #M.clientMessages("StateUpdate", Q)
+    M.remote("StateRequest").OnServerEvent:Fire(Q)
+    eq(#M.clientMessages("StateUpdate", Q), qBefore + 1, "another player has an independent request bucket")
+
+    -- 정상 튜토리얼 진행도 제한 안에서 계속 동작한다.
+    local tutorialBefore = DS.Get(Q).TutorialStep
+    M.remote("StateRequest").OnServerEvent:Fire(Q, "TutorialAdvance", {})
+    eq(DS.Get(Q).TutorialStep, tutorialBefore + 1, "tutorial advance remains functional")
 end
 
 -- 튜토리얼 --------------------------------------------------------
@@ -7255,17 +7474,242 @@ local function testOreSearch()
     eq(deepOre:GetAttribute("Health"), deepHp - 1, "auto mine hits deep ore after rebirth unlocks it")
 end
 
+-- 비정상 요청과 서버 검증 ----------------------------------------
+local function testRemoteValidation()
+    local Config, DS = freshMain()
+    M.time = 1800000000
+    local P = M.joinPlayer("BadReq", 111)
+    M.advance(1.05)
+    local d = DS.Get(P)
+    -- 다른 보상(목표·업적·도감)이 섞이지 않게 기준을 맞춘다.
+    d.TutorialStep = -1
+    d.QuestStep = #Config.QUESTS + 1
+    d.RepeatStep = 1
+    d.RepeatProgress = 0
+    d.Achievements.FirstMine = true
+    d.Achievements.Sell10 = true
+    d.Discoveries.Stone = true
+
+    -- 잘못된 채굴 요청: 광산 폴더 밖 부품, 잠긴 광산, 잘못된 인자
+    local ores = M.oresIn(M.mineFolder())
+    local target = ores[1]
+    M.placeNear(P, target.Position + Vector3.new(0, 0, 4))
+    local hpBefore = target:GetAttribute("Health")
+    local notesBefore = #M.notifications(P)
+    for _, value in ipairs({nil, "Stone", 42, {}, true}) do
+        M.remote("MineRequest").OnServerEvent:Fire(P, value)
+    end
+    M.remote("MineRequest").OnServerEvent:Fire(P)
+    local lobbyFloor = M.lobbyPart("LobbyFloor")
+    lobbyFloor:SetAttribute("OreId", "Stone")
+    lobbyFloor:SetAttribute("Health", 1)
+    lobbyFloor:SetAttribute("MaxHealth", 1)
+    M.remote("MineRequest").OnServerEvent:Fire(P, lobbyFloor)
+    eq(lobbyFloor:GetAttribute("Health"), 1, "part outside mine folders is rejected")
+    local deepOre = M.oresIn(M.deepFolder())[1]
+    M.placeNear(P, deepOre.Position + Vector3.new(0, 0, 4))
+    local deepHp = deepOre:GetAttribute("Health")
+    M.remote("MineRequest").OnServerEvent:Fire(P, deepOre)
+    eq(deepOre:GetAttribute("Health"), deepHp, "locked deep ore rejects remote request")
+    M.placeNear(P, target.Position + Vector3.new(0, 0, 4))
+    eq(target:GetAttribute("Health"), hpBefore, "invalid mine requests do not damage ore")
+    eq(next(d.Ores), nil, "invalid mine requests add no ore")
+    eq(d.Stats.Mined, 0, "invalid mine requests add no mined stat")
+    eq(d.Coins, 0, "invalid mine requests add no coins")
+    eq(#M.notifications(P), notesBefore, "invalid mine requests send no toast")
+
+    -- 발판에서 먼 프롬프트 요청은 서버가 버린다.
+    M.placeNear(P, Vector3.new(0, 4, 28))
+    local hrp = P.Character:FindFirstChild("HumanoidRootPart")
+    local posBefore = hrp.Position
+    notesBefore = #M.notifications(P)
+    for _, padName in ipairs({"SellPad", "PickaxePad", "BagPad", "RebirthPad", "DeepGatePad"}) do
+        M.lobbyPart(padName):FindFirstChild("StationPrompt").Triggered:Fire(P)
+    end
+    eq(#M.notifications(P), notesBefore, "far station triggers send no toast")
+    eq(M.lastState(P).Stations.Sell, false, "far sell pad does not unlock quick button")
+    eq(hrp.Position.Z, posBefore.Z, "far gate trigger does not teleport")
+    eq(d.Rebirths, 0, "far rebirth pad does not rebirth")
+    eq(d.VisitedMines.Deep, nil, "far gate trigger does not record visit")
+
+    -- 판매 요청: 클라이언트가 보낸 자동 판매 값은 무시하고, 반복 요청으로 코인이 늘지 않는다.
+    local oreBlock = M.oresIn(M.mineFolder())[2]
+    oreBlock:SetAttribute("OreId", "Stone")
+    oreBlock:SetAttribute("Health", 1)
+    oreBlock:SetAttribute("MaxHealth", 1)
+    M.placeNear(P, oreBlock.Position + Vector3.new(0, 0, 4))
+    M.advance(0.35)
+    M.remote("MineRequest").OnServerEvent:Fire(P, oreBlock)
+    eq(d.Ores.Stone, 1, "valid mine request adds ore to bag")
+    eq(d.Coins, 0, "mining adds no coins when discovery is already owned")
+    M.remote("SellRequest").OnServerEvent:Fire(P, true)
+    eq(d.Ores.Stone, nil, "sell request sells the bag")
+    eq(d.Coins, 2, "one stone sells for 2 coins")
+    eq(M.lastNotify(P), "판매 완료! 돌 1 → 2 코인", "client auto flag does not change sell message")
+    for _ = 1, 30 do
+        M.remote("SellRequest").OnServerEvent:Fire(P, true)
+    end
+    eq(d.Coins, 2, "repeated sell requests add no coins")
+    eq(d.Stats.Sold, 1, "repeated sell requests count no extra sales")
+    contains(M.lastNotify(P), "판매할 광물이 없습니다.", "empty sell toast is shown even with client flag")
+
+    -- 잘못된 상점·상태·강화 요청은 아무것도 바꾸지 않는다.
+    local notesBeforeEconomy = #M.notifications(P)
+    M.remote("ShopRequest").OnServerEvent:Fire(P, "NotAThing")
+    M.remote("ShopRequest").OnServerEvent:Fire(P, {Id = "Reach"})
+    M.remote("ShopRequest").OnServerEvent:Fire(P, 5)
+    M.remote("StateRequest").OnServerEvent:Fire(P, "GiveCoins", {Coins = 999999})
+    M.remote("StateRequest").OnServerEvent:Fire(P, "Settings", {Coins = 999999})
+    M.remote("StateRequest").OnServerEvent:Fire(P, "Settings", "bad")
+    eq(#M.notifications(P), notesBeforeEconomy, "invalid shop and state requests send no toast")
+    M.remote("UpgradeRequest").OnServerEvent:Fire(P, 999999)
+    M.remote("BagUpgradeRequest").OnServerEvent:Fire(P, {free = true})
+    eq(d.Coins, 2, "invalid economy requests add no coins")
+    eq(d.RebirthCoins, 0, "invalid shop requests give no rebirth coins")
+    eq(d.SoundMuted, false, "bogus setting keys are ignored")
+    eq(d.PickaxePower, 1, "upgrade request ignores client arguments")
+    eq(d.BagCapacity, Config.DEFAULT_DATA.BagCapacity, "bag upgrade ignored without coins")
+
+    -- 영수증 보상: 같은 영수증은 한 번만 지급하고 잘못된 ID는 버린다.
+    local saved, again = DS.ApplyReceipt(P, "receipt-1", function(data) data.Coins += 500 end)
+    eq(saved, true, "receipt grant saves")
+    eq(again, false, "first receipt grant is not already processed")
+    eq(d.Coins, 502, "receipt adds coins once")
+    eq(M.store.data["u_111"].Coins, 502, "receipt coins are persisted")
+    local saved2, again2 = DS.ApplyReceipt(P, "receipt-1", function(data) data.Coins += 500 end)
+    eq(saved2, true, "duplicate receipt still resolves")
+    eq(again2, true, "duplicate receipt is marked already processed")
+    eq(d.Coins, 502, "duplicate receipt adds no coins")
+    local badSave = DS.ApplyReceipt(P, "", function(data) data.Coins += 500 end)
+    eq(badSave, false, "empty purchase id is rejected")
+    badSave = DS.ApplyReceipt(P, 123, function(data) data.Coins += 500 end)
+    eq(badSave, false, "non-string purchase id is rejected")
+    eq(d.Coins, 502, "invalid receipts add no coins")
+
+    -- 데이터가 없는 플레이어의 요청도 오류 없이 버린다.
+    local ghost = M.addPlayer("NoSession", 112)
+    local targetHp = target:GetAttribute("Health")
+    M.placeNear(ghost, target.Position + Vector3.new(0, 0, 4))
+    M.remote("MineRequest").OnServerEvent:Fire(ghost, target)
+    M.remote("SellRequest").OnServerEvent:Fire(ghost)
+    M.remote("UpgradeRequest").OnServerEvent:Fire(ghost)
+    M.remote("BagUpgradeRequest").OnServerEvent:Fire(ghost)
+    M.remote("ShopRequest").OnServerEvent:Fire(ghost, "Reach")
+    M.remote("DailyRequest").OnServerEvent:Fire(ghost)
+    M.remote("StateRequest").OnServerEvent:Fire(ghost, "Settings", {SoundMuted = true})
+    eq(target:GetAttribute("Health"), targetHp, "requests without loaded session do nothing")
+    eq(#M.notifications(ghost), 0, "requests without loaded session send no toast")
+end
+
+-- 여러 플레이어 동시 플레이 ----------------------------------------
+local function testMultiPlayer()
+    local Config, DS = freshMain()
+    M.time = 1800000000
+    local A = M.joinPlayer("MPA", 201)
+    local B = M.joinPlayer("MPB", 202)
+    M.advance(1.05)
+    local dA, dB = DS.Get(A), DS.Get(B)
+    for _, d in ipairs({dA, dB}) do
+        d.TutorialStep = -1
+        d.QuestStep = #Config.QUESTS + 1
+        d.RepeatStep = 1
+        d.RepeatProgress = 0
+        d.Achievements.FirstMine = true
+        d.Achievements.Sell10 = true
+        d.Discoveries.Stone = true
+    end
+
+    -- 두 플레이어가 같은 광물을 캔다: 체력을 함께 깎고, 마지막 타격만 광물을 가진다.
+    local shared = M.oresIn(M.mineFolder())[1]
+    shared:SetAttribute("OreId", "Stone")
+    shared:SetAttribute("Health", 2)
+    shared:SetAttribute("MaxHealth", 2)
+    M.placeNear(A, shared.Position + Vector3.new(0, 0, 4))
+    M.placeNear(B, shared.Position + Vector3.new(0, 0, 4))
+    M.advance(0.35)
+    M.requestMine(A, shared)
+    eq(shared:GetAttribute("Health"), 1, "first player damages shared ore")
+    M.requestMine(B, shared)
+    eq(shared.Parent, nil, "second player breaks shared ore")
+    eq(dA.Ores.Stone, nil, "first player gets no ore from shared break")
+    eq(dB.Ores.Stone, 1, "breaking player gets the ore")
+    eq(dA.Stats.Mined, 0, "first player mined stat unchanged")
+    eq(dB.Stats.Mined, 1, "breaking player mined stat 1")
+    local notesA = #M.notifications(A)
+    M.requestMine(A, shared)
+    eq(dA.Stats.Mined, 0, "request on destroyed ore gives nothing")
+    eq(#M.notifications(A), notesA, "request on destroyed ore sends no toast")
+
+    -- 두 플레이어가 서로 다른 광물을 동시에 캔다.
+    local ores = M.oresIn(M.mineFolder())
+    local blockA, blockB = ores[1], ores[2]
+    for _, block in ipairs({blockA, blockB}) do
+        block:SetAttribute("OreId", "Stone")
+        block:SetAttribute("Health", 1)
+        block:SetAttribute("MaxHealth", 1)
+    end
+    M.placeNear(A, blockA.Position + Vector3.new(0, 0, 4))
+    M.placeNear(B, blockB.Position + Vector3.new(0, 0, 4))
+    M.advance(0.35)
+    M.requestMine(A, blockA)
+    M.requestMine(B, blockB)
+    eq(dA.Ores.Stone, 1, "first player mines own ore")
+    eq(dB.Ores.Stone, 2, "second player mines own ore too")
+
+    -- 한 플레이어의 판매는 다른 플레이어의 가방과 코인에 영향을 주지 않는다.
+    local coinsA = dA.Coins
+    M.remote("SellRequest").OnServerEvent:Fire(A)
+    eq(dA.Ores.Stone, nil, "first player bag sold")
+    eq(dA.Coins, coinsA + 2, "first player gets own sale coins")
+    eq(dB.Ores.Stone, 2, "second player bag keeps ores")
+    eq(dB.Coins, 0, "second player coins unchanged by first player sale")
+
+    -- 같은 플레이어의 연속 채굴 요청은 쿨다운 안에서 한 번만 적용된다.
+    local spamBlock = M.oresIn(M.mineFolder())[3]
+    spamBlock:SetAttribute("OreId", "Stone")
+    spamBlock:SetAttribute("Health", 5)
+    spamBlock:SetAttribute("MaxHealth", 5)
+    M.placeNear(A, spamBlock.Position + Vector3.new(0, 0, 4))
+    M.advance(0.35)
+    for _ = 1, 25 do
+        M.requestMine(A, spamBlock)
+    end
+    eq(spamBlock:GetAttribute("Health"), 4, "spam mine requests obey cooldown")
+
+    -- 한 플레이어의 상점 구매는 다른 플레이어에게 영향을 주지 않는다.
+    dA.RebirthCoins = 10
+    dB.RebirthCoins = 0
+    M.remote("ShopRequest").OnServerEvent:Fire(A, "Reach")
+    eq(dA.RebirthShop.Reach, 1, "first player buys reach")
+    eq(dA.RebirthCoins, 7, "first player pays reach cost")
+    eq(dB.RebirthShop.Reach, 0, "second player shop unchanged")
+    eq(dB.RebirthCoins, 0, "second player rebirth coins unchanged")
+    eq(dB.Coins, 0, "second player coins unchanged by first player shop purchase")
+
+    -- 둘 다 나가면 각자 데이터가 따로 저장된다.
+    M.leavePlayer(A)
+    M.leavePlayer(B)
+    check(M.store.data["u_201"] ~= nil and M.store.data["u_202"] ~= nil, "both players save separately")
+    eq(M.store.data["u_201"].Coins, dA.Coins, "first player coins saved")
+    eq(M.store.data["u_202"].Coins, dB.Coins, "second player coins saved")
+    eq(M.store.data["u_202"].Ores.Stone, 2, "second player bag saved")
+    eq(M.store.data["u_201"].RebirthShop.Reach, 1, "first player shop saved")
+end
+
 -- 실행 ------------------------------------------------------------
 testConfig()
 testDataService()
 testDepartedLockExpiry()
 testLockStoreUnavailable()
 testMain()
+testStateRequestRateLimit()
 testTutorial()
 testTreasures()
 testMineGoals()
 testDailyGoals()
 testOreSearch()
+testRemoteValidation()
+testMultiPlayer()
 testNoDataStore()
 testKoreanFont()
 testShutdown()
