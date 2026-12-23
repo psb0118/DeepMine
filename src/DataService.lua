@@ -24,13 +24,19 @@ end
 local DataService = {}
 local cache, sessionOnly, saving = {}, {}, {}
 local lockTokens, lockHeartbeat, lockLost = {}, {}, {}
+local lockExpires = {} -- 이 세션 잠금 임대가 끝나는 시각
+local lockSeenTokens = {} -- 불러올 때 데이터에 들어 있던 이전 세션 토큰
 local leaving = {} -- Release에서 저장이 실패해 자동 저장으로 재시도 중인 나간 플레이어
 local lockLeaveDeadline = {} -- 나간 플레이어의 저장 재시도·잠금 유지 기한
 local RETRY_ATTEMPTS = 3
 local LOCK_LEASE_SECONDS = 180
 local LOCK_RENEW_SECONDS = 45
+local LOCK_RENEW_RETRY_SECONDS = 10 -- 갱신이 일시 실패하면 임대가 끝나기 전까지 다시 시도하는 간격
+local LOCK_RENEW_MARGIN_SECONDS = 30 -- 임대가 이만큼 남으면 잠금을 잃은 것으로 보고 접속을 종료한다
 -- 나간 플레이어의 저장이 계속 실패해도 잠금은 최대 이 시간 뒤에 풀리고 재시도도 멈춘다.
 local LOCK_LEAVE_SECONDS = 120
+-- 영수증 ID는 중복 지급 방지를 위해 최근 것만 남기고 오래된 것부터 정리한다.
+local MAX_PROCESSED_RECEIPTS = 200
 
 local function defaults()
     local d = Config.DEFAULT_DATA
@@ -51,12 +57,31 @@ local function defaults()
         RepeatStep = d.RepeatStep, RepeatProgress = d.RepeatProgress, LastSeen = 0,
         SoundMuted = d.SoundMuted == true, EffectsReduced = d.EffectsReduced == true, VisitedMines = {},
         TutorialStep = 0, FoundTreasures = {}, MineGoals = {}, DailyGoalDay = 0, DailyGoals = {},
-        ProcessedReceipts = {},
+        ProcessedReceipts = {}, ProcessedReceiptOrder = {},
     }
 end
 local function dataKey(p) return "u_" .. p.UserId end
 local function backupKey(p) return "u_" .. p.UserId .. "_backup" end
 local function lockKey(p) return "u_" .. p.UserId .. "_session" end
+
+-- 처리한 영수증 ID를 최근 순서와 함께 기록하고, 상한을 넘으면 가장 오래된 것부터 지운다.
+local function recordReceipt(data, id)
+    data.ProcessedReceipts = data.ProcessedReceipts or {}
+    data.ProcessedReceiptOrder = data.ProcessedReceiptOrder or {}
+    if data.ProcessedReceipts[id] then return end
+    data.ProcessedReceipts[id] = true
+    data.ProcessedReceiptOrder[#data.ProcessedReceiptOrder + 1] = id
+    while #data.ProcessedReceiptOrder > MAX_PROCESSED_RECEIPTS do
+        local oldest = table.remove(data.ProcessedReceiptOrder, 1)
+        data.ProcessedReceipts[oldest] = nil
+    end
+end
+
+local function mergeReceiptsFrom(target, source)
+    for id in pairs(source.ProcessedReceipts) do
+        if not target.ProcessedReceipts[id] then recordReceipt(target, id) end
+    end
+end
 
 local function sanitize(raw)
     local d = defaults()
@@ -172,10 +197,33 @@ local function sanitize(raw)
             end
         end
     end
-    -- 영수증 ID는 중복 지급 방지를 위해 임의로 만료시키지 않는다.
+    -- 영수증 ID는 중복 지급 방지를 위해 최근 것만 남기고, 저장 크기가 계속 커지지 않게 한다.
     if type(raw.ProcessedReceipts) == "table" then
+        local receipts = {}
         for id, value in pairs(raw.ProcessedReceipts) do
-            if type(id) == "string" and value == true then d.ProcessedReceipts[id] = true end
+            if type(id) == "string" and value == true then receipts[id] = true end
+        end
+        local order, known = {}, {}
+        if type(raw.ProcessedReceiptOrder) == "table" then
+            for _, id in ipairs(raw.ProcessedReceiptOrder) do
+                if type(id) == "string" and receipts[id] and not known[id] then
+                    known[id] = true
+                    order[#order + 1] = id
+                end
+            end
+        end
+        -- 순서 정보가 없던 예전 기록은 먼저 정리되도록 앞에 둔다.
+        local legacy = {}
+        for id in pairs(receipts) do
+            if not known[id] then legacy[#legacy + 1] = id end
+        end
+        table.sort(legacy)
+        for _, id in ipairs(order) do legacy[#legacy + 1] = id end
+        local first = math.max(1, #legacy - MAX_PROCESSED_RECEIPTS + 1)
+        for i = first, #legacy do
+            local id = legacy[i]
+            d.ProcessedReceipts[id] = true
+            d.ProcessedReceiptOrder[#d.ProcessedReceiptOrder + 1] = id
         end
     end
     local maxStep = #Config.QUESTS + 1
@@ -204,7 +252,7 @@ end
 local function acquireLock(player)
     if not lockStore then return false, "LOCK_UNAVAILABLE" end
     local token = HttpService:GenerateGUID(false)
-    local acquired = false
+    local acquired, acquiredExpiry = false, nil
     local ok = retry("세션 잠금 획득 " .. player.Name, function()
         local now = os.time()
         local result = lockStore:UpdateAsync(lockKey(player), function(old)
@@ -212,30 +260,47 @@ local function acquireLock(player)
             return {Token = token, JobId = game.JobId, ExpiresAt = now + LOCK_LEASE_SECONDS}
         end)
         acquired = type(result) == "table" and result.Token == token
+        if acquired then acquiredExpiry = tonumber(result.ExpiresAt) or (now + LOCK_LEASE_SECONDS) end
     end)
     if not ok then return false, "LOCK_UNAVAILABLE" end
     if not acquired then return false, "SESSION_LOCKED" end
     lockTokens[player], lockLost[player], lockHeartbeat[player] = token, nil, true
+    lockExpires[player] = acquiredExpiry or (os.time() + LOCK_LEASE_SECONDS)
     leaving[player], lockLeaveDeadline[player] = nil, nil
     task.spawn(function()
         -- 플레이 중일 때만 잠금 임대를 갱신한다. 나간 플레이어의 재시도는 잠금을 붙잡지 않는다.
+        local retrySoon = false
         while lockHeartbeat[player] and not leaving[player] do
-            task.wait(LOCK_RENEW_SECONDS)
+            task.wait(retrySoon and LOCK_RENEW_RETRY_SECONDS or LOCK_RENEW_SECONDS)
             if not lockHeartbeat[player] or leaving[player] then break end
-            local renewed = false
-            local renewOk = retry("세션 잠금 갱신 " .. player.Name, function()
+            local renewed, renewedExpiry, ownerMismatch = false, nil, false
+            retry("세션 잠금 갱신 " .. player.Name, function()
                 local now = os.time()
                 local result = lockStore:UpdateAsync(lockKey(player), function(old)
-                    if type(old) ~= "table" or old.Token ~= token then return nil end
+                    if type(old) ~= "table" or old.Token ~= token then
+                        ownerMismatch = true
+                        return nil
+                    end
                     return {Token = token, JobId = game.JobId, ExpiresAt = now + LOCK_LEASE_SECONDS}
                 end)
                 renewed = type(result) == "table" and result.Token == token
+                if renewed then renewedExpiry = tonumber(result.ExpiresAt) or (now + LOCK_LEASE_SECONDS) end
             end)
-            if not renewOk or not renewed then
-                lockLost[player] = true
-                warn(("[DeepMine] %s의 세션 잠금을 잃었습니다. 데이터 보호를 위해 접속을 종료합니다."):format(player.Name))
-                if player.Parent then player:Kick("세션 연결이 만료되어 데이터 보호를 위해 접속을 종료했습니다. 다시 접속해 주세요.") end
-                break
+            if renewed then
+                retrySoon = false
+                lockExpires[player] = renewedExpiry or (os.time() + LOCK_LEASE_SECONDS)
+            else
+                if not lockHeartbeat[player] or leaving[player] then break end
+                -- 잠금 저장소 오류는 임대가 끝나기 전까지 다시 시도한다.
+                -- 다른 세션 소유로 확인되면 바로, 오류가 계속되면 임대 만료가 가까워질 때 잠금을 잃은 것으로 본다.
+                local remaining = (lockExpires[player] or 0) - os.time()
+                if ownerMismatch or remaining <= LOCK_RENEW_MARGIN_SECONDS then
+                    lockLost[player] = true
+                    warn(("[DeepMine] %s의 세션 잠금을 잃었습니다. 데이터 보호를 위해 접속을 종료합니다."):format(player.Name))
+                    if player.Parent then player:Kick("세션 연결이 만료되어 데이터 보호를 위해 접속을 종료했습니다. 다시 접속해 주세요.") end
+                    break
+                end
+                retrySoon = true
             end
         end
     end)
@@ -246,6 +311,7 @@ local function releaseLock(player, releaseNow)
     local token = lockTokens[player]
     lockHeartbeat[player] = nil
     lockLeaveDeadline[player] = nil
+    lockExpires[player], lockSeenTokens[player] = nil, nil
     if not token or not lockStore then lockTokens[player], lockLost[player] = nil, nil; return end
     if not releaseNow then
         -- 저장 실패 시 잠금 TTL을 남겨 오래된 데이터를 다른 서버가 읽지 못하게 한다.
@@ -300,6 +366,7 @@ function DataService.Load(player)
     if cleanOk then
         cache[player] = clean
         sessionOnly[player] = nil
+        lockSeenTokens[player] = type(loaded) == "table" and type(loaded.SessionToken) == "string" and loaded.SessionToken or nil
         return false
     end
     warn(("[DeepMine] 데이터 정리 실패 %s: %s"):format(player.Name, tostring(clean)))
@@ -331,6 +398,7 @@ local function confirmLock(player)
     end)
     local held = type(current) == "table" and current.Token == token
         and (tonumber(current.ExpiresAt) or 0) > os.time()
+    if held then lockExpires[player] = tonumber(current.ExpiresAt) or lockExpires[player] end
     return ok, held
 end
 
@@ -367,6 +435,24 @@ local function holdLockForLeave(player)
     end)
 end
 
+-- 저장 데이터의 세션 토큰이 이 세션의 것이거나 불러올 때 보았던 토큰이면, 다른 세션이 아직 이 데이터를 쓰지 않은 것이다.
+-- 다른 세션의 토큰이면 오래된 스냅샷으로 덮어쓰지 않도록 저장을 거부한다.
+local function staleSessionWrite(player, raw)
+    if type(raw) ~= "table" then return false end
+    local stored = raw.SessionToken
+    if type(stored) ~= "string" or stored == "" then return false end
+    local token = lockTokens[player]
+    return stored ~= token and stored ~= lockSeenTokens[player]
+end
+
+local function rejectStaleWrite(player)
+    lockLost[player] = true
+    warn(("[DeepMine] %s의 저장 데이터가 다른 세션에 의해 갱신되었습니다. 데이터 보호를 위해 접속을 종료합니다."):format(player.Name))
+    if player.Parent then
+        player:Kick("세션 연결이 만료되어 데이터 보호를 위해 접속을 종료했습니다. 다시 접속해 주세요.")
+    end
+end
+
 function DataService.Save(player)
     local data = cache[player]
     if not data or sessionOnly[player] or not store or lockLost[player] or not lockTokens[player] then return false end
@@ -381,6 +467,7 @@ function DataService.Save(player)
         end
         local snapshot = sanitize(data)
         snapshot.LastSeen = os.time()
+        snapshot.SessionToken = lockTokens[player]
         local previous
         local persisted
         local ok = retry("데이터 저장 " .. player.Name, function()
@@ -391,11 +478,21 @@ function DataService.Save(player)
                 if lockError == "LOCK_UNAVAILABLE" then error("세션 잠금 저장소 확인 실패") end
                 error("세션 잠금 소유권 상실")
             end
+            -- 잠금 확인과 이 쓰기 사이에 다른 세션이 저장했으면 이 스냅샷을 거부한다.
+            local staleWrite = false
             persisted = store:UpdateAsync(dataKey(player), function(old)
                 if lockLost[player] or not lockTokens[player] then return nil end
+                if staleSessionWrite(player, old) then
+                    staleWrite = true
+                    return nil
+                end
                 previous = old
                 return snapshot
             end)
+            if staleWrite then
+                rejectStaleWrite(player)
+                error("다른 세션의 저장을 덮어쓸 수 없습니다.")
+            end
             if type(persisted) ~= "table" then error("세션 잠금이 만료되어 저장을 취소했습니다.") end
         end)
         if ok and type(previous) == "table" then
@@ -423,22 +520,33 @@ function DataService.ApplyReceipt(player, purchaseId, grant)
         if lockLost[player] then error("세션 잠금 소유권 상실") end
         local ownsLock, lockError = verifyLockOwnership(player)
         if not ownsLock then error(lockError == "LOCK_UNAVAILABLE" and "세션 잠금 저장소 확인 실패" or "세션 잠금 소유권 상실") end
+        -- 잠금 확인과 이 쓰기 사이에 다른 세션이 저장했으면 이 영수증을 거부한다.
+        local staleWrite = false
         local result = store:UpdateAsync(dataKey(player), function(raw)
             if lockLost[player] or not lockTokens[player] then return nil end
+            if staleSessionWrite(player, raw) then
+                staleWrite = true
+                return nil
+            end
             -- UpdateAsync 콜백은 재호출될 수 있으므로 매번 새 복사본에서 계산한다.
             local candidate = sanitize(baseSnapshot)
             local persisted = sanitize(raw)
-            for id, v in pairs(persisted.ProcessedReceipts) do candidate.ProcessedReceipts[id] = v end
+            mergeReceiptsFrom(candidate, persisted)
+            candidate.SessionToken = lockTokens[player]
             if candidate.ProcessedReceipts[purchaseId] then
                 wasProcessed = true
                 return candidate
             end
             grant(candidate)
-            candidate.ProcessedReceipts[purchaseId] = true
+            recordReceipt(candidate, purchaseId)
             candidate.LastSeen = os.time()
             wasProcessed = false
             return candidate
         end)
+        if staleWrite then
+            rejectStaleWrite(player)
+            error("다른 세션의 영수증 저장을 덮어쓸 수 없습니다.")
+        end
         if type(result) ~= "table" then error("세션 잠금이 만료되어 영수증 저장을 취소했습니다.") end
         committed = result
     end)
@@ -448,8 +556,7 @@ function DataService.ApplyReceipt(player, purchaseId, grant)
     local liveData = cache[player]
     if not liveData then return false, false end
     if not wasProcessed then grant(liveData) end
-    liveData.ProcessedReceipts = liveData.ProcessedReceipts or {}
-    liveData.ProcessedReceipts[purchaseId] = true
+    recordReceipt(liveData, purchaseId)
     liveData.LastSeen = os.time()
     return true, wasProcessed == true
 end

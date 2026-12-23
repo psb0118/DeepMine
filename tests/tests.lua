@@ -21,6 +21,13 @@ local function contains(text, part, msg)
         ("%s (missing '%s' in %s)"):format(msg, part, tostring(text)))
 end
 
+local function warnsContain(part)
+    for _, w in ipairs(M.logs.warn) do
+        if type(w) == "string" and string.find(w, part, 1, true) then return true end
+    end
+    return false
+end
+
 local function approx(a, b, msg)
     check(type(a) == "number" and math.abs(a - b) < 0.0001, ("%s (expected %s, got %s)"):format(msg, tostring(b), tostring(a)))
 end
@@ -775,6 +782,262 @@ local function testLockStoreUnavailable()
     eq(err, "LOCK_UNAVAILABLE", "missing lock store returns explicit error")
     eq(DS.Get(P), nil, "missing lock store does not create player cache")
     eq(M.store.getCalls, 0, "missing lock store prevents loading player data")
+end
+
+-- 잠금 갱신이 일시 실패해도 임대가 끝나기 전까지 재시도하고, 임대가 가까워질 때만 접속을 종료한다.
+local function testLockRenewalGrace()
+    -- 잠금 저장소가 잠시 실패해도 임대가 남아 있으면 재시도하고 회복 후 갱신한다.
+    do
+        M.setup()
+        M.loadGameConfig()
+        local DS = M.loadDataService()
+        local p = M.addPlayer("Grace", 80)
+        p.Parent = M.playersService
+        eq(DS.Load(p), false, "grace player loads")
+        local firstExpiry = M.lockStore.data["u_80_session"].ExpiresAt
+        eq(firstExpiry, M.time + 180, "grace lock starts with full lease")
+        M.lockStore.saveFail = 3
+        M.time += 45
+        M.advance(45)
+        M.advance(4)
+        eq(M.kickMessage(p), nil, "transient lock renewal failure does not kick")
+        check(DS.Get(p) ~= nil, "transient lock renewal failure keeps player data")
+        eq(M.lockStore.data["u_80_session"].ExpiresAt, firstExpiry, "failed renewal keeps old lease")
+        contains(M.lastWarn(), "세션 잠금 갱신", "failed renewal warning is logged")
+        M.time += 10
+        M.advance(10)
+        eq(M.kickMessage(p), nil, "player stays after lock store recovers")
+        eq(M.lockStore.data["u_80_session"].ExpiresAt, M.time + 180, "retry renews lease from current time")
+        check(M.lockStore.data["u_80_session"].ExpiresAt > firstExpiry, "retry extends the previous lease")
+        DS.Get(p).Coins = 20
+        eq(DS.Save(p), true, "grace player still saves after recovery")
+        eq(M.store.data["u_80"].Coins, 20, "grace save writes recovered data")
+    end
+    -- 임대가 30초 남을 때까지 오류가 계속되면 접속을 종료하고, 잠금 해제 뒤 바로 재접속할 수 있다.
+    do
+        M.setup()
+        M.loadGameConfig()
+        local DS = M.loadDataService()
+        local p = M.addPlayer("GraceLimit", 81)
+        p.Parent = M.playersService
+        eq(DS.Load(p), false, "lease limit player loads")
+        local lease = M.time + 180
+        M.lockStore.saveFail = 999
+        M.time += 45
+        M.advance(45)
+        M.advance(4)
+        eq(M.kickMessage(p), nil, "player is not kicked after one failed renewal cycle")
+        M.time = lease - 31
+        M.advance(10)
+        M.advance(2)
+        eq(M.kickMessage(p), nil, "player survives while more than the margin remains")
+        M.time = lease - 30
+        M.advance(10)
+        M.advance(3)
+        contains(M.kickMessage(p), "세션 연결이 만료", "player is kicked when the lease margin is reached")
+        eq(M.lockStore.data["u_81_session"].ExpiresAt, lease, "lost session lease is not extended")
+        eq(DS.Save(p), false, "player without a live lease cannot save")
+        M.lockStore.saveFail = 0
+        eq(DS.Release(p), false, "released kicked player frees its lock")
+        eq(DS.Get(p), nil, "kicked player cache is cleared after release")
+        eq(M.lockStore.data["u_81_session"].ExpiresAt, 0, "kicked session lock is freed immediately")
+        local p2 = M.addPlayer("GraceRejoin", 81)
+        eq(DS.Load(p2), false, "same user can rejoin right after the lock is freed")
+        eq(DS.Release(p2), true, "rejoined player saves and releases")
+    end
+    -- 다른 세션이 잠금을 가져갔으면 임대가 남아 있어도 바로 접속을 종료한다.
+    do
+        M.setup()
+        M.loadGameConfig()
+        local DS = M.loadDataService()
+        local p = M.addPlayer("GraceTaken", 82)
+        p.Parent = M.playersService
+        eq(DS.Load(p), false, "taken lock player loads")
+        local lease = M.time + 180
+        M.lockStore.data["u_82_session"] = { Token = "other-token", JobId = "other-job", ExpiresAt = lease + 300 }
+        M.time += 45
+        M.advance(45)
+        contains(M.kickMessage(p), "세션 연결이 만료", "player is kicked when another session owns the lock")
+        eq(DS.Save(p), false, "player who lost the lock cannot save")
+        eq(M.lockStore.data["u_82_session"].Token, "other-token", "other session lock token is kept")
+    end
+end
+
+-- 저장 데이터의 세션 토큰으로 다른 세션의 오래된 스냅샷 덮어쓰기를 막는다.
+local function testSessionTokenFencing()
+    M.setup()
+    M.loadGameConfig()
+    local DS = M.loadDataService()
+    M.store.data["u_90"] = { Version = 4, Coins = 100, SessionToken = "old-session-token" }
+    local p1 = M.addPlayer("FenceA", 90)
+    eq(DS.Load(p1), false, "fencing first session loads")
+    local token1 = M.lockStore.data["u_90_session"].Token
+    eq(DS.Get(p1).SessionToken, nil, "session token is not kept in memory data")
+    DS.Get(p1).Coins = 150
+    eq(DS.Save(p1), true, "fencing first session saves")
+    eq(M.store.data["u_90"].SessionToken, token1, "save records the session token")
+    eq(M.store.data["u_90"].Coins, 150, "save keeps coins")
+    eq(M.store.data["u_90_backup"].Coins, 100, "backup keeps previous coins")
+    eq(M.store.data["u_90_backup"].SessionToken, "old-session-token", "backup keeps previous session token")
+
+    M.lockStore.data["u_90_session"].ExpiresAt = 0
+    local p2 = M.addPlayer("FenceB", 90)
+    eq(DS.Load(p2), false, "next session loads after lock release")
+    local token2 = M.lockStore.data["u_90_session"].Token
+    check(token2 ~= token1, "next session gets a new token")
+    eq(DS.Get(p2).Coins, 150, "next session loads latest data")
+    DS.Get(p2).Coins = 200
+    eq(DS.Save(p2), true, "next session saves with its own token")
+    eq(M.store.data["u_90"].SessionToken, token2, "save stores the new session token")
+    eq(M.store.data["u_90"].Coins, 200, "new session data saved")
+
+    -- 잠금 저장소가 옛 세션 토큰을 돌려줘도, 데이터에 기록된 새 세션 토큰이 다르면 덮어쓰지 않는다.
+    p1.Parent = M.playersService
+    M.lockStore.data["u_90_session"] = { Token = token1, JobId = "old-server", ExpiresAt = M.time + 500 }
+    DS.Get(p1).Coins = 999
+    eq(DS.Save(p1), false, "stale session save is rejected by data token")
+    eq(M.store.data["u_90"].Coins, 200, "stale save does not overwrite newer data")
+    eq(M.store.data["u_90"].SessionToken, token2, "newer data token is kept")
+    eq(M.store.data["u_90_backup"].Coins, 150, "stale save does not overwrite backup")
+    contains(M.kickMessage(p1), "세션 연결이 만료", "stale session is kicked")
+    check(warnsContain("다른 세션에 의해 갱신"), "stale save warning is logged")
+
+    -- 토큰이 없던 예전 데이터와 새 계정도 저장할 수 있고, 첫 저장에 토큰이 기록된다.
+    local p3 = M.addPlayer("FenceLegacy", 91)
+    M.store.data["u_91"] = { Version = 3, Coins = 300 }
+    eq(DS.Load(p3), false, "legacy data loads without session token")
+    eq(DS.Save(p3), true, "legacy data saves")
+    eq(M.store.data["u_91"].SessionToken, M.lockStore.data["u_91_session"].Token, "legacy save gains the session token")
+    eq(M.store.data["u_91"].Coins, 300, "legacy save keeps coins")
+    local p4 = M.addPlayer("FenceFresh", 92)
+    eq(DS.Load(p4), false, "fresh fencing player loads")
+    DS.Get(p4).Coins = 5
+    eq(DS.Save(p4), true, "fresh fencing player saves")
+    eq(M.store.data["u_92"].SessionToken, M.lockStore.data["u_92_session"].Token, "fresh save records session token")
+    eq(M.store.data["u_92"].Coins, 5, "fresh save keeps coins")
+
+    -- 불러온 뒤 데이터 토큰이 다른 값으로 바뀌었으면 저장을 거부한다.
+    local p5 = M.addPlayer("FenceSeen", 93)
+    M.store.data["u_93"] = { Version = 4, Coins = 10, SessionToken = "seen-token" }
+    eq(DS.Load(p5), false, "seen-token player loads")
+    M.store.data["u_93"].SessionToken = "unexpected-token"
+    DS.Get(p5).Coins = 50
+    p5.Parent = M.playersService
+    eq(DS.Save(p5), false, "save is rejected when stored token changed after load")
+    eq(M.store.data["u_93"].Coins, 10, "unexpected session data is kept")
+    contains(M.kickMessage(p5), "세션 연결이 만료", "changed-token session is kicked")
+
+    -- 구매 영수증 저장도 같은 토큰 검사를 하고, 성공하면 토큰과 영수증 순서를 기록한다.
+    local p6 = M.addPlayer("ReceiptFence", 94)
+    M.store.data["u_94"] = { Version = 4, Coins = 100, SessionToken = "seen-94" }
+    eq(DS.Load(p6), false, "receipt fence player loads")
+    p6.Parent = M.playersService
+    M.store.data["u_94"] = { Version = 4, Coins = 999, SessionToken = "other-94" }
+    local grantCalled = false
+    local okReceipt, againReceipt = DS.ApplyReceipt(p6, "stale-receipt", function(d) grantCalled = true; d.Coins += 500 end)
+    eq(okReceipt, false, "stale receipt save is rejected by data token")
+    eq(againReceipt, false, "stale receipt reports not processed")
+    eq(grantCalled, false, "stale receipt grant is not applied")
+    eq(M.store.data["u_94"].Coins, 999, "stale receipt does not overwrite newer data")
+    eq(DS.Get(p6).Coins, 100, "stale receipt leaves memory data unchanged")
+    contains(M.kickMessage(p6), "세션 연결이 만료", "stale receipt session is kicked")
+
+    local p7 = M.addPlayer("ReceiptOrder", 95)
+    eq(DS.Load(p7), false, "receipt order player loads")
+    local token7 = M.lockStore.data["u_95_session"].Token
+    local savedR, againR = DS.ApplyReceipt(p7, "r-1", function(d) d.Coins += 10 end)
+    eq(savedR, true, "first receipt saves")
+    eq(againR, false, "first receipt is new")
+    eq(M.store.data["u_95"].SessionToken, token7, "receipt save records session token")
+    eq(M.store.data["u_95"].ProcessedReceipts["r-1"], true, "receipt id is stored")
+    eq(M.store.data["u_95"].ProcessedReceiptOrder[1], "r-1", "receipt order records the id")
+    local savedR2, againR2 = DS.ApplyReceipt(p7, "r-1", function(d) d.Coins += 10 end)
+    eq(savedR2, true, "duplicate receipt resolves")
+    eq(againR2, true, "duplicate receipt is marked processed")
+    eq(M.store.data["u_95"].Coins, 10, "duplicate receipt adds no coins")
+    eq(#M.store.data["u_95"].ProcessedReceiptOrder, 1, "duplicate receipt does not duplicate order")
+end
+
+-- 영수증 기록은 최근 200개만 유지하며, 예전 기록도 순서와 함께 정리된다.
+local function testReceiptLedgerLimit()
+    do
+        M.setup()
+        M.loadGameConfig()
+        local DS = M.loadDataService()
+        local receipts, order = {}, {}
+        for i = 1, 205 do
+            local id = string.format("r%03d", i)
+            receipts[id] = true
+            order[#order + 1] = id
+        end
+        M.store.data["u_96"] = { Version = 4, Coins = 0, ProcessedReceipts = receipts, ProcessedReceiptOrder = order }
+        local p = M.addPlayer("Ledger", 96)
+        eq(DS.Load(p), false, "ledger player loads")
+        local memoryCount = 0
+        for _ in pairs(DS.Get(p).ProcessedReceipts) do memoryCount += 1 end
+        eq(memoryCount, 200, "memory receipt map is capped at 200")
+        eq(DS.Get(p).ProcessedReceipts["r005"], nil, "memory oldest receipt is removed")
+        eq(DS.Save(p), true, "ledger player saves")
+        local saved = M.store.data["u_96"]
+        local count = 0
+        for _ in pairs(saved.ProcessedReceipts) do count += 1 end
+        eq(count, 200, "receipt map is capped at 200")
+        eq(#saved.ProcessedReceiptOrder, 200, "receipt order is capped at 200")
+        eq(saved.ProcessedReceipts["r005"], nil, "oldest receipt is removed")
+        eq(saved.ProcessedReceipts["r006"], true, "oldest kept receipt remains")
+        eq(saved.ProcessedReceipts["r205"], true, "newest receipt is kept")
+        eq(saved.ProcessedReceiptOrder[1], "r006", "order starts at oldest kept receipt")
+        eq(saved.ProcessedReceiptOrder[200], "r205", "order ends at newest receipt")
+    end
+    do
+        M.setup()
+        M.loadGameConfig()
+        local DS = M.loadDataService()
+        local legacy = {}
+        for i = 1, 205 do legacy[string.format("old%03d", i)] = true end
+        M.store.data["u_97"] = { Version = 4, Coins = 0, ProcessedReceipts = legacy }
+        local p = M.addPlayer("LedgerLegacy", 97)
+        eq(DS.Load(p), false, "legacy ledger player loads")
+        eq(DS.Save(p), true, "legacy ledger player saves")
+        local saved = M.store.data["u_97"]
+        local count = 0
+        for _ in pairs(saved.ProcessedReceipts) do count += 1 end
+        eq(count, 200, "legacy receipt map is capped at 200")
+        eq(#saved.ProcessedReceiptOrder, 200, "legacy receipts gain order")
+        eq(saved.ProcessedReceiptOrder[1], "old006", "legacy migration keeps last sorted receipts")
+        eq(saved.ProcessedReceiptOrder[200], "old205", "legacy migration keeps newest sorted receipt")
+        eq(saved.ProcessedReceipts["old005"], nil, "legacy oldest receipt removed")
+    end
+    do
+        M.setup()
+        M.loadGameConfig()
+        local DS = M.loadDataService()
+        local receipts, order = {}, {}
+        for i = 1, 200 do
+            local id = string.format("p%03d", i)
+            receipts[id] = true
+            order[#order + 1] = id
+        end
+        M.store.data["u_98"] = { Version = 4, Coins = 0, ProcessedReceipts = receipts, ProcessedReceiptOrder = order }
+        local p = M.addPlayer("LedgerReceipt", 98)
+        eq(DS.Load(p), false, "full ledger player loads")
+        local okReceipt, againReceipt = DS.ApplyReceipt(p, "p201", function(d) d.Coins += 5 end)
+        eq(okReceipt, true, "new receipt on full ledger saves")
+        eq(againReceipt, false, "new receipt is granted once")
+        local saved = M.store.data["u_98"]
+        eq(saved.Coins, 5, "new receipt grants coins")
+        eq(saved.ProcessedReceipts["p001"], nil, "new receipt evicts the oldest one")
+        eq(saved.ProcessedReceipts["p201"], true, "new receipt is recorded")
+        eq(#saved.ProcessedReceiptOrder, 200, "receipt order stays at the limit")
+        eq(saved.ProcessedReceiptOrder[200], "p201", "new receipt is the newest in order")
+        local dupOk, dupAgain = DS.ApplyReceipt(p, "p201", function(d) d.Coins += 5 end)
+        eq(dupOk, true, "processed new receipt still resolves")
+        eq(dupAgain, true, "processed new receipt blocks a second grant")
+        eq(M.store.data["u_98"].Coins, 5, "duplicate new receipt adds no coins")
+        eq(#M.store.data["u_98"].ProcessedReceiptOrder, 200, "duplicate keeps order length")
+        eq(DS.Get(p).ProcessedReceipts["p001"], nil, "memory receipt eviction matches the store")
+        eq(DS.Get(p).ProcessedReceipts["p201"], true, "memory records the new receipt")
+    end
 end
 
 -- 서버 메인 --------------------------------------------------------
@@ -2821,6 +3084,9 @@ testConfig()
 testDataService()
 testDepartedLockExpiry()
 testLockStoreUnavailable()
+testLockRenewalGrace()
+testSessionTokenFencing()
+testReceiptLedgerLimit()
 testMain()
 testStateRequestRateLimit()
 testTutorial()

@@ -395,6 +395,7 @@ function InstanceMethods:Play()
 end
 function InstanceMethods:Stop() end
 function InstanceMethods:Emit() end
+function InstanceMethods:Kick(message) rawset(self, "_kickMessage", message) end
 function InstanceMethods:BindToClose(fn) M.closeCallback = fn end
 
 local MockInstance = {}
@@ -412,6 +413,7 @@ end
 local logs = {warn = {}}
 function M.warnCount() return #logs.warn end
 function M.lastWarn() return logs.warn[#logs.warn] end
+function M.kickMessage(inst) return rawget(inst, "_kickMessage") end
 function M.writeCount(inst) return rawget(inst, "_writeCount") or 0 end
 
 function M.resetRandom()
