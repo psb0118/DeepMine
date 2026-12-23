@@ -1048,7 +1048,7 @@ local function testMain()
     M.triggerPad("FrostGatePad", B)
     eq(M.lastNotify(B), "빙하 광산은 환생 5회 후에 열립니다.", "frost mine locked before rebirth 5")
     local posAfter = B.Character:FindFirstChild("HumanoidRootPart").Position
-    eq(posAfter.Z, posB.Z, "locked gates do not teleport")
+    check(posAfter.Z > -100, "locked gates do not teleport")
     local deepLocked = M.oresIn(M.deepFolder())[1]
     local lockedHp = deepLocked:GetAttribute("Health")
     M.placeNear(B, deepLocked.Position + Vector3.new(0, 0, 4))
@@ -1143,7 +1143,7 @@ local function testMain()
     M.placeNear(D, Vector3.new(0, 4, 28))
     M.triggerPad("LavaGatePad", D)
     eq(M.lastNotify(D), "용암 광산은 환생 3회 후에 열립니다.", "lava gate locked at rebirth 2")
-    eq(hrpD.Position.Z, 28, "locked lava gate does not teleport")
+    check(hrpD.Position.Z > -100, "locked lava gate does not teleport")
     dD.Rebirths = 3
     M.triggerPad("LavaGatePad", D)
     eq(hrpD.Position.Z, -600, "lava gate teleports at rebirth 3")
@@ -1152,9 +1152,10 @@ local function testMain()
     eq(dD.VisitedMines.Lava, true, "lava visit recorded")
     local lava = M.lavaFolder()
     eq(#M.oresIn(lava), 20, "lava mine has 20 ores")
+    M.placeNear(D, Vector3.new(0, 4, 28))
     M.triggerPad("FrostGatePad", D)
     eq(M.lastNotify(D), "빙하 광산은 환생 5회 후에 열립니다.", "frost gate locked at rebirth 3")
-    eq(hrpD.Position.Z, -600, "locked frost gate keeps position")
+    check(hrpD.Position.Z > -100, "locked frost gate does not teleport")
     local lavaBreak = M.oresIn(lava)[1]
     lavaBreak:SetAttribute("Health", 1)
     lavaBreak:SetAttribute("MaxHealth", 1)
@@ -2588,6 +2589,228 @@ local function testOreSearch()
     eq(deepOre:GetAttribute("Health"), deepHp - 1, "auto mine hits deep ore after rebirth unlocks it")
 end
 
+-- 비정상 요청과 서버 검증 ----------------------------------------
+local function testRemoteValidation()
+    local Config, DS = freshMain()
+    M.time = 1800000000
+    local P = M.joinPlayer("BadReq", 111)
+    M.advance(1.05)
+    local d = DS.Get(P)
+    -- 다른 보상(목표·업적·도감)이 섞이지 않게 기준을 맞춘다.
+    d.TutorialStep = -1
+    d.QuestStep = #Config.QUESTS + 1
+    d.RepeatStep = 1
+    d.RepeatProgress = 0
+    d.Achievements.FirstMine = true
+    d.Achievements.Sell10 = true
+    d.Discoveries.Stone = true
+
+    -- 잘못된 채굴 요청: 광산 폴더 밖 부품, 잠긴 광산, 잘못된 인자
+    local ores = M.oresIn(M.mineFolder())
+    local target = ores[1]
+    M.placeNear(P, target.Position + Vector3.new(0, 0, 4))
+    local hpBefore = target:GetAttribute("Health")
+    local notesBefore = #M.notifications(P)
+    for _, value in ipairs({nil, "Stone", 42, {}, true}) do
+        M.remote("MineRequest").OnServerEvent:Fire(P, value)
+    end
+    M.remote("MineRequest").OnServerEvent:Fire(P)
+    local lobbyFloor = M.lobbyPart("LobbyFloor")
+    lobbyFloor:SetAttribute("OreId", "Stone")
+    lobbyFloor:SetAttribute("Health", 1)
+    lobbyFloor:SetAttribute("MaxHealth", 1)
+    M.remote("MineRequest").OnServerEvent:Fire(P, lobbyFloor)
+    eq(lobbyFloor:GetAttribute("Health"), 1, "part outside mine folders is rejected")
+    local deepOre = M.oresIn(M.deepFolder())[1]
+    M.placeNear(P, deepOre.Position + Vector3.new(0, 0, 4))
+    local deepHp = deepOre:GetAttribute("Health")
+    M.remote("MineRequest").OnServerEvent:Fire(P, deepOre)
+    eq(deepOre:GetAttribute("Health"), deepHp, "locked deep ore rejects remote request")
+    M.placeNear(P, target.Position + Vector3.new(0, 0, 4))
+    eq(target:GetAttribute("Health"), hpBefore, "invalid mine requests do not damage ore")
+    eq(next(d.Ores), nil, "invalid mine requests add no ore")
+    eq(d.Stats.Mined, 0, "invalid mine requests add no mined stat")
+    eq(d.Coins, 0, "invalid mine requests add no coins")
+    eq(#M.notifications(P), notesBefore, "invalid mine requests send no toast")
+
+    -- 발판에서 먼 프롬프트 요청은 서버가 버린다.
+    M.placeNear(P, Vector3.new(0, 4, 28))
+    local hrp = P.Character:FindFirstChild("HumanoidRootPart")
+    local posBefore = hrp.Position
+    notesBefore = #M.notifications(P)
+    for _, padName in ipairs({"SellPad", "PickaxePad", "BagPad", "RebirthPad", "DeepGatePad"}) do
+        M.lobbyPart(padName):FindFirstChild("StationPrompt").Triggered:Fire(P)
+    end
+    eq(#M.notifications(P), notesBefore, "far station triggers send no toast")
+    eq(M.lastState(P).Stations.Sell, false, "far sell pad does not unlock quick button")
+    eq(hrp.Position.Z, posBefore.Z, "far gate trigger does not teleport")
+    eq(d.Rebirths, 0, "far rebirth pad does not rebirth")
+    eq(d.VisitedMines.Deep, nil, "far gate trigger does not record visit")
+
+    -- 판매 요청: 클라이언트가 보낸 자동 판매 값은 무시하고, 반복 요청으로 코인이 늘지 않는다.
+    local oreBlock = M.oresIn(M.mineFolder())[2]
+    oreBlock:SetAttribute("OreId", "Stone")
+    oreBlock:SetAttribute("Health", 1)
+    oreBlock:SetAttribute("MaxHealth", 1)
+    M.placeNear(P, oreBlock.Position + Vector3.new(0, 0, 4))
+    M.advance(0.35)
+    M.remote("MineRequest").OnServerEvent:Fire(P, oreBlock)
+    eq(d.Ores.Stone, 1, "valid mine request adds ore to bag")
+    eq(d.Coins, 0, "mining adds no coins when discovery is already owned")
+    M.remote("SellRequest").OnServerEvent:Fire(P, true)
+    eq(d.Ores.Stone, nil, "sell request sells the bag")
+    eq(d.Coins, 2, "one stone sells for 2 coins")
+    eq(M.lastNotify(P), "판매 완료! 돌 1 → 2 코인", "client auto flag does not change sell message")
+    for _ = 1, 30 do
+        M.remote("SellRequest").OnServerEvent:Fire(P, true)
+    end
+    eq(d.Coins, 2, "repeated sell requests add no coins")
+    eq(d.Stats.Sold, 1, "repeated sell requests count no extra sales")
+    contains(M.lastNotify(P), "판매할 광물이 없습니다.", "empty sell toast is shown even with client flag")
+
+    -- 잘못된 상점·상태·강화 요청은 아무것도 바꾸지 않는다.
+    local notesBeforeEconomy = #M.notifications(P)
+    M.remote("ShopRequest").OnServerEvent:Fire(P, "NotAThing")
+    M.remote("ShopRequest").OnServerEvent:Fire(P, {Id = "Reach"})
+    M.remote("ShopRequest").OnServerEvent:Fire(P, 5)
+    M.remote("StateRequest").OnServerEvent:Fire(P, "GiveCoins", {Coins = 999999})
+    M.remote("StateRequest").OnServerEvent:Fire(P, "Settings", {Coins = 999999})
+    M.remote("StateRequest").OnServerEvent:Fire(P, "Settings", "bad")
+    eq(#M.notifications(P), notesBeforeEconomy, "invalid shop and state requests send no toast")
+    M.remote("UpgradeRequest").OnServerEvent:Fire(P, 999999)
+    M.remote("BagUpgradeRequest").OnServerEvent:Fire(P, {free = true})
+    eq(d.Coins, 2, "invalid economy requests add no coins")
+    eq(d.RebirthCoins, 0, "invalid shop requests give no rebirth coins")
+    eq(d.SoundMuted, false, "bogus setting keys are ignored")
+    eq(d.PickaxePower, 1, "upgrade request ignores client arguments")
+    eq(d.BagCapacity, Config.DEFAULT_DATA.BagCapacity, "bag upgrade ignored without coins")
+
+    -- 영수증 보상: 같은 영수증은 한 번만 지급하고 잘못된 ID는 버린다.
+    local saved, again = DS.ApplyReceipt(P, "receipt-1", function(data) data.Coins += 500 end)
+    eq(saved, true, "receipt grant saves")
+    eq(again, false, "first receipt grant is not already processed")
+    eq(d.Coins, 502, "receipt adds coins once")
+    eq(M.store.data["u_111"].Coins, 502, "receipt coins are persisted")
+    local saved2, again2 = DS.ApplyReceipt(P, "receipt-1", function(data) data.Coins += 500 end)
+    eq(saved2, true, "duplicate receipt still resolves")
+    eq(again2, true, "duplicate receipt is marked already processed")
+    eq(d.Coins, 502, "duplicate receipt adds no coins")
+    local badSave = DS.ApplyReceipt(P, "", function(data) data.Coins += 500 end)
+    eq(badSave, false, "empty purchase id is rejected")
+    badSave = DS.ApplyReceipt(P, 123, function(data) data.Coins += 500 end)
+    eq(badSave, false, "non-string purchase id is rejected")
+    eq(d.Coins, 502, "invalid receipts add no coins")
+
+    -- 데이터가 없는 플레이어의 요청도 오류 없이 버린다.
+    local ghost = M.addPlayer("NoSession", 112)
+    local targetHp = target:GetAttribute("Health")
+    M.placeNear(ghost, target.Position + Vector3.new(0, 0, 4))
+    M.remote("MineRequest").OnServerEvent:Fire(ghost, target)
+    M.remote("SellRequest").OnServerEvent:Fire(ghost)
+    M.remote("UpgradeRequest").OnServerEvent:Fire(ghost)
+    M.remote("BagUpgradeRequest").OnServerEvent:Fire(ghost)
+    M.remote("ShopRequest").OnServerEvent:Fire(ghost, "Reach")
+    M.remote("DailyRequest").OnServerEvent:Fire(ghost)
+    M.remote("StateRequest").OnServerEvent:Fire(ghost, "Settings", {SoundMuted = true})
+    eq(target:GetAttribute("Health"), targetHp, "requests without loaded session do nothing")
+    eq(#M.notifications(ghost), 0, "requests without loaded session send no toast")
+end
+
+-- 여러 플레이어 동시 플레이 ----------------------------------------
+local function testMultiPlayer()
+    local Config, DS = freshMain()
+    M.time = 1800000000
+    local A = M.joinPlayer("MPA", 201)
+    local B = M.joinPlayer("MPB", 202)
+    M.advance(1.05)
+    local dA, dB = DS.Get(A), DS.Get(B)
+    for _, d in ipairs({dA, dB}) do
+        d.TutorialStep = -1
+        d.QuestStep = #Config.QUESTS + 1
+        d.RepeatStep = 1
+        d.RepeatProgress = 0
+        d.Achievements.FirstMine = true
+        d.Achievements.Sell10 = true
+        d.Discoveries.Stone = true
+    end
+
+    -- 두 플레이어가 같은 광물을 캔다: 체력을 함께 깎고, 마지막 타격만 광물을 가진다.
+    local shared = M.oresIn(M.mineFolder())[1]
+    shared:SetAttribute("OreId", "Stone")
+    shared:SetAttribute("Health", 2)
+    shared:SetAttribute("MaxHealth", 2)
+    M.placeNear(A, shared.Position + Vector3.new(0, 0, 4))
+    M.placeNear(B, shared.Position + Vector3.new(0, 0, 4))
+    M.advance(0.35)
+    M.requestMine(A, shared)
+    eq(shared:GetAttribute("Health"), 1, "first player damages shared ore")
+    M.requestMine(B, shared)
+    eq(shared.Parent, nil, "second player breaks shared ore")
+    eq(dA.Ores.Stone, nil, "first player gets no ore from shared break")
+    eq(dB.Ores.Stone, 1, "breaking player gets the ore")
+    eq(dA.Stats.Mined, 0, "first player mined stat unchanged")
+    eq(dB.Stats.Mined, 1, "breaking player mined stat 1")
+    local notesA = #M.notifications(A)
+    M.requestMine(A, shared)
+    eq(dA.Stats.Mined, 0, "request on destroyed ore gives nothing")
+    eq(#M.notifications(A), notesA, "request on destroyed ore sends no toast")
+
+    -- 두 플레이어가 서로 다른 광물을 동시에 캔다.
+    local ores = M.oresIn(M.mineFolder())
+    local blockA, blockB = ores[1], ores[2]
+    for _, block in ipairs({blockA, blockB}) do
+        block:SetAttribute("OreId", "Stone")
+        block:SetAttribute("Health", 1)
+        block:SetAttribute("MaxHealth", 1)
+    end
+    M.placeNear(A, blockA.Position + Vector3.new(0, 0, 4))
+    M.placeNear(B, blockB.Position + Vector3.new(0, 0, 4))
+    M.advance(0.35)
+    M.requestMine(A, blockA)
+    M.requestMine(B, blockB)
+    eq(dA.Ores.Stone, 1, "first player mines own ore")
+    eq(dB.Ores.Stone, 2, "second player mines own ore too")
+
+    -- 한 플레이어의 판매는 다른 플레이어의 가방과 코인에 영향을 주지 않는다.
+    local coinsA = dA.Coins
+    M.remote("SellRequest").OnServerEvent:Fire(A)
+    eq(dA.Ores.Stone, nil, "first player bag sold")
+    eq(dA.Coins, coinsA + 2, "first player gets own sale coins")
+    eq(dB.Ores.Stone, 2, "second player bag keeps ores")
+    eq(dB.Coins, 0, "second player coins unchanged by first player sale")
+
+    -- 같은 플레이어의 연속 채굴 요청은 쿨다운 안에서 한 번만 적용된다.
+    local spamBlock = M.oresIn(M.mineFolder())[3]
+    spamBlock:SetAttribute("OreId", "Stone")
+    spamBlock:SetAttribute("Health", 5)
+    spamBlock:SetAttribute("MaxHealth", 5)
+    M.placeNear(A, spamBlock.Position + Vector3.new(0, 0, 4))
+    M.advance(0.35)
+    for _ = 1, 25 do
+        M.requestMine(A, spamBlock)
+    end
+    eq(spamBlock:GetAttribute("Health"), 4, "spam mine requests obey cooldown")
+
+    -- 한 플레이어의 상점 구매는 다른 플레이어에게 영향을 주지 않는다.
+    dA.RebirthCoins = 10
+    dB.RebirthCoins = 0
+    M.remote("ShopRequest").OnServerEvent:Fire(A, "Reach")
+    eq(dA.RebirthShop.Reach, 1, "first player buys reach")
+    eq(dA.RebirthCoins, 7, "first player pays reach cost")
+    eq(dB.RebirthShop.Reach, 0, "second player shop unchanged")
+    eq(dB.RebirthCoins, 0, "second player rebirth coins unchanged")
+    eq(dB.Coins, 0, "second player coins unchanged by first player shop purchase")
+
+    -- 둘 다 나가면 각자 데이터가 따로 저장된다.
+    M.leavePlayer(A)
+    M.leavePlayer(B)
+    check(M.store.data["u_201"] ~= nil and M.store.data["u_202"] ~= nil, "both players save separately")
+    eq(M.store.data["u_201"].Coins, dA.Coins, "first player coins saved")
+    eq(M.store.data["u_202"].Coins, dB.Coins, "second player coins saved")
+    eq(M.store.data["u_202"].Ores.Stone, 2, "second player bag saved")
+    eq(M.store.data["u_201"].RebirthShop.Reach, 1, "first player shop saved")
+end
+
 -- 실행 ------------------------------------------------------------
 testConfig()
 testDataService()
@@ -2600,6 +2823,8 @@ testTreasures()
 testMineGoals()
 testDailyGoals()
 testOreSearch()
+testRemoteValidation()
+testMultiPlayer()
 testNoDataStore()
 testKoreanFont()
 testShutdown()

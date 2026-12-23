@@ -434,6 +434,7 @@ check(worldSource.includes("avatarAlphaFor(mode, cam, player)"), "third-person a
 check(worldSource.includes("renderDprFor(w, h, root.devicePixelRatio") && worldSource.includes("avg > 0.022"), "render resolution adapts to frame time and pixel budget");
 check(worldSource.includes("isTypingTarget(e.target)"), "typing in the save dialog does not move the player");
 check(css.includes("env(safe-area-inset-bottom") && css.includes("overscroll-behavior: none"), "mobile safe-area and overscroll styles exist");
+check(html.includes("viewport-fit=cover"), "viewport meta enables notch safe-area insets");
 check(css.includes("max-height: 460px") && css.includes("orientation: landscape"), "short landscape layout exists");
 check(css.includes("#world-jump-btn"), "jump button style exists");
 
