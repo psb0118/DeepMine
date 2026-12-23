@@ -1094,7 +1094,7 @@ local function applySettings()
     end
     player:SetAttribute("SoundMuted", soundMuted)
     player:SetAttribute("EffectsReduced", effectsReduced)
-    player:SetAttribute("Language", language)
+    if languageReady then player:SetAttribute("Language", language) end
     -- 조명도 함께 끄면 저사양 기기에서 화면 계산이 가벼워진다.
     for _, inst in ipairs(workspace:GetDescendants()) do
         if inst:IsA("PointLight") then
@@ -1411,7 +1411,7 @@ local tutorialShownKey = nil
 local updateTutorial
 
 applyLanguageUI = function()
-    player:SetAttribute("Language", language)
+    if languageReady then player:SetAttribute("Language", language) end
     setShownText(bagTitleLabel, pick("가방", "Bag"))
     setShownText(collectionBtn, pick("도감", "Book"))
     setShownText(settingsBtn, pick("설정", "Setup"))
