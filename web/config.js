@@ -39,7 +39,7 @@
   Config.MINE_FIRST_VISIT_REWARDS = {
     Deep: 500,
     Lava: 3000,
-    Frost: 12000,
+    Frost: 2000,
   };
 
   Config.MINE_TREASURES = {
@@ -70,8 +70,8 @@
     { Id: "Diamond", Name: "다이아", Value: 2000, Health: 46, Chance: 6, Depth: 6, DiscoverReward: 1500, Color: "#96ebff", Material: "Neon" },
     { Id: "Magma", Name: "용암석", Value: 3000, Health: 40, Chance: 30, Depth: 7, DiscoverReward: 1500, Color: "#ff7846", Material: "Neon" },
     { Id: "Prism", Name: "프리즘", Value: 7000, Health: 55, Chance: 10, Depth: 8, DiscoverReward: 3000, Color: "#befff0", Material: "Neon" },
-    { Id: "Sapphire", Name: "사파이어", Value: 16000, Health: 70, Chance: 25, Depth: 9, DiscoverReward: 5000, Color: "#508cff", Material: "Neon" },
-    { Id: "StarStone", Name: "별빛석", Value: 40000, Health: 90, Chance: 6, Depth: 9, DiscoverReward: 8000, Color: "#fff5be", Material: "Neon" },
+    { Id: "Sapphire", Name: "사파이어", Value: 16000, Health: 70, Chance: 25, Depth: 9, DiscoverReward: 2500, Color: "#508cff", Material: "Neon" },
+    { Id: "StarStone", Name: "별빛석", Value: 40000, Health: 90, Chance: 6, Depth: 9, DiscoverReward: 4000, Color: "#fff5be", Material: "Neon" },
   ];
 
   Config.TUTORIAL_STEPS = [
