@@ -3249,6 +3249,8 @@ local function onPlayer(player)
     end
     local d = DataService.Get(player)
     if d then
+        player:SetAttribute("Language", Config.normalizeLanguage(d.Language))
+        player:SetAttribute("LanguageReady", true)
         progressionCheckpoint[player] = os.clock()
         mineTimeCheckpoint[player] = os.clock()
         task.spawn(function()
@@ -3508,8 +3510,14 @@ local BUTTON_BORDER = Color3.fromRGB(18, 15, 12)
 
 local DEFAULTS = Config.DEFAULT_DATA
 local FIRST_QUEST = Config.QUESTS[1]
--- 화면 표시 언어. 저장 데이터의 Language 설정을 따르며 기본값은 한국어다.
-local language = Config.normalizeLanguage(DEFAULTS.Language)
+-- 첫 서버 상태가 오기 전에는 기기 언어를 사용하고, 서버가 저장 언어를 보내면 즉시 교체한다.
+local languageReady = player:GetAttribute("LanguageReady") == true
+local initialLanguage = player:GetAttribute("Language")
+if initialLanguage ~= "ko" and initialLanguage ~= "en" then
+    local locale = string.lower(tostring(player.LocaleId or ""))
+    initialLanguage = string.sub(locale, 1, 2) == "en" and "en" or DEFAULTS.Language
+end
+local language = Config.normalizeLanguage(initialLanguage)
 local function pick(ko, en)
     if language == "en" then return en end
     return ko
@@ -3522,6 +3530,7 @@ end
 
 local gui = Instance.new("ScreenGui")
 gui.Name = "DeepMineHUD"
+gui.Enabled = languageReady
 gui.ResetOnSpawn = false
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 -- CoreUISafeInsets(기본값): 상단 바와 기기 노치를 피한 안전 영역 안에 UI를 둔다.
@@ -4571,7 +4580,7 @@ local function applySettings()
     end
     player:SetAttribute("SoundMuted", soundMuted)
     player:SetAttribute("EffectsReduced", effectsReduced)
-    player:SetAttribute("Language", language)
+    if languageReady then player:SetAttribute("Language", language) end
     -- 조명도 함께 끄면 저사양 기기에서 화면 계산이 가벼워진다.
     for _, inst in ipairs(workspace:GetDescendants()) do
         if inst:IsA("PointLight") then
@@ -4674,6 +4683,7 @@ local WORLD_EN_PATTERNS = {
     { "^환생 (%d+)회 후 개방$", "Unlocks after %1 rebirths" },
 }
 local worldTextOriginals = setmetatable({}, {__mode = "k"})
+local worldVisibilityOriginals = setmetatable({}, {__mode = "k"})
 
 local function translateWorldText(text)
     if language ~= "en" or type(text) ~= "string" then return text end
@@ -4687,6 +4697,21 @@ local function translateWorldText(text)
 end
 
 local function localizeWorldInstance(inst)
+    if not languageReady then
+        if inst:IsA("TextLabel") then
+            if not worldVisibilityOriginals[inst] then
+                worldVisibilityOriginals[inst] = {Visible = inst.Visible}
+            end
+            inst.Visible = false
+        elseif inst:IsA("ProximityPrompt") then
+            if not worldVisibilityOriginals[inst] then
+                worldVisibilityOriginals[inst] = {Enabled = inst.Enabled}
+            end
+            inst.Enabled = false
+        end
+        return
+    end
+
     if inst:IsA("TextLabel") then
         local original = worldTextOriginals[inst]
         if not original then
@@ -4705,6 +4730,13 @@ local function localizeWorldInstance(inst)
         local object = translateWorldText(original.ObjectText or "")
         if inst.ActionText ~= action then inst.ActionText = action end
         if inst.ObjectText ~= object then inst.ObjectText = object end
+    end
+
+    local visibility = worldVisibilityOriginals[inst]
+    if visibility then
+        if visibility.Visible ~= nil then inst.Visible = visibility.Visible end
+        if visibility.Enabled ~= nil then inst.Enabled = visibility.Enabled end
+        worldVisibilityOriginals[inst] = nil
     end
 end
 
@@ -4726,6 +4758,7 @@ if workspace.DescendantAdded then
 end
 
 applySettings()
+applyWorldLanguage()
 
 -- 다음에 갈 곳을 알려 주는 빛 기둥 ----------------------------
 
@@ -4864,7 +4897,7 @@ local tutorialShownKey = nil
 local updateTutorial
 
 applyLanguageUI = function()
-    player:SetAttribute("Language", language)
+    if languageReady then player:SetAttribute("Language", language) end
     setShownText(bagTitleLabel, pick("가방", "Bag"))
     setShownText(collectionBtn, pick("도감", "Book"))
     setShownText(settingsBtn, pick("설정", "Setup"))
@@ -4937,6 +4970,37 @@ applyLanguageUI = function()
         updateQuest(currentState.Quest)
         updateTutorial(currentState)
     end
+end
+
+-- 서버가 저장 언어를 확정하기 전에는 HUD·월드 문구·상호작용 프롬프트를 숨겨 언어가 섞여 보이지 않게 한다.
+local function adoptServerLanguage()
+    local serverLanguage = player:GetAttribute("Language")
+    if serverLanguage == "ko" or serverLanguage == "en" then
+        language = serverLanguage
+    end
+end
+
+player:GetAttributeChangedSignal("Language"):Connect(function()
+    if languageReady then
+        local serverLanguage = player:GetAttribute("Language")
+        if (serverLanguage == "ko" or serverLanguage == "en") and serverLanguage ~= language then
+            language = serverLanguage
+            applyLanguageUI()
+        end
+    end
+end)
+
+player:GetAttributeChangedSignal("LanguageReady"):Connect(function()
+    if player:GetAttribute("LanguageReady") == true and not languageReady then
+        adoptServerLanguage()
+        languageReady = true
+        applyLanguageUI()
+        gui.Enabled = true
+    end
+end)
+
+if languageReady then
+    adoptServerLanguage()
 end
 
 -- 화면 위쪽 알림 메시지 ----------------------------------------
@@ -5076,6 +5140,9 @@ function updateTutorial(state)
 end
 
 -- 서버 연결 -------------------------------------------------
+
+-- 첫 화면은 서버 상태를 기다리지 않고도 저장 언어/기기 언어에 맞게 그린다.
+applyLanguageUI()
 
 local welcomeShown = false
 local function welcomeText()
@@ -8619,6 +8686,8 @@ local function testLanguage()
     M.advance(1.05)
     local d = DS.Get(P)
     eq(d.Language, "ko", "language default ko")
+    eq(P:GetAttribute("Language"), "ko", "server publishes default language before state sync")
+    eq(P:GetAttribute("LanguageReady"), true, "server marks language ready before state sync")
     eq(M.lastState(P).Settings.Language, "ko", "default state language ko")
     local ls = P:FindFirstChild("leaderstats")
     check(ls:FindFirstChild("코인") ~= nil and ls:FindFirstChild("환생") ~= nil, "default leaderstats use Korean names")
@@ -8643,6 +8712,8 @@ local function testLanguage()
     M.advance(1.05)
     d = DS.Get(P)
     eq(d.Language, "en", "language restored on rejoin")
+    eq(P:GetAttribute("Language"), "en", "server publishes saved English language on rejoin")
+    eq(P:GetAttribute("LanguageReady"), true, "server marks saved language ready before state sync")
     eq(M.lastState(P).Settings.Language, "en", "rejoin state language en")
     check(P:FindFirstChild("leaderstats"):FindFirstChild("Coins") ~= nil, "English leaderstats after rejoin")
     eq(P.Character:FindFirstChild("StarterPickaxe").ToolTip, "Pickaxe power 1 · Click an ore to mine", "English tooltip after rejoin")
@@ -9194,6 +9265,48 @@ local function testLanguage()
     end
 end
 
+-- 첫 상태 동기화 전 언어 깜빡임 방지 -----------------------------
+local function testPreSyncLanguage()
+    local Config, DS = freshMain()
+    M.time = 1800000000
+    local seed = M.joinPlayer("PreSeed", 401)
+    M.advance(1.05)
+    DS.Get(seed).Language = "en"
+    M.leavePlayer(seed)
+
+    local P = M.joinPlayer("PreSync", 401)
+    M.advance(1.05)
+    eq(P:GetAttribute("Language"), "en", "saved English language published before state sync")
+    local lobby = M.world():FindFirstChild("Lobby")
+    local subtitle = lobby:FindFirstChild("TitleBoard"):FindFirstChild("BoardGui"):FindFirstChild("Subtitle")
+    local prompt = lobby:FindFirstChild("SellPad"):FindFirstChild("StationPrompt")
+    subtitle.Visible = true
+    prompt.Enabled = true
+    P:SetAttribute("LanguageReady", false)
+
+    M.localPlayer = P
+    M.playersService.LocalPlayer = P
+    local camera = M.newInstance("Camera")
+    camera.ViewportSize = Vector2.new(1280, 720)
+    M.workspace.CurrentCamera = camera
+    M.loadClient()
+
+    local gui = P:FindFirstChild("PlayerGui"):FindFirstChild("DeepMineHUD")
+    eq(gui.Enabled, false, "HUD hidden until server language is ready")
+    eq(subtitle.Visible, false, "world label hidden until server language is ready")
+    eq(prompt.Enabled, false, "world prompt disabled until server language is ready")
+
+    P:SetAttribute("LanguageReady", true)
+    local status = gui:FindFirstChild("HudRoot"):FindFirstChild("Status")
+    eq(gui.Enabled, true, "HUD shown when server language is ready")
+    eq(subtitle.Visible, true, "world label shown when server language is ready")
+    eq(subtitle.Text, "Mine, sell, and rebirth!", "English world label after server language ready")
+    eq(prompt.Enabled, true, "world prompt enabled when server language is ready")
+    eq(prompt.ActionText, "Sell ores", "English prompt action after server language ready")
+    eq(prompt.ObjectText, "Sales Pad", "English prompt object after server language ready")
+    eq(status:FindFirstChild("Coins").Text, "Coins 0", "English HUD when server language is ready")
+end
+
 -- 실행 ------------------------------------------------------------
 testConfig()
 testDataService()
@@ -9217,6 +9330,7 @@ testKoreanFont()
 testShutdown()
 testClient()
 testLanguage()
+testPreSyncLanguage()
 
 print(("PASSED: %d  FAILED: %d"):format(passed, failed))
 if failed > 0 then

@@ -3731,6 +3731,48 @@ local function testLanguage()
     end
 end
 
+-- 첫 상태 동기화 전 언어 깜빡임 방지 -----------------------------
+local function testPreSyncLanguage()
+    local Config, DS = freshMain()
+    M.time = 1800000000
+    local seed = M.joinPlayer("PreSeed", 401)
+    M.advance(1.05)
+    DS.Get(seed).Language = "en"
+    M.leavePlayer(seed)
+
+    local P = M.joinPlayer("PreSync", 401)
+    M.advance(1.05)
+    eq(P:GetAttribute("Language"), "en", "saved English language published before state sync")
+    local lobby = M.world():FindFirstChild("Lobby")
+    local subtitle = lobby:FindFirstChild("TitleBoard"):FindFirstChild("BoardGui"):FindFirstChild("Subtitle")
+    local prompt = lobby:FindFirstChild("SellPad"):FindFirstChild("StationPrompt")
+    subtitle.Visible = true
+    prompt.Enabled = true
+    P:SetAttribute("LanguageReady", false)
+
+    M.localPlayer = P
+    M.playersService.LocalPlayer = P
+    local camera = M.newInstance("Camera")
+    camera.ViewportSize = Vector2.new(1280, 720)
+    M.workspace.CurrentCamera = camera
+    M.loadClient()
+
+    local gui = P:FindFirstChild("PlayerGui"):FindFirstChild("DeepMineHUD")
+    eq(gui.Enabled, false, "HUD hidden until server language is ready")
+    eq(subtitle.Visible, false, "world label hidden until server language is ready")
+    eq(prompt.Enabled, false, "world prompt disabled until server language is ready")
+
+    P:SetAttribute("LanguageReady", true)
+    local status = gui:FindFirstChild("HudRoot"):FindFirstChild("Status")
+    eq(gui.Enabled, true, "HUD shown when server language is ready")
+    eq(subtitle.Visible, true, "world label shown when server language is ready")
+    eq(subtitle.Text, "Mine, sell, and rebirth!", "English world label after server language ready")
+    eq(prompt.Enabled, true, "world prompt enabled when server language is ready")
+    eq(prompt.ActionText, "Sell ores", "English prompt action after server language ready")
+    eq(prompt.ObjectText, "Sales Pad", "English prompt object after server language ready")
+    eq(status:FindFirstChild("Coins").Text, "Coins 0", "English HUD when server language is ready")
+end
+
 -- 실행 ------------------------------------------------------------
 testConfig()
 testDataService()
@@ -3754,6 +3796,7 @@ testKoreanFont()
 testShutdown()
 testClient()
 testLanguage()
+testPreSyncLanguage()
 
 print(("PASSED: %d  FAILED: %d"):format(passed, failed))
 if failed > 0 then
