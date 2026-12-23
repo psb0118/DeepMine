@@ -659,6 +659,30 @@ local function testDataService()
     eq(M.lockStore.data["u_60_session"].ExpiresAt, 0, "owner release expires lock")
     eq(DS.Load(p60b), false, "second session can load after release")
     eq(DS.Release(p60b), true, "second session releases cleanly")
+
+    -- 접속 중 잠금이 다른 서버로 넘어가면 일반 저장과 구매 영수증 저장을 모두 차단한다.
+    local p61 = M.addPlayer("ActiveLockStolenSave", 61)
+    M.store.data["u_61"] = {Version = 4, Coins = 100}
+    eq(DS.Load(p61), false, "active stolen-lock save player loads")
+    DS.Get(p61).Coins = 999
+    M.lockStore.data["u_61_session"] = {Token = "other-server", JobId = "other", ExpiresAt = M.time + 500}
+    eq(DS.Save(p61), false, "active player cannot save after lock takeover")
+    eq(M.store.data["u_61"].Coins, 100, "stale active save does not overwrite stored data")
+    eq(DS.Get(p61).Coins, 999, "stale active save leaves cache for safe cleanup")
+
+    local p62 = M.addPlayer("ActiveLockStolenReceipt", 62)
+    M.store.data["u_62"] = {Version = 4, Coins = 200}
+    eq(DS.Load(p62), false, "active stolen-lock receipt player loads")
+    local grantCalled = false
+    M.lockStore.data["u_62_session"] = {Token = "other-server", JobId = "other", ExpiresAt = M.time + 500}
+    local receiptSaved = DS.ApplyReceipt(p62, "purchase-62", function(data)
+        grantCalled = true
+        data.Coins += 50
+    end)
+    eq(receiptSaved, false, "active player cannot apply receipt after lock takeover")
+    eq(grantCalled, false, "stale receipt does not grant in memory")
+    eq(M.store.data["u_62"].Coins, 200, "stale receipt does not overwrite stored data")
+    eq(M.store.data["u_62"].ProcessedReceipts, nil, "stale receipt is not marked processed")
 end
 
 -- 퇴장한 플레이어의 저장이 계속 실패해도 잠금은 120초 뒤에 풀리고 재시도를 멈춘다. ----
