@@ -101,6 +101,30 @@ local function testConfig()
         eq(u.Cost, pickCosts[i], "pickaxe cost " .. i)
         eq(u.Power, pickPowers[i], "pickaxe power " .. i)
     end
+    -- HUD 곡괭이 단계와 광산 안내 표가 실제 능력치·목표 표와 같은 값을 쓰는지 확인한다.
+    eq(#Config.PICKAXE_TIERS, #Config.PICKAXE_UPGRADES + 1, "pickaxe tiers follow upgrades")
+    eq(Config.PICKAXE_TIERS[1].Power, Config.DEFAULT_DATA.PickaxePower, "first pickaxe tier is base power")
+    for i, u in ipairs(Config.PICKAXE_UPGRADES) do
+        eq(Config.PICKAXE_TIERS[i + 1].Power, u.Power, "pickaxe tier power " .. i)
+    end
+    eq(Config.PICKAXE_TIERS[#Config.PICKAXE_TIERS].Power, Config.maxPickaxePower(), "last pickaxe tier is max power")
+    eq(#Config.MINE_AREAS, 4, "four HUD mine areas")
+    eq(Config.MINE_AREAS[1].Id, "Mine", "HUD mine areas start with main mine")
+    eq(Config.MINE_AREAS[1].Required, 0, "main mine needs no rebirth")
+    for i, goalArea in ipairs(Config.MINE_GOAL_AREAS) do
+        local area = Config.MINE_AREAS[i + 1]
+        eq(area.Id, goalArea.Id, "HUD area id " .. goalArea.Id)
+        eq(area.Title, goalArea.Title, "HUD area title " .. goalArea.Id)
+        eq(area.TitleEn, goalArea.TitleEn, "HUD area English title " .. goalArea.Id)
+        eq(area.Required, goalArea.Required, "HUD area rebirth " .. goalArea.Id)
+    end
+    for _, area in ipairs(Config.MINE_AREAS) do
+        local count = 0
+        for _, ore in ipairs(Config.ORES) do
+            if ore.Depth >= area.MinDepth and ore.Depth <= area.MaxDepth then count += 1 end
+        end
+        check(count > 0, "HUD area has ores " .. area.Id)
+    end
     local bagCosts = {100, 300, 700, 2000}
     local bagCaps = {50, 80, 120, 200}
     for i, u in ipairs(Config.BAG_UPGRADES) do
@@ -1409,6 +1433,7 @@ local function testMain()
     contains(M.lastNotify(B), "첫 방문 보상! +500 코인", "deep first visit bonus toast")
     eq(dB.Coins, 700, "deep first visit adds 500 coins")
     eq(dB.VisitedMines.Deep, true, "deep visit recorded")
+    eq(M.lastState(B).Area, "Deep", "deep entry state reports deep area")
     local deepOres = M.oresIn(deep)
     local deepTarget = deepOres[1]
     local deepOreId = deepTarget:GetAttribute("OreId")
@@ -1433,10 +1458,12 @@ local function testMain()
     exitPad:FindFirstChild("DeepExitPrompt").Triggered:Fire(B)
     eq(hrpB.Position.Z, 28, "deep exit teleports to lobby")
     eq(M.lastNotify(B), "로비로 돌아왔습니다.", "deep exit toast")
+    eq(M.lastState(B).Area, "Lobby", "deep exit state reports lobby area")
     local coinsAfterDeep = dB.Coins
     M.triggerPad("DeepGatePad", B)
     eq(M.lastNotify(B), "심층 광산에 들어왔습니다. 깊은 곳일수록 귀한 광물이 나옵니다.", "deep re-enter has no first visit bonus")
     eq(dB.Coins, coinsAfterDeep, "deep first visit bonus is paid once")
+    eq(M.lastState(B).Area, "Deep", "deep re-enter state reports deep area")
 
     -- daily reward streak, rebirth bonus, missed day reset
     dB.Coins = 500
@@ -2059,6 +2086,34 @@ local function testClient()
     -- quick buttons: repeat unlock regression and station unlock
     local d = DS.Get(C)
     eq(status:FindFirstChild("QuestStep").Text, "목표 1 / 5", "client initial quest label")
+    eq(M.lastState(C).Area, "Lobby", "client initial state reports lobby")
+    eq(status:FindFirstChild("PickaxeInfo").Text, "나무 곡괭이 · 1/5단계", "client initial pickaxe info")
+    eq(status:FindFirstChild("Area").Text, "위치: 로비", "client initial area label")
+    eq(status:FindFirstChild("AreaOres").Text, "광산 입장 발판으로 이동하세요", "client initial area ores hint")
+    eq(status:FindFirstChild("NextArea").Text, "", "client initial next area is empty")
+    -- 걸어서 광산에 들어가도 1초 위치 점검이 HUD 위치·광물·다음 구역을 갱신한다.
+    local savedPower, savedRebirths = d.PickaxePower, d.Rebirths
+    d.PickaxePower = 8
+    M.placeNear(C, Vector3.new(0, 4, -100))
+    M.advance(1.05)
+    eq(M.lastState(C).Area, "Mine", "walking into main mine reports mine area")
+    eq(status:FindFirstChild("PickaxeInfo").Text, "다이아 곡괭이 · 5/5단계", "client max pickaxe info")
+    eq(status:FindFirstChild("Area").Text, "위치: 일반 광산", "client main mine area label")
+    eq(status:FindFirstChild("AreaOres").Text, "광물: 돌, 구리, 철, 금, 수정", "client main mine ores label")
+    eq(status:FindFirstChild("NextArea").Text, "다음: 심층 광산 (환생 1회 필요)", "client next area locked label")
+    d.Rebirths = 1
+    M.placeNear(C, Vector3.new(0, 4, -374))
+    M.advance(1.05)
+    eq(M.lastState(C).Area, "Deep", "walking into deep mine reports deep area")
+    eq(status:FindFirstChild("Area").Text, "위치: 심층 광산", "client deep area label")
+    eq(status:FindFirstChild("AreaOres").Text, "광물: 흑요석, 루비, 다이아", "client deep ores label")
+    eq(status:FindFirstChild("NextArea").Text, "다음: 용암 광산 (환생 3회 필요)", "client deep next area label")
+    d.PickaxePower = savedPower
+    d.Rebirths = savedRebirths
+    M.placeNear(C, Vector3.new(0, 4, 28))
+    M.advance(1.05)
+    eq(M.lastState(C).Area, "Lobby", "returning to lobby reports lobby area")
+    eq(status:FindFirstChild("PickaxeInfo").Text, "나무 곡괭이 · 1/5단계", "client pickaxe info restored")
     local tutorial = hud:FindFirstChild("Tutorial")
     check(tutorial ~= nil, "tutorial frame exists")
     check(tutorial.Visible == true, "tutorial visible for new player")
@@ -3363,6 +3418,10 @@ local function testLanguage()
     eq(status:FindFirstChild("Coins").Text, "Coins 0", "English coins status")
     eq(status:FindFirstChild("Bag").Text, "Bag 0 / 30", "English bag status")
     eq(status:FindFirstChild("Power").Text, "Pickaxe power 1", "English power status")
+    eq(status:FindFirstChild("PickaxeInfo").Text, "Wooden Pickaxe · Lv 1/5", "English pickaxe info")
+    eq(status:FindFirstChild("Area").Text, "Location: Lobby", "English area label")
+    eq(status:FindFirstChild("AreaOres").Text, "Use a mine gate pad to enter", "English area ores hint")
+    eq(status:FindFirstChild("NextArea").Text, "", "English next area hint is empty in lobby")
     eq(status:FindFirstChild("Rebirth").Text, "Rebirth 0 · Ore value +0%", "English rebirth status")
     eq(status:FindFirstChild("QuestStep").Text, "Quest 1 / 5", "English quest step label")
     eq(status:FindFirstChild("QuestText").Text, "Mine 3 ores", "English quest text label")
@@ -3494,6 +3553,19 @@ local function testLanguage()
     eq(rows:FindFirstChild("Gold"):FindFirstChild("Value").Text, "55 coins", "English gold bag value")
     eq(bagPanel:FindFirstChild("TotalValue").Text, "59 coins", "English bag total after state")
 
+    -- 영어 광산 안내: 현재 위치·광물·다음 구역 조건이 영어로 나온다.
+    local savedLangRebirths = dc.Rebirths
+    dc.Rebirths = 3
+    M.placeNear(C, Vector3.new(0, 4, -616))
+    sendState()
+    eq(status:FindFirstChild("Area").Text, "Location: Lava Mine", "English lava area label")
+    eq(status:FindFirstChild("AreaOres").Text, "Ores: Magma, Prism", "English lava ores label")
+    eq(status:FindFirstChild("NextArea").Text, "Next: Frost Mine (Rebirth 5 required)", "English lava next area label")
+    dc.Rebirths = savedLangRebirths
+    M.placeNear(C, Vector3.new(0, 4, 28))
+    sendState()
+    eq(status:FindFirstChild("Area").Text, "Location: Lobby", "English lobby area restored")
+
     -- 언어 토글: 누르면 즉시 한국어로 바뀌고 서버 저장소에도 반영된다.
     local languageToggle = settingsPanel:FindFirstChild("LanguageToggle")
     languageToggle.Activated:Fire()
@@ -3506,6 +3578,10 @@ local function testLanguage()
     eq(status:FindFirstChild("Coins").Text, "코인 0", "Korean coins status after toggle")
     eq(status:FindFirstChild("Bag").Text, "가방 3 / 30", "Korean bag status after toggle")
     eq(status:FindFirstChild("Power").Text, "곡괭이 공격력 1", "Korean power status after toggle")
+    eq(status:FindFirstChild("PickaxeInfo").Text, "나무 곡괭이 · 1/5단계", "Korean pickaxe info after toggle")
+    eq(status:FindFirstChild("Area").Text, "위치: 로비", "Korean area label after toggle")
+    eq(status:FindFirstChild("AreaOres").Text, "광산 입장 발판으로 이동하세요", "Korean area ores hint after toggle")
+    eq(status:FindFirstChild("NextArea").Text, "", "Korean next area is empty in lobby")
     eq(status:FindFirstChild("Rebirth").Text, "환생 0회 · 광물 가치 +0%", "Korean rebirth status after toggle")
     eq(status:FindFirstChild("QuestStep").Text, "목표 1 / 5", "Korean quest step after toggle")
     eq(status:FindFirstChild("QuestText").Text, "광물 3개 캐기", "Korean quest text after toggle")

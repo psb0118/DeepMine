@@ -409,7 +409,7 @@ body:not(.in-mine) #pickaxe { display: none; }
   left: 12px;
   top: 8px;
   width: 272px;
-  height: 172px;
+  height: 236px;
   font-size: 15px;
   overflow: hidden;
 }
@@ -469,10 +469,51 @@ body:not(.in-mine) #pickaxe { display: none; }
   color: #d6a0ff;
   white-space: nowrap;
 }
+.info-line {
+  position: absolute;
+  left: 14px;
+  top: 107px;
+  width: 244px;
+  height: 15px;
+  font-size: 12px;
+  line-height: 15px;
+  color: #ffe082;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.area-line {
+  position: absolute;
+  left: 14px;
+  top: 125px;
+  width: 244px;
+  height: 15px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 15px;
+  color: #bed0e2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.small-info-line {
+  position: absolute;
+  left: 14px;
+  width: 244px;
+  height: 14px;
+  font-size: 11px;
+  line-height: 14px;
+  color: #b2a89a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#area-ores-label { top: 141px; }
+#next-area-label { top: 156px; color: #bed0e2; }
 .divider {
   position: absolute;
   left: 14px;
-  top: 111px;
+  top: 176px;
   width: 244px;
   height: 1px;
   background: rgba(96, 82, 64, .55);
@@ -480,7 +521,7 @@ body:not(.in-mine) #pickaxe { display: none; }
 #quest-text {
   position: absolute;
   left: 14px;
-  top: 116px;
+  top: 181px;
   width: 176px;
   height: 20px;
   font-size: 15px;
@@ -494,7 +535,7 @@ body:not(.in-mine) #pickaxe { display: none; }
 #quest-reward {
   position: absolute;
   left: 178px;
-  top: 117px;
+  top: 182px;
   width: 80px;
   height: 18px;
   font-size: 12px;
@@ -506,7 +547,7 @@ body:not(.in-mine) #pickaxe { display: none; }
 #quest-hint {
   position: absolute;
   left: 14px;
-  top: 136px;
+  top: 201px;
   width: 244px;
   height: 15px;
   font-size: 12px;
@@ -519,7 +560,7 @@ body:not(.in-mine) #pickaxe { display: none; }
 .quest-bar {
   position: absolute;
   left: 14px;
-  top: 156px;
+  top: 220px;
   width: 244px;
   height: 7px;
   border-radius: 4px;
@@ -543,7 +584,7 @@ body:not(.in-mine) #pickaxe { display: none; }
 .buttons {
   position: absolute;
   left: 12px;
-  top: 186px;
+  top: 250px;
   width: 272px;
   height: 136px;
 }

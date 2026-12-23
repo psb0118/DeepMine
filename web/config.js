@@ -62,6 +62,13 @@
     Frost: [{ Id: "FrostStar", Text: "별빛석 2개 캐기", TextEn: "Mine 2 Star Stones", OreId: "StarStone", Count: 2, Reward: 30000 }],
   };
 
+  Config.MINE_AREAS = [
+    { Id: "Mine", Title: "일반 광산", TitleEn: "Main Mine", Required: 0, MinDepth: 0, MaxDepth: 3 },
+    { Id: "Deep", Title: "심층 광산", TitleEn: "Deep Mine", Required: 1, MinDepth: 4, MaxDepth: 6 },
+    { Id: "Lava", Title: "용암 광산", TitleEn: "Lava Mine", Required: 3, MinDepth: 7, MaxDepth: 8 },
+    { Id: "Frost", Title: "빙하 광산", TitleEn: "Frost Mine", Required: 5, MinDepth: 9, MaxDepth: 9 },
+  ];
+
   Config.ORES = [
     { Id: "Stone", NameEn: "Stone", Name: "돌", Value: 2, Health: 3, Chance: 62, Depth: 0, DiscoverReward: 10, Color: "#69707a", Material: "Slate" },
     { Id: "Copper", NameEn: "Copper", Name: "구리", Value: 8, Health: 5, Chance: 22, Depth: 0, DiscoverReward: 25, Color: "#be7044", Material: "Metal" },
@@ -145,6 +152,14 @@
     { Power: 3, Cost: 150 },
     { Power: 5, Cost: 400 },
     { Power: 8, Cost: 1000 },
+  ];
+
+  Config.PICKAXE_TIERS = [
+    { Power: 1, Name: "나무 곡괭이", NameEn: "Wooden Pickaxe" },
+    { Power: 2, Name: "돌 곡괭이", NameEn: "Stone Pickaxe" },
+    { Power: 3, Name: "철 곡괭이", NameEn: "Iron Pickaxe" },
+    { Power: 5, Name: "금 곡괭이", NameEn: "Golden Pickaxe" },
+    { Power: 8, Name: "다이아 곡괭이", NameEn: "Diamond Pickaxe" },
   ];
 
   Config.BAG_UPGRADES = [

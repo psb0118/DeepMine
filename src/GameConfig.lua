@@ -66,6 +66,14 @@ Config.MINE_GOALS = {
     Frost = {{Id = "FrostStar", Text = "별빛석 2개 캐기", TextEn = "Mine 2 Star Stones", OreId = "StarStone", Count = 2, Reward = 30000}},
 }
 
+-- HUD의 현재 위치·광물 안내에 쓰는 광산 목록. MinDepth~MaxDepth 광물이 나온다.
+Config.MINE_AREAS = {
+    {Id = "Mine",  Title = "일반 광산", TitleEn = "Main Mine",  Required = 0, MinDepth = 0, MaxDepth = 3},
+    {Id = "Deep",  Title = "심층 광산", TitleEn = "Deep Mine",  Required = 1, MinDepth = 4, MaxDepth = 6},
+    {Id = "Lava",  Title = "용암 광산", TitleEn = "Lava Mine",  Required = 3, MinDepth = 7, MaxDepth = 8},
+    {Id = "Frost", Title = "빙하 광산", TitleEn = "Frost Mine", Required = 5, MinDepth = 9, MaxDepth = 9},
+}
+
 Config.ORES = {
     {Id = "Stone",    Name = "돌",     NameEn = "Stone",     Value = 2,    Health = 3,  Chance = 62, Depth = 0, DiscoverReward = 10,   Color = Color3.fromRGB(105, 112, 122), Material = Enum.Material.Slate},
     {Id = "Copper",   Name = "구리",   NameEn = "Copper",    Value = 8,    Health = 5,  Chance = 22, Depth = 0, DiscoverReward = 25,   Color = Color3.fromRGB(190, 112, 68),  Material = Enum.Material.Metal},
@@ -178,6 +186,15 @@ Config.PICKAXE_UPGRADES = {
     {Power = 3, Cost = 150},
     {Power = 5, Cost = 400},
     {Power = 8, Cost = 1000},
+}
+
+-- HUD에 보여 주는 곡괭이 단계 이름. Power 오름차순이다.
+Config.PICKAXE_TIERS = {
+    {Power = 1, Name = "나무 곡괭이", NameEn = "Wooden Pickaxe"},
+    {Power = 2, Name = "돌 곡괭이", NameEn = "Stone Pickaxe"},
+    {Power = 3, Name = "철 곡괭이", NameEn = "Iron Pickaxe"},
+    {Power = 5, Name = "금 곡괭이", NameEn = "Golden Pickaxe"},
+    {Power = 8, Name = "다이아 곡괭이", NameEn = "Diamond Pickaxe"},
 }
 
 Config.BAG_UPGRADES = {

@@ -117,6 +117,10 @@ eq(L.noneQuest.hint, lit("이제 자유롭게 플레이하세요."), "no-quest h
   eq(init.bag, fmt(lit("가방 0 / %d"), [DEFAULTS.BagCapacity]), "initial bag label matches Client.lua");
   eq(init.power, fmt(lit("곡괭이 공격력 %d"), [DEFAULTS.PickaxePower]), "initial power label matches Client.lua");
   eq(init.rebirth, lit("환생 0회 · 광물 가치 +0%"), "initial rebirth label matches Client.lua");
+  eq(init.pickaxe, "나무 곡괭이 · 1/5단계", "initial pickaxe info matches Client.lua");
+  eq(init.area, "위치: 로비", "initial area label matches Client.lua");
+  eq(init.areaOres, "광산 입장 발판으로 이동하세요", "initial area ores hint matches Client.lua");
+  eq(init.nextArea, "", "initial next area is empty in lobby");
   eq(init.questText, Config.QUESTS[0].Text, "initial quest text comes from first quest");
   eq(init.questReward, fmt(lit("보상 %d 코인"), [Config.QUESTS[0].Reward]), "initial quest reward matches Client.lua");
   eq(init.questHint, Config.QUESTS[0].Hint, "initial quest hint comes from first quest");
@@ -138,12 +142,45 @@ luaRule(/setShownText\(powerLabel, \("곡괭이 공격력 %d"\):format\(math\.fl
 luaRule(/local mult = state\.Multiplier or \(1 \+ \(state\.Rebirths or 0\) \* Config\.REBIRTH_VALUE_BONUS\)/, "status multiplier fallback");
 luaRule(/local bonus = math\.floor\(\(mult - 1\) \* 100 \+ 0\.5\)/, "status value bonus rounding");
 luaRule(/setShownText\(rebirthLabel, \("환생 %d회 · 광물 가치 \+%d%%"\):format\(math\.floor\(state\.Rebirths or 0\), bonus\)\)/, "status rebirth line");
+luaRule(/setShownText\(pickaxeLabel, pickaxeInfoText\(state\.Power or 1\)\)/, "status pickaxe info line");
+luaRule(/local areaTexts = areaInfoTexts\(state\.Area or "Lobby", state\.Rebirths or 0\)/, "status area lookup");
+luaRule(/setShownText\(areaLabel, areaTexts\.area\)/, "status area line");
+luaRule(/setShownText\(areaOresLabel, areaTexts\.ores\)/, "status area ores line");
+luaRule(/setShownText\(nextAreaLabel, areaTexts\.nextArea\)/, "status next area line");
+for (const text of [" · Lv ", "단계", "위치: 로비", "Location: Lobby", "광산 입장 발판으로 이동하세요", "Use a mine gate pad to enter", "위치: ", "Location: ", "광물: ", "Ores: ", "최종 구역입니다", "Final area", "다음: %s (입장 가능)", "Next: %s (open)", "다음: %s (환생 %d회 필요)", "Next: %s (Rebirth %d required)"]) {
+  lit(text);
+}
+// 곡괭이 단계는 공격력 경계값마다 이름과 단계 표시를 직접 확인한다.
+for (const [power, ko, en] of [
+  [1, "나무 곡괭이 · 1/5단계", "Wooden Pickaxe · Lv 1/5"],
+  [2, "돌 곡괭이 · 2/5단계", "Stone Pickaxe · Lv 2/5"],
+  [3, "철 곡괭이 · 3/5단계", "Iron Pickaxe · Lv 3/5"],
+  [5, "금 곡괭이 · 4/5단계", "Golden Pickaxe · Lv 4/5"],
+  [8, "다이아 곡괭이 · 5/5단계", "Diamond Pickaxe · Lv 5/5"],
+  [2.9, "돌 곡괭이 · 2/5단계", "Stone Pickaxe · Lv 2/5"],
+  [0, "나무 곡괭이 · 1/5단계", "Wooden Pickaxe · Lv 1/5"],
+  [99, "다이아 곡괭이 · 5/5단계", "Diamond Pickaxe · Lv 5/5"],
+]) {
+  eq(Ui.pickaxeInfo({ Power: power }, "ko"), ko, "pickaxe info ko for power " + power);
+  eq(Ui.pickaxeInfo({ Power: power }, "en"), en, "pickaxe info en for power " + power);
+}
+// 광산별 위치·광물·다음 구역 문구를 직접 확인한다.
+for (const [state, lang, expected] of [
+  [{ Area: "Mine", Rebirths: 0 }, "ko", { pickaxe: "나무 곡괭이 · 1/5단계", area: "위치: 일반 광산", areaOres: "광물: 돌, 구리, 철, 금, 수정", nextArea: "다음: 심층 광산 (환생 1회 필요)" }],
+  [{ Area: "Deep", Rebirths: 1 }, "en", { pickaxe: "Wooden Pickaxe · Lv 1/5", area: "Location: Deep Mine", areaOres: "Ores: Obsidian, Ruby, Diamond", nextArea: "Next: Lava Mine (Rebirth 3 required)" }],
+  [{ Area: "Deep", Rebirths: 3 }, "ko", { pickaxe: "나무 곡괭이 · 1/5단계", area: "위치: 심층 광산", areaOres: "광물: 흑요석, 루비, 다이아", nextArea: "다음: 용암 광산 (입장 가능)" }],
+  [{ Area: "Lava", Rebirths: 3 }, "en", { pickaxe: "Wooden Pickaxe · Lv 1/5", area: "Location: Lava Mine", areaOres: "Ores: Magma, Prism", nextArea: "Next: Frost Mine (Rebirth 5 required)" }],
+  [{ Area: "Frost", Rebirths: 5 }, "ko", { pickaxe: "나무 곡괭이 · 1/5단계", area: "위치: 빙하 광산", areaOres: "광물: 사파이어, 별빛석", nextArea: "최종 구역입니다" }],
+]) {
+  const st = Ui.status(state, lang);
+  eq({ pickaxe: st.pickaxe, area: st.area, areaOres: st.areaOres, nextArea: st.nextArea }, expected, "area info " + state.Area + " " + lang);
+}
 {
   const states = [
-    { Coins: 0, Used: 0, Capacity: 30, Power: 1, Rebirths: 0, Multiplier: 1 },
-    { Coins: 1234567, Used: 12, Capacity: 50, Power: 2, Rebirths: 1, Multiplier: 1.25 },
-    { Coins: 999, Used: 199, Capacity: 200, Power: 8, Rebirths: 3, Multiplier: 1 + 3 * Config.REBIRTH_VALUE_BONUS + 4 * Config.SHOP_VALUE_PER_LEVEL },
-    { Coins: 500, Used: 3.9, Capacity: 30.9, Power: 2.9, Rebirths: 1 },
+    { Coins: 0, Used: 0, Capacity: 30, Power: 1, Rebirths: 0, Multiplier: 1, pickaxe: "나무 곡괭이 · 1/5단계" },
+    { Coins: 1234567, Used: 12, Capacity: 50, Power: 2, Rebirths: 1, Multiplier: 1.25, pickaxe: "돌 곡괭이 · 2/5단계" },
+    { Coins: 999, Used: 199, Capacity: 200, Power: 8, Rebirths: 3, Multiplier: 1 + 3 * Config.REBIRTH_VALUE_BONUS + 4 * Config.SHOP_VALUE_PER_LEVEL, pickaxe: "다이아 곡괭이 · 5/5단계" },
+    { Coins: 500, Used: 3.9, Capacity: 30.9, Power: 2.9, Rebirths: 1, pickaxe: "돌 곡괭이 · 2/5단계" },
   ];
   for (const s of states) {
     const mult = luaOr(s.Multiplier, 1 + luaOr(s.Rebirths, 0) * Config.REBIRTH_VALUE_BONUS);
@@ -153,6 +190,8 @@ luaRule(/setShownText\(rebirthLabel, \("환생 %d회 · 광물 가치 \+%d%%"\):
       bag: fmt(lit("가방 %d / %d"), [Math.floor(luaOr(s.Used, 0)), Math.floor(luaOr(s.Capacity, 0))]),
       power: fmt(lit("곡괭이 공격력 %d"), [Math.floor(luaOr(s.Power, 1))]),
       rebirth: fmt(lit("환생 %d회 · 광물 가치 +%d%%"), [Math.floor(luaOr(s.Rebirths, 0)), bonus]),
+      pickaxe: s.pickaxe,
+      area: "위치: 로비", areaOres: "광산 입장 발판으로 이동하세요", nextArea: "",
     };
     eq(Ui.status(s), expected, "status values match Client.lua for " + JSON.stringify(s));
   }
@@ -509,6 +548,10 @@ for (const call of ["HudText.initialHud(", "HudText.status(", "HudText.quest(", 
   eq(init.bag, "Bag 0 / " + DEFAULTS.BagCapacity, "English initial bag");
   eq(init.power, "Pickaxe power 1", "English initial power");
   eq(init.rebirth, "Rebirth 0 · Ore value +0%", "English initial rebirth");
+  eq(init.pickaxe, "Wooden Pickaxe · Lv 1/5", "English initial pickaxe info");
+  eq(init.area, "Location: Lobby", "English initial area label");
+  eq(init.areaOres, "Use a mine gate pad to enter", "English initial area ores hint");
+  eq(init.nextArea, "", "English initial next area is empty in lobby");
   eq(init.questText, Config.QUESTS[0].TextEn, "English initial quest text");
   eq(init.questReward, "+" + Config.QUESTS[0].Reward + " coins", "English initial quest reward");
   eq(init.questHint, Config.QUESTS[0].HintEn, "English initial quest hint");
@@ -526,6 +569,8 @@ for (const call of ["HudText.initialHud(", "HudText.status(", "HudText.quest(", 
   const s = { Coins: 1234, Used: 2, Capacity: 30, Power: 3, Rebirths: 1, Multiplier: 1.25 };
   eq(Ui.status(s, "en"), {
     coins: "Coins 1,234", bag: "Bag 2 / 30", power: "Pickaxe power 3", rebirth: "Rebirth 1 · Ore value +25%",
+    pickaxe: "Iron Pickaxe · Lv 3/5",
+    area: "Location: Lobby", areaOres: "Use a mine gate pad to enter", nextArea: "",
   }, "English status values match Client.lua");
   const q = { Step: 2, Total: Config.QUESTS.length, Text: "Mine 3 ores", Hint: "Hint", Progress: 2, Count: 4, Reward: 1234 };
   eq(Ui.quest(q, "en"), {

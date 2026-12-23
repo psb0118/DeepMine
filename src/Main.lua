@@ -15,6 +15,7 @@ local mineAreas = {} -- 환생 횟수로 열리는 광산들: {Def = ..., Folder
 local areaByFolder = {}
 local oreBlocks = {} -- 폴더별로 살아 있는 광물 블록만 모아 둔다 (자동 채굴 탐색용)
 local lastMine = {}
+local shownArea = {} -- HUD에 마지막으로 보낸 현재 위치 Id
 local sessionStart = {} -- 접속한 시각. 첫 환생 로그에 사용한다.
 local funnelLogged = {} -- 접속 중 이미 기록한 초반 진행 단계
 local progressionCheckpoint = {} -- 플레이 시간 통계를 마지막으로 반영한 os.clock()
@@ -72,6 +73,7 @@ end
 -- 플레이어가 나갈 때 지우는 접속 중 전용 값
 local function clearPlayerRuntime(player)
     lastMine[player] = nil
+    shownArea[player] = nil
     sessionStart[player] = nil
     funnelLogged[player] = nil
     progressionCheckpoint[player] = nil
@@ -375,11 +377,25 @@ local function stationFlags(player)
     return {Sell = used.Sell == true, Pickaxe = used.Pickaxe == true, Bag = used.Bag == true}
 end
 
+-- HUD에 보여 줄 현재 위치. 로비는 "Lobby", 광산은 Config.MINE_AREAS의 Id다.
+-- 진행도 기록은 일반 광산을 "Main"으로 쓰므로 HUD Id인 "Mine"으로 바꾼다.
+local function currentAreaId(player)
+    local char = player.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    if not (hrp and mineIdAtPosition) then return "Lobby" end
+    local id = mineIdAtPosition(hrp.Position)
+    if id == "Main" then return "Mine" end
+    return id or "Lobby"
+end
+
 local function sendState(player)
     local d = DataService.Get(player)
     if not d then return end
+    local area = currentAreaId(player)
+    shownArea[player] = area
     refreshDailyGoals(d)
     Remotes.StateUpdate:FireClient(player, {
+        Area = area,
         Coins = d.Coins,
         Power = d.PickaxePower,
         Capacity = d.BagCapacity,
@@ -419,6 +435,14 @@ local function sendState(player)
             if rebirths.Name ~= rebirthName then rebirths.Name = rebirthName end
             rebirths.Value = d.Rebirths
         end
+    end
+end
+
+-- 광산 경계를 걸어서 넘거나 캐릭터가 다시 태어나면 위치가 바뀐다.
+-- 1초 점검에서 바뀐 경우에만 상태를 보내, 입장 발판을 쓰지 않은 이동도 HUD에 반영한다.
+local function refreshShownArea(player)
+    if DataService.Get(player) and shownArea[player] ~= currentAreaId(player) then
+        sendState(player)
     end
 end
 
@@ -1188,9 +1212,9 @@ local function enterMineArea(player, area)
         d.VisitedMines[area.Id] = true
         d.Coins += reward
         message = message .. tr(d, "\n첫 방문 보상! +%d 코인", "\nFirst visit reward! +%d coins", reward)
-        sendState(player)
     end
     notify(player, message)
+    sendState(player)
 end
 
 local function makeGateStation(lobby, area)
@@ -1446,9 +1470,10 @@ local function createWorld()
         exitPrompt.RequiresLineOfSight = false
         exitPrompt.Parent = exitPad
         exitPrompt.Triggered:Connect(function(player)
-            teleportTo(player, LOBBY_SPAWN_POS)
+            if not teleportTo(player, LOBBY_SPAWN_POS) then return end
             local exitData = DataService.Get(player)
             notify(player, tr(exitData, "로비로 돌아왔습니다.", "Back in the lobby."))
+            sendState(player)
         end)
         for row = 0, area.OreRows - 1 do
             local tier = area.TierBase + math.floor(row / area.TierRowDiv)
@@ -1499,6 +1524,7 @@ local function onPlayer(player)
                 task.wait(1)
                 if player.Parent and DataService.Get(player) then
                     checkpointMineTime(player)
+                    refreshShownArea(player)
                 end
             end
         end)

@@ -440,4 +440,17 @@ function ore0(game) {
   eq(messages.length, 0, "setLanguage itself shows no toast");
 }
 
+// --- HUD area state ------------------------------------------------
+{
+  const { game, data } = newGame();
+  eq(game.getState().Area, "Lobby", "state area is lobby before entering a mine");
+  check(game.enterMine("Mine"), "enter main mine for area state");
+  eq(game.getState().Area, "Mine", "state area is main mine");
+  game.exitMine();
+  eq(game.getState().Area, "Lobby", "state area returns to lobby after exit");
+  data.Rebirths = 3;
+  check(game.enterMine("Lava"), "enter lava mine for area state");
+  eq(game.getState().Area, "Lava", "state area is lava mine");
+}
+
 console.log("WEB TESTS PASSED: " + passed);

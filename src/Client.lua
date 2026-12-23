@@ -42,6 +42,69 @@ local function defText(def, field)
     return def[field]
 end
 
+-- 현재 공격력에 맞는 곡괭이 이름과 단계(1부터 시작)를 찾는다.
+local function pickaxeTierInfo(power)
+    local powerValue = tonumber(power) or DEFAULTS.PickaxePower
+    local tiers = Config.PICKAXE_TIERS
+    local index = 1
+    for i, tier in ipairs(tiers) do
+        if powerValue >= tier.Power then index = i end
+    end
+    return tiers[index], index, #tiers
+end
+
+-- 바로 위 공격력 줄이 이미 "곡괭이"를 말하므로 이름과 단계만 적는다.
+local function pickaxeInfoText(power)
+    local tier, index, total = pickaxeTierInfo(power)
+    local name = defText(tier, "Name")
+    if language == "en" then
+        return name .. " · Lv " .. index .. "/" .. total
+    end
+    return name .. " · " .. index .. "/" .. total .. "단계"
+end
+
+-- 현재 위치, 캘 수 있는 광물, 다음 구역 조건을 문구로 만든다.
+local function areaInfoTexts(areaId, rebirths)
+    local areaIndex
+    local area
+    for i, entry in ipairs(Config.MINE_AREAS) do
+        if entry.Id == areaId then
+            area = entry
+            areaIndex = i
+            break
+        end
+    end
+    if not area then
+        -- 로비에서는 광물 대신 입장 안내만 보여 주고 다음 구역 줄은 비운다.
+        return {
+            area = pick("위치: 로비", "Location: Lobby"),
+            ores = pick("광산 입장 발판으로 이동하세요", "Use a mine gate pad to enter"),
+            nextArea = "",
+        }
+    end
+    local names = {}
+    for _, ore in ipairs(Config.ORES) do
+        if ore.Depth >= area.MinDepth and ore.Depth <= area.MaxDepth then
+            names[#names + 1] = defText(ore, "Name")
+        end
+    end
+    local areaName = pick("위치: ", "Location: ") .. defText(area, "Title")
+    local oreText = pick("광물: ", "Ores: ") .. table.concat(names, ", ")
+    local nextArea = Config.MINE_AREAS[areaIndex + 1]
+    local nextText
+    if not nextArea then
+        nextText = pick("최종 구역입니다", "Final area")
+    else
+        local nextName = defText(nextArea, "Title")
+        if (tonumber(rebirths) or 0) >= nextArea.Required then
+            nextText = pick("다음: %s (입장 가능)", "Next: %s (open)"):format(nextName)
+        else
+            nextText = pick("다음: %s (환생 %d회 필요)", "Next: %s (Rebirth %d required)"):format(nextName, nextArea.Required)
+        end
+    end
+    return {area = areaName, ores = oreText, nextArea = nextText}
+end
+
 local gui = Instance.new("ScreenGui")
 gui.Name = "DeepMineHUD"
 gui.Enabled = languageReady
@@ -282,7 +345,7 @@ end
 local panel = Instance.new("Frame")
 panel.Name = "Status"
 panel.Position = UDim2.fromOffset(12, 8)
-panel.Size = UDim2.fromOffset(272, 172)
+panel.Size = UDim2.fromOffset(272, 236)
 panel.BackgroundColor3 = PANEL_BG
 panel.BackgroundTransparency = 0.1
 panel.Parent = hudRoot
@@ -296,23 +359,28 @@ local coinsLabel = label(panel, "Coins", "코인 " .. formatNumber(DEFAULTS.Coin
 local bagLabel = label(panel, "Bag", ("가방 0 / %d"):format(DEFAULTS.BagCapacity), UDim2.fromOffset(14, 52), UDim2.fromOffset(244, 18), 15, TEXT_COLOR)
 local powerLabel = label(panel, "Power", ("곡괭이 공격력 %d"):format(DEFAULTS.PickaxePower), UDim2.fromOffset(14, 70), UDim2.fromOffset(244, 18), 15, TEXT_COLOR)
 local rebirthLabel = label(panel, "Rebirth", "환생 0회 · 광물 가치 +0%", UDim2.fromOffset(14, 88), UDim2.fromOffset(244, 18), 14, VIOLET)
+local pickaxeLabel = label(panel, "PickaxeInfo", pickaxeInfoText(DEFAULTS.PickaxePower), UDim2.fromOffset(14, 107), UDim2.fromOffset(244, 15), 12, GOLD, Enum.Font.SourceSans)
+local initialArea = areaInfoTexts("Lobby", 0)
+local areaLabel = label(panel, "Area", initialArea.area, UDim2.fromOffset(14, 125), UDim2.fromOffset(244, 15), 12, Color3.fromRGB(190, 208, 226), Enum.Font.SourceSansBold)
+local areaOresLabel = label(panel, "AreaOres", initialArea.ores, UDim2.fromOffset(14, 141), UDim2.fromOffset(244, 14), 11, MUTED)
+local nextAreaLabel = label(panel, "NextArea", initialArea.nextArea, UDim2.fromOffset(14, 156), UDim2.fromOffset(244, 14), 11, Color3.fromRGB(190, 208, 226))
 
 local divider = Instance.new("Frame")
 divider.Name = "Divider"
-divider.Position = UDim2.fromOffset(14, 111)
+divider.Position = UDim2.fromOffset(14, 176)
 divider.Size = UDim2.fromOffset(244, 1)
 divider.BackgroundColor3 = DIVIDER_COLOR
 divider.BackgroundTransparency = 0.45
 divider.BorderSizePixel = 0
 divider.Parent = panel
 
-local questTextLabel = label(panel, "QuestText", FIRST_QUEST.Text, UDim2.fromOffset(14, 116), UDim2.fromOffset(176, 20), 15, TEXT_COLOR, Enum.Font.SourceSansBold)
-local questRewardLabel = label(panel, "QuestReward", ("보상 %d 코인"):format(FIRST_QUEST.Reward), UDim2.fromOffset(178, 117), UDim2.fromOffset(80, 18), 12, GOLD, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
-local questHintLabel = label(panel, "QuestHint", FIRST_QUEST.Hint, UDim2.fromOffset(14, 136), UDim2.fromOffset(244, 15), 12, MUTED, Enum.Font.SourceSans)
+local questTextLabel = label(panel, "QuestText", FIRST_QUEST.Text, UDim2.fromOffset(14, 181), UDim2.fromOffset(176, 20), 15, TEXT_COLOR, Enum.Font.SourceSansBold)
+local questRewardLabel = label(panel, "QuestReward", ("보상 %d 코인"):format(FIRST_QUEST.Reward), UDim2.fromOffset(178, 182), UDim2.fromOffset(80, 18), 12, GOLD, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
+local questHintLabel = label(panel, "QuestHint", FIRST_QUEST.Hint, UDim2.fromOffset(14, 201), UDim2.fromOffset(244, 15), 12, MUTED, Enum.Font.SourceSans)
 
 local barBg = Instance.new("Frame")
 barBg.Name = "BarBg"
-barBg.Position = UDim2.fromOffset(14, 156)
+barBg.Position = UDim2.fromOffset(14, 220)
 barBg.Size = UDim2.fromOffset(244, 7)
 barBg.BackgroundColor3 = Color3.fromRGB(54, 48, 42)
 barBg.BorderSizePixel = 0
@@ -347,7 +415,7 @@ end
 local buttons = Instance.new("Frame")
 buttons.Name = "Buttons"
 buttons.BackgroundTransparency = 1
-buttons.Position = UDim2.fromOffset(12, 186)
+buttons.Position = UDim2.fromOffset(12, 250)
 buttons.Size = UDim2.fromOffset(272, 136)
 buttons.Parent = hudRoot
 
@@ -1395,6 +1463,11 @@ local function updateStatus(state)
         setShownText(bagLabel, ("가방 %d / %d"):format(math.floor(state.Used or 0), math.floor(state.Capacity or 0)))
         setShownText(powerLabel, ("곡괭이 공격력 %d"):format(math.floor(state.Power or 1)))
     end
+    setShownText(pickaxeLabel, pickaxeInfoText(state.Power or 1))
+    local areaTexts = areaInfoTexts(state.Area or "Lobby", state.Rebirths or 0)
+    setShownText(areaLabel, areaTexts.area)
+    setShownText(areaOresLabel, areaTexts.ores)
+    setShownText(nextAreaLabel, areaTexts.nextArea)
     local mult = state.Multiplier or (1 + (state.Rebirths or 0) * Config.REBIRTH_VALUE_BONUS)
     local bonus = math.floor((mult - 1) * 100 + 0.5)
     if language == "en" then

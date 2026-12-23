@@ -151,6 +151,10 @@
         bag: pickLang(lang, "가방 0 / ", "Bag 0 / ") + DEFAULTS.BagCapacity,
         power: status.power,
         rebirth: status.rebirth,
+        pickaxe: status.pickaxe,
+        area: status.area,
+        areaOres: status.areaOres,
+        nextArea: status.nextArea,
         questText: entryText(firstQuest, "Text", lang),
         questReward: pickLang(lang, "보상 ", "+") + firstQuest.Reward + pickLang(lang, " 코인", " coins"),
         questHint: entryText(firstQuest, "Hint", lang),
@@ -167,15 +171,70 @@
         },
       };
     },
+    pickaxeInfo: function (state, lang) {
+      state = state || {};
+      const tiers = Config.PICKAXE_TIERS;
+      const power = luaOr(state.Power, DEFAULTS.PickaxePower);
+      let index = 0;
+      for (let i = 0; i < tiers.length; i++) if (power >= tiers[i].Power) index = i;
+      const name = entryText(tiers[index], "Name", lang);
+      if (langCode(lang) === "en") return name + " · Lv " + (index + 1) + "/" + tiers.length;
+      return name + " · " + (index + 1) + "/" + tiers.length + "단계";
+    },
+    areaInfo: function (state, lang) {
+      state = state || {};
+      const areaId = state.Area || "Lobby";
+      let area = null;
+      let areaIndex = -1;
+      for (let i = 0; i < Config.MINE_AREAS.length; i++) {
+        if (Config.MINE_AREAS[i].Id === areaId) { area = Config.MINE_AREAS[i]; areaIndex = i; break; }
+      }
+      if (!area) {
+        // 로비에서는 광물 대신 입장 안내만 보여 주고 다음 구역 줄은 비운다.
+        return {
+          area: pickLang(lang, "위치: 로비", "Location: Lobby"),
+          ores: pickLang(lang, "광산 입장 발판으로 이동하세요", "Use a mine gate pad to enter"),
+          nextArea: "",
+        };
+      }
+      const names = [];
+      for (const ore of Config.ORES) {
+        if (ore.Depth >= area.MinDepth && ore.Depth <= area.MaxDepth) names.push(entryText(ore, "Name", lang));
+      }
+      const title = entryText(area, "Title", lang);
+      const nextArea = Config.MINE_AREAS[areaIndex + 1];
+      let nextText;
+      if (!nextArea) {
+        nextText = pickLang(lang, "최종 구역입니다", "Final area");
+      } else {
+        const nextName = entryText(nextArea, "Title", lang);
+        const rebirths = luaOr(state.Rebirths, 0);
+        if (rebirths >= nextArea.Required) {
+          nextText = langCode(lang) === "en" ? "Next: " + nextName + " (open)" : "다음: " + nextName + " (입장 가능)";
+        } else {
+          nextText = langCode(lang) === "en" ? "Next: " + nextName + " (Rebirth " + nextArea.Required + " required)" : "다음: " + nextName + " (환생 " + nextArea.Required + "회 필요)";
+        }
+      }
+      return {
+        area: pickLang(lang, "위치: ", "Location: ") + title,
+        ores: pickLang(lang, "광물: ", "Ores: ") + names.join(", "),
+        nextArea: nextText,
+      };
+    },
     status: function (state, lang) {
       state = state || {};
       const mult = luaOr(state.Multiplier, 1 + luaOr(state.Rebirths, 0) * Config.REBIRTH_VALUE_BONUS);
       const bonus = Math.floor((mult - 1) * 100 + 0.5);
+      const area = HudText.areaInfo(state, lang);
       return {
         coins: pickLang(lang, "코인 ", "Coins ") + formatNumber(luaOr(state.Coins, 0)),
         bag: pickLang(lang, "가방 ", "Bag ") + Math.floor(luaOr(state.Used, 0)) + " / " + Math.floor(luaOr(state.Capacity, 0)),
         power: pickLang(lang, "곡괭이 공격력 ", "Pickaxe power ") + Math.floor(luaOr(state.Power, 1)),
         rebirth: pickLang(lang, "환생 ", "Rebirth ") + Math.floor(luaOr(state.Rebirths, 0)) + pickLang(lang, "회 · 광물 가치 +", " · Ore value +") + bonus + "%",
+        pickaxe: HudText.pickaxeInfo(state, lang),
+        area: area.area,
+        areaOres: area.ores,
+        nextArea: area.nextArea,
       };
     },
     quest: function (quest, lang) {
@@ -480,6 +539,10 @@
         <div id="bag-label" class="stat-line">${init.bag}</div>
         <div id="power-label" class="stat-line">${init.power}</div>
         <div id="rebirth-label" class="rebirth-line">${init.rebirth}</div>
+        <div id="pickaxe-label" class="info-line">${init.pickaxe}</div>
+        <div id="area-label" class="area-line">${init.area}</div>
+        <div id="area-ores-label" class="small-info-line">${init.areaOres}</div>
+        <div id="next-area-label" class="small-info-line">${init.nextArea}</div>
         <div class="divider"></div>
         <div class="quest-row">
           <span id="quest-text" class="quest-text">${init.questText}</span>
@@ -587,6 +650,10 @@
     el.bagLabel = $("#bag-label", hud);
     el.powerLabel = $("#power-label", hud);
     el.rebirthLabel = $("#rebirth-label", hud);
+    el.pickaxeLabel = $("#pickaxe-label", hud);
+    el.areaLabel = $("#area-label", hud);
+    el.areaOresLabel = $("#area-ores-label", hud);
+    el.nextAreaLabel = $("#next-area-label", hud);
     el.questText = $("#quest-text", hud);
     el.questReward = $("#quest-reward", hud);
     el.questHint = $("#quest-hint", hud);
@@ -840,6 +907,10 @@
     el.bagLabel.textContent = st.bag;
     el.powerLabel.textContent = st.power;
     el.rebirthLabel.textContent = st.rebirth;
+    el.pickaxeLabel.textContent = st.pickaxe;
+    el.areaLabel.textContent = st.area;
+    el.areaOresLabel.textContent = st.areaOres;
+    el.nextAreaLabel.textContent = st.nextArea;
     const q = HudText.quest(state.Quest, lang);
     el.questStep.textContent = q.step;
     el.questText.textContent = q.text;

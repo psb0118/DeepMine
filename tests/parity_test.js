@@ -395,8 +395,8 @@ check(dataServiceLua.includes("ExpiresAt = 0"), "graceful lock release expires o
 const NON_WEB_CONFIG = new Set(["DATASTORE_NAME", "AUTOSAVE_SECONDS", "DEVELOPER_PRODUCTS"]);
 const TABLE_KEYS = [
   "ORES", "TUTORIAL_STEPS", "QUESTS", "REPEAT_QUESTS", "REBIRTH_SHOP", "ACHIEVEMENTS",
-  "DAILY_GOALS", "PICKAXE_UPGRADES", "BAG_UPGRADES", "MINE_FIRST_VISIT_REWARDS",
-  "MINE_TREASURES", "MINE_GOAL_AREAS", "MINE_GOALS",
+  "DAILY_GOALS", "PICKAXE_UPGRADES", "PICKAXE_TIERS", "BAG_UPGRADES", "MINE_FIRST_VISIT_REWARDS",
+  "MINE_TREASURES", "MINE_GOAL_AREAS", "MINE_GOALS", "MINE_AREAS",
 ];
 const CONFIG_FUNCTIONS = [
   "defaultRebirthShop", "defaultStats", "oreById", "stackValue", "maxPickaxePower",
@@ -624,7 +624,19 @@ for (const area of areaDefs) {
   eq(goalArea.Title, area.Title, area.Id + " goal area title matches AREA_DEFS");
   eq(goalArea.TitleEn, area.TitleEn, area.Id + " goal area English title matches AREA_DEFS");
   eq(goalArea.Required, area.Required, area.Id + " goal area required matches AREA_DEFS");
+  const hudArea = Config.MINE_AREAS.find((a) => a.Id === area.Id);
+  check(!!hudArea, "HUD mine area " + area.Id);
+  eq(hudArea.Title, area.Title, area.Id + " HUD title matches AREA_DEFS");
+  eq(hudArea.TitleEn, area.TitleEn, area.Id + " HUD English title matches AREA_DEFS");
+  eq(hudArea.Required, area.Required, area.Id + " HUD required matches AREA_DEFS");
+  eq(hudArea.MinDepth, area.MinDepth, area.Id + " HUD min depth matches AREA_DEFS");
+  let hudMaxDepth = 0;
+  for (let row = 0; row < mine.Rows; row++) hudMaxDepth = Math.max(hudMaxDepth, mine.TierForRow(row));
+  eq(hudArea.MaxDepth, hudMaxDepth, area.Id + " HUD max depth matches ore tiers");
 }
+eq(Config.MINE_AREAS.length, 4, "HUD mine areas cover the four mines");
+eq(Config.PICKAXE_TIERS.map((t) => t.Power), [Config.defaultData().PickaxePower].concat(Config.PICKAXE_UPGRADES.map((u) => u.Power)), "HUD pickaxe tier powers follow upgrades");
+check(Config.PICKAXE_TIERS.every((t) => t.Name && t.NameEn), "HUD pickaxe tiers have Korean and English names");
 const normalMineRule = luaRule(mainLua, /for row = 0, (\d+) do\s*\n\s*local tier = math\.floor\(row \/ (\d+)\)/, "normal mine row loop");
 const normalColsRule = luaRule(mainLua, /for col = (-?\d+), (-?\d+) do\s*\n\s*local ore = chooseOre\(0, tier\)/, "normal mine column loop");
 luaRule(mainLua, /local ore = chooseOre\(0, tier\)/, "normal mine chooseOre(0, tier)");
@@ -639,6 +651,15 @@ luaRule(mainLua, /local ore = chooseOre\(0, tier\)/, "normal mine chooseOre(0, t
   for (let row = 0; row < mine.Rows; row++) {
     eq(mine.TierForRow(row), Math.floor(row / Number(normalMineRule[2])), "Mine tier for row " + row + " matches Main.lua");
   }
+  const mainArea = Config.MINE_AREAS[0];
+  eq(mainArea.Id, "Mine", "HUD first area is main mine");
+  eq(mainArea.Title, mine.Title, "HUD main mine title matches MINES");
+  eq(mainArea.TitleEn, mine.TitleEn, "HUD main mine English title matches MINES");
+  eq(mainArea.Required, mine.Required, "HUD main mine required matches MINES");
+  eq(mainArea.MinDepth, mine.MinDepth, "HUD main mine min depth matches MINES");
+  let mainMaxDepth = 0;
+  for (let row = 0; row < mine.Rows; row++) mainMaxDepth = Math.max(mainMaxDepth, mine.TierForRow(row));
+  eq(mainArea.MaxDepth, mainMaxDepth, "HUD main mine max depth matches ore tiers");
 }
 luaRule(mainLua, /task\.wait\(Config\.ORE_RESPAWN_SECONDS\)/, "ore respawn uses Config.ORE_RESPAWN_SECONDS");
 

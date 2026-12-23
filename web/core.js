@@ -290,6 +290,7 @@
     function getState() {
       refreshDailyGoals();
       return {
+        Area: runtime.inMine || "Lobby",
         Coins: data.Coins,
         Power: data.PickaxePower,
         Capacity: data.BagCapacity,
