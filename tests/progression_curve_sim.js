@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Approximate free-player progression through the first six rebirths.
+// Approximate free-player progression through the first ten rebirths.
 // This is a deterministic economy simulation, not a substitute for Roblox Studio playtests.
 // It includes mine entry/exit, pickaxe and bag purchases, selling, mining cooldowns,
 // ore respawns, first-visit rewards, and the actual mine unlock requirements.
@@ -252,10 +252,11 @@ function summarize(values) {
 }
 
 function main() {
+  const TARGET_REBIRTHS = 10;
   const runs = [];
-  for (let seed = 1; seed <= RUNS; seed++) runs.push(simulate(seed, 6));
+  for (let seed = 1; seed <= RUNS; seed++) runs.push(simulate(seed, TARGET_REBIRTHS));
   const successes = runs.filter((r) => r.ok).length;
-  const recordsByRebirth = [1, 2, 3, 4, 5, 6].map((rebirth) =>
+  const recordsByRebirth = Array.from({ length: TARGET_REBIRTHS }, (_, i) => i + 1).map((rebirth) =>
     runs.map((r) => r.rebirths.find((entry) => entry.rebirth === rebirth)).filter(Boolean)
   );
   const frostEntryAndDiscovery = Config.MINE_FIRST_VISIT_REWARDS.Frost +
@@ -263,13 +264,13 @@ function main() {
   const sixthRebirthPreparationCost = Config.rebirthCost(5) +
     Config.PICKAXE_UPGRADES.reduce((sum, upgrade) => sum + upgrade.Cost, 0);
   const checks = [
-    ["all seeded runs reach the sixth rebirth", successes === RUNS],
+    ["all seeded runs reach rebirth " + TARGET_REBIRTHS, successes === RUNS],
     ["Frost entry plus first two ore discoveries cannot skip mining and selling for rebirth 6", frostEntryAndDiscovery < sixthRebirthPreparationCost],
-    ["seed 1 is deterministic", JSON.stringify(simulate(1, 6)) === JSON.stringify(runs[0])],
-    ["rebirth timestamps increase", runs.every((r) => r.rebirths.length === 6 && r.rebirths.every((entry, i, all) => i === 0 || all[i - 1].at < entry.at))],
+    ["seed 1 is deterministic", JSON.stringify(simulate(1, TARGET_REBIRTHS)) === JSON.stringify(runs[0])],
+    ["rebirth timestamps increase", runs.every((r) => r.rebirths.length === TARGET_REBIRTHS && r.rebirths.every((entry, i, all) => i === 0 || all[i - 1].at < entry.at))],
   ];
 
-  console.log("Deep Mine progression simulation through six rebirths (free-player, no optional treasure chests)");
+  console.log("Deep Mine progression simulation through " + TARGET_REBIRTHS + " rebirths (free-player, no optional treasure chests)");
   console.log("Movement values are rough estimates; actual Roblox Studio timing is still required.");
   console.log("Successful runs: " + successes + " / " + RUNS);
   console.log("Frost entry + first discoveries: " + frostEntryAndDiscovery + " / rebirth 6 preparation cost: " + sixthRebirthPreparationCost);
