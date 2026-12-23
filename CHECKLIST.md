@@ -1,6 +1,6 @@
 # Studio·실기기 확인 목록
 
-자동 테스트 2322개(로직), 웹 미리보기 테스트 327개, Lua·웹 비교 테스트 618개, HUD 문구·표시 값 비교 테스트 843개, 3D 월드 테스트 789개, 저장 코드 테스트 65개, 출시 자료 테스트 43개, 첫 환생 시뮬레이션 점검 7개, 성장 시뮬레이션 점검 6개는 서버·클라이언트 로직과 웹 규칙만 확인한다. 아래 항목은 아직 실제 화면과 기기에서 확인하지 않았다. Studio와 휴대폰에서 직접 확인하고, 결과는 `QA_RECORD.md`에 기록한다.
+자동 테스트 2334개(로직), 웹 미리보기 테스트 327개, Lua·웹 비교 테스트 618개, HUD 문구·표시 값 비교 테스트 843개, 3D 월드 테스트 789개, 저장 코드 테스트 65개, 출시 자료 테스트 43개, 첫 환생 시뮬레이션 점검 7개, 성장 시뮬레이션 점검 6개는 서버·클라이언트 로직과 웹 규칙만 확인한다. 아래 항목은 아직 실제 화면과 기기에서 확인하지 않았다. Studio와 휴대폰에서 직접 확인하고, 결과는 `QA_RECORD.md`에 기록한다.
 
 ## 이번 변경 확인 순서
 
@@ -129,18 +129,18 @@ print("VisitedMines", d.VisitedMines)
 - [ ] 설정을 바꾼 직후에 다른 상태 갱신(판매, 강화 등)이 일어나도 선택한 설정이 바뀌지 않는다.
 - [ ] 설정을 바꾼 저장 데이터를 불러온 예전 저장 계정에서도 화면과 저장 값이 서로 같다.
 
-## 8-1. English mode Studio check
+## 8-1. English 모드 Studio 확인
 
-- [ ] Use an account saved with `Language = en`. Start the place in Studio Play and watch from the first frame.
-- [ ] Before the first state sync: no Korean HUD text is visible.
-- [ ] Before the first state sync: no Korean world sign is visible. Check `판매소`, `곡괭이 강화`, `가방 강화`, `환생`, and the lobby subtitle.
-- [ ] Before the first state sync: no Korean prompt is visible. Check the lobby pads and a nearby ore prompt. A short moment with no HUD or labels is expected.
-- [ ] After sync: the HUD is English. Check `Coins`, `Bag`, `Pickaxe power`, `Rebirth`, the tutorial, quest text, and quick buttons.
-- [ ] After sync: lobby signs are English. Check `Mine, sell, and rebirth!`, `Sales Pad`, `Pickaxe Upgrade`, `Bag Upgrade`, and `Rebirth`.
-- [ ] After sync: prompts are English. Check `Mine` with the English ore name, `Sell ores` / `Sales Pad`, `Enter` / `Deep Mine`, and `Exit` / `Lobby`.
-- [ ] Confirm the prompts work after they appear: mining, selling, and entering a mine.
+- [ ] `Language = en`으로 저장된 계정을 준비한다. Studio에서 Play를 시작하고 첫 프레임부터 화면을 본다.
+- [ ] 첫 상태 동기화 전에는 한국어 HUD 글자가 보이지 않는다.
+- [ ] 첫 상태 동기화 전에는 한국어 월드 간판이 보이지 않는다. `판매소`, `곡괭이 강화`, `가방 강화`, `환생`, 로비 안내 문구를 확인한다.
+- [ ] 첫 상태 동기화 전에는 한국어 상호작용 프롬프트가 보이지 않는다. 로비 발판과 가까운 광물 프롬프트를 확인한다. HUD나 문구가 잠깐 비어 있는 것은 정상이다.
+- [ ] 동기화 후 HUD가 영어로 표시된다. `Coins`, `Bag`, `Pickaxe power`, `Rebirth`, 튜토리얼, 목표 문구, 퀵 버튼을 확인한다.
+- [ ] 동기화 후 로비 간판이 영어로 표시된다. `Mine, sell, and rebirth!`, `Sales Pad`, `Pickaxe Upgrade`, `Bag Upgrade`, `Rebirth`를 확인한다.
+- [ ] 동기화 후 프롬프트가 영어로 표시된다. 영어 광물 이름이 붙은 `Mine`, `Sell ores` / `Sales Pad`, `Enter` / `Deep Mine`, `Exit` / `Lobby`를 확인한다.
+- [ ] 프롬프트가 나타난 뒤 실제로 동작하는지 확인한다. 채굴, 판매, 광산 입장을 해 본다.
 
-The button text `Language: English → 한국어` is correct. It names the language you switch to.
+버튼 문구 `Language: English → 한국어`는 바꿀 대상 언어를 알려 주는 올바른 표시다.
 
 ## 9. 화면 크기
 
