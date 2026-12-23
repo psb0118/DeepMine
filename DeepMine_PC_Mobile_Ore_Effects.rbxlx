@@ -750,12 +750,19 @@ end
 local function confirmLock(player)
     local token = lockTokens[player]
     if not token or not lockStore then return false, false end
-    local now = os.time()
-    local held = false
+    local current
     local ok = retry("세션 잠금 확인 " .. player.Name, function()
-        local current = lockStore:GetAsync(lockKey(player))
-        held = type(current) == "table" and current.Token == token and (tonumber(current.ExpiresAt) or 0) &gt; now
+        -- GetAsync는 짧은 로컬 캐시를 반환할 수 있으므로 UpdateAsync로 최신 값을 조건부 확인한다.
+        current = lockStore:UpdateAsync(lockKey(player), function(old)
+            if type(old) == "table" and old.Token == token
+                and (tonumber(old.ExpiresAt) or 0) &gt; os.time() then
+                return old
+            end
+            return nil
+        end)
     end)
+    local held = type(current) == "table" and current.Token == token
+        and (tonumber(current.ExpiresAt) or 0) &gt; os.time()
     return ok, held
 end
 
