@@ -3755,6 +3755,10 @@ local function testPreSyncLanguage()
     local camera = M.newInstance("Camera")
     camera.ViewportSize = Vector2.new(1280, 720)
     M.workspace.CurrentCamera = camera
+    -- StateRequest 처리를 잠시 막아 첫 상태 동기화 전 화면을 확인한다.
+    local stateRequest = M.remote("StateRequest")
+    local savedHandlers = stateRequest.OnServerEvent.handlers
+    stateRequest.OnServerEvent.handlers = {}
     M.loadClient()
 
     local gui = P:FindFirstChild("PlayerGui"):FindFirstChild("DeepMineHUD")
@@ -3762,15 +3766,89 @@ local function testPreSyncLanguage()
     eq(subtitle.Visible, false, "world label hidden until server language is ready")
     eq(prompt.Enabled, false, "world prompt disabled until server language is ready")
 
-    P:SetAttribute("LanguageReady", true)
+    -- LanguageReady 신호를 놓친 경우처럼 속성이 false로 남아도 첫 상태가 오면 화면과 월드를 보여 준다.
+    stateRequest.OnServerEvent.handlers = savedHandlers
+    stateRequest.OnServerEvent:Fire(P)
     local status = gui:FindFirstChild("HudRoot"):FindFirstChild("Status")
-    eq(gui.Enabled, true, "HUD shown when server language is ready")
-    eq(subtitle.Visible, true, "world label shown when server language is ready")
-    eq(subtitle.Text, "Mine, sell, and rebirth!", "English world label after server language ready")
-    eq(prompt.Enabled, true, "world prompt enabled when server language is ready")
-    eq(prompt.ActionText, "Sell ores", "English prompt action after server language ready")
-    eq(prompt.ObjectText, "Sales Pad", "English prompt object after server language ready")
-    eq(status:FindFirstChild("Coins").Text, "Coins 0", "English HUD when server language is ready")
+    eq(P:GetAttribute("LanguageReady"), false, "LanguageReady signal missed before listener")
+    eq(gui.Enabled, true, "HUD shown after first state sync even without LanguageReady signal")
+    eq(subtitle.Visible, true, "world label shown after first state sync even without LanguageReady signal")
+    eq(subtitle.Text, "Mine, sell, and rebirth!", "English world label after first state sync")
+    eq(prompt.Enabled, true, "world prompt enabled after first state sync even without LanguageReady signal")
+    eq(prompt.ActionText, "Sell ores", "English prompt action after first state sync")
+    eq(prompt.ObjectText, "Sales Pad", "English prompt object after first state sync")
+    eq(status:FindFirstChild("Coins").Text, "Coins 0", "English HUD after first state sync")
+end
+
+-- 다른 스크립트가 숨긴 월드 문구·프롬프트도 준비 후 복구 ------ 
+local function testWorldRestoresForcedHidden()
+    local Config, DS = freshMain()
+    M.time = 1800000000
+    local seed = M.joinPlayer("HiddenSeed", 403)
+    M.advance(1.05)
+    DS.Get(seed).Language = "en"
+    M.leavePlayer(seed)
+    local P = M.joinPlayer("HiddenSync", 403)
+    M.advance(1.05)
+    local lobby = M.world():FindFirstChild("Lobby")
+    local subtitle = lobby:FindFirstChild("TitleBoard"):FindFirstChild("BoardGui"):FindFirstChild("Subtitle")
+    local prompt = lobby:FindFirstChild("SellPad"):FindFirstChild("StationPrompt")
+    -- 기록 없이 이미 숨겨진 상태를 만든다.
+    subtitle.Visible = false
+    prompt.Enabled = false
+    M.localPlayer = P
+    M.playersService.LocalPlayer = P
+    local camera = M.newInstance("Camera")
+    camera.ViewportSize = Vector2.new(1280, 720)
+    M.workspace.CurrentCamera = camera
+    M.loadClient()
+    local gui = P:FindFirstChild("PlayerGui"):FindFirstChild("DeepMineHUD")
+    eq(gui.Enabled, true, "HUD shown for saved English player")
+    eq(subtitle.Visible, true, "forced-hidden world label restored for saved English player")
+    eq(subtitle.Text, "Mine, sell, and rebirth!", "restored world label uses English")
+    eq(prompt.Enabled, true, "forced-disabled world prompt restored for saved English player")
+end
+
+-- 곡괭이 지급 누락 방지 ------------------------------------------
+local function testPickaxeFallback()
+    local Config, DS = freshMain()
+    M.time = 1800000000
+    local starterPack = game:GetService("StarterPack")
+    local template = M.newInstance("Tool")
+    template.Name = "StarterPickaxe"
+    template.ToolTip = ""
+    template.Parent = starterPack
+
+    local p = M.addPlayer("NoTool", 402)
+    local backpack = p:FindFirstChildOfClass("Backpack")
+    local autoTool = backpack:FindFirstChild("StarterPickaxe")
+    if autoTool then autoTool:Destroy() end
+    p.Parent = M.playersService
+    table.insert(M.players, p)
+    M.playersService.PlayerAdded:Fire(p)
+    M.advance(2.2)
+
+    check(DS.Get(p) ~= nil, "player without starter tool loads data")
+    local tool = p.Character:FindFirstChild("StarterPickaxe")
+    check(tool ~= nil, "missing pickaxe cloned from StarterPack")
+    eq(tool and tool.Parent, p.Character, "cloned pickaxe auto equipped")
+    eq(tool and tool.ToolTip, "곡괭이 공격력 1 · 광물을 클릭해 채굴하세요", "cloned pickaxe gets tooltip")
+
+    -- StarterPack 자동 지급이 늦게 도착해 겹쳐도 한 자루만 남긴다.
+    local extra = template:Clone()
+    extra.Parent = backpack
+    eq(#backpack:GetChildren(), 1, "duplicate pickaxe added to backpack")
+    p.CharacterAdded:Fire()
+    M.advance(0.7)
+    local allTools = 0
+    for _, inst in ipairs(M.workspace:GetDescendants()) do
+        if inst.Name == "StarterPickaxe" and inst:IsA("Tool") then allTools += 1 end
+    end
+    for _, inst in ipairs(backpack:GetChildren()) do
+        if inst.Name == "StarterPickaxe" then allTools += 1 end
+    end
+    eq(allTools, 1, "duplicate pickaxe removed")
+    check(p.Character:FindFirstChild("StarterPickaxe") ~= nil, "single pickaxe stays equipped")
 end
 
 -- 실행 ------------------------------------------------------------
@@ -3797,6 +3875,8 @@ testShutdown()
 testClient()
 testLanguage()
 testPreSyncLanguage()
+testWorldRestoresForcedHidden()
+testPickaxeFallback()
 
 print(("PASSED: %d  FAILED: %d"):format(passed, failed))
 if failed > 0 then

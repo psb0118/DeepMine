@@ -1247,11 +1247,17 @@ local function localizeWorldInstance(inst)
     end
 
     local visibility = worldVisibilityOriginals[inst]
-    if visibility then
-        if visibility.Visible ~= nil then inst.Visible = visibility.Visible end
-        if visibility.Enabled ~= nil then inst.Enabled = visibility.Enabled end
-        worldVisibilityOriginals[inst] = nil
+    if inst:IsA("TextLabel") then
+        -- 다른 스크립트가 먼저 숨겼거나 기록이 없어도 준비가 끝나면 기본값(true)으로 보여 준다.
+        local wantVisible = true
+        if visibility and visibility.Visible ~= nil then wantVisible = visibility.Visible end
+        if inst.Visible ~= wantVisible then inst.Visible = wantVisible end
+    elseif inst:IsA("ProximityPrompt") then
+        local wantEnabled = true
+        if visibility and visibility.Enabled ~= nil then wantEnabled = visibility.Enabled end
+        if inst.Enabled ~= wantEnabled then inst.Enabled = wantEnabled end
     end
+    if visibility then worldVisibilityOriginals[inst] = nil end
 end
 
 local function applyWorldLanguage()
@@ -1504,18 +1510,30 @@ player:GetAttributeChangedSignal("Language"):Connect(function()
     end
 end)
 
-player:GetAttributeChangedSignal("LanguageReady"):Connect(function()
-    if player:GetAttribute("LanguageReady") == true and not languageReady then
-        adoptServerLanguage()
-        languageReady = true
-        applyLanguageUI()
-        gui.Enabled = true
+local function finishLanguageReady(serverLanguage)
+    if languageReady then return end
+    if serverLanguage == "ko" or serverLanguage == "en" then
+        language = serverLanguage
     end
-end)
+    languageReady = true
+    applyLanguageUI()
+    gui.Enabled = true
+end
+
+local function syncLanguageReadyFromAttribute()
+    if languageReady then return end
+    if player:GetAttribute("LanguageReady") ~= true then return end
+    adoptServerLanguage()
+    finishLanguageReady(player:GetAttribute("Language"))
+end
+
+player:GetAttributeChangedSignal("LanguageReady"):Connect(syncLanguageReadyFromAttribute)
 
 if languageReady then
     adoptServerLanguage()
 end
+-- 리스너를 연결하기 전에 LanguageReady가 이미 바뀌었어도 놓치지 않는다.
+syncLanguageReadyFromAttribute()
 
 -- 화면 위쪽 알림 메시지 ----------------------------------------
 
@@ -1665,6 +1683,12 @@ end
 
 remotes:WaitForChild("StateUpdate").OnClientEvent:Connect(function(state)
     if type(state) ~= "table" then return end
+    -- LanguageReady 신호를 놓쳤더라도 첫 상태의 저장 언어로 화면과 월드를 확실히 보여 준다.
+    if not languageReady then
+        local settings = state.Settings
+        local serverLanguage = type(settings) == "table" and settings.Language or player:GetAttribute("Language")
+        finishLanguageReady(serverLanguage)
+    end
     updateStatus(state)
     updateBagPanel(state)
     updateQuest(state.Quest)

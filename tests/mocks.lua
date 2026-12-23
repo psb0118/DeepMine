@@ -317,6 +317,20 @@ end
 function InstanceMethods:ClearAllChildren()
     for _, c in ipairs(self:GetChildren()) do c:Destroy() end
 end
+function InstanceMethods:Clone()
+    local copy = newInstance(self.ClassName)
+    for k, v in pairs(rawget(self, "_props")) do
+        rawget(copy, "_props")[k] = v
+    end
+    for k, v in pairs(rawget(self, "_attrs")) do
+        rawget(copy, "_attrs")[k] = v
+    end
+    for _, c in ipairs(self:GetChildren()) do
+        local child = c:Clone()
+        child.Parent = copy
+    end
+    return copy
+end
 function InstanceMethods:SetAttribute(name, value)
     self._attrs[name] = value
     local s = self._signals["Attribute:" .. name]

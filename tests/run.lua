@@ -317,6 +317,20 @@ end
 function InstanceMethods:ClearAllChildren()
     for _, c in ipairs(self:GetChildren()) do c:Destroy() end
 end
+function InstanceMethods:Clone()
+    local copy = newInstance(self.ClassName)
+    for k, v in pairs(rawget(self, "_props")) do
+        rawget(copy, "_props")[k] = v
+    end
+    for k, v in pairs(rawget(self, "_attrs")) do
+        rawget(copy, "_attrs")[k] = v
+    end
+    for _, c in ipairs(self:GetChildren()) do
+        local child = c:Clone()
+        child.Parent = copy
+    end
+    return copy
+end
 function InstanceMethods:SetAttribute(name, value)
     self._attrs[name] = value
     local s = self._signals["Attribute:" .. name]
@@ -1835,6 +1849,7 @@ local Players = game:GetService("Players")
 local MarketplaceService = game:GetService("MarketplaceService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
+local StarterPack = game:GetService("StarterPack")
 
 local Config = require(ReplicatedStorage.Modules.GameConfig)
 local DataService = require(script.Parent.Services.DataService)
@@ -2278,23 +2293,95 @@ local function applyWalkSpeed(player)
     end
 end
 
+-- 캐릭터와 가방에 있는 곡괭이를 모두 찾는다.
+local function collectStarterPickaxes(player)
+    local tools = {}
+    local function scan(container)
+        if not container then return end
+        for _, inst in ipairs(container:GetDescendants()) do
+            if inst.Name == "StarterPickaxe" and inst:IsA("Tool") then
+                tools[#tools + 1] = inst
+            end
+        end
+    end
+    scan(player.Character)
+    scan(player:FindFirstChildOfClass("Backpack"))
+    return tools
+end
+
+-- 곡괭이는 한 자루만 남긴다. 장착된 것을 우선하고, 나머지는 제거한다.
+local function dedupeStarterPickaxes(player, keep)
+    local tools = collectStarterPickaxes(player)
+    if #tools == 0 then return nil end
+    local chosen = keep
+    if not chosen or chosen.Parent == nil then
+        chosen = nil
+        for _, tool in ipairs(tools) do
+            if player.Character and tool.Parent == player.Character then
+                chosen = tool
+                break
+            end
+        end
+        chosen = chosen or tools[1]
+    end
+    for _, tool in ipairs(tools) do
+        if tool ~= chosen then tool:Destroy() end
+    end
+    return chosen
+end
+
+-- 가방에 곡괭이가 없으면 StarterPack의 원본을 복사해 넣는다. 지급 시점 문제로 도구가 빠지지 않게 한다.
+local function findStarterPickaxe(player)
+    local char = player.Character
+    local backpack = player:FindFirstChildOfClass("Backpack")
+    local tool = dedupeStarterPickaxes(player)
+    if not tool and backpack and StarterPack then
+        local template = StarterPack:FindFirstChild("StarterPickaxe")
+        if template then
+            local ok, copy = pcall(function() return template:Clone() end)
+            if ok and copy then
+                copy.Parent = backpack
+                tool = dedupeStarterPickaxes(player, copy)
+            end
+        end
+    end
+    return tool
+end
+
 -- 캐릭터가 생기면 곡괭이를 자동으로 들어 준다.
 local function equipPickaxe(player)
     local char = player.Character
-    if not char then return end
+    if not char then return false end
     local humanoid = char:FindFirstChildOfClass("Humanoid")
-    local backpack = player:FindFirstChildOfClass("Backpack")
-    local tool = (backpack and backpack:FindFirstChild("StarterPickaxe")) or char:FindFirstChild("StarterPickaxe")
-    if humanoid and tool and tool.Parent ~= char then
-        humanoid:EquipTool(tool)
+    if not humanoid then return false end
+    local tool = findStarterPickaxe(player)
+    if not tool then return false end
+    if tool.Parent ~= char then
+        pcall(function() humanoid:EquipTool(tool) end)
+        if tool.Parent ~= char then
+            tool.Parent = char
+        end
     end
+    return tool.Parent == char
 end
 
 -- 캐릭터의 이동 속도, 곡괭이 정보, 장착을 한 번에 맞춘다.
 local function setupCharacter(player)
     applyWalkSpeed(player)
+    findStarterPickaxe(player)
     updateTool(player)
-    equipPickaxe(player)
+    if not equipPickaxe(player) then
+        -- 캐릭터나 가방이 늦게 준비되는 경우를 위해 잠시 다시 시도한다.
+        task.spawn(function()
+            for _ = 1, 4 do
+                task.wait(0.5)
+                if not player.Parent or not player.Character then return end
+                findStarterPickaxe(player)
+                updateTool(player)
+                if equipPickaxe(player) then return end
+            end
+        end)
+    end
 end
 
 -- 플레이어 동작 --------------------------------------------
@@ -3313,6 +3400,14 @@ local function onPlayer(player)
     player.CharacterAdded:Connect(function()
         task.wait(0.6)
         setupCharacter(player)
+    end)
+    -- StarterPack 자동 지급과 직접 복사가 겹쳐도 곡괭이를 한 자루만 남긴다.
+    player.DescendantAdded:Connect(function(inst)
+        if inst.Name == "StarterPickaxe" then
+            task.delay(0, function()
+                if player.Parent then dedupeStarterPickaxes(player) end
+            end)
+        end
     end)
     task.delay(1, setupCharacter, player)
 end
@@ -4733,11 +4828,17 @@ local function localizeWorldInstance(inst)
     end
 
     local visibility = worldVisibilityOriginals[inst]
-    if visibility then
-        if visibility.Visible ~= nil then inst.Visible = visibility.Visible end
-        if visibility.Enabled ~= nil then inst.Enabled = visibility.Enabled end
-        worldVisibilityOriginals[inst] = nil
+    if inst:IsA("TextLabel") then
+        -- 다른 스크립트가 먼저 숨겼거나 기록이 없어도 준비가 끝나면 기본값(true)으로 보여 준다.
+        local wantVisible = true
+        if visibility and visibility.Visible ~= nil then wantVisible = visibility.Visible end
+        if inst.Visible ~= wantVisible then inst.Visible = wantVisible end
+    elseif inst:IsA("ProximityPrompt") then
+        local wantEnabled = true
+        if visibility and visibility.Enabled ~= nil then wantEnabled = visibility.Enabled end
+        if inst.Enabled ~= wantEnabled then inst.Enabled = wantEnabled end
     end
+    if visibility then worldVisibilityOriginals[inst] = nil end
 end
 
 local function applyWorldLanguage()
@@ -4990,18 +5091,30 @@ player:GetAttributeChangedSignal("Language"):Connect(function()
     end
 end)
 
-player:GetAttributeChangedSignal("LanguageReady"):Connect(function()
-    if player:GetAttribute("LanguageReady") == true and not languageReady then
-        adoptServerLanguage()
-        languageReady = true
-        applyLanguageUI()
-        gui.Enabled = true
+local function finishLanguageReady(serverLanguage)
+    if languageReady then return end
+    if serverLanguage == "ko" or serverLanguage == "en" then
+        language = serverLanguage
     end
-end)
+    languageReady = true
+    applyLanguageUI()
+    gui.Enabled = true
+end
+
+local function syncLanguageReadyFromAttribute()
+    if languageReady then return end
+    if player:GetAttribute("LanguageReady") ~= true then return end
+    adoptServerLanguage()
+    finishLanguageReady(player:GetAttribute("Language"))
+end
+
+player:GetAttributeChangedSignal("LanguageReady"):Connect(syncLanguageReadyFromAttribute)
 
 if languageReady then
     adoptServerLanguage()
 end
+-- 리스너를 연결하기 전에 LanguageReady가 이미 바뀌었어도 놓치지 않는다.
+syncLanguageReadyFromAttribute()
 
 -- 화면 위쪽 알림 메시지 ----------------------------------------
 
@@ -5151,6 +5264,12 @@ end
 
 remotes:WaitForChild("StateUpdate").OnClientEvent:Connect(function(state)
     if type(state) ~= "table" then return end
+    -- LanguageReady 신호를 놓쳤더라도 첫 상태의 저장 언어로 화면과 월드를 확실히 보여 준다.
+    if not languageReady then
+        local settings = state.Settings
+        local serverLanguage = type(settings) == "table" and settings.Language or player:GetAttribute("Language")
+        finishLanguageReady(serverLanguage)
+    end
     updateStatus(state)
     updateBagPanel(state)
     updateQuest(state.Quest)
@@ -9289,6 +9408,10 @@ local function testPreSyncLanguage()
     local camera = M.newInstance("Camera")
     camera.ViewportSize = Vector2.new(1280, 720)
     M.workspace.CurrentCamera = camera
+    -- StateRequest 처리를 잠시 막아 첫 상태 동기화 전 화면을 확인한다.
+    local stateRequest = M.remote("StateRequest")
+    local savedHandlers = stateRequest.OnServerEvent.handlers
+    stateRequest.OnServerEvent.handlers = {}
     M.loadClient()
 
     local gui = P:FindFirstChild("PlayerGui"):FindFirstChild("DeepMineHUD")
@@ -9296,15 +9419,89 @@ local function testPreSyncLanguage()
     eq(subtitle.Visible, false, "world label hidden until server language is ready")
     eq(prompt.Enabled, false, "world prompt disabled until server language is ready")
 
-    P:SetAttribute("LanguageReady", true)
+    -- LanguageReady 신호를 놓친 경우처럼 속성이 false로 남아도 첫 상태가 오면 화면과 월드를 보여 준다.
+    stateRequest.OnServerEvent.handlers = savedHandlers
+    stateRequest.OnServerEvent:Fire(P)
     local status = gui:FindFirstChild("HudRoot"):FindFirstChild("Status")
-    eq(gui.Enabled, true, "HUD shown when server language is ready")
-    eq(subtitle.Visible, true, "world label shown when server language is ready")
-    eq(subtitle.Text, "Mine, sell, and rebirth!", "English world label after server language ready")
-    eq(prompt.Enabled, true, "world prompt enabled when server language is ready")
-    eq(prompt.ActionText, "Sell ores", "English prompt action after server language ready")
-    eq(prompt.ObjectText, "Sales Pad", "English prompt object after server language ready")
-    eq(status:FindFirstChild("Coins").Text, "Coins 0", "English HUD when server language is ready")
+    eq(P:GetAttribute("LanguageReady"), false, "LanguageReady signal missed before listener")
+    eq(gui.Enabled, true, "HUD shown after first state sync even without LanguageReady signal")
+    eq(subtitle.Visible, true, "world label shown after first state sync even without LanguageReady signal")
+    eq(subtitle.Text, "Mine, sell, and rebirth!", "English world label after first state sync")
+    eq(prompt.Enabled, true, "world prompt enabled after first state sync even without LanguageReady signal")
+    eq(prompt.ActionText, "Sell ores", "English prompt action after first state sync")
+    eq(prompt.ObjectText, "Sales Pad", "English prompt object after first state sync")
+    eq(status:FindFirstChild("Coins").Text, "Coins 0", "English HUD after first state sync")
+end
+
+-- 다른 스크립트가 숨긴 월드 문구·프롬프트도 준비 후 복구 ------ 
+local function testWorldRestoresForcedHidden()
+    local Config, DS = freshMain()
+    M.time = 1800000000
+    local seed = M.joinPlayer("HiddenSeed", 403)
+    M.advance(1.05)
+    DS.Get(seed).Language = "en"
+    M.leavePlayer(seed)
+    local P = M.joinPlayer("HiddenSync", 403)
+    M.advance(1.05)
+    local lobby = M.world():FindFirstChild("Lobby")
+    local subtitle = lobby:FindFirstChild("TitleBoard"):FindFirstChild("BoardGui"):FindFirstChild("Subtitle")
+    local prompt = lobby:FindFirstChild("SellPad"):FindFirstChild("StationPrompt")
+    -- 기록 없이 이미 숨겨진 상태를 만든다.
+    subtitle.Visible = false
+    prompt.Enabled = false
+    M.localPlayer = P
+    M.playersService.LocalPlayer = P
+    local camera = M.newInstance("Camera")
+    camera.ViewportSize = Vector2.new(1280, 720)
+    M.workspace.CurrentCamera = camera
+    M.loadClient()
+    local gui = P:FindFirstChild("PlayerGui"):FindFirstChild("DeepMineHUD")
+    eq(gui.Enabled, true, "HUD shown for saved English player")
+    eq(subtitle.Visible, true, "forced-hidden world label restored for saved English player")
+    eq(subtitle.Text, "Mine, sell, and rebirth!", "restored world label uses English")
+    eq(prompt.Enabled, true, "forced-disabled world prompt restored for saved English player")
+end
+
+-- 곡괭이 지급 누락 방지 ------------------------------------------
+local function testPickaxeFallback()
+    local Config, DS = freshMain()
+    M.time = 1800000000
+    local starterPack = game:GetService("StarterPack")
+    local template = M.newInstance("Tool")
+    template.Name = "StarterPickaxe"
+    template.ToolTip = ""
+    template.Parent = starterPack
+
+    local p = M.addPlayer("NoTool", 402)
+    local backpack = p:FindFirstChildOfClass("Backpack")
+    local autoTool = backpack:FindFirstChild("StarterPickaxe")
+    if autoTool then autoTool:Destroy() end
+    p.Parent = M.playersService
+    table.insert(M.players, p)
+    M.playersService.PlayerAdded:Fire(p)
+    M.advance(2.2)
+
+    check(DS.Get(p) ~= nil, "player without starter tool loads data")
+    local tool = p.Character:FindFirstChild("StarterPickaxe")
+    check(tool ~= nil, "missing pickaxe cloned from StarterPack")
+    eq(tool and tool.Parent, p.Character, "cloned pickaxe auto equipped")
+    eq(tool and tool.ToolTip, "곡괭이 공격력 1 · 광물을 클릭해 채굴하세요", "cloned pickaxe gets tooltip")
+
+    -- StarterPack 자동 지급이 늦게 도착해 겹쳐도 한 자루만 남긴다.
+    local extra = template:Clone()
+    extra.Parent = backpack
+    eq(#backpack:GetChildren(), 1, "duplicate pickaxe added to backpack")
+    p.CharacterAdded:Fire()
+    M.advance(0.7)
+    local allTools = 0
+    for _, inst in ipairs(M.workspace:GetDescendants()) do
+        if inst.Name == "StarterPickaxe" and inst:IsA("Tool") then allTools += 1 end
+    end
+    for _, inst in ipairs(backpack:GetChildren()) do
+        if inst.Name == "StarterPickaxe" then allTools += 1 end
+    end
+    eq(allTools, 1, "duplicate pickaxe removed")
+    check(p.Character:FindFirstChild("StarterPickaxe") ~= nil, "single pickaxe stays equipped")
 end
 
 -- 실행 ------------------------------------------------------------
@@ -9331,6 +9528,8 @@ testShutdown()
 testClient()
 testLanguage()
 testPreSyncLanguage()
+testWorldRestoresForcedHidden()
+testPickaxeFallback()
 
 print(("PASSED: %d  FAILED: %d"):format(passed, failed))
 if failed > 0 then

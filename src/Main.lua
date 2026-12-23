@@ -3,6 +3,7 @@ local Players = game:GetService("Players")
 local MarketplaceService = game:GetService("MarketplaceService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
+local StarterPack = game:GetService("StarterPack")
 
 local Config = require(ReplicatedStorage.Modules.GameConfig)
 local DataService = require(script.Parent.Services.DataService)
@@ -446,23 +447,95 @@ local function applyWalkSpeed(player)
     end
 end
 
+-- 캐릭터와 가방에 있는 곡괭이를 모두 찾는다.
+local function collectStarterPickaxes(player)
+    local tools = {}
+    local function scan(container)
+        if not container then return end
+        for _, inst in ipairs(container:GetDescendants()) do
+            if inst.Name == "StarterPickaxe" and inst:IsA("Tool") then
+                tools[#tools + 1] = inst
+            end
+        end
+    end
+    scan(player.Character)
+    scan(player:FindFirstChildOfClass("Backpack"))
+    return tools
+end
+
+-- 곡괭이는 한 자루만 남긴다. 장착된 것을 우선하고, 나머지는 제거한다.
+local function dedupeStarterPickaxes(player, keep)
+    local tools = collectStarterPickaxes(player)
+    if #tools == 0 then return nil end
+    local chosen = keep
+    if not chosen or chosen.Parent == nil then
+        chosen = nil
+        for _, tool in ipairs(tools) do
+            if player.Character and tool.Parent == player.Character then
+                chosen = tool
+                break
+            end
+        end
+        chosen = chosen or tools[1]
+    end
+    for _, tool in ipairs(tools) do
+        if tool ~= chosen then tool:Destroy() end
+    end
+    return chosen
+end
+
+-- 가방에 곡괭이가 없으면 StarterPack의 원본을 복사해 넣는다. 지급 시점 문제로 도구가 빠지지 않게 한다.
+local function findStarterPickaxe(player)
+    local char = player.Character
+    local backpack = player:FindFirstChildOfClass("Backpack")
+    local tool = dedupeStarterPickaxes(player)
+    if not tool and backpack and StarterPack then
+        local template = StarterPack:FindFirstChild("StarterPickaxe")
+        if template then
+            local ok, copy = pcall(function() return template:Clone() end)
+            if ok and copy then
+                copy.Parent = backpack
+                tool = dedupeStarterPickaxes(player, copy)
+            end
+        end
+    end
+    return tool
+end
+
 -- 캐릭터가 생기면 곡괭이를 자동으로 들어 준다.
 local function equipPickaxe(player)
     local char = player.Character
-    if not char then return end
+    if not char then return false end
     local humanoid = char:FindFirstChildOfClass("Humanoid")
-    local backpack = player:FindFirstChildOfClass("Backpack")
-    local tool = (backpack and backpack:FindFirstChild("StarterPickaxe")) or char:FindFirstChild("StarterPickaxe")
-    if humanoid and tool and tool.Parent ~= char then
-        humanoid:EquipTool(tool)
+    if not humanoid then return false end
+    local tool = findStarterPickaxe(player)
+    if not tool then return false end
+    if tool.Parent ~= char then
+        pcall(function() humanoid:EquipTool(tool) end)
+        if tool.Parent ~= char then
+            tool.Parent = char
+        end
     end
+    return tool.Parent == char
 end
 
 -- 캐릭터의 이동 속도, 곡괭이 정보, 장착을 한 번에 맞춘다.
 local function setupCharacter(player)
     applyWalkSpeed(player)
+    findStarterPickaxe(player)
     updateTool(player)
-    equipPickaxe(player)
+    if not equipPickaxe(player) then
+        -- 캐릭터나 가방이 늦게 준비되는 경우를 위해 잠시 다시 시도한다.
+        task.spawn(function()
+            for _ = 1, 4 do
+                task.wait(0.5)
+                if not player.Parent or not player.Character then return end
+                findStarterPickaxe(player)
+                updateTool(player)
+                if equipPickaxe(player) then return end
+            end
+        end)
+    end
 end
 
 -- 플레이어 동작 --------------------------------------------
@@ -1481,6 +1554,14 @@ local function onPlayer(player)
     player.CharacterAdded:Connect(function()
         task.wait(0.6)
         setupCharacter(player)
+    end)
+    -- StarterPack 자동 지급과 직접 복사가 겹쳐도 곡괭이를 한 자루만 남긴다.
+    player.DescendantAdded:Connect(function(inst)
+        if inst.Name == "StarterPickaxe" then
+            task.delay(0, function()
+                if player.Parent then dedupeStarterPickaxes(player) end
+            end)
+        end
     end)
     task.delay(1, setupCharacter, player)
 end
