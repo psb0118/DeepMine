@@ -3441,6 +3441,26 @@ local function testLanguage()
     local exitPrompt = deepFolder:FindFirstChild("DeepExitPad"):FindFirstChild("DeepExitPrompt")
     eq(exitPrompt.ObjectText, "Lobby", "English exit prompt object")
     eq(exitPrompt.ActionText, "Exit", "English exit prompt action")
+    local function countOrePromptProblems(expectedAction, expectedName)
+        local count, bad = 0, 0
+        for _, folder in ipairs({M.mineFolder(), M.deepFolder()}) do
+            for _, oreBlock in ipairs(M.oresIn(folder)) do
+                local ore = Config.oreById(oreBlock:GetAttribute("OreId"))
+                local orePrompt = oreBlock:FindFirstChild("MinePrompt")
+                if ore and orePrompt then
+                    count += 1
+                    if orePrompt.ActionText ~= expectedAction or orePrompt.ObjectText ~= expectedName(ore) then
+                        bad += 1
+                    end
+                end
+            end
+        end
+        return count, bad
+    end
+    local orePromptCount, orePromptBad = countOrePromptProblems("Mine", function(ore) return Config.textFor(ore, "Name", "en") end)
+    check(orePromptCount > 0, "ore prompts exist for English check")
+    eq(orePromptBad, 0, "ore prompts use English action and ore names")
+    eq(Config.textFor(Config.oreById("Stone"), "Name", "en"), "Stone", "English ore name for Stone")
 
     -- 상태가 오면 영어 HUD 값이 채워진다.
     dc.Ores = {Stone = 2, Gold = 1}
@@ -3541,6 +3561,9 @@ local function testLanguage()
     eq(treasurePrompt.ActionText, "열기", "Korean treasure action restored")
     eq(exitPrompt.ObjectText, "로비", "Korean exit prompt restored")
     eq(exitPrompt.ActionText, "나가기", "Korean exit action restored")
+    local koPromptCount, koPromptBad = countOrePromptProblems("채굴", function(ore) return ore.Name end)
+    eq(koPromptCount, orePromptCount, "Korean ore prompt count matches")
+    eq(koPromptBad, 0, "ore prompts restored to Korean action and ore names")
 
     -- 다시 영어로
     languageToggle.Activated:Fire()
@@ -3556,6 +3579,9 @@ local function testLanguage()
     eq(deepGateBoard:FindFirstChild("Subtitle").Text, "Unlocks after 1 rebirths", "English deep gate board after toggling back")
     eq(treasurePrompt.ObjectText, "Hidden Treasure", "English treasure prompt after toggling back")
     eq(exitPrompt.ObjectText, "Lobby", "English exit prompt after toggling back")
+    local enAgainCount, enAgainBad = countOrePromptProblems("Mine", function(ore) return Config.textFor(ore, "Name", "en") end)
+    eq(enAgainCount, orePromptCount, "English ore prompt count matches after toggling back")
+    eq(enAgainBad, 0, "ore prompts back to English after toggling back")
 
     -- 반복 목표·완료 표시·퀵 버튼 알림
     dc.QuestStep = #Config.QUESTS + 1

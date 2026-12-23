@@ -342,6 +342,12 @@ eq(P.promptFor(deepLocked, false), "E · 심층 광산 · 환생 1회 필요", "
 eq(P.promptFor(exitPad, false), "E · 로비로", "exit prompt");
 eq(P.promptFor(chestTarget, false), "E · 심층 보물상자 · 길게 누르기", "chest prompt mentions hold");
 eq(P.promptFor(chestFound, false), "E · 심층 보물상자 (열림)", "found chest prompt");
+const nearEn = P.findNearestTarget(mineRoom, { x: ore0.x + 1.0, z: ore0.z }, mineBlocks, Config, { oreReach: P.oreReachFor(0), lang: "en" });
+eq(nearEn.kind, "ore", "English ore target kind");
+eq(nearEn.name, Config.oreById("Stone").NameEn, "English ore target name");
+eq(nearEn.action, "Mine", "English ore action label");
+eq(P.promptFor(nearEn, false, "en"), "E · Mine " + Config.oreById("Stone").NameEn, "English ore prompt on desktop");
+eq(P.promptFor(nearEn, true, "en"), "Mine " + Config.oreById("Stone").NameEn, "English ore prompt on touch");
 
 eq(P.guidePadKey("MineBeacon"), "mine", "quest MineBeacon guides to mine pad");
 eq(P.guidePadKey("SellPad"), "sell", "quest SellPad guides to sell pad");
@@ -433,6 +439,7 @@ check(worldSource.includes("code === \"Space\"") && worldSource.includes("functi
 check(worldSource.includes("avatarAlphaFor(mode, cam, player)"), "third-person avatar uses the camera-close fade");
 check(worldSource.includes("renderDprFor(w, h, root.devicePixelRatio") && worldSource.includes("avg > 0.022"), "render resolution adapts to frame time and pixel budget");
 check(worldSource.includes("isTypingTarget(e.target)"), "typing in the save dialog does not move the player");
+check(worldSource.includes('const name = ore ? (language() === "en" ? (ore.NameEn || ore.Name) : ore.Name) : "";'), "near-ore name label follows the selected language");
 check(css.includes("env(safe-area-inset-bottom") && css.includes("overscroll-behavior: none"), "mobile safe-area and overscroll styles exist");
 check(html.includes("viewport-fit=cover"), "viewport meta enables notch safe-area insets");
 check(css.includes("max-height: 460px") && css.includes("orientation: landscape"), "short landscape layout exists");

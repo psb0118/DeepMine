@@ -1367,7 +1367,7 @@
             ctx.fill();
           }
           if (isNear) {
-            const name = ore ? ore.Name : "";
+            const name = ore ? (language() === "en" ? (ore.NameEn || ore.Name) : ore.Name) : "";
             const textY = pp.y - 14;
             ctx.font = "700 13px " + FONT;
             const tw = ctx.measureText(name).width;

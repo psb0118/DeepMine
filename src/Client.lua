@@ -1180,7 +1180,12 @@ local WORLD_EN = {
     ["숨은 보물상자"] = "Hidden Treasure",
     ["나가기"] = "Exit",
     ["로비"] = "Lobby",
+    ["채굴"] = "Mine",
 }
+-- 광물 이름은 광물 표의 영문 이름을 그대로 쓴다. 채굴 프롬프트의 광물 이름과 동작 문구도 함께 바뀐다.
+for _, ore in ipairs(Config.ORES) do
+    WORLD_EN[ore.Name] = Config.textFor(ore, "Name", "en")
+end
 local WORLD_EN_PATTERNS = {
     { "^환생 (%d+)회 후 개방$", "Unlocks after %1 rebirths" },
 }
