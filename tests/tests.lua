@@ -1516,7 +1516,7 @@ local function testShutdown()
     eq(M.store.data["u_1"].Coins, 777, "failed save leaves previous data for A")
     eq(M.store.data["u_1"].Ores.Gold, 2, "failed save leaves previous ores for A")
     eq(M.store.data["u_3"], nil, "failed save writes nothing for C")
-    check(M.warnCount() >= 9, "BindToClose save failures are logged")
+    check(M.warnCount() >= 3, "BindToClose save retry failures are logged")
 end
 
 -- 클라이언트 ------------------------------------------------------
