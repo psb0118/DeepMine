@@ -1,0 +1,17 @@
+⛏ Mine ore, sell it, and rebirth to go deeper!
+
+Deep Mine is a 3D mining game: follow the light beam, mine ore, sell it at the market, and upgrade your pickaxe and bag. Five short guide goals lead you to your first rebirth. Each rebirth raises ore values and unlocks deeper mines.
+
+◆ Features
+- 4 mines (Main, Deep, Lava, Frost) and a 12-ore collection
+- 4 pickaxe upgrades and 4 bag upgrades (up to 200 slots)
+- 9 rebirth shop perks: walk speed, ore value, luck, auto sell, auto mine, reach, rebirth reward, mining speed, offline reward
+- 11 achievements, mine goals, and 3 hidden treasure chests
+- 3 daily goals and a daily login streak reward
+- Offline rewards for time away (up to 4 hours)
+- Play on PC and mobile; progress saves automatically
+
+◆ How to start
+Mine 3 ore → sell → upgrade pickaxe → upgrade bag → rebirth. Follow the light beam and the guide goals.
+
+Note: the in-game interface is currently in Korean.

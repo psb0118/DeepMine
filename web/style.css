@@ -18,6 +18,11 @@ body {
 
 button { font-family: inherit; }
 
+button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible {
+  outline: 3px solid #ffc860;
+  outline-offset: 2px;
+}
+
 #cds-bg {
   position: fixed;
   inset: 0;

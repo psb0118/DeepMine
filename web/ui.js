@@ -422,7 +422,7 @@
         <button id="tutorial-skip" class="mini-btn">${HudText.labels.skip}</button>
       </div>
 
-      <div id="toast" class="toast" hidden></div>
+      <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true" hidden></div>
 
       <div class="popup panel" id="shop-panel" style="width:320px;height:${SHOP_PANEL_HEIGHT}px">
         <div class="popup-title" style="color:${COLORS.violet}">${HudText.labels.shop}</div>

@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-for t in world3d_test.js web_test.js parity_test.js ui_parity_test.js savecode_test.js playtest_sim.js progression_curve_sim.js; do
+for t in world3d_test.js web_test.js parity_test.js ui_parity_test.js savecode_test.js release_test.js playtest_sim.js progression_curve_sim.js; do
   echo "== node tests/$t"
   node "tests/$t"
 done
