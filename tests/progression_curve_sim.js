@@ -21,6 +21,7 @@ const WALK = {
   rebirthPad: 2.8,
   rebirthHold: 1.2,
   mineGate: 4.4,
+  treasureTrip: 5.0,
 };
 
 function mulberry32(seed) {
@@ -52,8 +53,9 @@ function mineForRebirth(rebirths) {
   return "Mine";
 }
 
-function simulate(seed, targetRebirths) {
+function simulate(seed, targetRebirths, options) {
   targetRebirths = targetRebirths || 3;
+  options = options || {};
   let now = 1700000000;
   const start = now;
   const game = Core.createGame({
@@ -142,6 +144,10 @@ function simulate(seed, targetRebirths) {
         advance(WALK.mineGate);
         if (!game.enterMine(currentMine)) return null;
         advance(currentMine === "Mine" ? WALK.mainEntry : WALK.deepEntry);
+        if (options.openTreasures && currentMine !== "Mine") {
+          advance(WALK.treasureTrip);
+          game.openTreasure(currentMine);
+        }
         lastIndex = -1;
         nextOreIndex = 0;
         return "rebirth";
@@ -256,6 +262,9 @@ function main() {
   const runs = [];
   for (let seed = 1; seed <= RUNS; seed++) runs.push(simulate(seed, TARGET_REBIRTHS));
   const successes = runs.filter((r) => r.ok).length;
+  const treasureRuns = [];
+  for (let seed = 1; seed <= RUNS; seed++) treasureRuns.push(simulate(seed, TARGET_REBIRTHS, { openTreasures: true }));
+  const treasureSuccesses = treasureRuns.filter((r) => r.ok).length;
   const recordsByRebirth = Array.from({ length: TARGET_REBIRTHS }, (_, i) => i + 1).map((rebirth) =>
     runs.map((r) => r.rebirths.find((entry) => entry.rebirth === rebirth)).filter(Boolean)
   );
@@ -265,14 +274,17 @@ function main() {
     Config.PICKAXE_UPGRADES.reduce((sum, upgrade) => sum + upgrade.Cost, 0);
   const checks = [
     ["all seeded runs reach rebirth " + TARGET_REBIRTHS, successes === RUNS],
+    ["all treasure-exploration runs reach rebirth " + TARGET_REBIRTHS, treasureSuccesses === RUNS],
     ["Frost entry plus first two ore discoveries cannot skip mining and selling for rebirth 6", frostEntryAndDiscovery < sixthRebirthPreparationCost],
     ["seed 1 is deterministic", JSON.stringify(simulate(1, TARGET_REBIRTHS)) === JSON.stringify(runs[0])],
+    ["treasure run seed 1 is deterministic", JSON.stringify(simulate(1, TARGET_REBIRTHS, { openTreasures: true })) === JSON.stringify(treasureRuns[0])],
     ["rebirth timestamps increase", runs.every((r) => r.rebirths.length === TARGET_REBIRTHS && r.rebirths.every((entry, i, all) => i === 0 || all[i - 1].at < entry.at))],
   ];
 
   console.log("Deep Mine progression simulation through " + TARGET_REBIRTHS + " rebirths (free-player, no optional treasure chests)");
   console.log("Movement values are rough estimates; actual Roblox Studio timing is still required.");
-  console.log("Successful runs: " + successes + " / " + RUNS);
+  console.log("Successful runs without optional treasures: " + successes + " / " + RUNS);
+  console.log("Successful runs with all available optional treasures: " + treasureSuccesses + " / " + RUNS);
   console.log("Frost entry + first discoveries: " + frostEntryAndDiscovery + " / rebirth 6 preparation cost: " + sixthRebirthPreparationCost);
   for (let i = 0; i < recordsByRebirth.length; i++) {
     const records = recordsByRebirth[i];
@@ -288,6 +300,13 @@ function main() {
   console.log("Average mined by mine: " + JSON.stringify(averageMine));
   console.log("Average sale revenue: " + Math.round(runs.reduce((sum, r) => sum + r.salesRevenue, 0) / RUNS));
   console.log("Average sell trips: " + (runs.reduce((sum, r) => sum + r.sellTrips, 0) / RUNS).toFixed(1));
+  const treasureIntervals = Array.from({ length: TARGET_REBIRTHS }, (_, i) => i + 1).map((rebirth) =>
+    treasureRuns.map((r) => r.rebirths.find((entry) => entry.rebirth === rebirth)).filter(Boolean).map((entry) => entry.intervalSeconds)
+  );
+  console.log("Optional treasure strategy intervals (average / median): " + treasureIntervals.map((values, i) => {
+    const summary = summarize(values);
+    return "R" + (i + 1) + " " + summary.average + "/" + summary.median + "s";
+  }).join(", "));
   const sample = runs[0];
   console.log("Seed 1 rebirth intervals: " + sample.rebirths.map((r) =>
     "R" + r.rebirth + " " + r.intervalSeconds + "s (" + r.intervalMined + " mined / " + r.intervalSold + " sold)"
