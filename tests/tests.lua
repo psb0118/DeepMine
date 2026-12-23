@@ -312,6 +312,7 @@ end
 local function testDataService()
     local Config, DS = freshServices()
     eq(M.datastoreName, Config.DATASTORE_NAME, "DataService opens configured datastore")
+    eq(M.lockDatastoreName, Config.DATASTORE_NAME .. "_SessionLocks", "DataService opens separate session lock datastore")
 
     -- old v1 save without new fields
     M.store.data["u_42"] = {
@@ -565,32 +566,43 @@ local function testDataService()
     eq(DS.Save(p52), true, "save works after unexpected error")
     eq(M.store.data["u_52"].Coins, 400, "save after unexpected error keeps data")
 
-    -- release failure keeps cache, same user rejoin drops stale cache
+    -- 저장 실패 시 캐시와 세션 잠금을 유지하고 자동 저장으로 복구한다.
     local p53 = M.addPlayer("Leaver", 53)
     eq(DS.Load(p53), false, "leaver loads")
     DS.Get(p53).Coins = 555
     M.store.saveFail = 3
-    eq(DS.Release(p53), false, "release fails when save fails")
+    eq(DS.Release(p53), false, "release reports failed save")
     check(DS.Get(p53) ~= nil, "failed release keeps cache for retry")
     eq(DS.Get(p53).Coins, 555, "failed release keeps unsaved data")
+    local heldLock = M.lockStore.data["u_53_session"]
+    check(type(heldLock) == "table" and heldLock.ExpiresAt > M.time, "failed release retains session lock")
     local p53b = M.addPlayer("Leaver2", 53)
-    eq(DS.Load(p53b), false, "same user rejoins")
-    eq(DS.Get(p53), nil, "stale cache of same user dropped on load")
-    eq(DS.Get(p53b).Coins, 0, "rejoin loads datastore value not stale cache")
+    local rejoinOk, rejoinError = DS.Load(p53b)
+    eq(rejoinOk, false, "same user cannot load while failed save is pending")
+    eq(rejoinError, "SESSION_LOCKED", "pending save blocks a second session")
+    eq(DS.Get(p53b), nil, "blocked rejoin has no cached data")
 
-    -- autosave retries a departed player and clears cache
+    -- 퇴장한 플레이어의 저장은 잠금을 갱신하며 자동 저장에서 재시도한다.
     local p49 = M.addPlayer("Gone", 49)
     eq(DS.Load(p49), false, "gone loads")
     DS.Get(p49).Coins = 321
     M.store.saveFail = 3
     eq(DS.Release(p49), false, "release fails before autosave")
     check(DS.Get(p49) ~= nil, "cache kept for autosave")
+    p53.Parent = nil
     p49.Parent = nil
     M.store.saveFail = 0
     DS.StartAutosave()
     M.advance(60)
-    eq(DS.Get(p49), nil, "autosave clears departed player after late save")
-    eq(M.store.data["u_49"].Coins, 321, "autosave saved departed player data")
+    eq(DS.Get(p53), nil, "autosave clears departed player after late save")
+    eq(M.store.data["u_53"].Coins, 555, "autosave saved departed player data")
+    eq(M.lockStore.data["u_53_session"].ExpiresAt, 0, "successful retry releases session lock")
+    eq(DS.Get(p49), nil, "autosave clears second departed player after late save")
+    eq(M.store.data["u_49"].Coins, 321, "autosave saved second departed player data")
+    eq(M.lockStore.data["u_49_session"].ExpiresAt, 0, "second successful retry releases lock")
+    eq(DS.Load(p53b), false, "same user can rejoin after pending save succeeds")
+    eq(DS.Get(p53b).Coins, 555, "rejoin loads the recovered latest data")
+    eq(DS.Release(p53b), true, "rejoined player releases normally")
 
     -- normal release
     local p50 = M.addPlayer("Normal", 50)
@@ -599,6 +611,36 @@ local function testDataService()
     eq(DS.Release(p50), true, "normal release saves")
     eq(DS.Get(p50), nil, "normal release clears cache")
     eq(M.store.data["u_50"].Coins, 8, "normal release wrote data")
+    eq(M.lockStore.data["u_50_session"].ExpiresAt, 0, "normal release unlocks session")
+
+    -- 같은 계정의 두 번째 세션은 잠금이 살아 있는 동안 차단된다.
+    local p60 = M.addPlayer("LockOwner", 60)
+    eq(DS.Load(p60), false, "lock owner loads")
+    local lock60 = M.lockStore.data["u_60_session"]
+    check(type(lock60) == "table" and lock60.Token ~= nil and lock60.ExpiresAt > M.time, "session lock stores token and lease")
+    local p60b = M.addPlayer("LockDuplicate", 60)
+    local duplicateOk, duplicateError = DS.Load(p60b)
+    eq(duplicateOk, false, "duplicate session is rejected")
+    eq(duplicateError, "SESSION_LOCKED", "duplicate session reports lock conflict")
+    eq(DS.Get(p60b), nil, "duplicate session receives no data")
+    eq(DS.Release(p60), true, "owner saves and releases")
+    eq(M.lockStore.data["u_60_session"].ExpiresAt, 0, "owner release expires lock")
+    eq(DS.Load(p60b), false, "second session can load after release")
+    eq(DS.Release(p60b), true, "second session releases cleanly")
+end
+
+-- 세션 잠금 저장소를 열 수 없으면 데이터 접근을 fail-closed 한다.
+local function testLockStoreUnavailable()
+    M.setup()
+    M.lockStoreFail = true
+    M.loadGameConfig()
+    local DS = M.loadDataService()
+    local P = M.addPlayer("NoLockStore", 61)
+    local loaded, err = DS.Load(P)
+    eq(loaded, false, "missing lock store does not start an unsafe session")
+    eq(err, "LOCK_UNAVAILABLE", "missing lock store returns explicit error")
+    eq(DS.Get(P), nil, "missing lock store does not create player cache")
+    eq(M.store.getCalls, 0, "missing lock store prevents loading player data")
 end
 
 -- 서버 메인 --------------------------------------------------------
@@ -2369,6 +2411,7 @@ end
 -- 실행 ------------------------------------------------------------
 testConfig()
 testDataService()
+testLockStoreUnavailable()
 testMain()
 testTutorial()
 testTreasures()
