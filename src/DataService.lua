@@ -215,7 +215,7 @@ local function acquireLock(player)
     task.spawn(function()
         while lockHeartbeat[player] and (player.Parent or cache[player]) do
             task.wait(LOCK_RENEW_SECONDS)
-            if not lockHeartbeat[player] or not player.Parent then break end
+            if not lockHeartbeat[player] or (not player.Parent and not cache[player]) then break end
             local renewed = false
             local renewOk = retry("세션 잠금 갱신 " .. player.Name, function()
                 local now = os.time()
