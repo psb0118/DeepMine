@@ -438,6 +438,27 @@ local function testDataService()
     eq(d47.DailyGoalDay, 0, "fresh defaults daily goal day 0")
     eq(next(d47.DailyGoals), nil, "fresh defaults no daily goals")
 
+    -- if the main key is missing but backup lookup fails, do not treat the account as fresh.
+    local p54 = M.addPlayer("BackupUnavailable", 54)
+    M.store.data["u_54_backup"] = {Version = 3, Coins = 654}
+    M.store.getFailByKey["u_54_backup"] = 3
+    eq(DS.Load(p54), true, "missing main with unavailable backup uses session only")
+    eq(DS.Get(p54).Coins, 0, "backup lookup failure does not pretend backup data loaded")
+    local savesBeforeBackupFailure = M.store.saveCalls
+    eq(DS.Save(p54), false, "backup lookup failure cannot save defaults")
+    eq(M.store.saveCalls, savesBeforeBackupFailure, "backup lookup failure skips datastore writes")
+    eq(DS.Release(p54), false, "backup lookup failure releases temporary session")
+    eq(M.store.data["u_54"], nil, "backup lookup failure does not create a default main record")
+    eq(M.store.data["u_54_backup"].Coins, 654, "backup lookup failure preserves recoverable backup")
+
+    -- corrupt main with no backup must not be silently overwritten by defaults.
+    local p55 = M.addPlayer("CorruptWithoutBackup", 55)
+    M.store.data["u_55"] = "corrupt"
+    eq(DS.Load(p55), true, "corrupt main without backup uses session only")
+    eq(DS.Save(p55), false, "corrupt main without backup cannot save defaults")
+    eq(M.store.data["u_55"], "corrupt", "corrupt main remains untouched")
+    eq(DS.Release(p55), false, "corrupt main temporary session releases cleanly")
+
     -- junk main falls back to backup
     M.store.data["u_45"] = "junk"
     M.store.data["u_45_backup"] = {Version = 3, Coins = 444, LastSeen = 123, Rebirths = 1}
