@@ -354,6 +354,8 @@ end
 function DataService.Release(player)
     if sessionOnly[player] then
         cache[player], sessionOnly[player] = nil, nil
+        -- Load 도중 저장소 오류로 임시 세션이 된 경우에도 획득한 잠금은 반드시 해제한다.
+        releaseLock(player, true)
         return false
     end
     local ok = DataService.Save(player)
