@@ -523,6 +523,8 @@ local function testDataService()
     d52.DailyGoalDay = 20000
     d52.DailyGoals.DailyMine = 7
     M.time = 1800000500
+    -- 이 테스트는 LastSeen 값을 앞당기므로, 하트비트가 갱신한 유효한 임대를 함께 모의한다.
+    M.lockStore.data["u_52_session"].ExpiresAt = M.time + 180
     eq(DS.Save(p52), true, "first save succeeds")
     eq(M.store.data["u_52"].Coins, 100, "main save has new coins")
     eq(M.store.data["u_52"].SoundMuted, true, "main save has sound muted")
