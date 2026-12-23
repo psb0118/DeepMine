@@ -683,6 +683,22 @@ local function testDataService()
     eq(grantCalled, false, "stale receipt does not grant in memory")
     eq(M.store.data["u_62"].Coins, 200, "stale receipt does not overwrite stored data")
     eq(M.store.data["u_62"].ProcessedReceipts, nil, "stale receipt is not marked processed")
+
+    -- 첫 저장 시도 실패 후 재시도 대기 중 잠금이 다른 서버로 넘어가면 두 번째 쓰기를 차단한다.
+    local p63 = M.addPlayer("LockTakenDuringSaveRetry", 63)
+    M.store.data["u_63"] = {Version = 4, Coins = 300}
+    eq(DS.Load(p63), false, "retry takeover player loads")
+    DS.Get(p63).Coins = 777
+    M.store.saveFail = 1
+    M.store.onSaveFailure = function(key)
+        if key == "u_63" then
+            M.lockStore.data["u_63_session"] = {Token = "retry-takeover", JobId = "other", ExpiresAt = M.time + 500}
+            M.store.onSaveFailure = nil
+        end
+    end
+    eq(DS.Save(p63), false, "save retry stops after lock takeover")
+    eq(M.store.data["u_63"].Coins, 300, "retry after lock takeover does not overwrite newer data")
+    eq(M.store.saveByKey["u_63"], 1, "only the failed stale write attempt was made")
 end
 
 -- 퇴장한 플레이어의 저장이 계속 실패해도 잠금은 120초 뒤에 풀리고 재시도를 멈춘다. ----
