@@ -947,7 +947,7 @@ local mineTimeCheckpoint = {} -- 광산 체류 시간 측정 시각
 local mineIdAtPosition
 local stationsUsed = {} -- 접속 중 판매소·곡괭이·가방 발판을 이용했는지 (저장하지 않음)
 local stateRequestBuckets = {} -- 플레이어별 StateRequest 토큰 버킷
-local STATE_REQUEST_BURST = 8
+local STATE_REQUEST_BURST = 20
 local STATE_REQUEST_REFILL_PER_SECOND = 2
 local LOBBY_SPAWN_POS = Vector3.new(0, 4, 28)
 
