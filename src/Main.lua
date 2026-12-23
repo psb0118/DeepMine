@@ -14,7 +14,10 @@ local mineAreas = {} -- 환생 횟수로 열리는 광산들: {Def = ..., Folder
 local areaByFolder = {}
 local oreBlocks = {} -- 폴더별로 살아 있는 광물 블록만 모아 둔다 (자동 채굴 탐색용)
 local lastMine = {}
-local sessionStart = {} -- 접속한 시각. 첫 환생까지 걸린 시간을 기록한다.
+local sessionStart = {} -- 접속한 시각. 첫 환생 로그에 사용한다.
+local progressionCheckpoint = {} -- 플레이 시간 통계를 마지막으로 반영한 os.clock()
+local mineTimeCheckpoint = {} -- 광산 체류 시간 측정 시각
+local mineIdAtPosition
 local stationsUsed = {} -- 접속 중 판매소·곡괭이·가방 발판을 이용했는지 (저장하지 않음)
 local LOBBY_SPAWN_POS = Vector3.new(0, 4, 28)
 
@@ -42,7 +45,45 @@ end
 local function clearPlayerRuntime(player)
     lastMine[player] = nil
     sessionStart[player] = nil
+    progressionCheckpoint[player] = nil
+    mineTimeCheckpoint[player] = nil
     stationsUsed[player] = nil
+end
+
+-- 플레이 시간을 메모리에 누적한다. DataStore에는 자동 저장 주기로 반영한다.
+local function checkpointProgress(player)
+    local d = DataService.Get(player)
+    local previous = progressionCheckpoint[player]
+    if not d or not previous then return end
+    local now = os.clock()
+    local elapsed = math.max(0, now - previous)
+    progressionCheckpoint[player] = now
+    local progression = d.Progression
+    if type(progression) ~= "table" then return end
+    progression.TotalPlaySeconds = (progression.TotalPlaySeconds or 0) + elapsed
+    progression.CurrentRebirthSeconds = (progression.CurrentRebirthSeconds or 0) + elapsed
+end
+
+-- 플레이어가 실제 광산 구역 안에 있었던 시간만 광산별로 누적한다.
+-- 1초 간격으로 확인하고 서버 지연으로 생긴 큰 공백은 최대 2초까지만 인정한다.
+local function checkpointMineTime(player)
+    local d = DataService.Get(player)
+    local previous = mineTimeCheckpoint[player]
+    local now = os.clock()
+    mineTimeCheckpoint[player] = now
+    if not d or not previous or type(d.Progression) ~= "table" or not mineIdAtPosition then return end
+    local elapsed = math.clamp(now - previous, 0, 2)
+    if elapsed <= 0 then return end
+    local char = player.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
+    local mineId = mineIdAtPosition(hrp.Position)
+    if not mineId then return end
+    local progression = d.Progression
+    progression.TimeByMine = progression.TimeByMine or {}
+    progression.CurrentRebirthTimeByMine = progression.CurrentRebirthTimeByMine or {}
+    progression.TimeByMine[mineId] = (progression.TimeByMine[mineId] or 0) + elapsed
+    progression.CurrentRebirthTimeByMine[mineId] = (progression.CurrentRebirthTimeByMine[mineId] or 0) + elapsed
 end
 
 local function countOres(d)
@@ -369,6 +410,10 @@ local function sell(player, auto)
     local soldCount = countOres(d)
     d.Coins += total
     d.Stats.Sold += soldCount
+    if type(d.Progression) == "table" then
+        d.Progression.CurrentRebirthSold = (d.Progression.CurrentRebirthSold or 0) + soldCount
+        d.Progression.CoinsFromSales = (d.Progression.CoinsFromSales or 0) + total
+    end
     table.clear(d.Ores)
     local prefix = auto and "가방이 가득 차서 자동 판매! " or "판매 완료! "
     notifyAction(player, ("%s%s → %d 코인"):format(prefix, summary, total), "Sell", soldCount)
@@ -444,7 +489,37 @@ local function rebirth(player)
         notify(player, ("코인이 부족합니다. 필요 %d / 보유 %d"):format(cost, d.Coins))
         return
     end
+    checkpointMineTime(player)
+    checkpointProgress(player)
     d.Rebirths += 1
+    if type(d.Progression) == "table" then
+        local progression = d.Progression
+        progression.RebirthHistory = progression.RebirthHistory or {}
+        local record = {
+            Rebirth = d.Rebirths,
+            ElapsedSeconds = math.max(0, math.floor(progression.CurrentRebirthSeconds or 0)),
+            Mined = math.max(0, math.floor(progression.CurrentRebirthMined or 0)),
+            Sold = math.max(0, math.floor(progression.CurrentRebirthSold or 0)),
+            TimeByMine = progression.CurrentRebirthTimeByMine or {},
+        }
+        table.insert(progression.RebirthHistory, record)
+        local mineStats = progression.MinedByMine or {}
+        local mineTimes = progression.TimeByMine or {}
+        local intervalTimes = progression.CurrentRebirthTimeByMine or {}
+        print(("[DeepMine][Progression] %s | rebirth=%d | interval_seconds=%d | mined=%d | sold=%d | total_seconds=%d | mine_mined=Main:%d,Deep:%d,Lava:%d,Frost:%d | mine_seconds=Main:%d,Deep:%d,Lava:%d,Frost:%d | interval_mine_seconds=Main:%d,Deep:%d,Lava:%d,Frost:%d"):format(
+            player.Name, record.Rebirth, record.ElapsedSeconds, record.Mined, record.Sold,
+            math.floor(progression.TotalPlaySeconds or 0),
+            mineStats.Main or 0, mineStats.Deep or 0, mineStats.Lava or 0, mineStats.Frost or 0,
+            math.floor(mineTimes.Main or 0), math.floor(mineTimes.Deep or 0), math.floor(mineTimes.Lava or 0), math.floor(mineTimes.Frost or 0),
+            math.floor(intervalTimes.Main or 0), math.floor(intervalTimes.Deep or 0), math.floor(intervalTimes.Lava or 0), math.floor(intervalTimes.Frost or 0)))
+        if #progression.RebirthHistory > 20 then
+            table.remove(progression.RebirthHistory, 1)
+        end
+        progression.CurrentRebirthSeconds = 0
+        progression.CurrentRebirthMined = 0
+        progression.CurrentRebirthSold = 0
+        progression.CurrentRebirthTimeByMine = {Main = 0, Deep = 0, Lava = 0, Frost = 0}
+    end
     if d.Rebirths == 1 then
         local elapsed = os.clock() - (sessionStart[player] or os.clock())
         print(("[DeepMine] %s 첫 환생: %d분 %d초 (채굴 %d개, 판매 %d개)"):format(
@@ -583,6 +658,12 @@ local function mineBlock(player, block, ore)
         end
         d.Ores[ore.Id] = (d.Ores[ore.Id] or 0) + gained
         d.Stats.Mined += gained
+        if type(d.Progression) == "table" then
+            d.Progression.CurrentRebirthMined = (d.Progression.CurrentRebirthMined or 0) + gained
+            local mineId = area and area.Id or "Main"
+            d.Progression.MinedByMine = d.Progression.MinedByMine or {}
+            d.Progression.MinedByMine[mineId] = (d.Progression.MinedByMine[mineId] or 0) + gained
+        end
         -- 도감: 그 광물을 처음 캐면 한 번만 보상을 준다.
         local discoveryMsg = nil
         if not d.Discoveries[ore.Id] then
@@ -916,6 +997,23 @@ local AREA_DEFS = {
         Treasure = {Z = -846, Side = 1},
     },
 }
+ 
+-- 실제 광산 바닥의 위치와 크기를 사용해 체류 구역을 판별한다.
+mineIdAtPosition = function(position)
+    if position.Y < -10 or position.Y > 40 then return nil end
+    if math.abs(position.X) <= 45 and position.Z >= -202 and position.Z <= -22 then
+        return "Main"
+    end
+    for _, area in ipairs(AREA_DEFS) do
+        local half = area.FloorLength / 2
+        if math.abs(position.X) <= 56
+            and position.Z <= area.FloorZ + half
+            and position.Z >= area.FloorZ - half then
+            return area.Id
+        end
+    end
+    return nil
+end
 
 local function enterMineArea(player, area)
     local d = DataService.Get(player)
@@ -1223,6 +1321,24 @@ local function onPlayer(player)
     end
     local d = DataService.Get(player)
     if d then
+        progressionCheckpoint[player] = os.clock()
+        mineTimeCheckpoint[player] = os.clock()
+        task.spawn(function()
+            while player.Parent and DataService.Get(player) do
+                task.wait(1)
+                if player.Parent and DataService.Get(player) then
+                    checkpointMineTime(player)
+                end
+            end
+        end)
+        task.spawn(function()
+            while player.Parent and DataService.Get(player) do
+                task.wait(10)
+                if player.Parent and DataService.Get(player) then
+                    checkpointProgress(player)
+                end
+            end
+        end)
         -- 튜토리얼 단계를 퀘스트 진행에 맞춰 동기화한다.
         if d.TutorialStep ~= -1 then
             if d.QuestStep > #Config.QUESTS then
@@ -1350,6 +1466,23 @@ end
 
 Players.PlayerAdded:Connect(onPlayer)
 Players.PlayerRemoving:Connect(function(player)
+    checkpointMineTime(player)
+    checkpointProgress(player)
+    local d = DataService.Get(player)
+    if d and type(d.Progression) == "table" then
+        local progression = d.Progression
+        local mineStats = progression.MinedByMine or {}
+        local mineTimes = progression.TimeByMine or {}
+        local intervalTimes = progression.CurrentRebirthTimeByMine or {}
+        print(("[DeepMine][Progression] %s | leave | total_seconds=%d | current_rebirth_seconds=%d | current_mined=%d | current_sold=%d | coins_from_sales=%d | mine_mined=Main:%d,Deep:%d,Lava:%d,Frost:%d | mine_seconds=Main:%d,Deep:%d,Lava:%d,Frost:%d | interval_mine_seconds=Main:%d,Deep:%d,Lava:%d,Frost:%d"):format(
+            player.Name, math.floor(progression.TotalPlaySeconds or 0),
+            math.floor(progression.CurrentRebirthSeconds or 0),
+            progression.CurrentRebirthMined or 0, progression.CurrentRebirthSold or 0,
+            progression.CoinsFromSales or 0,
+            mineStats.Main or 0, mineStats.Deep or 0, mineStats.Lava or 0, mineStats.Frost or 0,
+            math.floor(mineTimes.Main or 0), math.floor(mineTimes.Deep or 0), math.floor(mineTimes.Lava or 0), math.floor(mineTimes.Frost or 0),
+            math.floor(intervalTimes.Main or 0), math.floor(intervalTimes.Deep or 0), math.floor(intervalTimes.Lava or 0), math.floor(intervalTimes.Frost or 0)))
+    end
     DataService.Release(player)
     clearPlayerRuntime(player)
 end)
@@ -1365,6 +1498,8 @@ game:BindToClose(function()
     for _, p in ipairs(Players:GetPlayers()) do
         pending += 1
         task.spawn(function()
+            checkpointMineTime(p)
+            checkpointProgress(p)
             DataService.Release(p)
             pending -= 1
         end)

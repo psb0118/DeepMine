@@ -180,6 +180,7 @@ function simulateRun(seed, options) {
 
   let guard = 0;
   let lastIndex = -1;
+  let nextOreIndex = 0;
   while (t - startTime < LIMIT_SECONDS && guard < 300000) {
     guard++;
     if (doLifecycle() === "rebirth") break;
@@ -187,8 +188,9 @@ function simulateRun(seed, options) {
     const d = game.getData();
     const blocks = game.getMineBlocks("Mine");
     let target = null;
-    for (const block of blocks) {
-      if (block.alive) { target = block; break; }
+    for (let offset = 0; offset < blocks.length; offset++) {
+      const index = (nextOreIndex + offset) % blocks.length;
+      if (blocks[index].alive) { target = blocks[index]; break; }
     }
     if (!target) {
       advance(0.5);
@@ -208,7 +210,10 @@ function simulateRun(seed, options) {
     const ok = game.mineBlockAt("Mine", target.index);
     if (ok) {
       const after = game.getData();
-      if (!target.alive) lastIndex = -1;
+      if (!target.alive) {
+        nextOreIndex = (target.index + 1) % blocks.length;
+        lastIndex = -1;
+      }
       recordQuest();
       // After breaking, check whether the bag is full or a purchase is ready.
       if (oreCount(after.Ores) >= after.BagCapacity) {

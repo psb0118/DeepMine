@@ -34,6 +34,14 @@ local function defaults()
         Version = Config.DATA_VERSION, Coins = d.Coins, PickaxePower = d.PickaxePower, BagCapacity = d.BagCapacity,
         Ores = {}, Rebirths = d.Rebirths, RebirthCoins = d.RebirthCoins,
         RebirthShop = Config.defaultRebirthShop(), Stats = Config.defaultStats(),
+        Progression = {
+            TotalPlaySeconds = 0, CurrentRebirthSeconds = 0,
+            CurrentRebirthMined = 0, CurrentRebirthSold = 0, CoinsFromSales = 0,
+            MinedByMine = {Main = 0, Deep = 0, Lava = 0, Frost = 0},
+            TimeByMine = {Main = 0, Deep = 0, Lava = 0, Frost = 0},
+            CurrentRebirthTimeByMine = {Main = 0, Deep = 0, Lava = 0, Frost = 0},
+            RebirthHistory = {},
+        },
         Achievements = {}, Discoveries = {}, LastDaily = 0, DailyStreak = 0,
         QuestStep = d.QuestStep, QuestProgress = d.QuestProgress,
         RepeatStep = d.RepeatStep, RepeatProgress = d.RepeatProgress, LastSeen = 0,
@@ -64,6 +72,57 @@ local function sanitize(raw)
     local stats = type(raw.Stats) == "table" and raw.Stats or {}
     d.Stats.Mined = math.clamp(math.floor(tonumber(stats.Mined) or 0), 0, 1000000000)
     d.Stats.Sold = math.clamp(math.floor(tonumber(stats.Sold) or 0), 0, 1000000000)
+    -- 성장 분석용 통계는 기존 Stats와 분리해 이전 저장 데이터와 호환한다.
+    local rawProgression = type(raw.Progression) == "table" and raw.Progression or {}
+    local progression = d.Progression
+    local function safeCounter(value, maximum)
+        local n = tonumber(value) or 0
+        if n ~= n or n == math.huge or n == -math.huge then n = 0 end
+        return math.clamp(math.floor(n), 0, maximum)
+    end
+    progression.TotalPlaySeconds = safeCounter(rawProgression.TotalPlaySeconds, 1000000000000)
+    progression.CurrentRebirthSeconds = safeCounter(rawProgression.CurrentRebirthSeconds, 1000000000)
+    progression.CurrentRebirthMined = safeCounter(rawProgression.CurrentRebirthMined, 1000000000)
+    progression.CurrentRebirthSold = safeCounter(rawProgression.CurrentRebirthSold, 1000000000)
+    progression.CoinsFromSales = safeCounter(rawProgression.CoinsFromSales, 1000000000000)
+    if type(rawProgression.MinedByMine) == "table" then
+        for mineId in pairs(progression.MinedByMine) do
+            progression.MinedByMine[mineId] = safeCounter(rawProgression.MinedByMine[mineId], 1000000000)
+        end
+    end
+    if type(rawProgression.TimeByMine) == "table" then
+        for mineId in pairs(progression.TimeByMine) do
+            progression.TimeByMine[mineId] = safeCounter(rawProgression.TimeByMine[mineId], 1000000000000)
+        end
+    end
+    if type(rawProgression.CurrentRebirthTimeByMine) == "table" then
+        for mineId in pairs(progression.CurrentRebirthTimeByMine) do
+            progression.CurrentRebirthTimeByMine[mineId] = safeCounter(rawProgression.CurrentRebirthTimeByMine[mineId], 1000000000)
+        end
+    end
+    if type(rawProgression.RebirthHistory) == "table" then
+        local first = math.max(1, #rawProgression.RebirthHistory - 19)
+        for i = first, #rawProgression.RebirthHistory do
+            local entry = rawProgression.RebirthHistory[i]
+            if type(entry) == "table" then
+                local rebirth = safeCounter(entry.Rebirth, 1000000)
+                if rebirth > 0 then
+                    progression.RebirthHistory[#progression.RebirthHistory + 1] = {
+                        Rebirth = rebirth,
+                        ElapsedSeconds = safeCounter(entry.ElapsedSeconds, 1000000000),
+                        Mined = safeCounter(entry.Mined, 1000000000),
+                        Sold = safeCounter(entry.Sold, 1000000000),
+                        TimeByMine = {
+                            Main = safeCounter(type(entry.TimeByMine) == "table" and entry.TimeByMine.Main, 1000000000),
+                            Deep = safeCounter(type(entry.TimeByMine) == "table" and entry.TimeByMine.Deep, 1000000000),
+                            Lava = safeCounter(type(entry.TimeByMine) == "table" and entry.TimeByMine.Lava, 1000000000),
+                            Frost = safeCounter(type(entry.TimeByMine) == "table" and entry.TimeByMine.Frost, 1000000000),
+                        },
+                    }
+                end
+            end
+        end
+    end
     if type(raw.Achievements) == "table" then
         for _, a in ipairs(Config.ACHIEVEMENTS) do if raw.Achievements[a.Id] then d.Achievements[a.Id] = true end end
     end

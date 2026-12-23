@@ -336,6 +336,37 @@ function lastMsg(messages) {
 
 const luaConfig = parseGameConfig(gameConfigLua);
 
+// --- progression analytics invariants --------------------------------
+check(dataServiceLua.includes("Progression = {"), "legacy-compatible progression defaults exist");
+check(dataServiceLua.includes("CurrentRebirthSeconds = safeCounter"), "current rebirth time is sanitized");
+check(dataServiceLua.includes("TimeByMine = {Main = 0, Deep = 0, Lava = 0, Frost = 0}"), "per-mine time defaults exist");
+check(dataServiceLua.includes("rawProgression.CurrentRebirthTimeByMine"), "per-rebirth mine time is sanitized");
+check(dataServiceLua.includes("TimeByMine = {"), "rebirth history sanitizes per-mine time");
+check(dataServiceLua.includes("progression.RebirthHistory[#progression.RebirthHistory + 1]"), "rebirth history is rebuilt from sanitized entries");
+check(mainLua.includes("local function checkpointProgress(player)"), "server checkpoints progression time");
+check(mainLua.includes("task.wait(10)"), "progression time is checkpointed periodically");
+check(mainLua.includes("d.Progression.MinedByMine[mineId]"), "mined ore counts are grouped by mine");
+check(mainLua.includes("mineIdAtPosition = function(position)"), "mine time uses actual generated mine boundaries");
+check(mainLua.includes("position.Z >= -202 and position.Z <= -22"), "main mine timing uses its generated floor depth");
+check(mainLua.includes("local half = area.FloorLength / 2"), "rebirth mine timing derives depth from floor size");
+check(mainLua.includes("position.Z <= area.FloorZ + half") && mainLua.includes("position.Z >= area.FloorZ - half"), "rebirth mine timing respects both floor edges");
+check(mainLua.includes("math.abs(position.X) <= 56"), "mine timing includes treasure room width");
+check(mainLua.includes("position.Y < -10 or position.Y > 40"), "mine timing excludes players far above or below the floor");
+check(mainLua.includes("progression.CurrentRebirthTimeByMine[mineId]"), "per-rebirth mine time is tracked");
+check(mainLua.includes("TimeByMine = progression.CurrentRebirthTimeByMine or {}"), "per-mine time is attached to each rebirth record");
+check(mainLua.includes("progression.CurrentRebirthTimeByMine = {Main = 0, Deep = 0, Lava = 0, Frost = 0}"), "per-rebirth mine time resets after rebirth");
+check(mainLua.includes("task.wait(1)"), "mine presence is sampled every second");
+check(mainLua.includes("math.clamp(now - previous, 0, 2)"), "long server stalls cannot inflate mine time");
+check(mainLua.includes("Players.PlayerRemoving:Connect(function(player)\n    checkpointMineTime(player)"), "mine time is checkpointed when a player leaves");
+check(mainLua.includes("game:BindToClose(function()") && mainLua.includes("checkpointMineTime(p)"), "mine time is checkpointed during shutdown");
+check(mainLua.includes("mine_seconds=Main:%d,Deep:%d,Lava:%d,Frost:%d"), "mine time is included in analytics logs");
+check(mainLua.includes("d.Progression.CoinsFromSales"), "sales revenue is tracked separately");
+check(mainLua.includes("table.remove(progression.RebirthHistory, 1)"), "rebirth history is bounded to recent entries");
+check(/Players\.PlayerRemoving:Connect\(function\(player\)\s*checkpointMineTime\(player\)\s*checkpointProgress\(player\)[\s\S]*?DataService\.Release\(player\)/.test(mainLua), "player leave checkpoints mine and progression time before save");
+check(mainLua.includes("[DeepMine][Progression] %s | rebirth="), "rebirth analytics are written to server logs");
+check(mainLua.includes("[DeepMine][Progression] %s | leave |"), "session summary is written to server logs");
+
+
 // --- server-side data safety invariants -----------------------------
 check(dataServiceLua.includes("local function acquireLock(player)"), "DataService acquires per-player session locks");
 check(dataServiceLua.includes("LOCK_RENEW_SECONDS = 45"), "session lock has a renewal interval");
