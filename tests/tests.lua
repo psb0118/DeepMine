@@ -522,9 +522,7 @@ local function testDataService()
     d52.MineGoals.DeepRuby = 4
     d52.DailyGoalDay = 20000
     d52.DailyGoals.DailyMine = 7
-    M.time = 1800000500
-    -- 이 테스트는 LastSeen 값을 앞당기므로, 하트비트가 갱신한 유효한 임대를 함께 모의한다.
-    M.lockStore.data["u_52_session"].ExpiresAt = M.time + 180
+    M.time = 1800000100
     eq(DS.Save(p52), true, "first save succeeds")
     eq(M.store.data["u_52"].Coins, 100, "main save has new coins")
     eq(M.store.data["u_52"].SoundMuted, true, "main save has sound muted")
@@ -534,14 +532,14 @@ local function testDataService()
     eq(M.store.data["u_52"].MineGoals.DeepRuby, 4, "main save has mine goal progress")
     eq(M.store.data["u_52"].DailyGoalDay, 20000, "main save has daily goal day")
     eq(M.store.data["u_52"].DailyGoals.DailyMine, 7, "main save has daily goal progress")
-    eq(M.store.data["u_52"].LastSeen, 1800000500, "save records last seen time")
+    eq(M.store.data["u_52"].LastSeen, 1800000100, "save records last seen time")
     eq(M.store.data["u_52_backup"].Coins, 50, "backup keeps previous save")
     eq(M.store.data["u_52_backup"].Version, 3, "backup keeps previous save version")
     eq(M.store.data["u_52_backup"].SoundMuted, nil, "backup keeps previous save fields")
     eq(M.store.saveByKey["u_52"], 1, "one main write")
     eq(M.store.saveByKey["u_52_backup"], 1, "one backup write")
     d52.Coins = 200
-    M.time = 1800000600
+    M.time = 1800000110
     eq(DS.Save(p52), true, "second save succeeds")
     eq(M.store.data["u_52"].Coins, 200, "main save has second coins")
     eq(M.store.data["u_52_backup"].Coins, 100, "backup now keeps first save")
