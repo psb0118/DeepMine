@@ -1448,9 +1448,15 @@ local function confirmLock(player)
     local current
     local ok = retry("세션 잠금 확인 " .. player.Name, function()
         -- GetAsync는 짧은 로컬 캐시를 반환할 수 있으므로 UpdateAsync로 최신 값을 조건부 확인한다.
+        local now = os.time()
         current = lockStore:UpdateAsync(lockKey(player), function(old)
             if type(old) == "table" and old.Token == token
-                and (tonumber(old.ExpiresAt) or 0) > os.time() then
+                and (tonumber(old.ExpiresAt) or 0) > now then
+                -- 저장 직전에 소유권을 확인하면서, 플레이 중일 때만 임대도 새로 연장해 쓰기 직전 만료 위험을 줄인다.
+                -- 나간 플레이어의 저장 재시도는 남은 임대(최대 120초)를 늘리지 않는다.
+                if not leaving[player] then
+                    return {Token = token, JobId = game.JobId, ExpiresAt = now + LOCK_LEASE_SECONDS}
+                end
                 return old
             end
             return nil
@@ -5513,7 +5519,12 @@ local function testDataService()
     -- normal release
     local p50 = M.addPlayer("Normal", 50)
     eq(DS.Load(p50), false, "normal loads")
+    local initialLockExpiry = M.lockStore.data["u_50_session"].ExpiresAt
+    M.time += 30
     DS.Get(p50).Coins = 8
+    eq(DS.Save(p50), true, "normal save succeeds")
+    eq(M.lockStore.data["u_50_session"].ExpiresAt, M.time + 180, "save ownership check renews lock lease")
+    check(M.lockStore.data["u_50_session"].ExpiresAt > initialLockExpiry, "save extends the previous lock expiry")
     eq(DS.Release(p50), true, "normal release saves")
     eq(DS.Get(p50), nil, "normal release clears cache")
     eq(M.store.data["u_50"].Coins, 8, "normal release wrote data")
