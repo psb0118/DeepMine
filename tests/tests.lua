@@ -639,7 +639,12 @@ local function testDataService()
     -- normal release
     local p50 = M.addPlayer("Normal", 50)
     eq(DS.Load(p50), false, "normal loads")
+    local initialLockExpiry = M.lockStore.data["u_50_session"].ExpiresAt
+    M.time += 30
     DS.Get(p50).Coins = 8
+    eq(DS.Save(p50), true, "normal save succeeds")
+    eq(M.lockStore.data["u_50_session"].ExpiresAt, M.time + 180, "save ownership check renews lock lease")
+    check(M.lockStore.data["u_50_session"].ExpiresAt > initialLockExpiry, "save extends the previous lock expiry")
     eq(DS.Release(p50), true, "normal release saves")
     eq(DS.Get(p50), nil, "normal release clears cache")
     eq(M.store.data["u_50"].Coins, 8, "normal release wrote data")
