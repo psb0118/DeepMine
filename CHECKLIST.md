@@ -129,6 +129,19 @@ print("VisitedMines", d.VisitedMines)
 - [ ] 설정을 바꾼 직후에 다른 상태 갱신(판매, 강화 등)이 일어나도 선택한 설정이 바뀌지 않는다.
 - [ ] 설정을 바꾼 저장 데이터를 불러온 예전 저장 계정에서도 화면과 저장 값이 서로 같다.
 
+## 8-1. English mode Studio check
+
+- [ ] Use an account saved with `Language = en`. Start the place in Studio Play and watch from the first frame.
+- [ ] Before the first state sync: no Korean HUD text is visible.
+- [ ] Before the first state sync: no Korean world sign is visible. Check `판매소`, `곡괭이 강화`, `가방 강화`, `환생`, and the lobby subtitle.
+- [ ] Before the first state sync: no Korean prompt is visible. Check the lobby pads and a nearby ore prompt. A short moment with no HUD or labels is expected.
+- [ ] After sync: the HUD is English. Check `Coins`, `Bag`, `Pickaxe power`, `Rebirth`, the tutorial, quest text, and quick buttons.
+- [ ] After sync: lobby signs are English. Check `Mine, sell, and rebirth!`, `Sales Pad`, `Pickaxe Upgrade`, `Bag Upgrade`, and `Rebirth`.
+- [ ] After sync: prompts are English. Check `Mine` with the English ore name, `Sell ores` / `Sales Pad`, `Enter` / `Deep Mine`, and `Exit` / `Lobby`.
+- [ ] Confirm the prompts work after they appear: mining, selling, and entering a mine.
+
+The button text `Language: English → 한국어` is correct. It names the language you switch to.
+
 ## 9. 화면 크기
 
 - [ ] PC 1280×720에서 HUD 크기가 1이고 패널이 겹치지 않는다.
