@@ -593,7 +593,14 @@ local function testDataService()
     p49.Parent = nil
     M.store.saveFail = 0
     DS.StartAutosave()
-    M.advance(60)
+    local lockExpiryBeforeRenew = M.lockStore.data["u_53_session"].ExpiresAt
+    M.time += 45
+    M.advance(45)
+    check(M.lockStore.data["u_53_session"].ExpiresAt > M.time
+        and M.lockStore.data["u_53_session"].ExpiresAt > lockExpiryBeforeRenew,
+        "departed player's retained session lock continues renewing")
+    M.time += 15
+    M.advance(15)
     eq(DS.Get(p53), nil, "autosave clears departed player after late save")
     eq(M.store.data["u_53"].Coins, 555, "autosave saved departed player data")
     eq(M.lockStore.data["u_53_session"].ExpiresAt, 0, "successful retry releases session lock")
