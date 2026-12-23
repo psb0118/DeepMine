@@ -15,6 +15,7 @@ local areaByFolder = {}
 local oreBlocks = {} -- 폴더별로 살아 있는 광물 블록만 모아 둔다 (자동 채굴 탐색용)
 local lastMine = {}
 local sessionStart = {} -- 접속한 시각. 첫 환생 로그에 사용한다.
+local funnelLogged = {} -- 접속 중 이미 기록한 초반 진행 단계
 local progressionCheckpoint = {} -- 플레이 시간 통계를 마지막으로 반영한 os.clock()
 local mineTimeCheckpoint = {} -- 광산 체류 시간 측정 시각
 local mineIdAtPosition
@@ -48,10 +49,42 @@ end
 local function clearPlayerRuntime(player)
     lastMine[player] = nil
     sessionStart[player] = nil
+    funnelLogged[player] = nil
     progressionCheckpoint[player] = nil
     mineTimeCheckpoint[player] = nil
     stationsUsed[player] = nil
     stateRequestBuckets[player] = nil
+end
+
+-- 초반 이탈 지점을 찾기 위해 도달한 진행 단계를 서버 로그로 남긴다. 같은 단계는 접속 중 한 번만 기록한다.
+local function logFunnel(player, stage)
+    local d = DataService.Get(player)
+    if not d then return end
+    if stage ~= "join" then
+        local seen = funnelLogged[player]
+        if not seen then
+            seen = {}
+            funnelLogged[player] = seen
+        end
+        if seen[stage] then return end
+        seen[stage] = true
+    end
+    local now = os.clock()
+    local elapsed = math.max(0, math.floor(now - (sessionStart[player] or now)))
+    local tutorialId = "Done"
+    local tutorialStep = d.TutorialStep or -1
+    if tutorialStep >= 0 then
+        local tutorial = Config.TUTORIAL_STEPS[tutorialStep + 1]
+        tutorialId = tutorial and tutorial.Id or "Done"
+    end
+    local quest = Config.QUESTS[d.QuestStep]
+    local questId = quest and quest.Id or "Done"
+    local totalSeconds = 0
+    if type(d.Progression) == "table" then
+        totalSeconds = math.floor(d.Progression.TotalPlaySeconds or 0)
+    end
+    print(("[DeepMine][Progression] %s | funnel=%s | seconds=%d | total_seconds=%d | tutorial=%s | quest=%s | rebirths=%d | coins=%d"):format(
+        player.Name, stage, elapsed, totalSeconds, tutorialId, questId, d.Rebirths or 0, d.Coins or 0))
 end
 
 -- 플레이 시간을 메모리에 누적한다. DataStore에는 자동 저장 주기로 반영한다.
@@ -197,6 +230,7 @@ local function advanceQuest(player, questId, amount)
             msg = msg .. " 모든 목표 완료!"
             if d.TutorialStep ~= -1 then d.TutorialStep = -1 end
         end
+        logFunnel(player, "quest_" .. quest.Id)
         return msg
     end
     local repeatQuest = Config.REPEAT_QUESTS[d.RepeatStep]
@@ -660,8 +694,10 @@ local function mineBlock(player, block, ore)
             and rng:NextNumber(0, 1) < Config.luckChance(d.RebirthShop.Luck) then
             gained = 2
         end
+        local firstMine = d.Stats.Mined == 0
         d.Ores[ore.Id] = (d.Ores[ore.Id] or 0) + gained
         d.Stats.Mined += gained
+        if firstMine then logFunnel(player, "first_mine") end
         if type(d.Progression) == "table" then
             d.Progression.CurrentRebirthMined = (d.Progression.CurrentRebirthMined or 0) + gained
             local mineId = area and area.Id or "Main"
@@ -1360,6 +1396,7 @@ local function onPlayer(player)
                 d.TutorialStep = math.clamp(d.QuestStep - 1, 0, #Config.TUTORIAL_STEPS)
             end
         end
+        logFunnel(player, "join")
     end
     local offlineMsg = nil
     if d then
@@ -1453,10 +1490,14 @@ Remotes.StateRequest.OnServerEvent:Connect(function(player, action, payload)
         if setSound then d.SoundMuted = payload.SoundMuted end
         if setEffects then d.EffectsReduced = payload.EffectsReduced end
     elseif isTutorialSkip or isTutorialComplete then
+        if (d.TutorialStep or -1) >= 0 then
+            logFunnel(player, isTutorialSkip and "tutorial_skip" or "tutorial_complete")
+        end
         d.TutorialStep = -1
     elseif isTutorialAdvance then
         if d.TutorialStep + 1 >= #Config.TUTORIAL_STEPS then
             d.TutorialStep = -1
+            logFunnel(player, "tutorial_done")
         else
             d.TutorialStep += 1
         end
@@ -1524,6 +1565,7 @@ Players.PlayerRemoving:Connect(function(player)
             math.floor(mineTimes.Main or 0), math.floor(mineTimes.Deep or 0), math.floor(mineTimes.Lava or 0), math.floor(mineTimes.Frost or 0),
             math.floor(intervalTimes.Main or 0), math.floor(intervalTimes.Deep or 0), math.floor(intervalTimes.Lava or 0), math.floor(intervalTimes.Frost or 0)))
     end
+    logFunnel(player, "leave")
     DataService.Release(player)
     clearPlayerRuntime(player)
 end)

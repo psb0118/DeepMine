@@ -410,9 +410,25 @@ local function mockTypeof(value)
     return type(value)
 end
 
-local logs = {warn = {}}
+local logs = {warn = {}, print = {}}
+local realPrint = print
+print = function(...)
+    local parts = {}
+    for _, v in ipairs({...}) do parts[#parts + 1] = tostring(v) end
+    local line = table.concat(parts, " ")
+    logs.print[#logs.print + 1] = line
+    realPrint(...)
+end
 function M.warnCount() return #logs.warn end
 function M.lastWarn() return logs.warn[#logs.warn] end
+function M.printsWith(part)
+    local out = {}
+    for _, line in ipairs(logs.print or {}) do
+        if type(line) == "string" and string.find(line, part, 1, true) then out[#out + 1] = line end
+    end
+    return out
+end
+function M.printsContain(part) return #M.printsWith(part) > 0 end
 function M.kickMessage(inst) return rawget(inst, "_kickMessage") end
 function M.writeCount(inst) return rawget(inst, "_writeCount") or 0 end
 
@@ -447,7 +463,7 @@ function M.setup()
     Scheduler.now = 0
     Scheduler.timers = {}
     Scheduler.spawned = setmetatable({}, {__mode = "k"})
-    logs = {warn = {}}
+    logs = {warn = {}, print = {}}
     M.logs = logs
     M.time = 1800000000
     M.players = {}
@@ -1768,6 +1784,7 @@ local areaByFolder = {}
 local oreBlocks = {} -- 폴더별로 살아 있는 광물 블록만 모아 둔다 (자동 채굴 탐색용)
 local lastMine = {}
 local sessionStart = {} -- 접속한 시각. 첫 환생 로그에 사용한다.
+local funnelLogged = {} -- 접속 중 이미 기록한 초반 진행 단계
 local progressionCheckpoint = {} -- 플레이 시간 통계를 마지막으로 반영한 os.clock()
 local mineTimeCheckpoint = {} -- 광산 체류 시간 측정 시각
 local mineIdAtPosition
@@ -1801,10 +1818,42 @@ end
 local function clearPlayerRuntime(player)
     lastMine[player] = nil
     sessionStart[player] = nil
+    funnelLogged[player] = nil
     progressionCheckpoint[player] = nil
     mineTimeCheckpoint[player] = nil
     stationsUsed[player] = nil
     stateRequestBuckets[player] = nil
+end
+
+-- 초반 이탈 지점을 찾기 위해 도달한 진행 단계를 서버 로그로 남긴다. 같은 단계는 접속 중 한 번만 기록한다.
+local function logFunnel(player, stage)
+    local d = DataService.Get(player)
+    if not d then return end
+    if stage ~= "join" then
+        local seen = funnelLogged[player]
+        if not seen then
+            seen = {}
+            funnelLogged[player] = seen
+        end
+        if seen[stage] then return end
+        seen[stage] = true
+    end
+    local now = os.clock()
+    local elapsed = math.max(0, math.floor(now - (sessionStart[player] or now)))
+    local tutorialId = "Done"
+    local tutorialStep = d.TutorialStep or -1
+    if tutorialStep >= 0 then
+        local tutorial = Config.TUTORIAL_STEPS[tutorialStep + 1]
+        tutorialId = tutorial and tutorial.Id or "Done"
+    end
+    local quest = Config.QUESTS[d.QuestStep]
+    local questId = quest and quest.Id or "Done"
+    local totalSeconds = 0
+    if type(d.Progression) == "table" then
+        totalSeconds = math.floor(d.Progression.TotalPlaySeconds or 0)
+    end
+    print(("[DeepMine][Progression] %s | funnel=%s | seconds=%d | total_seconds=%d | tutorial=%s | quest=%s | rebirths=%d | coins=%d"):format(
+        player.Name, stage, elapsed, totalSeconds, tutorialId, questId, d.Rebirths or 0, d.Coins or 0))
 end
 
 -- 플레이 시간을 메모리에 누적한다. DataStore에는 자동 저장 주기로 반영한다.
@@ -1950,6 +1999,7 @@ local function advanceQuest(player, questId, amount)
             msg = msg .. " 모든 목표 완료!"
             if d.TutorialStep ~= -1 then d.TutorialStep = -1 end
         end
+        logFunnel(player, "quest_" .. quest.Id)
         return msg
     end
     local repeatQuest = Config.REPEAT_QUESTS[d.RepeatStep]
@@ -2413,8 +2463,10 @@ local function mineBlock(player, block, ore)
             and rng:NextNumber(0, 1) < Config.luckChance(d.RebirthShop.Luck) then
             gained = 2
         end
+        local firstMine = d.Stats.Mined == 0
         d.Ores[ore.Id] = (d.Ores[ore.Id] or 0) + gained
         d.Stats.Mined += gained
+        if firstMine then logFunnel(player, "first_mine") end
         if type(d.Progression) == "table" then
             d.Progression.CurrentRebirthMined = (d.Progression.CurrentRebirthMined or 0) + gained
             local mineId = area and area.Id or "Main"
@@ -3113,6 +3165,7 @@ local function onPlayer(player)
                 d.TutorialStep = math.clamp(d.QuestStep - 1, 0, #Config.TUTORIAL_STEPS)
             end
         end
+        logFunnel(player, "join")
     end
     local offlineMsg = nil
     if d then
@@ -3206,10 +3259,14 @@ Remotes.StateRequest.OnServerEvent:Connect(function(player, action, payload)
         if setSound then d.SoundMuted = payload.SoundMuted end
         if setEffects then d.EffectsReduced = payload.EffectsReduced end
     elseif isTutorialSkip or isTutorialComplete then
+        if (d.TutorialStep or -1) >= 0 then
+            logFunnel(player, isTutorialSkip and "tutorial_skip" or "tutorial_complete")
+        end
         d.TutorialStep = -1
     elseif isTutorialAdvance then
         if d.TutorialStep + 1 >= #Config.TUTORIAL_STEPS then
             d.TutorialStep = -1
+            logFunnel(player, "tutorial_done")
         else
             d.TutorialStep += 1
         end
@@ -3277,6 +3334,7 @@ Players.PlayerRemoving:Connect(function(player)
             math.floor(mineTimes.Main or 0), math.floor(mineTimes.Deep or 0), math.floor(mineTimes.Lava or 0), math.floor(mineTimes.Frost or 0),
             math.floor(intervalTimes.Main or 0), math.floor(intervalTimes.Deep or 0), math.floor(intervalTimes.Lava or 0), math.floor(intervalTimes.Frost or 0)))
     end
+    logFunnel(player, "leave")
     DataService.Release(player)
     clearPlayerRuntime(player)
 end)
@@ -6029,6 +6087,70 @@ local function testReceiptLedgerLimit()
     end
 end
 
+-- 초반 이탈 지점을 찾기 위한 진행 단계 로그를 확인한다.
+local function testFunnelLogging()
+    local Config, DS = freshMain()
+    M.time = 1800000000
+    local A = M.joinPlayer("FunnelA", 301)
+    M.advance(1.05)
+    eq(#M.printsWith("FunnelA | funnel=join"), 1, "funnel logs player join once")
+    local joinLine = M.printsWith("FunnelA | funnel=join")[1]
+    contains(joinLine, "funnel=join | seconds=0 | total_seconds=0 | tutorial=Mine | quest=Mine | rebirths=0 | coins=0", "funnel join shows starting stage")
+
+    local ores = M.oresIn(M.mineFolder())
+    breakOre(A, ores[1])
+    eq(#M.printsWith("FunnelA | funnel=first_mine"), 1, "funnel logs first ore mined")
+    breakOre(A, ores[2])
+    eq(#M.printsWith("FunnelA | funnel=first_mine"), 1, "funnel first mine is logged only once")
+    eq(#M.printsWith("FunnelA | funnel=quest_Mine"), 0, "funnel quest Mine waits for completion")
+    breakOre(A, ores[3])
+    local questMineLines = M.printsWith("FunnelA | funnel=quest_Mine")
+    eq(#questMineLines, 1, "funnel logs guide quest Mine")
+    contains(questMineLines[1], "tutorial=Sell | quest=Sell", "funnel quest Mine log shows next stage")
+
+    M.remote("SellRequest").OnServerEvent:Fire(A)
+    eq(#M.printsWith("FunnelA | funnel=quest_Mine"), 1, "funnel quest Mine is logged only once")
+    local questSellLines = M.printsWith("FunnelA | funnel=quest_Sell")
+    eq(#questSellLines, 1, "funnel logs guide quest Sell")
+    contains(questSellLines[1], "tutorial=Pickaxe | quest=Pickaxe", "funnel quest Sell log shows next stage")
+
+    M.remote("UpgradeRequest").OnServerEvent:Fire(A)
+    eq(#M.printsWith("FunnelA | funnel=quest_Pickaxe"), 1, "funnel logs guide quest Pickaxe")
+    M.remote("BagUpgradeRequest").OnServerEvent:Fire(A)
+    eq(#M.printsWith("FunnelA | funnel=quest_Bag"), 1, "funnel logs guide quest Bag")
+
+    local d = DS.Get(A)
+    d.PickaxePower = Config.maxPickaxePower()
+    d.Coins = Config.rebirthCost(0)
+    M.placeNear(A, Vector3.new(0, 4, 28))
+    M.triggerPad("RebirthPad", A)
+    eq(d.Rebirths, 1, "funnel player reborns")
+    local questRebirthLines = M.printsWith("FunnelA | funnel=quest_Rebirth")
+    eq(#questRebirthLines, 1, "funnel logs guide quest Rebirth")
+    contains(questRebirthLines[1], "tutorial=Done | quest=Done", "funnel last quest log shows completed guide")
+    check(M.printsContain("FunnelA 첫 환생:"), "first rebirth log is kept")
+
+    M.leavePlayer(A)
+    eq(#M.printsWith("FunnelA | funnel=leave"), 1, "funnel logs player leave")
+
+    local B = M.joinPlayer("FunnelB", 302)
+    M.advance(1.05)
+    M.remote("StateRequest").OnServerEvent:Fire(B, "TutorialSkip", {})
+    local skipLines = M.printsWith("FunnelB | funnel=tutorial_skip")
+    eq(#skipLines, 1, "funnel logs tutorial skip")
+    contains(skipLines[1], "tutorial=Mine | quest=Mine", "tutorial skip log shows the skipped step")
+
+    local C = M.joinPlayer("FunnelC", 303)
+    M.advance(1.05)
+    local dC = DS.Get(C)
+    dC.TutorialStep = #Config.TUTORIAL_STEPS - 1
+    M.remote("StateRequest").OnServerEvent:Fire(C, "TutorialAdvance", {})
+    eq(dC.TutorialStep, -1, "funnel tutorial advance completes tutorial")
+    local doneLines = M.printsWith("FunnelC | funnel=tutorial_done")
+    eq(#doneLines, 1, "funnel logs tutorial completion")
+    contains(doneLines[1], "tutorial=Done", "tutorial completion log shows Done")
+end
+
 -- 서버 메인 --------------------------------------------------------
 local function testMain()
     local Config, DS = freshMain()
@@ -8076,6 +8198,7 @@ testLockStoreUnavailable()
 testLockRenewalGrace()
 testSessionTokenFencing()
 testReceiptLedgerLimit()
+testFunnelLogging()
 testMain()
 testStateRequestRateLimit()
 testTutorial()

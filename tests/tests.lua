@@ -1040,6 +1040,70 @@ local function testReceiptLedgerLimit()
     end
 end
 
+-- 초반 이탈 지점을 찾기 위한 진행 단계 로그를 확인한다.
+local function testFunnelLogging()
+    local Config, DS = freshMain()
+    M.time = 1800000000
+    local A = M.joinPlayer("FunnelA", 301)
+    M.advance(1.05)
+    eq(#M.printsWith("FunnelA | funnel=join"), 1, "funnel logs player join once")
+    local joinLine = M.printsWith("FunnelA | funnel=join")[1]
+    contains(joinLine, "funnel=join | seconds=0 | total_seconds=0 | tutorial=Mine | quest=Mine | rebirths=0 | coins=0", "funnel join shows starting stage")
+
+    local ores = M.oresIn(M.mineFolder())
+    breakOre(A, ores[1])
+    eq(#M.printsWith("FunnelA | funnel=first_mine"), 1, "funnel logs first ore mined")
+    breakOre(A, ores[2])
+    eq(#M.printsWith("FunnelA | funnel=first_mine"), 1, "funnel first mine is logged only once")
+    eq(#M.printsWith("FunnelA | funnel=quest_Mine"), 0, "funnel quest Mine waits for completion")
+    breakOre(A, ores[3])
+    local questMineLines = M.printsWith("FunnelA | funnel=quest_Mine")
+    eq(#questMineLines, 1, "funnel logs guide quest Mine")
+    contains(questMineLines[1], "tutorial=Sell | quest=Sell", "funnel quest Mine log shows next stage")
+
+    M.remote("SellRequest").OnServerEvent:Fire(A)
+    eq(#M.printsWith("FunnelA | funnel=quest_Mine"), 1, "funnel quest Mine is logged only once")
+    local questSellLines = M.printsWith("FunnelA | funnel=quest_Sell")
+    eq(#questSellLines, 1, "funnel logs guide quest Sell")
+    contains(questSellLines[1], "tutorial=Pickaxe | quest=Pickaxe", "funnel quest Sell log shows next stage")
+
+    M.remote("UpgradeRequest").OnServerEvent:Fire(A)
+    eq(#M.printsWith("FunnelA | funnel=quest_Pickaxe"), 1, "funnel logs guide quest Pickaxe")
+    M.remote("BagUpgradeRequest").OnServerEvent:Fire(A)
+    eq(#M.printsWith("FunnelA | funnel=quest_Bag"), 1, "funnel logs guide quest Bag")
+
+    local d = DS.Get(A)
+    d.PickaxePower = Config.maxPickaxePower()
+    d.Coins = Config.rebirthCost(0)
+    M.placeNear(A, Vector3.new(0, 4, 28))
+    M.triggerPad("RebirthPad", A)
+    eq(d.Rebirths, 1, "funnel player reborns")
+    local questRebirthLines = M.printsWith("FunnelA | funnel=quest_Rebirth")
+    eq(#questRebirthLines, 1, "funnel logs guide quest Rebirth")
+    contains(questRebirthLines[1], "tutorial=Done | quest=Done", "funnel last quest log shows completed guide")
+    check(M.printsContain("FunnelA 첫 환생:"), "first rebirth log is kept")
+
+    M.leavePlayer(A)
+    eq(#M.printsWith("FunnelA | funnel=leave"), 1, "funnel logs player leave")
+
+    local B = M.joinPlayer("FunnelB", 302)
+    M.advance(1.05)
+    M.remote("StateRequest").OnServerEvent:Fire(B, "TutorialSkip", {})
+    local skipLines = M.printsWith("FunnelB | funnel=tutorial_skip")
+    eq(#skipLines, 1, "funnel logs tutorial skip")
+    contains(skipLines[1], "tutorial=Mine | quest=Mine", "tutorial skip log shows the skipped step")
+
+    local C = M.joinPlayer("FunnelC", 303)
+    M.advance(1.05)
+    local dC = DS.Get(C)
+    dC.TutorialStep = #Config.TUTORIAL_STEPS - 1
+    M.remote("StateRequest").OnServerEvent:Fire(C, "TutorialAdvance", {})
+    eq(dC.TutorialStep, -1, "funnel tutorial advance completes tutorial")
+    local doneLines = M.printsWith("FunnelC | funnel=tutorial_done")
+    eq(#doneLines, 1, "funnel logs tutorial completion")
+    contains(doneLines[1], "tutorial=Done", "tutorial completion log shows Done")
+end
+
 -- 서버 메인 --------------------------------------------------------
 local function testMain()
     local Config, DS = freshMain()
@@ -3087,6 +3151,7 @@ testLockStoreUnavailable()
 testLockRenewalGrace()
 testSessionTokenFencing()
 testReceiptLedgerLimit()
+testFunnelLogging()
 testMain()
 testStateRequestRateLimit()
 testTutorial()

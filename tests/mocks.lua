@@ -410,9 +410,25 @@ local function mockTypeof(value)
     return type(value)
 end
 
-local logs = {warn = {}}
+local logs = {warn = {}, print = {}}
+local realPrint = print
+print = function(...)
+    local parts = {}
+    for _, v in ipairs({...}) do parts[#parts + 1] = tostring(v) end
+    local line = table.concat(parts, " ")
+    logs.print[#logs.print + 1] = line
+    realPrint(...)
+end
 function M.warnCount() return #logs.warn end
 function M.lastWarn() return logs.warn[#logs.warn] end
+function M.printsWith(part)
+    local out = {}
+    for _, line in ipairs(logs.print or {}) do
+        if type(line) == "string" and string.find(line, part, 1, true) then out[#out + 1] = line end
+    end
+    return out
+end
+function M.printsContain(part) return #M.printsWith(part) > 0 end
 function M.kickMessage(inst) return rawget(inst, "_kickMessage") end
 function M.writeCount(inst) return rawget(inst, "_writeCount") or 0 end
 
@@ -447,7 +463,7 @@ function M.setup()
     Scheduler.now = 0
     Scheduler.timers = {}
     Scheduler.spawned = setmetatable({}, {__mode = "k"})
-    logs = {warn = {}}
+    logs = {warn = {}, print = {}}
     M.logs = logs
     M.time = 1800000000
     M.players = {}
