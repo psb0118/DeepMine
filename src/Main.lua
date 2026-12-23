@@ -62,6 +62,12 @@ local function textOf(entry, field, d)
     return Config.textFor(entry, field, playerLanguage(d))
 end
 
+-- 접속 종료 창 문구도 저장된 언어 설정을 따른다. 데이터를 아직 못 읽었으면 DataService가 조회한다.
+local function kickMessage(player, ko, en)
+    if DataService.KickLanguage(player) == "en" then return en end
+    return ko
+end
+
 -- 플레이어가 나갈 때 지우는 접속 중 전용 값
 local function clearPlayerRuntime(player)
     lastMine[player] = nil
@@ -1391,9 +1397,13 @@ local function onPlayer(player)
     if loadError then
         if player.Parent then
             if loadError == "SESSION_LOCKED" then
-                player:Kick("이미 다른 서버에서 이 계정으로 플레이 중입니다. 잠시 후 다시 접속해 주세요.")
+                player:Kick(kickMessage(player,
+                    "이미 다른 서버에서 이 계정으로 플레이 중입니다. 잠시 후 다시 접속해 주세요.",
+                    "This account is already playing on another server. Please rejoin in a moment."))
             else
-                player:Kick("데이터 보호용 세션 잠금을 설정하지 못했습니다. 잠시 후 다시 접속해 주세요.")
+                player:Kick(kickMessage(player,
+                    "데이터 보호용 세션 잠금을 설정하지 못했습니다. 잠시 후 다시 접속해 주세요.",
+                    "Could not set up the session lock to protect your data. Please rejoin in a moment."))
             end
         end
         clearPlayerRuntime(player)

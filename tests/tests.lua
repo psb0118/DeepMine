@@ -3641,6 +3641,90 @@ local function testLanguage()
     F:SetAttribute("Language", "ko")
     M.remote("OreBroken"):FireClient(F, "Gold", Vector3.new(0, 5, 0), 1)
     check(hasFloatText("+1 금"), "PickaxeClient float text Korean ore name")
+
+    -- 세션 만료·잠금 상실 Kick 문구도 저장 언어를 따른다.
+    local enSessionKick = "Your session expired. You were disconnected to protect your data. Please rejoin."
+    do
+        local Cfg, DS2 = freshServices()
+        M.time = 1800000000
+        M.store.data["u_300"] = {Version = 4, Coins = 0, Language = "en"}
+        local p = M.addPlayer("KickLeaseEN", 300)
+        p.Parent = M.playersService
+        eq(DS2.Load(p), false, "English lease kick player loads")
+        local lease = M.time + 180
+        M.lockStore.saveFail = 999
+        M.time += 45
+        M.advance(45)
+        M.advance(4)
+        M.time = lease - 31
+        M.advance(10)
+        M.advance(2)
+        M.time = lease - 30
+        M.advance(10)
+        M.advance(3)
+        eq(M.kickMessage(p), enSessionKick, "English lease expiry kick")
+        check(M.kickMessage(p) ~= "세션 연결이 만료되어 데이터 보호를 위해 접속을 종료했습니다. 다시 접속해 주세요.",
+            "English lease expiry kick has no Korean")
+        M.lockStore.saveFail = 0
+    end
+    do
+        local Cfg, DS2 = freshServices()
+        M.time = 1800000000
+        M.store.data["u_301"] = {Version = 4, Coins = 10, Language = "en", SessionToken = "seen-301"}
+        local p = M.addPlayer("KickStaleEN", 301)
+        p.Parent = M.playersService
+        eq(DS2.Load(p), false, "English stale-save kick player loads")
+        M.store.data["u_301"].SessionToken = "other-301"
+        eq(DS2.Save(p), false, "stale save is rejected")
+        eq(M.kickMessage(p), enSessionKick, "English stale-save kick")
+    end
+    -- 불러오지 못한 접속은 저장 데이터의 Language를 먼저 보고, 없으면 기기 언어를 쓴다.
+    do
+        local Cfg, DS2 = freshMain()
+        M.time = 1800000000
+        M.store.data["u_302"] = {Version = 4, Coins = 0, Language = "en"}
+        local owner = M.joinPlayer("OwnerEN", 302)
+        M.advance(1.05)
+        local dup = M.joinPlayer("DupEN", 302)
+        M.advance(0.1)
+        eq(M.kickMessage(dup), "This account is already playing on another server. Please rejoin in a moment.",
+            "English duplicate session kick")
+        M.leavePlayer(owner)
+    end
+    do
+        M.setup()
+        M.lockStoreFail = true
+        M.store.data["u_303"] = {Version = 4, Coins = 0, Language = "en"}
+        M.loadGameConfig()
+        M.loadDataService()
+        M.loadMain()
+        local p = M.joinPlayer("NoLockEN", 303)
+        eq(M.kickMessage(p), "Could not set up the session lock to protect your data. Please rejoin in a moment.",
+            "English lock setup failure kick")
+    end
+    do
+        M.setup()
+        M.lockStoreFail = true
+        M.loadGameConfig()
+        M.loadDataService()
+        M.loadMain()
+        local p = M.joinPlayer("NoLockKO", 304)
+        eq(M.kickMessage(p), "데이터 보호용 세션 잠금을 설정하지 못했습니다. 잠시 후 다시 접속해 주세요.",
+            "Korean lock setup failure kick by default")
+    end
+    do
+        M.setup()
+        M.lockStoreFail = true
+        M.loadGameConfig()
+        M.loadDataService()
+        M.loadMain()
+        local p = M.addPlayer("NoLockLocaleEN", 305)
+        p.LocaleId = "en-US"
+        p.Parent = M.playersService
+        M.playersService.PlayerAdded:Fire(p)
+        eq(M.kickMessage(p), "Could not set up the session lock to protect your data. Please rejoin in a moment.",
+            "English lock setup failure kick by locale fallback")
+    end
 end
 
 -- 실행 ------------------------------------------------------------

@@ -35,6 +35,8 @@ local LOCK_RENEW_RETRY_SECONDS = 10 -- 갱신이 일시 실패하면 임대가 �
 local LOCK_RENEW_MARGIN_SECONDS = 30 -- 임대가 이만큼 남으면 잠금을 잃은 것으로 보고 접속을 종료한다
 -- 나간 플레이어의 저장이 계속 실패해도 잠금은 최대 이 시간 뒤에 풀리고 재시도도 멈춘다.
 local LOCK_LEAVE_SECONDS = 120
+local KICK_SESSION_KO = "세션 연결이 만료되어 데이터 보호를 위해 접속을 종료했습니다. 다시 접속해 주세요."
+local KICK_SESSION_EN = "Your session expired. You were disconnected to protect your data. Please rejoin."
 -- 영수증 ID는 중복 지급 방지를 위해 최근 것만 남기고 오래된 것부터 정리한다.
 local MAX_PROCESSED_RECEIPTS = 200
 
@@ -64,6 +66,22 @@ end
 local function dataKey(p) return "u_" .. p.UserId end
 local function backupKey(p) return "u_" .. p.UserId .. "_backup" end
 local function lockKey(p) return "u_" .. p.UserId .. "_session" end
+
+-- 저장 데이터를 불러오기 전의 접속 종료에는 플레이어 기기 언어를 쓴다.
+local function localeLanguage(player)
+    local locale = player and player.LocaleId
+    if type(locale) == "string" and string.lower(string.sub(locale, 1, 2)) == "en" then
+        return "en"
+    end
+    return "ko"
+end
+
+local function kickText(player, ko, en)
+    local d = cache[player]
+    local lang = d and Config.normalizeLanguage(d.Language) or localeLanguage(player)
+    if lang == "en" then return en end
+    return ko
+end
 
 -- 처리한 영수증 ID를 최근 순서와 함께 기록하고, 상한을 넘으면 가장 오래된 것부터 지운다.
 local function recordReceipt(data, id)
@@ -241,6 +259,20 @@ end
 
 function DataService.Get(player) return cache[player] end
 
+-- 접속 종료 문구에 쓸 언어를 돌려준다. 저장 데이터가 있으면 그 설정을 따르고,
+-- 아직 불러오지 못했으면 저장된 Language를 한 번만 조회한 뒤 기기 언어를 쓴다.
+function DataService.KickLanguage(player)
+    local d = cache[player]
+    if d then return Config.normalizeLanguage(d.Language) end
+    if store then
+        local ok, raw = pcall(function() return store:GetAsync(dataKey(player)) end)
+        if ok and type(raw) == "table" and raw.Language ~= nil then
+            return Config.normalizeLanguage(raw.Language)
+        end
+    end
+    return localeLanguage(player)
+end
+
 local function retry(label, fn)
     for attempt = 1, RETRY_ATTEMPTS do
         local ok, err = pcall(fn)
@@ -299,7 +331,7 @@ local function acquireLock(player)
                 if ownerMismatch or remaining <= LOCK_RENEW_MARGIN_SECONDS then
                     lockLost[player] = true
                     warn(("[DeepMine] %s의 세션 잠금을 잃었습니다. 데이터 보호를 위해 접속을 종료합니다."):format(player.Name))
-                    if player.Parent then player:Kick("세션 연결이 만료되어 데이터 보호를 위해 접속을 종료했습니다. 다시 접속해 주세요.") end
+                    if player.Parent then player:Kick(kickText(player, KICK_SESSION_KO, KICK_SESSION_EN)) end
                     break
                 end
                 retrySoon = true
@@ -412,7 +444,7 @@ local function verifyLockOwnership(player)
         lockLost[player] = true
         warn(("[DeepMine] %s의 세션 잠금 소유권을 잃었습니다. 저장을 중단합니다."):format(player.Name))
         if player.Parent then
-            player:Kick("세션 연결이 만료되어 데이터 보호를 위해 접속을 종료했습니다. 다시 접속해 주세요.")
+            player:Kick(kickText(player, KICK_SESSION_KO, KICK_SESSION_EN))
         end
         return false, "LOCK_LOST"
     end
@@ -451,7 +483,7 @@ local function rejectStaleWrite(player)
     lockLost[player] = true
     warn(("[DeepMine] %s의 저장 데이터가 다른 세션에 의해 갱신되었습니다. 데이터 보호를 위해 접속을 종료합니다."):format(player.Name))
     if player.Parent then
-        player:Kick("세션 연결이 만료되어 데이터 보호를 위해 접속을 종료했습니다. 다시 접속해 주세요.")
+        player:Kick(kickText(player, KICK_SESSION_KO, KICK_SESSION_EN))
     end
 end
 

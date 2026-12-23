@@ -374,7 +374,8 @@ check(dataServiceLua.includes("function DataService.ApplyReceipt(player, purchas
 check(dataServiceLua.includes("ProcessedReceipts[purchaseId]"), "processed receipt IDs are persisted");
 check(mainLua.includes("MarketplaceService.ProcessReceipt = function(receiptInfo)"), "Main owns the developer product receipt callback");
 check(mainLua.includes("DataService.ApplyReceipt(player, tostring(receiptInfo.PurchaseId), grant)"), "receipt callback uses atomic DataService grant");
-check(mainLua.includes("player:Kick(\"이미 다른 서버에서 이 계정으로 플레이 중입니다."), "duplicate session is rejected");
+check(mainLua.includes("\"이미 다른 서버에서 이 계정으로 플레이 중입니다. 잠시 후 다시 접속해 주세요.\"") && mainLua.includes("\"This account is already playing on another server. Please rejoin in a moment.\""), "duplicate session is rejected with Korean and English messages");
+check(dataServiceLua.includes("KICK_SESSION_EN = \"Your session expired. You were disconnected to protect your data. Please rejoin.\"") && dataServiceLua.includes("player:Kick(kickText(player, KICK_SESSION_KO, KICK_SESSION_EN))"), "session expiry kick uses the player's language");
 check(dataServiceLua.includes('return false, "LOCK_UNAVAILABLE"'), "lock service outage is distinguished from duplicate sessions");
 check(mainLua.includes("DataService.Release(p)"), "graceful shutdown saves and releases session locks");
 check(dataServiceLua.includes("ExpiresAt = 0"), "graceful lock release expires only the current owner's lock");

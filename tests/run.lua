@@ -1215,6 +1215,8 @@ local LOCK_RENEW_RETRY_SECONDS = 10 -- 갱신이 일시 실패하면 임대가 �
 local LOCK_RENEW_MARGIN_SECONDS = 30 -- 임대가 이만큼 남으면 잠금을 잃은 것으로 보고 접속을 종료한다
 -- 나간 플레이어의 저장이 계속 실패해도 잠금은 최대 이 시간 뒤에 풀리고 재시도도 멈춘다.
 local LOCK_LEAVE_SECONDS = 120
+local KICK_SESSION_KO = "세션 연결이 만료되어 데이터 보호를 위해 접속을 종료했습니다. 다시 접속해 주세요."
+local KICK_SESSION_EN = "Your session expired. You were disconnected to protect your data. Please rejoin."
 -- 영수증 ID는 중복 지급 방지를 위해 최근 것만 남기고 오래된 것부터 정리한다.
 local MAX_PROCESSED_RECEIPTS = 200
 
@@ -1244,6 +1246,22 @@ end
 local function dataKey(p) return "u_" .. p.UserId end
 local function backupKey(p) return "u_" .. p.UserId .. "_backup" end
 local function lockKey(p) return "u_" .. p.UserId .. "_session" end
+
+-- 저장 데이터를 불러오기 전의 접속 종료에는 플레이어 기기 언어를 쓴다.
+local function localeLanguage(player)
+    local locale = player and player.LocaleId
+    if type(locale) == "string" and string.lower(string.sub(locale, 1, 2)) == "en" then
+        return "en"
+    end
+    return "ko"
+end
+
+local function kickText(player, ko, en)
+    local d = cache[player]
+    local lang = d and Config.normalizeLanguage(d.Language) or localeLanguage(player)
+    if lang == "en" then return en end
+    return ko
+end
 
 -- 처리한 영수증 ID를 최근 순서와 함께 기록하고, 상한을 넘으면 가장 오래된 것부터 지운다.
 local function recordReceipt(data, id)
@@ -1421,6 +1439,20 @@ end
 
 function DataService.Get(player) return cache[player] end
 
+-- 접속 종료 문구에 쓸 언어를 돌려준다. 저장 데이터가 있으면 그 설정을 따르고,
+-- 아직 불러오지 못했으면 저장된 Language를 한 번만 조회한 뒤 기기 언어를 쓴다.
+function DataService.KickLanguage(player)
+    local d = cache[player]
+    if d then return Config.normalizeLanguage(d.Language) end
+    if store then
+        local ok, raw = pcall(function() return store:GetAsync(dataKey(player)) end)
+        if ok and type(raw) == "table" and raw.Language ~= nil then
+            return Config.normalizeLanguage(raw.Language)
+        end
+    end
+    return localeLanguage(player)
+end
+
 local function retry(label, fn)
     for attempt = 1, RETRY_ATTEMPTS do
         local ok, err = pcall(fn)
@@ -1479,7 +1511,7 @@ local function acquireLock(player)
                 if ownerMismatch or remaining <= LOCK_RENEW_MARGIN_SECONDS then
                     lockLost[player] = true
                     warn(("[DeepMine] %s의 세션 잠금을 잃었습니다. 데이터 보호를 위해 접속을 종료합니다."):format(player.Name))
-                    if player.Parent then player:Kick("세션 연결이 만료되어 데이터 보호를 위해 접속을 종료했습니다. 다시 접속해 주세요.") end
+                    if player.Parent then player:Kick(kickText(player, KICK_SESSION_KO, KICK_SESSION_EN)) end
                     break
                 end
                 retrySoon = true
@@ -1592,7 +1624,7 @@ local function verifyLockOwnership(player)
         lockLost[player] = true
         warn(("[DeepMine] %s의 세션 잠금 소유권을 잃었습니다. 저장을 중단합니다."):format(player.Name))
         if player.Parent then
-            player:Kick("세션 연결이 만료되어 데이터 보호를 위해 접속을 종료했습니다. 다시 접속해 주세요.")
+            player:Kick(kickText(player, KICK_SESSION_KO, KICK_SESSION_EN))
         end
         return false, "LOCK_LOST"
     end
@@ -1631,7 +1663,7 @@ local function rejectStaleWrite(player)
     lockLost[player] = true
     warn(("[DeepMine] %s의 저장 데이터가 다른 세션에 의해 갱신되었습니다. 데이터 보호를 위해 접속을 종료합니다."):format(player.Name))
     if player.Parent then
-        player:Kick("세션 연결이 만료되어 데이터 보호를 위해 접속을 종료했습니다. 다시 접속해 주세요.")
+        player:Kick(kickText(player, KICK_SESSION_KO, KICK_SESSION_EN))
     end
 end
 
@@ -1860,6 +1892,12 @@ end
 -- 설정 항목의 표시 문구를 플레이어 언어에 맞춰 돌려준다.
 local function textOf(entry, field, d)
     return Config.textFor(entry, field, playerLanguage(d))
+end
+
+-- 접속 종료 창 문구도 저장된 언어 설정을 따른다. 데이터를 아직 못 읽었으면 DataService가 조회한다.
+local function kickMessage(player, ko, en)
+    if DataService.KickLanguage(player) == "en" then return en end
+    return ko
 end
 
 -- 플레이어가 나갈 때 지우는 접속 중 전용 값
@@ -3191,9 +3229,13 @@ local function onPlayer(player)
     if loadError then
         if player.Parent then
             if loadError == "SESSION_LOCKED" then
-                player:Kick("이미 다른 서버에서 이 계정으로 플레이 중입니다. 잠시 후 다시 접속해 주세요.")
+                player:Kick(kickMessage(player,
+                    "이미 다른 서버에서 이 계정으로 플레이 중입니다. 잠시 후 다시 접속해 주세요.",
+                    "This account is already playing on another server. Please rejoin in a moment."))
             else
-                player:Kick("데이터 보호용 세션 잠금을 설정하지 못했습니다. 잠시 후 다시 접속해 주세요.")
+                player:Kick(kickMessage(player,
+                    "데이터 보호용 세션 잠금을 설정하지 못했습니다. 잠시 후 다시 접속해 주세요.",
+                    "Could not set up the session lock to protect your data. Please rejoin in a moment."))
             end
         end
         clearPlayerRuntime(player)
@@ -9066,6 +9108,90 @@ local function testLanguage()
     F:SetAttribute("Language", "ko")
     M.remote("OreBroken"):FireClient(F, "Gold", Vector3.new(0, 5, 0), 1)
     check(hasFloatText("+1 금"), "PickaxeClient float text Korean ore name")
+
+    -- 세션 만료·잠금 상실 Kick 문구도 저장 언어를 따른다.
+    local enSessionKick = "Your session expired. You were disconnected to protect your data. Please rejoin."
+    do
+        local Cfg, DS2 = freshServices()
+        M.time = 1800000000
+        M.store.data["u_300"] = {Version = 4, Coins = 0, Language = "en"}
+        local p = M.addPlayer("KickLeaseEN", 300)
+        p.Parent = M.playersService
+        eq(DS2.Load(p), false, "English lease kick player loads")
+        local lease = M.time + 180
+        M.lockStore.saveFail = 999
+        M.time += 45
+        M.advance(45)
+        M.advance(4)
+        M.time = lease - 31
+        M.advance(10)
+        M.advance(2)
+        M.time = lease - 30
+        M.advance(10)
+        M.advance(3)
+        eq(M.kickMessage(p), enSessionKick, "English lease expiry kick")
+        check(M.kickMessage(p) ~= "세션 연결이 만료되어 데이터 보호를 위해 접속을 종료했습니다. 다시 접속해 주세요.",
+            "English lease expiry kick has no Korean")
+        M.lockStore.saveFail = 0
+    end
+    do
+        local Cfg, DS2 = freshServices()
+        M.time = 1800000000
+        M.store.data["u_301"] = {Version = 4, Coins = 10, Language = "en", SessionToken = "seen-301"}
+        local p = M.addPlayer("KickStaleEN", 301)
+        p.Parent = M.playersService
+        eq(DS2.Load(p), false, "English stale-save kick player loads")
+        M.store.data["u_301"].SessionToken = "other-301"
+        eq(DS2.Save(p), false, "stale save is rejected")
+        eq(M.kickMessage(p), enSessionKick, "English stale-save kick")
+    end
+    -- 불러오지 못한 접속은 저장 데이터의 Language를 먼저 보고, 없으면 기기 언어를 쓴다.
+    do
+        local Cfg, DS2 = freshMain()
+        M.time = 1800000000
+        M.store.data["u_302"] = {Version = 4, Coins = 0, Language = "en"}
+        local owner = M.joinPlayer("OwnerEN", 302)
+        M.advance(1.05)
+        local dup = M.joinPlayer("DupEN", 302)
+        M.advance(0.1)
+        eq(M.kickMessage(dup), "This account is already playing on another server. Please rejoin in a moment.",
+            "English duplicate session kick")
+        M.leavePlayer(owner)
+    end
+    do
+        M.setup()
+        M.lockStoreFail = true
+        M.store.data["u_303"] = {Version = 4, Coins = 0, Language = "en"}
+        M.loadGameConfig()
+        M.loadDataService()
+        M.loadMain()
+        local p = M.joinPlayer("NoLockEN", 303)
+        eq(M.kickMessage(p), "Could not set up the session lock to protect your data. Please rejoin in a moment.",
+            "English lock setup failure kick")
+    end
+    do
+        M.setup()
+        M.lockStoreFail = true
+        M.loadGameConfig()
+        M.loadDataService()
+        M.loadMain()
+        local p = M.joinPlayer("NoLockKO", 304)
+        eq(M.kickMessage(p), "데이터 보호용 세션 잠금을 설정하지 못했습니다. 잠시 후 다시 접속해 주세요.",
+            "Korean lock setup failure kick by default")
+    end
+    do
+        M.setup()
+        M.lockStoreFail = true
+        M.loadGameConfig()
+        M.loadDataService()
+        M.loadMain()
+        local p = M.addPlayer("NoLockLocaleEN", 305)
+        p.LocaleId = "en-US"
+        p.Parent = M.playersService
+        M.playersService.PlayerAdded:Fire(p)
+        eq(M.kickMessage(p), "Could not set up the session lock to protect your data. Please rejoin in a moment.",
+            "English lock setup failure kick by locale fallback")
+    end
 end
 
 -- 실행 ------------------------------------------------------------
