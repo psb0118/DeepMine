@@ -486,6 +486,7 @@ local function testDataService()
     eq(M.store.saveCalls, savesBeforeSession, "session only save skips datastore")
     eq(DS.Release(p44), false, "session only release does not save")
     eq(DS.Get(p44), nil, "session only release clears cache")
+    eq(M.lockStore.data["u_44_session"].ExpiresAt, 0, "session only release frees acquired lock")
 
     -- save writes backup of previous value and updates LastSeen
     M.store.data["u_52"] = {Version = 3, Coins = 50}
