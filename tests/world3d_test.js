@@ -411,13 +411,18 @@ check(P.renderDprFor(3840, 2160, 1, 1) * 3840 * P.renderDprFor(3840, 2160, 1, 1)
 const scaledDpr = P.renderDprFor(1280, 720, 2, 0.6);
 check(scaledDpr < P.renderDprFor(1280, 720, 2, 1), "lower render scale reduces the backing DPR");
 check(P.renderDprFor(1280, 720, 2, 0.1) >= 0.5, "render DPR never drops below the floor");
+eq(P.initialRenderScale({ deviceMemory: 2, hardwareConcurrency: 8 }), 0.8, "low-memory devices start at a lower render scale");
+eq(P.initialRenderScale({ deviceMemory: 8, hardwareConcurrency: 2 }), 0.8, "low-core devices start at a lower render scale");
+eq(P.initialRenderScale({ deviceMemory: 4, hardwareConcurrency: 4 }), 1, "normal devices start at full render scale");
+eq(P.initialRenderScale({}), 1, "missing hardware info starts at full render scale");
+eq(P.initialRenderScale(null), 1, "null hardware info starts at full render scale");
 
 // --- page wiring (no external libraries, 3D scene hooks) ------------
 const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
 const uiSource = fs.readFileSync(path.join(ROOT, "web/ui.js"), "utf8");
 const worldSource = fs.readFileSync(path.join(ROOT, "web/world3d.js"), "utf8");
 const css = fs.readFileSync(path.join(ROOT, "web/style.css"), "utf8");
-for (const id of ["world-canvas", "world-vignette", "world-crosshair", "world-joy", "world-joy-knob", "world-prompt", "world-hint", "world-view-btn", "world-jump-btn", "world-action", "world-action-label", "world-action-hold"]) {
+for (const id of ["world-canvas", "world-vignette", "world-crosshair", "world-joy", "world-joy-knob", "world-prompt", "world-hint", "world-touch-hint", "world-view-btn", "world-jump-btn", "world-action", "world-action-label", "world-action-hold"]) {
   check(html.includes('id="' + id + '"'), "index.html has #" + id);
 }
 check(html.includes('<script src="web/world3d.js"></script>'), "index.html loads web/world3d.js");
@@ -453,5 +458,9 @@ check(css.includes("env(safe-area-inset-bottom") && css.includes("overscroll-beh
 check(html.includes("viewport-fit=cover"), "viewport meta enables notch safe-area insets");
 check(css.includes("max-height: 460px") && css.includes("orientation: landscape"), "short landscape layout exists");
 check(css.includes("#world-jump-btn"), "jump button style exists");
+check(css.includes("#world-touch-hint:not(.dismissed)"), "touch hint shows only before first touch");
+check(css.includes("#world-joy { width: 128px; height: 128px; }") && css.includes("#world-action { width: 94px; height: 94px;"), "coarse pointers get larger touch targets");
+check(worldSource.includes("initialRenderScale({") && worldSource.includes("navigator.deviceMemory"), "low-end devices start with a lower render scale");
+check(uiSource.includes("dismissTouchHint") && uiSource.includes('classList.add("dismissed")'), "first touch dismisses the mobile hint");
 
 console.log("WORLD 3D TESTS PASSED: " + passed);

@@ -605,8 +605,26 @@ body:not(.in-mine) #pickaxe { display: none; }
   pointer-events: auto;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 2px 4px rgba(0, 0, 0, .35);
 }
+.hud-btn[hidden] { display: none; }
 .hud-btn:hover { filter: brightness(1.1); }
 .hud-btn:active { transform: translateY(1px); filter: brightness(.95); }
+.hud-btn.has-badge::after {
+  content: "!";
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #ffe082;
+  color: #3b2a10;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 15px;
+  text-align: center;
+  box-shadow: 0 0 0 1px rgba(60, 40, 10, .55);
+  pointer-events: none;
+}
 .hud-btn.is-disabled {
   background: linear-gradient(180deg, #5c564e, #36322d);
   color: #aaa092;
@@ -1195,11 +1213,34 @@ body.view-third #pickaxe { display: none; }
   white-space: nowrap;
   pointer-events: none;
 }
+#world-touch-hint {
+  display: none;
+  position: absolute;
+  left: 50%;
+  bottom: calc(136px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  max-width: min(86vw, 360px);
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(14, 20, 28, .76);
+  border: 1px solid rgba(255, 216, 138, .38);
+  color: #fff1d6;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.35;
+  text-align: center;
+  pointer-events: none;
+}
 @media (hover: none), (pointer: coarse) {
   #world-hint { display: none; }
+  #world-touch-hint:not(.dismissed) { display: block; }
+  #world-joy { width: 128px; height: 128px; }
+  #world-joy-knob { width: 52px; height: 52px; margin: -26px 0 0 -26px; }
+  #world-action { width: 94px; height: 94px; font-size: 16px; }
 }
 @media (max-width: 939px) {
   #world-hint { display: none; }
+  #world-touch-hint { bottom: calc(176px + env(safe-area-inset-bottom, 0px)); }
   .toast { bottom: 300px; }
   #world-prompt { bottom: 235px; }
   .tutorial { top: 336px; }
@@ -1331,6 +1372,7 @@ html, body {
   top: calc(10px + env(safe-area-inset-top, 0px));
 }
 @media (max-height: 460px) and (orientation: landscape) {
+  #world-touch-hint { display: none !important; }
   #world-joy {
     width: 96px;
     height: 96px;

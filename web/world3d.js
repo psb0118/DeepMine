@@ -346,6 +346,16 @@
     return Math.max(0.5, Math.min(base * s, cap));
   }
 
+  // Low-memory or low-core devices start at a lower render scale so the first
+  // seconds stay smooth; the adaptive loop can raise it again later.
+  function initialRenderScale(opts) {
+    const o = opts || {};
+    const memory = Number(o.deviceMemory);
+    const cores = Number(o.hardwareConcurrency);
+    if ((memory > 0 && memory <= 2) || (cores > 0 && cores <= 2)) return 0.8;
+    return 1;
+  }
+
   function oreReachFor(shopReachLevel) {
     const level = Math.max(0, Math.floor(Number(shopReachLevel) || 0));
     return Math.min(8, BASE_ORE_REACH + REACH_PER_LEVEL * level);
@@ -527,7 +537,10 @@
     let rafId = null;
     let lastT = 0;
     let running = true;
-    let renderScale = 1;
+    let renderScale = initialRenderScale({
+      deviceMemory: root.navigator && root.navigator.deviceMemory,
+      hardwareConcurrency: root.navigator && root.navigator.hardwareConcurrency,
+    });
     let fpsFrames = 0;
     let fpsElapsed = 0;
 
@@ -1706,7 +1719,7 @@
       AVATAR_FADE_START: AVATAR_FADE_START, AVATAR_FADE_END: AVATAR_FADE_END,
       MAX_RENDER_PIXELS: MAX_RENDER_PIXELS, MIN_RENDER_SCALE: MIN_RENDER_SCALE,
       stepJump: stepJump, startJump: startJump, avatarAlphaFor: avatarAlphaFor,
-      swingProgress: swingProgress, renderDprFor: renderDprFor,
+      swingProgress: swingProgress, renderDprFor: renderDprFor, initialRenderScale: initialRenderScale,
     },
   };
 

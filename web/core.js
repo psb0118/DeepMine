@@ -320,6 +320,7 @@
         MineGoals: data.MineGoals || {},
         DailyGoalDay: data.DailyGoalDay || 0,
         DailyGoals: data.DailyGoals || {},
+        DailyAvailable: data.LastDaily < config.dayNumber(Math.floor(nowSec())),
       };
     }
 

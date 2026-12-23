@@ -84,6 +84,7 @@ eq(L.title, lit("DEEP MINE"), "status title matches Client.lua");
 eq(L.bag, lit("가방"), "bag title matches Client.lua");
 eq(L.close, lit("닫기"), "close button label matches Client.lua");
 eq(L.skip, lit("건너뛰기"), "tutorial skip label matches Client.lua");
+eq(L.hideGuide, lit("숨기기"), "local guide hide label matches Client.lua");
 eq(L.shop, lit("환생 상점"), "shop title matches Client.lua");
 eq(L.achievements, lit("업적"), "achievements title matches Client.lua");
 eq(L.mineGoals, lit("광산 목표"), "mine goals title matches Client.lua");
@@ -105,6 +106,7 @@ eq(L.menu.shop, lit("상점"), "shop button label matches Client.lua");
 eq(L.menu.achievements, lit("업적"), "achievements button label matches Client.lua");
 eq(L.menu.mineGoals, lit("광산 목표"), "mine goals button label matches Client.lua");
 eq(L.menu.dailyGoals, lit("일일 목표"), "daily goals button label matches Client.lua");
+eq(L.menu.guide, lit("길잡이"), "guide button label matches Client.lua");
 eq(L.noneQuest.step, lit("안내 목표"), "no-quest step label matches Client.lua");
 eq(L.noneQuest.text, lit("모든 목표 완료!"), "no-quest text matches Client.lua");
 eq(L.noneQuest.hint, lit("이제 자유롭게 플레이하세요."), "no-quest hint matches Client.lua");
@@ -219,6 +221,20 @@ luaRule(/setShownBar\(barFill, math\.clamp\(quest\.Progress \/ quest\.Count, 0, 
     step: lit("안내 목표"), text: lit("모든 목표 완료!"), reward: "",
     hint: lit("이제 자유롭게 플레이하세요."), fill: 1, done: true,
   }, "no-quest panel values match Client.lua");
+}
+{
+  luaRule(/if quest\.Id ~= "Rebirth" then return quest\.Hint or "" end/, "rebirth hint keeps other quest hints");
+  luaRule(/return pick\(\("환생까지 %s 코인 남음"\):format\(formatNumber\(remaining\)\), \("%s coins to rebirth"\):format\(formatNumber\(remaining\)\)\)/, "rebirth remaining coin hint line");
+  luaRule(/return pick\("곡괭이를 최고 단계까지 강화하세요", "Upgrade your pickaxe to max"\)/, "rebirth max pickaxe hint line");
+  const rebirthQuest = { Id: "Rebirth", Step: 5, Total: Config.QUESTS.length, Text: "환생하기", Hint: "보라색 환생 발판에서 길게 누르세요", Progress: 0, Count: 1, Reward: 2000 };
+  eq(Ui.quest(rebirthQuest, { Coins: 0, Power: 1, Rebirths: 0 }).hint, fmt(lit("환생까지 %s 코인 남음"), [luaFormatNumber(Config.rebirthCost(0))]), "rebirth hint shows remaining coins");
+  eq(Ui.quest(rebirthQuest, { Coins: Config.rebirthCost(0) - 250, Power: 1, Rebirths: 0 }).hint, fmt(lit("환생까지 %s 코인 남음"), [luaFormatNumber(250)]), "rebirth hint updates remaining coins");
+  eq(Ui.quest(rebirthQuest, { Coins: Config.rebirthCost(0), Power: 1, Rebirths: 0 }).hint, lit("곡괭이를 최고 단계까지 강화하세요"), "rebirth hint asks for max pickaxe");
+  eq(Ui.quest(rebirthQuest, { Coins: Config.rebirthCost(0), Power: Config.maxPickaxePower(), Rebirths: 0 }).hint, rebirthQuest.Hint, "rebirth hint returns to the pad hint when ready");
+  eq(Ui.quest(rebirthQuest, { Coins: 0, Power: 1, Rebirths: 1 }).hint, fmt(lit("환생까지 %s 코인 남음"), [luaFormatNumber(Config.rebirthCost(1))]), "rebirth hint uses the current rebirth cost");
+  eq(Ui.quest(rebirthQuest, { Coins: 0, Power: 1, Rebirths: 0 }, "en").hint, fmt(lit("%s coins to rebirth"), ["1,500"]), "English rebirth hint shows remaining coins");
+  eq(Ui.quest(rebirthQuest, { Coins: Config.rebirthCost(0), Power: 1, Rebirths: 0 }, "en").hint, lit("Upgrade your pickaxe to max"), "English rebirth hint asks for max pickaxe");
+  eq(Ui.quest(rebirthQuest, { Coins: Config.rebirthCost(0), Power: Config.maxPickaxePower(), Rebirths: 0 }, "en").hint, rebirthQuest.Hint, "English rebirth hint returns to the pad hint when ready");
 }
 
 // --- quick buttons and quick toasts -------------------------------
@@ -487,8 +503,26 @@ eq(Ui.tutorial({ TutorialStep: Config.QUESTS.length }), fmt(taskPrefix, [lit("�
 eq(Ui.tutorial({ TutorialStep: -1, Quest: { Text: "반복 목표" } }), null, "negative tutorial step hides banner");
 eq(Ui.tutorial({}), null, "missing tutorial step hides banner");
 eq(Ui.tutorial(null), null, "null state hides banner");
+// --- skipped-tutorial guide button -------------------------------
+luaRule(/local guideBtn = makeButton\("GuideBtn", "길잡이", 93, 96/, "guide button sits in the empty button slot");
+luaRule(/setShownText\(guideBtn, pick\("길잡이", "Guide"\)\)/, "guide button label follows the language");
+luaRule(/if guideOpen and type\(step\) == "number" and step < 0 then/, "local guide hide skips the server request");
+luaRule(/setShownText\(tutorialSkip, localGuide and pick\("숨기기", "Hide"\) or pick\("건너뛰기", "Skip"\)\)/, "local guide uses the hide label");
+for (const s of [{ TutorialStep: 0, Quest: { Text: "광물 3개 캐기" } }, { TutorialStep: -1 }, null, {}]) {
+  eq(Ui.guideAvailable(s), false, "guide button hidden without a skipped quest: " + JSON.stringify(s));
+}
+eq(Ui.guideAvailable({ TutorialStep: -1, Quest: { Text: "광물 10개 캐기" } }), true, "guide button available after skipping with a quest");
+const localQuest = { Text: "광물 10개 캐기", Count: 10, Progress: 2, Repeat: true };
+eq(Ui.tutorial({ TutorialStep: -1, Quest: localQuest }, "ko", false), null, "skipped tutorial stays hidden while guide is closed");
+eq(Ui.tutorial({ TutorialStep: -1, Quest: localQuest }, "ko", true), "지금 할 일: 광물 10개 캐기 (2/10)", "local guide shows the current repeat quest and progress");
+eq(Ui.tutorial({ TutorialStep: -1, Quest: { Text: "Mine 10 ores", Count: 10, Progress: 3, Repeat: true } }, "en", true), "To do: Mine 10 ores (3/10)", "English local guide shows the current quest and progress");
+eq(Ui.tutorial({ TutorialStep: -1, Quest: { Text: "환생하기", Count: 1 } }, "ko", true), "지금 할 일: 환생하기", "local guide hides single-count progress");
+eq(Ui.tutorial({ TutorialStep: -1 }, "ko", true), null, "local guide hides without a quest");
 check(/TextWrapped = false/.test(clientLua), "Client.lua keeps the task banner on one line");
 check(/TextTruncate = Enum\.TextTruncate\.AtEnd/.test(clientLua), "Client.lua truncates a long task line");
+check(uiSource.includes('hudButton("btn-guide"'), "web HUD has a guide button");
+check(uiSource.includes('classList.toggle("has-badge"'), "web daily button uses the availability badge");
+luaRule(/dailyBadge\.Visible = state\.DailyAvailable == true/, "daily badge follows the available state");
 
 // --- first-action feedback ----------------------------------------
 luaRule(/return pick\("첫 환생 성공!", "First rebirth!"\)/, "first rebirth feedback line");
@@ -582,6 +616,8 @@ for (const call of ["HudText.initialHud(", "HudText.status(", "HudText.quest(", 
   eq(LEN.menu.achievements, "Awards", "English achievements button");
   eq(LEN.menu.mineGoals, "Mine Goals", "English mine goals button");
   eq(LEN.menu.dailyGoals, "Daily Goals", "English daily goals button");
+  eq(LEN.menu.guide, "Guide", "English guide button");
+  eq(LEN.hideGuide, "Hide", "English local guide hide label");
   eq(LEN.noneQuest.step, "Guide", "English no-quest step");
   eq(LEN.noneQuest.text, "All goals complete!", "English no-quest text");
   eq(LEN.noneQuest.hint, "Play freely now.", "English no-quest hint");

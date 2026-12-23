@@ -56,6 +56,7 @@
     bag: "가방",
     close: "닫기",
     skip: "건너뛰기",
+    hideGuide: "숨기기",
     shop: "환생 상점",
     achievements: "업적",
     mineGoals: "광산 목표",
@@ -71,7 +72,7 @@
     shopHint: "환생 시 획득",
     menu: {
       sell: "판매", pickaxe: "곡괭이", bag: "가방", daily: "일일 보상",
-      shop: "상점", achievements: "업적", mineGoals: "광산 목표", dailyGoals: "일일 목표",
+      shop: "상점", achievements: "업적", mineGoals: "광산 목표", dailyGoals: "일일 목표", guide: "길잡이",
     },
     noneQuest: { step: "안내 목표", text: "모든 목표 완료!", hint: "이제 자유롭게 플레이하세요." },
   };
@@ -80,6 +81,7 @@
     bag: "Bag",
     close: "Close",
     skip: "Skip",
+    hideGuide: "Hide",
     shop: "Rebirth Shop",
     achievements: "Achievements",
     mineGoals: "Mine Goals",
@@ -95,7 +97,7 @@
     shopHint: "Earned by rebirthing",
     menu: {
       sell: "Sell", pickaxe: "Pickaxe", bag: "Bag", daily: "Daily",
-      shop: "Shop", achievements: "Awards", mineGoals: "Mine Goals", dailyGoals: "Daily Goals",
+      shop: "Shop", achievements: "Awards", mineGoals: "Mine Goals", dailyGoals: "Daily Goals", guide: "Guide",
     },
     noneQuest: { step: "Guide", text: "All goals complete!", hint: "Play freely now." },
   };
@@ -238,7 +240,8 @@
         nextArea: area.nextArea,
       };
     },
-    quest: function (quest, lang) {
+    quest: function (quest, state, lang) {
+      if (typeof state === "string") { lang = state; state = null; }
       const L = HudText.labelsFor(lang);
       if (!quest) {
         return {
@@ -246,11 +249,24 @@
           hint: L.noneQuest.hint, fill: 1, done: true,
         };
       }
+      let hint = quest.Hint;
+      if (quest.Id === "Rebirth") {
+        const rebirths = Math.max(0, Math.floor(Number(luaOr(state && state.Rebirths, 0)) || 0));
+        const coins = Math.max(0, Math.floor(Number(luaOr(state && state.Coins, 0)) || 0));
+        const power = Math.floor(Number(luaOr(state && state.Power, DEFAULTS.PickaxePower)) || DEFAULTS.PickaxePower);
+        const cost = Config.rebirthCost(rebirths);
+        if (coins < cost) {
+          const remaining = formatNumber(cost - coins);
+          hint = pickLang(lang, "환생까지 " + remaining + " 코인 남음", remaining + " coins to rebirth");
+        } else if (power < Config.maxPickaxePower()) {
+          hint = pickLang(lang, "곡괭이를 최고 단계까지 강화하세요", "Upgrade your pickaxe to max");
+        }
+      }
       return {
         step: quest.Label || pickLang(lang, "목표 ", "Quest ") + quest.Step + " / " + quest.Total,
         text: quest.Text,
         reward: pickLang(lang, "보상 ", "+") + quest.Reward + pickLang(lang, " 코인", " coins"),
-        hint: quest.Hint,
+        hint: hint,
         fill: clamp(quest.Progress / quest.Count, 0, 1),
         done: false,
       };
@@ -404,19 +420,26 @@
         return pickLang(lang, "언어를 한국어로 바꿨습니다.", "Language set to English.");
       },
     },
-    tutorial: function (state, lang) {
+    guideAvailable: function (state) {
+      return !!(state && typeof state.TutorialStep === "number" && state.TutorialStep < 0
+        && state.Quest && typeof state.Quest.Text === "string");
+    },
+    tutorial: function (state, lang, guideOpen) {
       state = state || {};
       const step = state.TutorialStep;
-      if (typeof step !== "number" || step < 0) return null;
+      const activeTutorial = typeof step === "number" && step >= 0;
+      const quest = state.Quest;
+      const hasQuest = !!quest && typeof quest.Text === "string";
+      if (!activeTutorial && (!guideOpen || !hasQuest)) return null;
       const en = langCode(lang) === "en";
-      const guideQuest = Config.QUESTS[step];
+      const guideQuest = activeTutorial ? Config.QUESTS[step] : null;
       let taskText;
       if (guideQuest) taskText = entryText(guideQuest, "Text", lang);
-      else if (state.Quest && typeof state.Quest.Text === "string") taskText = state.Quest.Text;
+      else if (hasQuest) taskText = quest.Text;
       else taskText = en ? "Play freely" : "자유롭게 플레이하세요";
       let text = (en ? "To do: " : "지금 할 일: ") + taskText;
-      const quest = state.Quest;
-      const count = quest && quest.Repeat !== true ? Number(quest.Count) : NaN;
+      const allowProgress = activeTutorial ? !!(quest && quest.Repeat !== true) : true;
+      const count = quest && allowProgress ? Number(quest.Count) : NaN;
       if (count > 1) {
         const total = Math.floor(count);
         const progress = clamp(Math.floor(Number(quest.Progress) || 0), 0, total);
@@ -508,6 +531,7 @@
   const el = {};
   let core = null;
   let world = null;
+  let guideOpen = false;
 
   function uiLang() {
     return core && core.getData().Language === "en" ? "en" : "ko";
@@ -603,6 +627,7 @@
         ${hudButton("btn-achievements", L.menu.achievements, 93, 48, "#449ab0", "#266478")}
         ${hudButton("btn-mine-goals", L.menu.mineGoals, 186, 96, "#e27a50", "#96482c")}
         ${hudButton("btn-daily-goals", L.menu.dailyGoals, 0, 96, "#46a898", "#22685e")}
+        ${hudButton("btn-guide", L.menu.guide, 93, 96, "#48b4cc", "#226a80")}
       </div>
 
       <div class="panel bag-panel" id="bag-panel">
@@ -710,6 +735,7 @@
     el.btnAchievements = $("#btn-achievements", hud);
     el.btnMineGoals = $("#btn-mine-goals", hud);
     el.btnDailyGoals = $("#btn-daily-goals", hud);
+    el.btnGuide = $("#btn-guide", hud);
     el.bagPanel = $("#bag-panel", hud);
     el.bagRows = $("#bag-rows", hud);
     el.bagEmpty = $("#bag-empty", hud);
@@ -979,7 +1005,7 @@
     el.areaLabel.textContent = st.area;
     el.areaOresLabel.textContent = st.areaOres;
     el.nextAreaLabel.textContent = st.nextArea;
-    const q = HudText.quest(state.Quest, lang);
+    const q = HudText.quest(state.Quest, state, lang);
     el.questStep.textContent = q.step;
     el.questText.textContent = q.text;
     el.questReward.textContent = q.reward;
@@ -997,6 +1023,7 @@
     setHudButton(el.btnPickaxe, pick.text, pick.size, pick.disabled);
     const bag = HudText.quickButton("Bag", defs.Bag, state, quickUnlocked("Bag", state), lang);
     setHudButton(el.btnBag, bag.text, bag.size, bag.disabled);
+    el.btnDaily.classList.toggle("has-badge", state.DailyAvailable === true);
   }
 
   function renderBag(state) {
@@ -1135,7 +1162,19 @@
   }
 
   function renderTutorial(state) {
-    const text = HudText.tutorial(state, uiLang());
+    const lang = uiLang();
+    const L = HudText.labelsFor(lang);
+    const activeTutorial = !!(state && typeof state.TutorialStep === "number" && state.TutorialStep >= 0);
+    if (activeTutorial) guideOpen = false;
+    const available = HudText.guideAvailable(state);
+    if (!available) guideOpen = false;
+    if (el.btnGuide) {
+      el.btnGuide.hidden = !available;
+      el.btnGuide.textContent = L.menu.guide;
+    }
+    const text = HudText.tutorial(state, lang, guideOpen);
+    const localGuide = text != null && !activeTutorial;
+    el.tutorialSkip.textContent = localGuide ? L.hideGuide : L.skip;
     if (text == null) {
       el.tutorial.hidden = true;
       document.body.classList.remove("tutorial-on");
@@ -1246,6 +1285,7 @@
     el.bagEmpty.textContent = L.emptyBag;
     el.bagTotalLabel.textContent = L.totalLabel;
     el.tutorialSkip.textContent = L.skip;
+    if (el.btnGuide) el.btnGuide.textContent = L.menu.guide;
     el.btnDaily.textContent = L.menu.daily;
     el.btnShop.textContent = L.menu.shop;
     el.btnAchievements.textContent = L.menu.achievements;
@@ -1265,6 +1305,7 @@
     el.saveDialogClose.textContent = L.close;
     el.saveDialogCopy.textContent = pickLang(lang, "복사", "Copy");
     if (el.worldHint) el.worldHint.textContent = pickLang(lang, "WASD/방향키 이동 · Space 점프 · 드래그 시점 · E 상호작용 · V 시점 전환", "WASD/Arrows move · Space jump · Drag to look · E interact · V view");
+    if (el.touchHint) el.touchHint.textContent = pickLang(lang, "조이스틱으로 이동 · 화면을 드래그해 시점 · 노란 버튼으로 캐기", "Joystick moves · Drag to look · Yellow button mines");
     if (el.sceneSubtitle) el.sceneSubtitle.textContent = pickLang(lang, "광물을 캐고, 팔고, 환생하세요!", "Mine ores, sell them, upgrade, and rebirth!");
     const pageTitle = pickLang(lang, "Deep Mine — 웹 미리보기", "Deep Mine — Web Preview");
     document.title = pageTitle;
@@ -1457,6 +1498,7 @@
     el.sceneTitle = $("#scene-title");
     el.sceneSubtitle = $("#scene-subtitle");
     el.worldHint = $("#world-hint");
+    el.touchHint = $("#world-touch-hint");
     el.jumpBtn = $("#world-jump-btn");
     el.viewBtn = $("#world-view-btn");
     el.actionBtn = $("#world-action");
@@ -1508,6 +1550,12 @@
     el.btnAchievements.addEventListener("click", function () { playClick(); togglePanel("achievements-panel"); });
     el.btnMineGoals.addEventListener("click", function () { playClick(); togglePanel("mine-goals-panel"); });
     el.btnDailyGoals.addEventListener("click", function () { playClick(); togglePanel("daily-goals-panel"); });
+    el.btnGuide.addEventListener("click", function () {
+      playClick();
+      if (!HudText.guideAvailable(core.getState())) return;
+      guideOpen = !guideOpen;
+      renderAll();
+    });
     $("#btn-collection").addEventListener("click", function () { playClick(); togglePanel("collection-panel"); });
     $("#btn-settings").addEventListener("click", function () { playClick(); togglePanel("settings-panel"); });
     el.bagToggle.addEventListener("click", function () {
@@ -1518,8 +1566,25 @@
 
     el.tutorialSkip.addEventListener("click", function () {
       playClick();
+      const state = core.getState();
+      if (state && typeof state.TutorialStep === "number" && state.TutorialStep < 0) {
+        guideOpen = false;
+        renderAll();
+        return;
+      }
+      guideOpen = false;
       core.skipTutorial();
       renderAll();
+    });
+
+    // 모바일 첫 조작 안내는 화면을 처음 만지면 사라진다.
+    const dismissTouchHint = function () {
+      if (el.touchHint) el.touchHint.classList.add("dismissed");
+    };
+    [el["joy"], el.actionBtn, el["canvas"]].forEach(function (target) {
+      if (!target) return;
+      target.addEventListener("pointerdown", dismissTouchHint, { passive: true });
+      target.addEventListener("touchstart", dismissTouchHint, { passive: true });
     });
 
     // popup delegation: close buttons, buy buttons

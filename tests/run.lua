@@ -2284,6 +2284,7 @@ local function sendState(player)
         MineGoals = d.MineGoals or {},
         DailyGoalDay = d.DailyGoalDay or 0,
         DailyGoals = d.DailyGoals or {},
+        DailyAvailable = (d.LastDaily or 0) < Config.dayNumber(os.time()),
     })
     local ls = player:FindFirstChild("leaderstats")
     if ls then
@@ -4065,10 +4066,29 @@ local sellBtn = makeButton("Sell", "판매", 0, 0, Color3.fromRGB(64, 186, 138),
 local upgradeBtn = makeButton("Upgrade", "곡괭이", 93, 0, Color3.fromRGB(230, 170, 66), Color3.fromRGB(152, 98, 28))
 local bagBtn = makeButton("Bag", "가방", 186, 0, Color3.fromRGB(68, 144, 220), Color3.fromRGB(34, 88, 154))
 local dailyBtn = makeButton("Daily", "일일 보상", 186, 48, Color3.fromRGB(220, 148, 52), Color3.fromRGB(148, 92, 28))
+-- 오늘 일일 보상을 아직 받지 않았을 때 버튼 위에 붙는 작은 표시.
+local dailyBadge = Instance.new("TextLabel")
+dailyBadge.Name = "Badge"
+dailyBadge.AnchorPoint = Vector2.new(0.5, 0.5)
+dailyBadge.Position = UDim2.new(1, -10, 0, 10)
+dailyBadge.Size = UDim2.fromOffset(15, 15)
+dailyBadge.BackgroundColor3 = GOLD
+dailyBadge.BorderSizePixel = 0
+dailyBadge.Text = "!"
+dailyBadge.TextColor3 = Color3.fromRGB(64, 42, 12)
+dailyBadge.TextSize = 12
+dailyBadge.Font = Enum.Font.SourceSansBold
+Config.applyKoreanFont(dailyBadge)
+dailyBadge.ZIndex = (dailyBtn.ZIndex or 1) + 1
+dailyBadge.Parent = dailyBtn
+corner(dailyBadge, 8)
 local shopBtn = makeButton("ShopBtn", "상점", 0, 48, Color3.fromRGB(152, 98, 208), Color3.fromRGB(92, 54, 146))
 local achievementsBtn = makeButton("AchievementsBtn", "업적", 93, 48, Color3.fromRGB(68, 154, 176), Color3.fromRGB(38, 100, 120))
 local mineGoalsBtn = makeButton("MineGoalsBtn", "광산 목표", 186, 96, Color3.fromRGB(226, 122, 80), Color3.fromRGB(150, 72, 44))
 local dailyGoalsBtn = makeButton("DailyGoalsBtn", "일일 목표", 0, 96, Color3.fromRGB(70, 168, 152), Color3.fromRGB(34, 104, 94))
+-- 튜토리얼을 건너뛴 뒤에도 현재 목표를 다시 볼 수 있는 버튼. 빈칸에 둔다.
+local guideBtn = makeButton("GuideBtn", "길잡이", 93, 96, Color3.fromRGB(72, 180, 204), Color3.fromRGB(34, 106, 128))
+guideBtn.Visible = false
 
 shopBtn.Activated:Connect(function()
     playClick()
@@ -4116,6 +4136,7 @@ local quickButtons = {
         Remote = "BagUpgradeRequest"},
 }
 local currentState = nil
+local guideOpen = false
 local quickUnlocked = {}
 
 local function nextUpgradeFor(def, state)
@@ -4181,6 +4202,7 @@ local function updateActionButtons(state)
     local coins = math.floor(state.Coins or 0)
     updateUpgradeButton("Pickaxe", state, coins)
     updateUpgradeButton("Bag", state, coins)
+    dailyBadge.Visible = state.DailyAvailable == true
 end
 
 local function handleQuickAction(station)
@@ -5110,15 +5132,36 @@ end
 
 -- 목표 표시 갱신 ---------------------------------------------
 
+-- 환생 목표에서는 지금 부족한 조건을 한 줄로 알려 준다.
+local function questHintText(quest, state)
+    if type(quest) ~= "table" then return "" end
+    if quest.Id ~= "Rebirth" then return quest.Hint or "" end
+    local rebirths = math.floor(tonumber(type(state) == "table" and state.Rebirths or 0) or 0)
+    local coins = math.floor(tonumber(type(state) == "table" and state.Coins or 0) or 0)
+    local power = math.floor(tonumber(type(state) == "table" and state.Power or DEFAULTS.PickaxePower) or DEFAULTS.PickaxePower)
+    local cost = Config.rebirthCost(rebirths)
+    if coins < cost then
+        local remaining = cost - coins
+        return pick(("환생까지 %s 코인 남음"):format(formatNumber(remaining)), ("%s coins to rebirth"):format(formatNumber(remaining)))
+    end
+    if power < Config.maxPickaxePower() then
+        return pick("곡괭이를 최고 단계까지 강화하세요", "Upgrade your pickaxe to max")
+    end
+    return quest.Hint or ""
+end
+
 local questShownKey = nil
-local function updateQuest(quest)
+local function updateQuest(quest, state)
     -- 표시에 쓰는 값이 모두 같으면 빛 기둥 위치도 다시 잡지 않는다.
+    local hintText = nil
+    if quest then hintText = questHintText(quest, state) end
     local key
     if quest then
         key = table.concat({
             tostring(quest.Label or quest.Step or ""), tostring(quest.Total or ""),
             tostring(quest.Text or ""), tostring(quest.Reward or ""), tostring(quest.Hint or ""),
             tostring(quest.Progress or ""), tostring(quest.Count or ""), tostring(quest.Target or ""),
+            tostring(hintText or ""),
         }, "\0")
     else
         key = "none"
@@ -5137,7 +5180,7 @@ local function updateQuest(quest)
             else
                 setShownText(questRewardLabel, ("보상 %d 코인"):format(quest.Reward))
             end
-            setShownText(questHintLabel, quest.Hint)
+            setShownText(questHintLabel, hintText)
             setShown(barFill, "BackgroundColor3", ACCENT)
             setShownBar(barFill, math.clamp(quest.Progress / quest.Count, 0, 1))
         else
@@ -5204,6 +5247,7 @@ applyLanguageUI = function()
     setShownText(bagEmpty, pick("비어 있음", "Empty"))
     setShownText(bagTotalLabel, pick("판매 합계", "Total value"))
     setShownText(tutorialSkip, pick("건너뛰기", "Skip"))
+    setShownText(guideBtn, pick("길잡이", "Guide"))
     setShownText(shopTitleLabel, pick("환생 상점", "Rebirth Shop"))
     setShownText(shopHintLabel, pick("환생 시 획득", "Earned by rebirthing"))
     setShownText(achievementsTitleLabel, pick("업적", "Achievements"))
@@ -5267,7 +5311,7 @@ applyLanguageUI = function()
     if currentState then
         updateStatus(currentState)
         updateBagPanel(currentState)
-        updateQuest(currentState.Quest)
+        updateQuest(currentState.Quest, currentState)
         updateTutorial(currentState)
     end
 end
@@ -5448,7 +5492,15 @@ tutorialShownKey = nil
 tutorialSkip = makeSmallButton(tutorialFrame, "Skip", "건너뛰기", 318, 11, 90, 24)
 tutorialSkip.Activated:Connect(function()
     playClick()
+    local step = currentState and currentState.TutorialStep
+    if guideOpen and type(step) == "number" and step < 0 then
+        -- 건너뛴 뒤 다시 연 길잡이는 서버 상태를 바꾸지 않고 화면에서만 닫는다.
+        guideOpen = false
+        updateTutorial(currentState)
+        return
+    end
     remotes:WaitForChild("StateRequest"):FireServer("TutorialSkip", {})
+    guideOpen = false
     -- 직접 숨긴 것도 캐시에 적어 둔다. 나중에 상태가 다시 보이기로 하면 그때 다시 그린다.
     tutorialShownKey = "hidden"
     tutorialFrame.Visible = false
@@ -5456,15 +5508,29 @@ end)
 
 function updateTutorial(state)
     local step = state and state.TutorialStep
-    if type(step) ~= "number" or step < 0 then
-        if tutorialShownKey ~= "hidden" then
-            tutorialShownKey = "hidden"
-            tutorialFrame.Visible = false
-        end
-        return
-    end
     local quest = state and state.Quest
-    local guideQuest = Config.QUESTS and Config.QUESTS[step + 1]
+    local activeTutorial = type(step) == "number" and step >= 0
+    local hasQuest = type(quest) == "table" and type(quest.Text) == "string"
+    if activeTutorial then
+        guideOpen = false
+    elseif not hasQuest then
+        guideOpen = false
+    end
+    local localGuide = not activeTutorial and guideOpen and hasQuest
+    if not activeTutorial then
+        if guideBtn.Visible ~= hasQuest then guideBtn.Visible = hasQuest end
+        if not localGuide then
+            if tutorialShownKey ~= "hidden" then
+                tutorialShownKey = "hidden"
+                tutorialFrame.Visible = false
+            end
+            return
+        end
+    elseif guideBtn.Visible then
+        guideBtn.Visible = false
+    end
+    local guideQuest = nil
+    if activeTutorial then guideQuest = Config.QUESTS and Config.QUESTS[step + 1] end
     local taskText
     if guideQuest then
         taskText = Config.textFor(guideQuest, "Text", language)
@@ -5479,18 +5545,34 @@ function updateTutorial(state)
     else
         text = ("지금 할 일: %s"):format(taskText)
     end
-    local count = type(quest) == "table" and quest.Repeat ~= true and tonumber(quest.Count) or nil
+    local count = nil
+    if type(quest) == "table" and quest.Repeat ~= true and tonumber(quest.Count) then
+        count = tonumber(quest.Count)
+    elseif localGuide and type(quest) == "table" and tonumber(quest.Count) then
+        count = tonumber(quest.Count)
+    end
     if count and count > 1 then
         count = math.floor(count)
         local progress = math.clamp(math.floor(tonumber(quest.Progress) or 0), 0, count)
         text ..= (" (%d/%d)"):format(progress, count)
     end
-    local key = "shown\0" .. text
-    if key == tutorialShownKey then return end
+    setShownText(tutorialSkip, localGuide and pick("숨기기", "Hide") or pick("건너뛰기", "Skip"))
+    local key = (localGuide and "guide\0" or "shown\0") .. text
+    if key == tutorialShownKey then
+        tutorialFrame.Visible = true
+        return
+    end
     tutorialShownKey = key
     setShownText(tutorialText, text)
     tutorialFrame.Visible = true
 end
+
+guideBtn.Activated:Connect(function()
+    playClick()
+    if type(currentState) ~= "table" or type(currentState.Quest) ~= "table" then return end
+    guideOpen = not guideOpen
+    updateTutorial(currentState)
+end)
 
 -- 첫 행동 피드백: 몇 초만 보였다가 사라지는 짧은 배너 --------------------
 
@@ -5546,7 +5628,7 @@ remotes:WaitForChild("StateUpdate").OnClientEvent:Connect(function(state)
     feedbackPrev = feedbackSnapshot(state)
     updateStatus(state)
     updateBagPanel(state)
-    updateQuest(state.Quest)
+    updateQuest(state.Quest, state)
     updateTutorial(state)
     local feedbackText = actionFeedback(prevFeedback, state)
     if feedbackText then showFeedback(feedbackText) end
@@ -8441,6 +8523,71 @@ local function testClient()
     eq(tutorial.Visible, true, "tutorial shows again when state says visible")
     eq(tutorial:FindFirstChild("Text").Text, "지금 할 일: 광물 3개 캐기", "pinned task is restored after skip")
 
+    -- 환생 목표 힌트: 부족한 조건을 한 줄로 보여 준다.
+    local guideBtn = buttons:FindFirstChild("GuideBtn")
+    check(guideBtn ~= nil, "guide button exists")
+    eq(guideBtn.Visible, false, "guide button is hidden during the active tutorial")
+    local savedHintCoins, savedHintPower = d.Coins, d.PickaxePower
+    local savedHintQuestStep, savedHintQuestProgress, savedHintTutorial = d.QuestStep, d.QuestProgress, d.TutorialStep
+    -- StateRequest 토큰 버킷이 마르지 않게 잠시 기다린 뒤 상태를 요청한다.
+    local function refreshClientState()
+        M.advance(0.55)
+        sendState()
+    end
+    d.QuestStep = 5
+    d.QuestProgress = 0
+    d.TutorialStep = 4
+    d.Coins = 0
+    d.PickaxePower = 1
+    d.Rebirths = 0
+    refreshClientState()
+    eq(status:FindFirstChild("QuestHint").Text, "환생까지 1,500 코인 남음", "rebirth hint shows remaining coins")
+    eq(M.lastState(C).DailyAvailable, true, "state reports an unclaimed daily reward")
+    d.Coins = Config.rebirthCost(0)
+    refreshClientState()
+    eq(status:FindFirstChild("QuestHint").Text, "곡괭이를 최고 단계까지 강화하세요", "rebirth hint asks for the max pickaxe")
+    d.PickaxePower = Config.maxPickaxePower()
+    refreshClientState()
+    eq(status:FindFirstChild("QuestHint").Text, "보라색 환생 발판에서 길게 누르세요", "rebirth hint returns to the pad hint when ready")
+
+    -- 건너뛴 튜토리얼 뒤 길잡이 버튼으로 현재 목표를 다시 보고 숨길 수 있다.
+    d.TutorialStep = -1
+    d.QuestStep = 6
+    d.RepeatStep = 1
+    d.RepeatProgress = 2
+    refreshClientState()
+    eq(tutorial.Visible, false, "banner stays hidden after the tutorial is skipped")
+    eq(guideBtn.Visible, true, "guide button appears after the tutorial is skipped")
+    guideBtn.Activated:Fire()
+    eq(tutorial.Visible, true, "guide button reopens the task banner")
+    eq(tutorial:FindFirstChild("Text").Text, "지금 할 일: 광물 10개 캐기 (2/10)", "guide banner shows the current repeat quest progress")
+    eq(skipBtn.Text, "숨기기", "local guide uses the hide label")
+    skipBtn.Activated:Fire()
+    eq(tutorial.Visible, false, "hide closes the local guide")
+    eq(d.TutorialStep, -1, "local guide hide keeps the skipped tutorial state")
+    eq(guideBtn.Visible, true, "guide button stays available after hiding")
+    guideBtn.Activated:Fire()
+    eq(tutorial.Visible, true, "guide button can open again")
+    guideBtn.Activated:Fire()
+    eq(tutorial.Visible, false, "guide button toggles the banner closed")
+
+    -- 일일 보상 표시: 받기 전에는 느낌표, 받은 뒤에는 숨김.
+    local savedBadgeDaily = d.LastDaily
+    d.LastDaily = Config.dayNumber(M.time)
+    refreshClientState()
+    eq(M.lastState(C).DailyAvailable, false, "state reports a claimed daily reward")
+    eq(buttons:FindFirstChild("Daily"):FindFirstChild("Badge").Visible, false, "daily badge hides after claiming")
+    d.LastDaily = 0
+    refreshClientState()
+    eq(M.lastState(C).DailyAvailable, true, "state reports an available daily reward")
+    eq(buttons:FindFirstChild("Daily"):FindFirstChild("Badge").Visible, true, "daily badge shows when the reward is available")
+    d.LastDaily = savedBadgeDaily
+    d.Coins, d.PickaxePower = savedHintCoins, savedHintPower
+    d.QuestStep, d.QuestProgress, d.TutorialStep = savedHintQuestStep, savedHintQuestProgress, savedHintTutorial
+    d.RepeatStep = 1
+    d.RepeatProgress = 0
+    refreshClientState()
+
     -- HUD scale follows width and height
     camera.ViewportSize = Vector2.new(360, 640)
     camera:GetPropertyChangedSignal("ViewportSize"):Fire()
@@ -9410,6 +9557,8 @@ local function testLanguage()
     eq(buttons:FindFirstChild("Upgrade").Text, "Pickaxe\nUse pad", "English pickaxe locked button")
     eq(buttons:FindFirstChild("Bag").Text, "Bag\nUse pad", "English bag locked button")
     eq(buttons:FindFirstChild("Daily").Text, "Daily", "English daily button")
+    eq(buttons:FindFirstChild("GuideBtn").Text, "Guide", "English guide button")
+    eq(buttons:FindFirstChild("GuideBtn").Visible, false, "English guide button hidden during tutorial")
     eq(buttons:FindFirstChild("ShopBtn").Text, "Shop", "English shop button")
     eq(buttons:FindFirstChild("AchievementsBtn").Text, "Awards", "English achievements button")
     eq(buttons:FindFirstChild("MineGoalsBtn").Text, "Mine Goals", "English mine goals button")
@@ -9529,6 +9678,27 @@ local function testLanguage()
     eq(rows:FindFirstChild("Gold"):FindFirstChild("Name").Text, "Gold", "English gold bag row")
     eq(rows:FindFirstChild("Gold"):FindFirstChild("Value").Text, "55 coins", "English gold bag value")
     eq(bagPanel:FindFirstChild("TotalValue").Text, "59 coins", "English bag total after state")
+
+    -- 영어 환생 목표 힌트도 부족한 조건을 보여 준다.
+    local enHintCoins, enHintPower = dc.Coins, dc.PickaxePower
+    local enHintQuest, enHintProgress, enHintTutorial = dc.QuestStep, dc.QuestProgress, dc.TutorialStep
+    dc.QuestStep = 5
+    dc.QuestProgress = 0
+    dc.TutorialStep = 4
+    dc.Coins = 0
+    dc.PickaxePower = 1
+    dc.Rebirths = 0
+    M.advance(0.55)
+    sendState()
+    eq(status:FindFirstChild("QuestHint").Text, "1,500 coins to rebirth", "English rebirth hint shows remaining coins")
+    dc.Coins = Config.rebirthCost(0)
+    M.advance(0.55)
+    sendState()
+    eq(status:FindFirstChild("QuestHint").Text, "Upgrade your pickaxe to max", "English rebirth hint asks for the max pickaxe")
+    dc.Coins, dc.PickaxePower = enHintCoins, enHintPower
+    dc.QuestStep, dc.QuestProgress, dc.TutorialStep = enHintQuest, enHintProgress, enHintTutorial
+    M.advance(0.55)
+    sendState()
 
     -- 영어 광산 안내: 현재 위치·광물·다음 구역 조건이 영어로 나온다.
     local savedLangRebirths = dc.Rebirths

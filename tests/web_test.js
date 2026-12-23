@@ -229,8 +229,10 @@ function ore0(game) {
   // daily reward and streak
   data.LastDaily = 0;
   data.DayStreak = 0;
+  eq(game.getState().DailyAvailable, true, "daily reward is available before claiming");
   const coinsDaily = data.Coins;
   check(game.claimDaily(), "claim daily reward");
+  eq(game.getState().DailyAvailable, false, "daily reward is unavailable after claiming");
   eq(data.DailyStreak, 1, "daily streak 1");
   eq(data.Coins, coinsDaily + 200, "daily reward coins day 1 with 1 rebirth (100 + 100 rebirth bonus)");
   check(!game.claimDaily(), "daily reward once per day");

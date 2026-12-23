@@ -421,6 +421,7 @@ local function sendState(player)
         MineGoals = d.MineGoals or {},
         DailyGoalDay = d.DailyGoalDay or 0,
         DailyGoals = d.DailyGoals or {},
+        DailyAvailable = (d.LastDaily or 0) < Config.dayNumber(os.time()),
     })
     local ls = player:FindFirstChild("leaderstats")
     if ls then
