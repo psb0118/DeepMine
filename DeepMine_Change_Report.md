@@ -96,16 +96,16 @@
 | `src/Main.lua` | `mineBlock` 쿨다운을 `Config.mineCooldown(d.RebirthShop.MiningSpeed)` 사용. 프롬프트 홀드 루프에서 서버 데이터로 단계 읽기. `grantOfflineReward`에 `OfflineGain` 전달. `buyShopUpgrade`에 nil 방어. `enterMineArea` 첫 방문 보상. |
 | `src/PickaxeClient.lua` | swing busy 지연 0.28 → 0.24초 (애니메이션 겹침 방지). |
 | `src/Client.lua` | `updateShop` level 계산에 `tonumber` 적용. |
-| `tests/tests.lua` | 1017개 테스트 (신규 혜택, 쿨다운, 오프라인 보상, 튜토리얼, 숨은 보물상자, 저장 이행 등). |
-| `CHECKLIST.md` | 19개 절, 1017개 테스트 기준, 상점 혜택·보물·목표·일일 목표·성능·웹 미리보기 절. |
+| `tests/tests.lua` | 2334개 테스트 (신규 혜택, 쿨다운, 오프라인 보상, 튜토리얼, 숨은 보물상자, 저장 이행 등). |
+| `CHECKLIST.md` | 19개 절, 2334개 테스트 기준, 상점 혜택·보물·목표·일일 목표·성능·웹 미리보기 절. |
 | `web/savecode.js` | (추가) 웹 저장 코드 `DEEPMINE1:` 인코딩·검증·디코딩. |
-| `tests/savecode_test.js` | (추가) 저장 코드 테스트 60개. |
+| `tests/savecode_test.js` | (추가) 저장 코드 테스트 65개. |
 | `tests/playtest_sim.js` | (추가) 첫 환생 자동 시뮬레이션과 점검 7개. |
 | `QA_RECORD.md` | (추가) Studio·휴대폰·DataStore 확인 기록서. |
 | `.github/workflows/web-tests.yml` | (추가) Node 테스트와 빌드 최신성 검사 CI. |
 | `tests/run_web_tests.sh` | (추가) 로컬·CI 공용 웹 테스트 실행 스크립트. |
 | `PLAYTEST.md` | 조정 지점 표, 자동 확인 명령. |
-| `DeepMine_PC_Mobile_Ore_Effects.rbxlx` | 빌드 155,293바이트. |
+| `DeepMine_PC_Mobile_Ore_Effects.rbxlx` | 빌드 223,248바이트 (sha256 `df0c827c…6bca7`). |
 
 ### 2.2 새로 추가된 기능
 
@@ -179,7 +179,7 @@
 
 | 항목 | 결과 | 비고 |
 |------|------|------|
-| Config 테스트 (데이터 버전, 가격, 쿨다운, 오프라인 보상) | 통과 | 1017개 중 일부 |
+| Config 테스트 (데이터 버전, 가격, 쿨다운, 오프라인 보상) | 통과 | 2334개 중 일부 |
 | DataService 테스트 (저장/불러오기, sanitize, 이행) | 통과 | |
 | Main 테스트 (채굴, 판매, 강화, 환생, 상점, 오프라인) | 통과 | |
 | Client 테스트 (UI 레이아웃, 상점 행) | 통과 | |
@@ -195,7 +195,7 @@
 
 ### 1. 전체 수정 요약
 
-Deep Mine Roblox 시뮬레이터 게임에 환생 상점 혜택 2개 (곡괭이 속도, 오프라인 보상)를 추가하고, 채굴 쿨다운을 동적으로 계산하도록 변경했습니다. 첫 방문 보상, 광산 영역 개방, 설정 저장, BindToClose 저장을 구현했습니다. PickaxeClient swing 잠금을 0.24초로 조정하여 애니메이션 겹침을 방지했습니다. nil/NaN 방어를 추가하여 안정성을 높였습니다. 테스트 1017개 통과, 빌드 155,293바이트, GitHub 저장소 생성 및 푸시 완료.
+Deep Mine Roblox 시뮬레이터 게임에 환생 상점 혜택 2개 (곡괭이 속도, 오프라인 보상)를 추가하고, 채굴 쿨다운을 동적으로 계산하도록 변경했습니다. 첫 방문 보상, 광산 영역 개방, 설정 저장, BindToClose 저장을 구현했습니다. PickaxeClient swing 잠금을 0.24초로 조정하여 애니메이션 겹침을 방지했습니다. nil/NaN 방어를 추가하여 안정성을 높였습니다. 테스트 2334개 통과, 빌드 223,248바이트, GitHub 저장소 생성 및 푸시 완료.
 
 ### 2. 수정 전후 비교표
 
@@ -231,22 +231,22 @@ Deep Mine Roblox 시뮬레이터 게임에 환생 상점 혜택 2개 (곡괭이 
 
 ### 6. 테스트 및 검증 결과
 
-- 자동 테스트: 1017개 통과 (PASSED: 1017, FAILED: 0)
+- 자동 테스트: 2334개 통과 (PASSED: 2334, FAILED: 0)
 - Luau 컴파일: 5개 파일 모두 성공
-- 빌드: 155,293바이트, 리모트 10개, 스크립트 5개
+- 빌드: 223,248바이트, sha256 `df0c827c…6bca7`, 리모트 10개, 스크립트 5개, UTF-8(BOM 없음)
 - GitHub 푸시: 성공 (main 브랜치)
 - Studio 실행: 미실행
 - 실기기 테스트: 미실행
 
 ### 7. 생성된 최종 파일 목록
 
-- `DeepMine_PC_Mobile_Ore_Effects.rbxlx` (155,293바이트)
+- `DeepMine_PC_Mobile_Ore_Effects.rbxlx` (223,248바이트, sha256 `df0c827c…6bca7`)
 - `src/GameConfig.lua`
 - `src/DataService.lua`
 - `src/Main.lua`
 - `src/Client.lua`
 - `src/PickaxeClient.lua`
-- `tests/tests.lua` (1017개 테스트)
+- `tests/tests.lua` (2334개 테스트)
 - `tests/mocks.lua`
 - `tests/make_run.py`
 - `tests/run.lua`
@@ -255,11 +255,12 @@ Deep Mine Roblox 시뮬레이터 게임에 환생 상점 혜택 2개 (곡괭이 
 - `PLAYTEST.md`
 - `DeepMine_Change_Report.md` (본 파일)
 - `index.html`, `web/config.js`, `web/core.js`, `web/ui.js`, `web/world3d.js`, `web/style.css` (GitHub Pages 웹 미리보기)
-- `tests/web_test.js` (웹 미리보기 테스트 262개)
-- `tests/parity_test.js` (Lua·웹 설정/규칙 비교 테스트 460개)
-- `tests/ui_parity_test.js` (Client.lua HUD 문구·표시 값 비교 테스트 678개)
-- `tests/world3d_test.js` (3D 월드·카메라·점프·저장 코드 연결 테스트 782개)
-- `tests/savecode_test.js` (저장 코드 테스트 60개)
+- `tests/web_test.js` (웹 미리보기 테스트 327개)
+- `tests/parity_test.js` (Lua·웹 설정/규칙 비교 테스트 618개)
+- `tests/ui_parity_test.js` (Client.lua HUD 문구·표시 값 비교 테스트 843개)
+- `tests/world3d_test.js` (3D 월드·카메라·점프·저장 코드 연결 테스트 789개)
+- `tests/savecode_test.js` (저장 코드 테스트 65개)
+- `tests/release_test.js` (출시 자료·웹 접근성 테스트 43개)
 - `tests/playtest_sim.js` (첫 환생 시뮬레이션, 점검 7개)
 - `web/savecode.js` (웹 저장 코드 도구)
 - `QA_RECORD.md` (Studio·휴대폰·DataStore 확인 기록서)
@@ -279,7 +280,7 @@ Deep Mine Roblox 시뮬레이터 게임에 환생 상점 혜택 2개 (곡괭이 
 
 ### 10. 최종 완성도 평가와 다음 개선 권장 사항
 
-**완성도: 높음 (자동 테스트 1017개 통과, 빌드 성공, GitHub 푸시 완료)**
+**완성도: 높음 (자동 테스트 2334개 통과, 빌드 성공, GitHub 푸시 완료)**
 
 **다음 개선 권장 사항:**
 1. Roblox Studio에서 실제 실행 및 UI 확인
@@ -301,10 +302,10 @@ Roblox Studio를 실행할 수 없을 때 브라우저에서 미리 볼 수 있�
 - `web/ui.js`, `web/style.css`, `index.html`: `Client.lua`의 HUD 배치·크기·색·문구, 팝업 6개, 가방 접기, 토스트, 튜토리얼, 빛 기둥 안내를 재현했다. HUD 아래 장면은 3D 캔버스로 바꿨고, 발판·광물·보물상자 상호작용은 모두 `web/core.js` 규칙을 그대로 호출한다. 사운드는 WebAudio로 합성하며 소리 끄기와 효과 줄이기를 지원한다.
 - `web/world3d.js`: 외부 라이브러리 없이 캔버스 2D로 그리는 작은 3D 월드. 기본 3인칭(광부 캐릭터를 뒤에서 따라가는 카메라)이고 V 키나 버튼으로 1인칭(눈 높이, 캐릭터 숨김, 십자선)으로 바꾼다. WASD·방향키·조이스틱 이동, 드래그 시점 회전, E·상호작용 버튼으로 캐기·발판 이용·보물상자 열기(0.8초)·환생(1.2초)을 한다. 로비 발판 8개와 이름표, 일반 광산 8×7, 심층 6×5, 용암·빙하 4×5 방과 광석·발판·보물상자·벽 램프·빛 기둥을 그리고, 체력 바·부서진 자리 초 표시를 표시한다. 이동 속도는 Roblox와 같이 `BASE_WALK_SPEED + SHOP_SPEED_PER_LEVEL × Speed`, 채굴 거리는 상점 Reach 레벨에 따라 늘어난다.
 - 저장: 브라우저 `localStorage` 키 `DeepMine_WebPreview_V1`을 쓰고, 5분~4시간 오프라인 보상과 8초 광물 재생을 웹에서도 적용한다. 시점 선택은 저장 데이터를 건드리지 않고 `DeepMine_WebViewMode_V1` 키에 따로 저장한다.
-- 확인: `node tests/web_test.js`로 262개 통과. 브라우저에서 3D 로비 표시, 조이스틱·WASD 이동, 시점 회전, E로 일반 광산 진입, 광물 3회 타격·파괴·7초 남음 표시·8초 뒤 재생, 부수기 연출 문구, 판매소 버튼 이용, 환생 길게 누르기 진행 바와 안내 알림, 심층 광산 입장·첫 방문 보상·보물상자 길게 열기, 출구 발판으로 로비 복귀, 3인칭/1인칭 전환과 시점 버튼·십자선 표시를 확인했다. 1280×720·1024×659·390×844 크기에서 화면을 확인했고, 390×844에서 조이스틱·버튼·튜토리얼·알림이 겹치지 않고 가로 스크롤이 없었다. 이는 데스크톱 브라우저의 화면 크기 흉내이며 실제 휴대폰 터치 확인은 아니다.
-- Lua·웹 비교: `node tests/parity_test.js`로 460개 통과. `src/GameConfig.lua`·`src/Main.lua`·`src/DataService.lua`에서 상수·표·정제 한계·계산식·알림 문구를 읽어 `web/config.js`·`web/core.js`와 비교한다. 이 테스트가 처음 실행에서 `QUESTS`의 가방 힌트 문구 차이("파란색 가방 강화 발판" → Lua와 같은 "파란색 가방 발판")를 찾아 웹 설정을 고쳤다.
-- HUD 문구 비교: `web/ui.js`의 HUD 문구·숫자·색 표시를 `HudText` 도우미로 모으고 `node tests/ui_parity_test.js`로 678개 통과. `src/Client.lua`의 문자열·형식·색 상수를 읽어 상태창, 빠른 버튼 3개와 안내 알림, 가방, 상점, 업적, 광산 목표, 일일 목표, 도감, 설정, 튜토리얼, 시작 알림과 표시 시간을 비교한다. 광산 목표 완료 수는 Client.lua처럼 잠금 여부와 관계없이 진행도로 세도록 맞췄다. 로컬 브라우저에서 HUD, 패널 6개, 가방 접기가 정상 표시되는 것을 확인했다.
-- 3D 월드 비교: `node tests/world3d_test.js`로 782개 통과. 시점·근평면 자르기·투영 계산, 로비와 광산 4곳의 방 크기·행·열·발판·보물상자 배치가 `web/config.js` 값과 같은지, 이동·충돌·벽 제한, 3인칭/1인칭 카메라 위치와 벽 클램프, 광물·발판·보물상자 대상 선택(잠금 발판·죽은 광물 제외·Reach 레벨), 안내 문구와 대상을 확인한다.
+- 확인: `node tests/web_test.js`로 327개 통과. 브라우저에서 3D 로비 표시, 조이스틱·WASD 이동, 시점 회전, E로 일반 광산 진입, 광물 3회 타격·파괴·7초 남음 표시·8초 뒤 재생, 부수기 연출 문구, 판매소 버튼 이용, 환생 길게 누르기 진행 바와 안내 알림, 심층 광산 입장·첫 방문 보상·보물상자 길게 열기, 출구 발판으로 로비 복귀, 3인칭/1인칭 전환과 시점 버튼·십자선 표시를 확인했다. 1280×720·1024×659·390×844 크기에서 화면을 확인했고, 390×844에서 조이스틱·버튼·튜토리얼·알림이 겹치지 않고 가로 스크롤이 없었다. 이는 데스크톱 브라우저의 화면 크기 흉내이며 실제 휴대폰 터치 확인은 아니다.
+- Lua·웹 비교: `node tests/parity_test.js`로 618개 통과. `src/GameConfig.lua`·`src/Main.lua`·`src/DataService.lua`에서 상수·표·정제 한계·계산식·알림 문구를 읽어 `web/config.js`·`web/core.js`와 비교한다. 이 테스트가 처음 실행에서 `QUESTS`의 가방 힌트 문구 차이("파란색 가방 강화 발판" → Lua와 같은 "파란색 가방 발판")를 찾아 웹 설정을 고쳤다.
+- HUD 문구 비교: `web/ui.js`의 HUD 문구·숫자·색 표시를 `HudText` 도우미로 모으고 `node tests/ui_parity_test.js`로 843개 통과. `src/Client.lua`의 문자열·형식·색 상수를 읽어 상태창, 빠른 버튼 3개와 안내 알림, 가방, 상점, 업적, 광산 목표, 일일 목표, 도감, 설정, 튜토리얼, 시작 알림과 표시 시간을 비교한다. 광산 목표 완료 수는 Client.lua처럼 잠금 여부와 관계없이 진행도로 세도록 맞췄다. 로컬 브라우저에서 HUD, 패널 6개, 가방 접기가 정상 표시되는 것을 확인했다.
+- 3D 월드 비교: `node tests/world3d_test.js`로 789개 통과. 시점·근평면 자르기·투영 계산, 로비와 광산 4곳의 방 크기·행·열·발판·보물상자 배치가 `web/config.js` 값과 같은지, 이동·충돌·벽 제한, 3인칭/1인칭 카메라 위치와 벽 클램프, 광물·발판·보물상자 대상 선택(잠금 발판·죽은 광물 제외·Reach 레벨), 안내 문구와 대상을 확인한다.
 - 한계: 웹 3D는 간단한 블록 모양을 캔버스로 그린 미리보기이며 Roblox의 실제 월드 모델·물리·서버·DataStore·리더보드·다른 플레이어는 없다. 웹 미리보기는 Roblox Studio와 실기기 확인을 대신하지 않는다.
 
 ---
@@ -328,8 +329,8 @@ Roblox Studio를 실행할 수 없을 때 브라우저에서 미리 볼 수 있�
 
 ### 7.3 검증 결과
 
-- Lua 로직 테스트: `PASSED: 1017 FAILED: 0`
-- Node 테스트: world3d 782, web 262, parity 460, ui_parity 678, savecode 60 모두 통과
+- Lua 로직 테스트: `PASSED: 2334 FAILED: 0`
+- Node 테스트: world3d 789, web 327, parity 618, ui_parity 843, savecode 65, release 43 모두 통과
 - 첫 환생 시뮬레이션: 점검 7개 통과 (100판 성공)
 - 빌드: `python3 build.py` 성공, 리모트 10개·스크립트 5개, `.rbxlx`는 소스와 일치
 - 웹 브라우저 확인(1280×720, 390×844, 844×390): Space 점프 상승·착지, 1인칭 광산 곡괭이 캔버스 표시와 휘두름, 설정 패널 5줄과 저장 코드 대화상자 표시, 내보내기 코드(`DEEPMINE1:`) 생성, 잘못된 코드 오류 문구, 코드 불러오기로 코인 4321 복구·저장 반영, 초기화 후 코인 0·저장 삭제, 입력란에서 WASD·E·V 키를 눌러도 캐릭터·시점이 변하지 않음, 390×844·844×390에서 버튼 겹침 없음·가로 스크롤 없음, 합성 멀티터치로 조이스틱 이동·시점 회전·점프 동시 동작, 콘솔 오류 없음을 확인했다. 화면 크기 흉내와 합성 이벤트이며 실제 휴대폰 터치 확인은 아니다. Roblox Studio와 실제 휴대폰은 이 환경에서 실행하지 못했다.
