@@ -40,7 +40,7 @@ Config.SHOP_OFFLINE_PER_LEVEL = 0.20       -- 오프라인 보상: 단계마다 
 Config.MINE_FIRST_VISIT_REWARDS = {
     Deep = 500,
     Lava = 3000,
-    Frost = 12000,
+    Frost = 2000,
 }
 
 -- 광산마다 하나씩 숨겨진 방에 있는 보물상자. 한 번만 열 수 있다.
@@ -74,8 +74,8 @@ Config.ORES = {
     {Id = "Diamond",  Name = "다이아", Value = 2000,  Health = 46, Chance = 6,  Depth = 6, DiscoverReward = 1500, Color = Color3.fromRGB(150, 235, 255), Material = Enum.Material.Neon},
     {Id = "Magma",    Name = "용암석", Value = 3000,  Health = 40, Chance = 30, Depth = 7, DiscoverReward = 1500, Color = Color3.fromRGB(255, 120, 70),  Material = Enum.Material.Neon},
     {Id = "Prism",    Name = "프리즘", Value = 7000,  Health = 55, Chance = 10, Depth = 8, DiscoverReward = 3000, Color = Color3.fromRGB(190, 255, 240), Material = Enum.Material.Neon},
-    {Id = "Sapphire", Name = "사파이어", Value = 16000, Health = 70, Chance = 25, Depth = 9, DiscoverReward = 5000, Color = Color3.fromRGB(80, 140, 255),  Material = Enum.Material.Neon},
-    {Id = "StarStone", Name = "별빛석", Value = 40000, Health = 90, Chance = 6,  Depth = 9, DiscoverReward = 8000, Color = Color3.fromRGB(255, 245, 190), Material = Enum.Material.Neon},
+    {Id = "Sapphire", Name = "사파이어", Value = 16000, Health = 70, Chance = 25, Depth = 9, DiscoverReward = 2500, Color = Color3.fromRGB(80, 140, 255),  Material = Enum.Material.Neon},
+    {Id = "StarStone", Name = "별빛석", Value = 40000, Health = 90, Chance = 6,  Depth = 9, DiscoverReward = 4000, Color = Color3.fromRGB(255, 245, 190), Material = Enum.Material.Neon},
 }
 
 -- 튜토리얼 명시 단계 (퀘스트와 별개로 진행)
