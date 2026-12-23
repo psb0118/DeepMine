@@ -1399,7 +1399,10 @@ Remotes.MineRequest.OnServerEvent:Connect(function(player, block)
         mineBlock(player, block, ore)
     end
 end)
-Remotes.SellRequest.OnServerEvent:Connect(sell)
+Remotes.SellRequest.OnServerEvent:Connect(function(player)
+    -- 자동 판매 여부는 서버 내부 조건으로만 결정한다. 클라이언트 인자를 신뢰하지 않는다.
+    sell(player, false)
+end)
 -- StateRequest는 초기 상태 동기화, 설정, 튜토리얼 진행에만 사용한다.
 -- 순간적인 UI 이벤트는 허용하되, 지속적인 반복 요청은 플레이어별 토큰 버킷으로 제한한다.
 local function allowStateRequest(player)
