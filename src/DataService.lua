@@ -213,7 +213,7 @@ local function acquireLock(player)
     if not acquired then return false, "SESSION_LOCKED" end
     lockTokens[player], lockLost[player], lockHeartbeat[player] = token, nil, true
     task.spawn(function()
-        while lockHeartbeat[player] and player.Parent do
+        while lockHeartbeat[player] and (player.Parent or cache[player]) do
             task.wait(LOCK_RENEW_SECONDS)
             if not lockHeartbeat[player] or not player.Parent then break end
             local renewed = false
@@ -352,11 +352,19 @@ function DataService.ApplyReceipt(player, purchaseId, grant)
 end
 
 function DataService.Release(player)
-    local session = sessionOnly[player] == true
-    local ok = session or DataService.Save(player)
+    if sessionOnly[player] then
+        cache[player], sessionOnly[player] = nil, nil
+        return false
+    end
+    local ok = DataService.Save(player)
+    if not ok then
+        -- 플레이어가 나간 직후 저장 서버가 잠시 실패해도 캐시와 잠금을 유지한다.
+        -- StartAutosave가 재시도에 성공하면 데이터를 정리하고 잠금을 해제한다.
+        return false
+    end
     cache[player], sessionOnly[player] = nil, nil
-    releaseLock(player, ok)
-    return ok
+    releaseLock(player, true)
+    return true
 end
 
 function DataService.StartAutosave()
@@ -367,7 +375,10 @@ function DataService.StartAutosave()
             for player in pairs(cache) do players[#players + 1] = player end
             for _, player in ipairs(players) do
                 task.spawn(function()
-                    if DataService.Save(player) and player.Parent == nil then cache[player] = nil end
+                    if DataService.Save(player) and player.Parent == nil then
+                        cache[player], sessionOnly[player] = nil, nil
+                        releaseLock(player, true)
+                    end
                 end)
             end
         end
