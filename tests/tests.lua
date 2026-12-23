@@ -568,6 +568,7 @@ local function testDataService()
 
     -- 저장 실패 시 캐시와 세션 잠금을 유지하고 자동 저장으로 복구한다.
     local p53 = M.addPlayer("Leaver", 53)
+    p53.Parent = M.playersService
     eq(DS.Load(p53), false, "leaver loads")
     DS.Get(p53).Coins = 555
     M.store.saveFail = 3
@@ -584,6 +585,7 @@ local function testDataService()
 
     -- 퇴장한 플레이어의 저장은 잠금을 갱신하며 자동 저장에서 재시도한다.
     local p49 = M.addPlayer("Gone", 49)
+    p49.Parent = M.playersService
     eq(DS.Load(p49), false, "gone loads")
     DS.Get(p49).Coins = 321
     M.store.saveFail = 3
