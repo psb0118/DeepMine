@@ -337,4 +337,107 @@ function ore0(game) {
   check(saved !== data, "save returns a snapshot");
 }
 
+// --- language support (Korean default, English option) --------------
+{
+  eq(Config.normalizeLanguage("en"), "en", "normalizeLanguage en");
+  eq(Config.normalizeLanguage("ko"), "ko", "normalizeLanguage ko");
+  eq(Config.normalizeLanguage("fr"), "ko", "normalizeLanguage unknown falls back to ko");
+  eq(Config.normalizeLanguage(undefined), "ko", "normalizeLanguage missing falls back to ko");
+  eq(Config.defaultData().Language, "ko", "default language ko");
+  eq(Core.sanitize({ Language: "en" }, Config).Language, "en", "sanitize keeps en");
+  eq(Core.sanitize({ Language: "xx" }, Config).Language, "ko", "sanitize replaces unknown language");
+  eq(Core.sanitize({ Language: 123 }, Config).Language, "ko", "sanitize replaces non-string language");
+  eq(Config.textFor(Config.oreById("Stone"), "Name", "en"), "Stone", "ore name en");
+  eq(Config.textFor(Config.oreById("Stone"), "Name", "ko"), "돌", "ore name ko");
+  eq(Config.textFor(Config.QUESTS.find((q) => q.Id === "Mine"), "Text", "en"), "Mine 3 ores", "quest text en");
+  eq(Config.textFor(Config.MINES.Deep, "Title", "en"), "Deep Mine", "mine title en");
+  eq(Config.shopEffectText("AutoMine", 1, "en"), "Auto-mines nearby ores every 3s", "auto mine effect en");
+  eq(Config.shopEffectText("MiningSpeed", 1, "en"), "Mining interval 0.27s", "mining speed effect en");
+  eq(Config.shopEffectText("OfflineGain", 1, "en"), "Offline reward +20%", "offline effect en");
+  eq(Config.shopEffectText("Speed", 1, "en"), "Walk speed +2", "speed effect en");
+  eq(Config.shopEffectText("AutoMine", 1), "3초마다 주변 광물을 자동으로 캡니다", "auto mine effect default ko");
+  eq(Core.formatDuration(600, "en"), "10m", "formatDuration en minutes");
+  eq(Core.formatDuration(600), "10분", "formatDuration ko minutes");
+  eq(Core.formatDuration(5400, "en"), "1h 30m", "formatDuration en hours and minutes");
+  eq(Core.formatDuration(5400), "1시간 30분", "formatDuration ko hours and minutes");
+  eq(Core.formatDuration(7200, "en"), "2h", "formatDuration en whole hours");
+}
+{
+  const { game, data, messages, clock } = newGame({ data: { Language: "en" } });
+  eq(data.Language, "en", "saved language en loaded");
+  eq(game.getState().Settings.Language, "en", "state exposes language en");
+  const qi = game.questInfo();
+  eq(qi.Label, "Quest 1 / 5", "English quest label");
+  eq(qi.Text, "Mine 3 ores", "English quest text");
+  eq(qi.Hint, "Follow the light beam and mine ores", "English quest hint");
+  check(!game.enterMine("Deep"), "deep mine locked in English");
+  eq(messages[messages.length - 1], "Deep Mine unlocks after 1 rebirths.", "English locked mine message");
+  check(game.enterMine("Mine"), "enter normal mine in English");
+  eq(messages[messages.length - 1], "Entered the Main Mine.", "English enter mine message");
+  const blocks = game.getMineBlocks("Mine");
+  for (let i = 0; i < 3; i++) {
+    const b = blocks[i];
+    b.oreId = "Stone";
+    b.health = 1;
+    clock.t += 0.31;
+    check(game.mineBlockAt("Mine", i), "mine stone in English run " + i);
+  }
+  check(messages.some((m) => m.includes("Collection entry! Stone (+10 coins)")), "English collection message");
+  check(messages.some((m) => m.includes("Achievement unlocked! First Mine (+20 coins)")), "English achievement message");
+  check(messages.some((m) => m.includes("Quest complete! Mine 3 ores (+60 coins)")), "English quest complete message");
+  eq(data.QuestStep, 2, "English run quest step advances");
+  check(game.sell(false), "sell bag in English");
+  check(messages[messages.length - 1].includes("Sold! Stone 3 → 6 coins"), "English sell message");
+  check(!game.sell(false), "empty bag sell fails in English");
+  eq(messages[messages.length - 1], "No ores to sell.", "English empty bag message");
+  data.Coins = 0;
+  check(!game.upgradePickaxe(), "upgrade blocked without coins in English");
+  eq(messages[messages.length - 1], "Not enough coins. Need 50 / have 0", "English insufficient coins message");
+  data.RebirthCoins = 0;
+  check(!game.buyShop("AutoMine"), "shop blocked without rebirth coins in English");
+  eq(messages[messages.length - 1], "Not enough rebirth coins. Need 8 / have 0", "English insufficient rebirth coins message");
+  data.LastDaily = 0;
+  data.DayStreak = 0;
+  check(game.claimDaily(), "claim daily in English");
+  check(messages[messages.length - 1].includes("Daily reward! 1-day streak +"), "English daily reward message");
+  check(!game.claimDaily(), "second daily claim fails in English");
+  eq(messages[messages.length - 1], "You already claimed today's daily reward. Come back tomorrow.", "English daily already claimed message");
+  data.PickaxePower = 1;
+  data.Coins = 0;
+  check(!game.rebirth(), "rebirth blocked in English");
+  check(messages[messages.length - 1].includes("To rebirth, upgrade your pickaxe to max (power 8)."), "English rebirth blocked message");
+  eq(game.setLanguage("ko"), "ko", "setLanguage switches to ko");
+  eq(data.Language, "ko", "setLanguage updates save data");
+  eq(game.questInfo().Label, "목표 3 / 5", "quest label switches to Korean");
+  eq(game.setLanguage("en"), "en", "setLanguage switches back to en");
+  eq(game.questInfo().Label, "Quest 3 / 5", "quest label switches back to English");
+  eq(game.setLanguage("fr"), "ko", "setLanguage rejects unknown language");
+  eq(data.Language, "ko", "unknown setLanguage falls back ko");
+}
+{
+  const clock = { t: 1800000000 };
+  const scheduled = [];
+  const messages = [];
+  const game = Core.createGame({
+    now: () => clock.t,
+    rng: seeded(5),
+    schedule: (fn, ms) => scheduled.push({ fn, ms }),
+    data: { Language: "en", LastSeen: clock.t - 600, RebirthShop: { OfflineGain: 1 } },
+    hooks: { onNotify: (m) => messages.push(m) },
+  });
+  eq(game.getData().Coins, 24, "English offline 10 min coins");
+  eq(scheduled.length, 1, "English offline toast scheduled");
+  eq(scheduled[0].ms, 3400, "English offline toast delay");
+  scheduled[0].fn();
+  eq(messages[0], "Offline reward! +24 coins while away for 10m", "English offline toast text");
+  eq(game.exportSave().Language, "en", "exportSave keeps language en");
+}
+{
+  const { game, messages } = newGame();
+  game.setLanguage("en");
+  game.setLanguage("ko");
+  game.setLanguage("en");
+  eq(messages.length, 0, "setLanguage itself shows no toast");
+}
+
 console.log("WEB TESTS PASSED: " + passed);

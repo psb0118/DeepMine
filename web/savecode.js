@@ -21,32 +21,33 @@
     throw new Error("base64 unavailable");
   }
 
-  function encode(save) {
+  function encode(save, lang) {
     if (!save || typeof save !== "object" || Array.isArray(save)) {
-      throw new Error("저장 데이터가 없습니다.");
+      throw new Error(lang === "en" ? "No save data." : "저장 데이터가 없습니다.");
     }
     const json = JSON.stringify(save);
     const bytes = encodeURIComponent(json);
     return PREFIX + toBase64(bytes);
   }
 
-  function decode(code) {
-    if (typeof code !== "string") return { ok: false, error: "저장 코드를 입력해 주세요." };
+  function decode(code, lang) {
+    const en = lang === "en";
+    if (typeof code !== "string") return { ok: false, error: en ? "Enter a save code." : "저장 코드를 입력해 주세요." };
     const text = code.trim();
-    if (!text) return { ok: false, error: "저장 코드를 입력해 주세요." };
-    if (text.length > MAX_CODE_LENGTH) return { ok: false, error: "저장 코드가 너무 깁니다." };
-    if (text.indexOf(PREFIX) !== 0) return { ok: false, error: "Deep Mine 저장 코드가 아닙니다." };
+    if (!text) return { ok: false, error: en ? "Enter a save code." : "저장 코드를 입력해 주세요." };
+    if (text.length > MAX_CODE_LENGTH) return { ok: false, error: en ? "The save code is too long." : "저장 코드가 너무 깁니다." };
+    if (text.indexOf(PREFIX) !== 0) return { ok: false, error: en ? "Not a Deep Mine save code." : "Deep Mine 저장 코드가 아닙니다." };
     try {
       const body = text.slice(PREFIX.length).replace(/\s+/g, "");
-      if (!body) return { ok: false, error: "저장 코드를 읽을 수 없습니다." };
+      if (!body) return { ok: false, error: en ? "Could not read the save code." : "저장 코드를 읽을 수 없습니다." };
       const decoded = decodeURIComponent(fromBase64(body));
       const parsed = JSON.parse(decoded);
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-        return { ok: false, error: "저장 데이터가 올바르지 않습니다." };
+        return { ok: false, error: en ? "The save data is not valid." : "저장 데이터가 올바르지 않습니다." };
       }
       return { ok: true, save: parsed };
     } catch (e) {
-      return { ok: false, error: "저장 코드를 읽을 수 없습니다." };
+      return { ok: false, error: en ? "Could not read the save code." : "저장 코드를 읽을 수 없습니다." };
     }
   }
 

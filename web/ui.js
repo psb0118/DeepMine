@@ -43,54 +43,122 @@
   function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
   function luaOr(value, fallback) { return value == null || value === false ? fallback : value; }
 
+  function langCode(lang) { return lang === "en" ? "en" : "ko"; }
+  function pickLang(lang, ko, en) { return langCode(lang) === "en" ? en : ko; }
+  function entryText(entry, field, lang) {
+    const code = langCode(lang);
+    if (Config.textFor) return Config.textFor(entry, field, code);
+    return code === "en" && entry[field + "En"] != null ? entry[field + "En"] : entry[field];
+  }
+
+  const LABELS = {
+    title: "DEEP MINE",
+    bag: "가방",
+    close: "닫기",
+    skip: "건너뛰기",
+    shop: "환생 상점",
+    achievements: "업적",
+    mineGoals: "광산 목표",
+    dailyGoals: "일일 목표",
+    collection: "광물 도감",
+    settings: "설정",
+    emptyBag: "비어 있음",
+    totalLabel: "판매 합계",
+    collapse: "접기",
+    expand: "펼치기",
+    collectionButton: "도감",
+    settingsButton: "설정",
+    shopHint: "환생 시 획득",
+    menu: {
+      sell: "판매", pickaxe: "곡괭이", bag: "가방", daily: "일일 보상",
+      shop: "상점", achievements: "업적", mineGoals: "광산 목표", dailyGoals: "일일 목표",
+    },
+    noneQuest: { step: "안내 목표", text: "모든 목표 완료!", hint: "이제 자유롭게 플레이하세요." },
+  };
+  const LABELS_EN = {
+    title: "DEEP MINE",
+    bag: "Bag",
+    close: "Close",
+    skip: "Skip",
+    shop: "Rebirth Shop",
+    achievements: "Achievements",
+    mineGoals: "Mine Goals",
+    dailyGoals: "Daily Goals",
+    collection: "Ore Collection",
+    settings: "Settings",
+    emptyBag: "Empty",
+    totalLabel: "Total value",
+    collapse: "Hide",
+    expand: "Show",
+    collectionButton: "Book",
+    settingsButton: "Setup",
+    shopHint: "Earned by rebirthing",
+    menu: {
+      sell: "Sell", pickaxe: "Pickaxe", bag: "Bag", daily: "Daily",
+      shop: "Shop", achievements: "Awards", mineGoals: "Mine Goals", dailyGoals: "Daily Goals",
+    },
+    noneQuest: { step: "Guide", text: "All goals complete!", hint: "Play freely now." },
+  };
+  const QUICK_TEXTS = {
+    Sell: { LockedText: "판매\n발판 이용", Guide: "로비의 초록색 판매소 발판을 먼저 이용해 주세요." },
+    Pickaxe: {
+      Name: "곡괭이", LockedText: "곡괭이\n발판 이용",
+      Guide: "로비의 노란색 곡괭이 강화 발판을 먼저 이용해 주세요.",
+      MaxText: "곡괭이 MAX", MaxToast: "곡괭이가 이미 최고 단계입니다.",
+    },
+    Bag: {
+      Name: "가방", LockedText: "가방\n발판 이용",
+      Guide: "로비의 파란색 가방 강화 발판을 먼저 이용해 주세요.",
+      MaxText: "가방 MAX", MaxToast: "가방이 이미 최고 단계입니다.",
+    },
+  };
+  const QUICK_TEXTS_EN = {
+    Sell: { LockedText: "Sell\nUse pad", Guide: "Use the green sales pad in the lobby first." },
+    Pickaxe: {
+      Name: "Pickaxe", LockedText: "Pickaxe\nUse pad",
+      Guide: "Use the yellow pickaxe upgrade pad in the lobby first.",
+      MaxText: "Pickaxe MAX", MaxToast: "Your pickaxe is already at max level.",
+    },
+    Bag: {
+      Name: "Bag", LockedText: "Bag\nUse pad",
+      Guide: "Use the blue bag upgrade pad in the lobby first.",
+      MaxText: "Bag MAX", MaxToast: "Your bag is already at max level.",
+    },
+  };
+
   // Pure HUD text helpers. They mirror src/Client.lua so tests can compare
   // every label and displayed value without a browser DOM.
+  // Every helper takes an optional language ("ko" default, or "en").
   const HudText = {
     formatNumber: formatNumber,
     colors: COLORS,
     welcome: "DEEP MINE에 오신 것을 환영합니다! 빛 기둥을 따라가 광물을 채굴해 보세요.",
-    toastTimes: { fadeMs: 2700, hideMs: 3150 },
-    labels: {
-      title: "DEEP MINE",
-      bag: "가방",
-      close: "닫기",
-      skip: "건너뛰기",
-      shop: "환생 상점",
-      achievements: "업적",
-      mineGoals: "광산 목표",
-      dailyGoals: "일일 목표",
-      collection: "광물 도감",
-      settings: "설정",
-      emptyBag: "비어 있음",
-      totalLabel: "판매 합계",
-      collapse: "접기",
-      expand: "펼치기",
-      collectionButton: "도감",
-      settingsButton: "설정",
-      shopHint: "환생 시 획득",
-      menu: {
-        sell: "판매", pickaxe: "곡괭이", bag: "가방", daily: "일일 보상",
-        shop: "상점", achievements: "업적", mineGoals: "광산 목표", dailyGoals: "일일 목표",
-      },
-      noneQuest: { step: "안내 목표", text: "모든 목표 완료!", hint: "이제 자유롭게 플레이하세요." },
+    welcomeFor: function (lang) {
+      return pickLang(lang, HudText.welcome, "Welcome to DEEP MINE! Follow the light beam and mine some ores.");
     },
+    toastTimes: { fadeMs: 2700, hideMs: 3150 },
+    labels: LABELS,
+    labelsFor: function (lang) { return langCode(lang) === "en" ? LABELS_EN : LABELS; },
+    quickTexts: QUICK_TEXTS,
+    quickTextsFor: function (lang) { return langCode(lang) === "en" ? QUICK_TEXTS_EN : QUICK_TEXTS; },
     count: function (done, total) { return done + " / " + total; },
-    initialHud: function () {
+    initialHud: function (lang) {
       const firstQuest = Config.QUESTS[0];
-      const status = HudText.status({});
+      const status = HudText.status({}, lang);
       return {
-        questStep: "목표 1 / " + Config.QUESTS.length,
+        questStep: pickLang(lang, "목표 1 / ", "Quest 1 / ") + Config.QUESTS.length,
         coins: status.coins,
-        bag: "가방 0 / " + DEFAULTS.BagCapacity,
+        bag: pickLang(lang, "가방 0 / ", "Bag 0 / ") + DEFAULTS.BagCapacity,
         power: status.power,
         rebirth: status.rebirth,
-        questText: firstQuest.Text,
-        questReward: "보상 " + firstQuest.Reward + " 코인",
-        questHint: firstQuest.Hint,
-        shopCoins: HudText.shop.coins(DEFAULTS.RebirthCoins),
-        sound: HudText.settings.sound(DEFAULTS.SoundMuted),
-        effects: HudText.settings.effects(DEFAULTS.EffectsReduced),
-        bagTotal: HudText.bag.total(0),
+        questText: entryText(firstQuest, "Text", lang),
+        questReward: pickLang(lang, "보상 ", "+") + firstQuest.Reward + pickLang(lang, " 코인", " coins"),
+        questHint: entryText(firstQuest, "Hint", lang),
+        shopCoins: HudText.shop.coins(DEFAULTS.RebirthCoins, lang),
+        sound: HudText.settings.sound(DEFAULTS.SoundMuted, lang),
+        effects: HudText.settings.effects(DEFAULTS.EffectsReduced, lang),
+        language: HudText.settings.language(lang),
+        bagTotal: HudText.bag.total(0, lang),
         counts: {
           achievements: HudText.count(0, Config.ACHIEVEMENTS.length),
           mineGoals: HudText.count(0, Config.MINE_GOAL_AREAS.length),
@@ -99,45 +167,33 @@
         },
       };
     },
-    status: function (state) {
+    status: function (state, lang) {
       state = state || {};
       const mult = luaOr(state.Multiplier, 1 + luaOr(state.Rebirths, 0) * Config.REBIRTH_VALUE_BONUS);
       const bonus = Math.floor((mult - 1) * 100 + 0.5);
       return {
-        coins: "코인 " + formatNumber(luaOr(state.Coins, 0)),
-        bag: "가방 " + Math.floor(luaOr(state.Used, 0)) + " / " + Math.floor(luaOr(state.Capacity, 0)),
-        power: "곡괭이 공격력 " + Math.floor(luaOr(state.Power, 1)),
-        rebirth: "환생 " + Math.floor(luaOr(state.Rebirths, 0)) + "회 · 광물 가치 +" + bonus + "%",
+        coins: pickLang(lang, "코인 ", "Coins ") + formatNumber(luaOr(state.Coins, 0)),
+        bag: pickLang(lang, "가방 ", "Bag ") + Math.floor(luaOr(state.Used, 0)) + " / " + Math.floor(luaOr(state.Capacity, 0)),
+        power: pickLang(lang, "곡괭이 공격력 ", "Pickaxe power ") + Math.floor(luaOr(state.Power, 1)),
+        rebirth: pickLang(lang, "환생 ", "Rebirth ") + Math.floor(luaOr(state.Rebirths, 0)) + pickLang(lang, "회 · 광물 가치 +", " · Ore value +") + bonus + "%",
       };
     },
-    quest: function (quest) {
+    quest: function (quest, lang) {
+      const L = HudText.labelsFor(lang);
       if (!quest) {
         return {
-          step: HudText.labels.noneQuest.step, text: HudText.labels.noneQuest.text, reward: "",
-          hint: HudText.labels.noneQuest.hint, fill: 1, done: true,
+          step: L.noneQuest.step, text: L.noneQuest.text, reward: "",
+          hint: L.noneQuest.hint, fill: 1, done: true,
         };
       }
       return {
-        step: quest.Label || ("목표 " + quest.Step + " / " + quest.Total),
+        step: quest.Label || pickLang(lang, "목표 ", "Quest ") + quest.Step + " / " + quest.Total,
         text: quest.Text,
-        reward: "보상 " + quest.Reward + " 코인",
+        reward: pickLang(lang, "보상 ", "+") + quest.Reward + pickLang(lang, " 코인", " coins"),
         hint: quest.Hint,
         fill: clamp(quest.Progress / quest.Count, 0, 1),
         done: false,
       };
-    },
-    quickTexts: {
-      Sell: { LockedText: "판매\n발판 이용", Guide: "로비의 초록색 판매소 발판을 먼저 이용해 주세요." },
-      Pickaxe: {
-        Name: "곡괭이", LockedText: "곡괭이\n발판 이용",
-        Guide: "로비의 노란색 곡괭이 강화 발판을 먼저 이용해 주세요.",
-        MaxText: "곡괭이 MAX", MaxToast: "곡괭이가 이미 최고 단계입니다.",
-      },
-      Bag: {
-        Name: "가방", LockedText: "가방\n발판 이용",
-        Guide: "로비의 파란색 가방 강화 발판을 먼저 이용해 주세요.",
-        MaxText: "가방 MAX", MaxToast: "가방이 이미 최고 단계입니다.",
-      },
     },
     nextUpgrade: function (def, state) {
       const current = Math.floor(luaOr(state && state[def.Stat], def.Default));
@@ -146,37 +202,43 @@
       }
       return null;
     },
-    quickButton: function (station, def, state, unlocked) {
+    quickButton: function (station, def, state, unlocked, lang) {
+      const en = langCode(lang) === "en";
       if (station === "Sell") {
-        return unlocked ? { text: "판매", size: 14, disabled: false } : { text: def.LockedText, size: 12, disabled: true };
+        const label = en ? "Sell" : "판매";
+        return unlocked ? { text: label, size: 14, disabled: false } : { text: def.LockedText, size: 12, disabled: true };
       }
       if (!unlocked) return { text: def.LockedText, size: 12, disabled: true };
       const nextUpgrade = HudText.nextUpgrade(def, state);
       if (!nextUpgrade) return { text: def.MaxText, size: 13, disabled: true };
       const coins = Math.floor(luaOr(state && state.Coins, 0));
       return {
-        text: def.Name + " 강화\n" + formatNumber(nextUpgrade.Cost) + " 코인",
+        text: en ? "Upgrade\n" + formatNumber(nextUpgrade.Cost) + " coins" : def.Name + " 강화\n" + formatNumber(nextUpgrade.Cost) + " 코인",
         size: 12,
         disabled: coins < nextUpgrade.Cost,
       };
     },
-    poorCoins: function (cost, coins) {
+    poorCoins: function (cost, coins, lang) {
+      if (langCode(lang) === "en") return "Not enough coins. Need " + formatNumber(cost) + " / have " + formatNumber(coins);
       return "코인이 부족합니다. 필요 " + formatNumber(cost) + " / 보유 " + formatNumber(coins);
     },
-    quickToast: function (station, def, state, unlocked) {
+    quickToast: function (station, def, state, unlocked, lang) {
       if (!unlocked) return def.Guide;
       if (station === "Sell") return null;
       const nextUpgrade = HudText.nextUpgrade(def, state);
       if (!nextUpgrade) return def.MaxToast;
       const coins = Math.floor(luaOr(state && state.Coins, 0));
-      if (coins < nextUpgrade.Cost) return HudText.poorCoins(nextUpgrade.Cost, coins);
+      if (coins < nextUpgrade.Cost) return HudText.poorCoins(nextUpgrade.Cost, coins, lang);
       return null;
     },
     bag: {
       count: function (n) { return "×" + n; },
-      value: function (value) { return formatNumber(value) + " 코인"; },
-      total: function (total) { return formatNumber(luaOr(total, 0)) + " 코인"; },
-      toggle: function (collapsed) { return collapsed ? HudText.labels.expand : HudText.labels.collapse; },
+      value: function (value, lang) { return formatNumber(value) + pickLang(lang, " 코인", " coins"); },
+      total: function (total, lang) { return formatNumber(luaOr(total, 0)) + pickLang(lang, " 코인", " coins"); },
+      toggle: function (collapsed, lang) {
+        const L = HudText.labelsFor(lang);
+        return collapsed ? L.expand : L.collapse;
+      },
       layout: function (shown, collapsed) {
         const rowsHeight = Math.max(shown, 1) * 20;
         const totalY = 28 + rowsHeight + 2;
@@ -190,45 +252,51 @@
       },
     },
     shop: {
-      coins: function (coins) { return "환생 코인 " + formatNumber(luaOr(coins, 0)); },
-      row: function (item, state) {
+      coins: function (coins, lang) {
+        return pickLang(lang, "환생 코인 ", "Rebirth coins ") + formatNumber(luaOr(coins, 0));
+      },
+      row: function (item, state, lang) {
+        const en = langCode(lang) === "en";
         const coins = Math.floor(luaOr(state && state.RebirthCoins, 0));
         const rawLevel = luaOr(state && state.Shop && state.Shop[item.Id], 0);
         const level = clamp(Math.floor(Number(rawLevel) || 0), 0, item.MaxLevel);
         const row = {
           level: HudText.count(level, item.MaxLevel),
-          effect: Config.shopEffectText(item.Id, Math.max(level, 1)),
+          effect: Config.shopEffectText(item.Id, Math.max(level, 1), lang),
           buy: "",
           disabled: false,
         };
         if (level >= item.MaxLevel) {
-          row.buy = "최고 단계";
+          row.buy = en ? "MAX" : "최고 단계";
           row.disabled = true;
         } else {
           const cost = Config.shopCost(item, level);
-          row.buy = formatNumber(cost) + " 환생 코인";
+          row.buy = formatNumber(cost) + pickLang(lang, " 환생 코인", " Rebirth coins");
           row.disabled = coins < cost;
         }
         return row;
       },
     },
     achievement: {
-      reward: function (reward) { return "+" + reward + " 코인"; },
-      progress: function (achievement, unlocked, data) {
-        if (unlocked) return { text: "완료", done: true };
+      reward: function (reward, lang) {
+        return pickLang(lang, "+" + reward + " 코인", "+" + reward + " coins");
+      },
+      progress: function (achievement, unlocked, data, lang) {
+        if (unlocked) return { text: pickLang(lang, "완료", "Done"), done: true };
         const progress = clamp(Math.floor(Config.achievementProgress(data, achievement)), 0, achievement.Goal);
         return { text: progress + " / " + achievement.Goal, done: false };
       },
     },
     mineGoal: {
-      row: function (info, goal, saved, rebirths) {
+      row: function (info, goal, saved, rebirths, lang) {
+        const en = langCode(lang) === "en";
         const progress = clamp(Math.floor(Number(luaOr(saved, 0)) || 0), 0, goal.Count);
         const result = { done: progress >= goal.Count, fill: 0, text: "", state: "progress" };
         if (rebirths < info.Required) {
-          result.text = "환생 " + info.Required + "회 후";
+          result.text = en ? "Rebirth " + info.Required + "+" : "환생 " + info.Required + "회 후";
           result.state = "locked";
         } else if (result.done) {
-          result.text = "완료";
+          result.text = en ? "Done" : "완료";
           result.fill = 1;
           result.state = "done";
         } else {
@@ -239,30 +307,52 @@
       },
     },
     dailyGoal: {
-      row: function (goal, saved) {
+      row: function (goal, saved, lang) {
         const progress = clamp(Math.floor(Number(luaOr(saved, 0)) || 0), 0, goal.Count);
-        if (progress >= goal.Count) return { text: "완료", fill: 1, done: true };
-        return { text: "진행 " + progress + " / " + goal.Count, fill: clamp(progress / goal.Count, 0, 1), done: false };
+        if (progress >= goal.Count) return { text: pickLang(lang, "완료", "Done"), fill: 1, done: true };
+        return {
+          text: pickLang(lang, "진행 ", "Progress ") + progress + " / " + goal.Count,
+          fill: clamp(progress / goal.Count, 0, 1), done: false,
+        };
       },
     },
     collection: {
-      reward: function (reward) { return "첫 발견 +" + luaOr(reward, 0) + " 코인"; },
-      status: function (found) { return found ? "발견" : "미발견"; },
+      reward: function (reward, lang) {
+        return pickLang(lang, "첫 발견 +", "First find +") + luaOr(reward, 0) + pickLang(lang, " 코인", " coins");
+      },
+      status: function (found, lang) {
+        return langCode(lang) === "en" ? (found ? "Found" : "Not found") : (found ? "발견" : "미발견");
+      },
     },
     settings: {
-      sound: function (muted) { return muted ? "소리: 꺼짐" : "소리: 켜짐"; },
-      effects: function (reduced) { return reduced ? "효과: 줄이기" : "효과: 보통"; },
-      soundToast: function (muted) { return muted ? "소리를 껐습니다." : "소리를 켰습니다."; },
-      effectsToast: function (reduced) { return reduced ? "화면 효과를 줄였습니다." : "화면 효과를 보통으로 되돌렸습니다."; },
+      sound: function (muted, lang) {
+        return pickLang(lang, muted ? "소리: 꺼짐" : "소리: 켜짐", muted ? "Sound: Off" : "Sound: On");
+      },
+      effects: function (reduced, lang) {
+        return pickLang(lang, reduced ? "효과: 줄이기" : "효과: 보통", reduced ? "Effects: Reduced" : "Effects: Normal");
+      },
+      language: function (lang) {
+        return pickLang(lang, "언어: 한국어 → English", "Language: English → 한국어");
+      },
+      soundToast: function (muted, lang) {
+        return pickLang(lang, muted ? "소리를 껐습니다." : "소리를 켰습니다.", muted ? "Sound off." : "Sound on.");
+      },
+      effectsToast: function (reduced, lang) {
+        return pickLang(lang, reduced ? "화면 효과를 줄였습니다." : "화면 효과를 보통으로 되돌렸습니다.", reduced ? "Effects reduced." : "Effects set to normal.");
+      },
+      languageToast: function (lang) {
+        return pickLang(lang, "언어를 한국어로 바꿨습니다.", "Language set to English.");
+      },
     },
-    tutorial: function (state) {
+    tutorial: function (state, lang) {
       state = state || {};
       const step = state.TutorialStep;
       if (typeof step !== "number" || step < 0) return null;
+      const prefix = langCode(lang) === "en" ? "Tutorial: " : "튜토리얼: ";
       const tutorialStep = Config.TUTORIAL_STEPS[step];
-      if (tutorialStep) return "튜토리얼: " + tutorialStep.Text;
-      if (state.Quest) return "튜토리얼: " + state.Quest.Text;
-      return "튜토리얼: 자유롭게 플레이하세요";
+      if (tutorialStep) return prefix + entryText(tutorialStep, "Text", lang);
+      if (state.Quest) return prefix + state.Quest.Text;
+      return prefix + (langCode(lang) === "en" ? "Play freely" : "자유롭게 플레이하세요");
     },
   };
 
@@ -318,16 +408,22 @@
   let core = null;
   let world = null;
 
+  function uiLang() {
+    return core && core.getData().Language === "en" ? "en" : "ko";
+  }
+
   function hudButton(name, text, x, y, top, bottom) {
     return `<button class="hud-btn" id="${name}" style="left:${x}px;top:${y}px;--top:${top};--bottom:${bottom}">${text}</button>`;
   }
 
   function buildHud() {
     const hud = $("#hud");
-    const init = HudText.initialHud();
+    const lang = uiLang();
+    const L = HudText.labelsFor(lang);
+    const init = HudText.initialHud(lang);
     const shopRowsHtml = Config.REBIRTH_SHOP.map(function (item, i) {
       return `<div class="shop-row popup-row" data-shop="${item.Id}" style="top:${52 + i * 46}px">
-        <span class="r-name">${item.Name}</span>
+        <span class="r-name">${entryText(item, "Name", lang)}</span>
         <span class="r-level" data-field="level"></span>
         <span class="r-effect" data-field="effect"></span>
         <button class="buy-btn" data-buy="${item.Id}"></button>
@@ -336,9 +432,9 @@
 
     const achRowsHtml = Config.ACHIEVEMENTS.map(function (a, i) {
       return `<div class="ach-row popup-row" data-ach="${a.Id}" style="top:${40 + i * 46}px">
-        <span class="r-name">${a.Name}</span>
-        <span class="r-reward">${HudText.achievement.reward(a.Reward)}</span>
-        <span class="r-text">${a.Text}</span>
+        <span class="r-name">${entryText(a, "Name", lang)}</span>
+        <span class="r-reward">${HudText.achievement.reward(a.Reward, lang)}</span>
+        <span class="r-text">${entryText(a, "Text", lang)}</span>
         <span class="r-progress" data-field="progress"></span>
       </div>`;
     }).join("");
@@ -346,9 +442,9 @@
     const mineGoalRowsHtml = Config.MINE_GOAL_AREAS.map(function (info, i) {
       const goal = Config.MINE_GOALS[info.Id] && Config.MINE_GOALS[info.Id][0];
       return `<div class="mg-row popup-row" data-area="${info.Id}" style="top:${40 + i * 70}px">
-        <span class="r-name">${info.Title}</span>
-        <span class="r-reward">${goal ? HudText.achievement.reward(goal.Reward) : ""}</span>
-        <span class="r-text">${goal ? goal.Text : ""}</span>
+        <span class="r-name">${entryText(info, "Title", lang)}</span>
+        <span class="r-reward">${goal ? HudText.achievement.reward(goal.Reward, lang) : ""}</span>
+        <span class="r-text">${goal ? entryText(goal, "Text", lang) : ""}</span>
         <span class="r-progress" data-field="progress"></span>
         <div class="bar-bg"><div class="bar-fill" data-field="fill"></div></div>
       </div>`;
@@ -356,8 +452,8 @@
 
     const dailyGoalRowsHtml = Config.DAILY_GOALS.map(function (goal, i) {
       return `<div class="dg-row popup-row" data-goal="${goal.Id}" style="top:${40 + i * 58}px">
-        <span class="r-name">${goal.Text}</span>
-        <span class="r-reward">${HudText.achievement.reward(goal.Reward)}</span>
+        <span class="r-name">${entryText(goal, "Text", lang)}</span>
+        <span class="r-reward">${HudText.achievement.reward(goal.Reward, lang)}</span>
         <span class="r-progress" data-field="progress"></span>
         <div class="bar-bg"><div class="bar-fill" data-field="fill"></div></div>
       </div>`;
@@ -368,8 +464,8 @@
       const rowIndex = Math.floor(i / 2);
       return `<div class="col-row popup-row" data-ore="${ore.Id}" style="left:${14 + column * 198}px;top:${52 + rowIndex * 44}px">
         <span class="dot" style="background:${ore.Color}"></span>
-        <span class="r-name">${ore.Name}</span>
-        <span class="r-reward">${HudText.collection.reward(ore.DiscoverReward)}</span>
+        <span class="r-name">${entryText(ore, "Name", lang)}</span>
+        <span class="r-reward">${HudText.collection.reward(ore.DiscoverReward, lang)}</span>
         <span class="r-status" data-field="status"></span>
       </div>`;
     }).join("");
@@ -377,7 +473,7 @@
     hud.innerHTML = `
       <div class="panel status-panel">
         <div class="status-top">
-          <span class="logo">${HudText.labels.title}</span>
+          <span class="logo">${L.title}</span>
           <span id="quest-step" class="quest-step">${init.questStep}</span>
         </div>
         <div id="coins-label" class="coins-label">${init.coins}</div>
@@ -394,91 +490,92 @@
       </div>
 
       <div class="buttons">
-        ${hudButton("btn-sell", HudText.labels.menu.sell, 0, 0, "#40ba8a", "#1c7652")}
-        ${hudButton("btn-pickaxe", HudText.labels.menu.pickaxe, 93, 0, "#e6aa42", "#98621c")}
-        ${hudButton("btn-bag", HudText.labels.menu.bag, 186, 0, "#4490dc", "#22589a")}
-        ${hudButton("btn-daily", HudText.labels.menu.daily, 186, 48, "#dc9434", "#945c1c")}
-        ${hudButton("btn-shop", HudText.labels.menu.shop, 0, 48, "#9862d0", "#5c3692")}
-        ${hudButton("btn-achievements", HudText.labels.menu.achievements, 93, 48, "#449ab0", "#266478")}
-        ${hudButton("btn-mine-goals", HudText.labels.menu.mineGoals, 186, 96, "#e27a50", "#96482c")}
-        ${hudButton("btn-daily-goals", HudText.labels.menu.dailyGoals, 0, 96, "#46a898", "#22685e")}
+        ${hudButton("btn-sell", L.menu.sell, 0, 0, "#40ba8a", "#1c7652")}
+        ${hudButton("btn-pickaxe", L.menu.pickaxe, 93, 0, "#e6aa42", "#98621c")}
+        ${hudButton("btn-bag", L.menu.bag, 186, 0, "#4490dc", "#22589a")}
+        ${hudButton("btn-daily", L.menu.daily, 186, 48, "#dc9434", "#945c1c")}
+        ${hudButton("btn-shop", L.menu.shop, 0, 48, "#9862d0", "#5c3692")}
+        ${hudButton("btn-achievements", L.menu.achievements, 93, 48, "#449ab0", "#266478")}
+        ${hudButton("btn-mine-goals", L.menu.mineGoals, 186, 96, "#e27a50", "#96482c")}
+        ${hudButton("btn-daily-goals", L.menu.dailyGoals, 0, 96, "#46a898", "#22685e")}
       </div>
 
       <div class="panel bag-panel" id="bag-panel">
         <div class="bag-head">
-          <span class="bag-title">${HudText.labels.bag}</span>
-          <button class="mini-btn" id="btn-collection" style="left:46px;width:48px">${HudText.labels.collectionButton}</button>
-          <button class="mini-btn" id="btn-settings" style="left:98px;width:48px">${HudText.labels.settingsButton}</button>
-          <button class="mini-btn" id="btn-bag-toggle" style="left:150px;width:62px">${HudText.labels.collapse}</button>
+          <span class="bag-title">${L.bag}</span>
+          <button class="mini-btn" id="btn-collection" style="left:46px;width:48px">${L.collectionButton}</button>
+          <button class="mini-btn" id="btn-settings" style="left:98px;width:48px">${L.settingsButton}</button>
+          <button class="mini-btn" id="btn-bag-toggle" style="left:150px;width:62px">${L.collapse}</button>
         </div>
-        <div id="bag-empty" class="bag-empty">${HudText.labels.emptyBag}</div>
+        <div id="bag-empty" class="bag-empty">${L.emptyBag}</div>
         <div id="bag-rows"></div>
-        <div id="bag-total-label" class="bag-total-label">${HudText.labels.totalLabel}</div>
+        <div id="bag-total-label" class="bag-total-label">${L.totalLabel}</div>
         <div id="bag-total-value" class="bag-total-value">${init.bagTotal}</div>
       </div>
 
       <div id="tutorial" class="tutorial" hidden>
         <span id="tutorial-text"></span>
-        <button id="tutorial-skip" class="mini-btn">${HudText.labels.skip}</button>
+        <button id="tutorial-skip" class="mini-btn">${L.skip}</button>
       </div>
 
       <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true" hidden></div>
 
       <div class="popup panel" id="shop-panel" style="width:320px;height:${SHOP_PANEL_HEIGHT}px">
-        <div class="popup-title" style="color:${COLORS.violet}">${HudText.labels.shop}</div>
-        <button class="mini-btn popup-close" data-close="shop-panel" style="left:262px">${HudText.labels.close}</button>
+        <div class="popup-title" style="color:${COLORS.violet}">${L.shop}</div>
+        <button class="mini-btn popup-close" data-close="shop-panel" style="left:262px">${L.close}</button>
         <div class="shop-coins" id="shop-coins">${init.shopCoins}</div>
-        <div class="shop-hint">${HudText.labels.shopHint}</div>
+        <div class="shop-hint">${L.shopHint}</div>
         ${shopRowsHtml}
       </div>
 
       <div class="popup panel" id="achievements-panel" style="width:320px;height:${ACHIEVEMENTS_PANEL_HEIGHT}px">
-        <div class="popup-title">${HudText.labels.achievements}</div>
+        <div class="popup-title">${L.achievements}</div>
         <div class="popup-count" id="achievements-count">${init.counts.achievements}</div>
-        <button class="mini-btn popup-close" data-close="achievements-panel" style="left:262px">${HudText.labels.close}</button>
+        <button class="mini-btn popup-close" data-close="achievements-panel" style="left:262px">${L.close}</button>
         ${achRowsHtml}
       </div>
 
       <div class="popup panel" id="mine-goals-panel" style="width:320px;height:${MINE_GOALS_PANEL_HEIGHT}px">
-        <div class="popup-title">${HudText.labels.mineGoals}</div>
+        <div class="popup-title">${L.mineGoals}</div>
         <div class="popup-count" id="mine-goals-count">${init.counts.mineGoals}</div>
-        <button class="mini-btn popup-close" data-close="mine-goals-panel" style="left:262px">${HudText.labels.close}</button>
+        <button class="mini-btn popup-close" data-close="mine-goals-panel" style="left:262px">${L.close}</button>
         ${mineGoalRowsHtml}
       </div>
 
       <div class="popup panel" id="daily-goals-panel" style="width:320px;height:${DAILY_GOALS_PANEL_HEIGHT}px">
-        <div class="popup-title">${HudText.labels.dailyGoals}</div>
+        <div class="popup-title">${L.dailyGoals}</div>
         <div class="popup-count" id="daily-goals-count">${init.counts.dailyGoals}</div>
-        <button class="mini-btn popup-close" data-close="daily-goals-panel" style="left:262px">${HudText.labels.close}</button>
+        <button class="mini-btn popup-close" data-close="daily-goals-panel" style="left:262px">${L.close}</button>
         ${dailyGoalRowsHtml}
       </div>
 
       <div class="popup panel" id="collection-panel" style="width:${COLLECTION_PANEL_WIDTH}px;height:${COLLECTION_PANEL_HEIGHT}px">
-        <div class="popup-title">${HudText.labels.collection}</div>
+        <div class="popup-title">${L.collection}</div>
         <div class="popup-count" id="collection-count" style="left:250px;width:100px">${init.counts.collection}</div>
-        <button class="mini-btn popup-close" data-close="collection-panel" style="left:${COLLECTION_PANEL_WIDTH - 60}px">${HudText.labels.close}</button>
+        <button class="mini-btn popup-close" data-close="collection-panel" style="left:${COLLECTION_PANEL_WIDTH - 60}px">${L.close}</button>
         ${collectionRowsHtml}
       </div>
 
-      <div class="popup panel" id="settings-panel" style="width:320px;height:${52 + 5 * 46 + 10}px">
-        <div class="popup-title">${HudText.labels.settings}</div>
-        <button class="mini-btn popup-close" data-close="settings-panel" style="left:262px">${HudText.labels.close}</button>
+      <div class="popup panel" id="settings-panel" style="width:320px;height:${52 + 6 * 46 + 10}px">
+        <div class="popup-title">${L.settings}</div>
+        <button class="mini-btn popup-close" data-close="settings-panel" style="left:262px">${L.close}</button>
         <button class="mini-btn toggle-btn" id="sound-toggle">${init.sound}</button>
         <button class="mini-btn toggle-btn" id="effects-toggle">${init.effects}</button>
-        <button class="mini-btn web-tool-btn" id="save-export" style="top:144px">저장 코드 내보내기</button>
-        <button class="mini-btn web-tool-btn" id="save-import" style="top:190px">저장 코드 불러오기</button>
-        <button class="mini-btn web-tool-btn danger" id="save-reset" style="top:236px">진행 초기화</button>
+        <button class="mini-btn toggle-btn" id="language-toggle">${init.language}</button>
+        <button class="mini-btn web-tool-btn" id="save-export" style="top:190px">${pickLang(lang, "저장 코드 내보내기", "Export save code")}</button>
+        <button class="mini-btn web-tool-btn" id="save-import" style="top:236px">${pickLang(lang, "저장 코드 불러오기", "Import save code")}</button>
+        <button class="mini-btn web-tool-btn danger" id="save-reset" style="top:282px">${pickLang(lang, "진행 초기화", "Reset progress")}</button>
       </div>
 
       <div class="popup panel" id="save-dialog" style="width:440px;height:250px;z-index:40">
-        <div class="popup-title" id="save-dialog-title">저장 코드</div>
-        <button class="mini-btn" id="save-dialog-close">${HudText.labels.close}</button>
+        <div class="popup-title" id="save-dialog-title">${pickLang(lang, "저장 코드", "Save code")}</div>
+        <button class="mini-btn" id="save-dialog-close">${L.close}</button>
         <div id="save-dialog-note"></div>
         <textarea id="save-dialog-text" spellcheck="false" autocomplete="off"></textarea>
         <div id="save-dialog-error"></div>
         <div id="save-dialog-actions">
-          <button class="mini-btn" id="save-dialog-copy">복사</button>
-          <button class="mini-btn" id="save-dialog-apply">적용</button>
+          <button class="mini-btn" id="save-dialog-copy">${pickLang(lang, "복사", "Copy")}</button>
+          <button class="mini-btn" id="save-dialog-apply">${pickLang(lang, "적용", "Apply")}</button>
         </div>
       </div>
     `;
@@ -519,6 +616,11 @@
     el.collectionCount = $("#collection-count", hud);
     el.soundToggle = $("#sound-toggle", hud);
     el.effectsToggle = $("#effects-toggle", hud);
+    el.languageToggle = $("#language-toggle", hud);
+    el.collectionBtn = $("#btn-collection", hud);
+    el.settingsBtn = $("#btn-settings", hud);
+    el.bagTitle = $(".bag-title", hud);
+    el.shopHint = $(".shop-hint", hud);
     el.saveExport = $("#save-export", hud);
     el.saveImport = $("#save-import", hud);
     el.saveReset = $("#save-reset", hud);
@@ -662,7 +764,7 @@
       playBreak();
       spawnBurst(x, y, info.ore.Color, 22, true);
       spawnFlash(x, y, info.ore.Color);
-      spawnFloatText(x, y - 8, "+" + info.gained + " " + info.ore.Name, info.ore.Color);
+      spawnFloatText(x, y - 8, "+" + info.gained + " " + entryText(info.ore, "Name", uiLang()), info.ore.Color);
     } else {
       playHit();
       spawnBurst(x, y, info.ore.Color, 9, false);
@@ -699,7 +801,7 @@
     el.bagTotalLabel.style.display = bagCollapsed ? "none" : "block";
     el.bagTotalValue.style.display = bagCollapsed ? "none" : "block";
     el.bagEmpty.style.display = (!bagCollapsed && bagShownCount === 0) ? "block" : "none";
-    el.bagToggle.textContent = HudText.bag.toggle(bagCollapsed);
+    el.bagToggle.textContent = HudText.bag.toggle(bagCollapsed, uiLang());
     el.bagPanel.style.height = (bagCollapsed ? 34 : bagExpandedHeight) + "px";
   }
 
@@ -710,11 +812,14 @@
     return HudText.nextUpgrade(def, state);
   }
 
-  const quickDefs = {
-    Sell: Object.assign({}, HudText.quickTexts.Sell),
-    Pickaxe: Object.assign({ Upgrades: Config.PICKAXE_UPGRADES, Stat: "Power", Default: DEFAULTS.PickaxePower }, HudText.quickTexts.Pickaxe),
-    Bag: Object.assign({ Upgrades: Config.BAG_UPGRADES, Stat: "Capacity", Default: DEFAULTS.BagCapacity }, HudText.quickTexts.Bag),
-  };
+  function quickDefsFor(lang) {
+    const qt = HudText.quickTextsFor(lang);
+    return {
+      Sell: Object.assign({}, qt.Sell),
+      Pickaxe: Object.assign({ Upgrades: Config.PICKAXE_UPGRADES, Stat: "Power", Default: DEFAULTS.PickaxePower }, qt.Pickaxe),
+      Bag: Object.assign({ Upgrades: Config.BAG_UPGRADES, Stat: "Capacity", Default: DEFAULTS.BagCapacity }, qt.Bag),
+    };
+  }
 
   function quickUnlocked(station, state) {
     const quest = state.Quest;
@@ -729,12 +834,13 @@
   }
 
   function renderStatus(state) {
-    const st = HudText.status(state);
+    const lang = uiLang();
+    const st = HudText.status(state, lang);
     el.coinsLabel.textContent = st.coins;
     el.bagLabel.textContent = st.bag;
     el.powerLabel.textContent = st.power;
     el.rebirthLabel.textContent = st.rebirth;
-    const q = HudText.quest(state.Quest);
+    const q = HudText.quest(state.Quest, lang);
     el.questStep.textContent = q.step;
     el.questText.textContent = q.text;
     el.questReward.textContent = q.reward;
@@ -744,15 +850,18 @@
   }
 
   function renderButtons(state) {
-    const sell = HudText.quickButton("Sell", quickDefs.Sell, state, quickUnlocked("Sell", state));
+    const lang = uiLang();
+    const defs = quickDefsFor(lang);
+    const sell = HudText.quickButton("Sell", defs.Sell, state, quickUnlocked("Sell", state), lang);
     setHudButton(el.btnSell, sell.text, sell.size, sell.disabled);
-    const pick = HudText.quickButton("Pickaxe", quickDefs.Pickaxe, state, quickUnlocked("Pickaxe", state));
+    const pick = HudText.quickButton("Pickaxe", defs.Pickaxe, state, quickUnlocked("Pickaxe", state), lang);
     setHudButton(el.btnPickaxe, pick.text, pick.size, pick.disabled);
-    const bag = HudText.quickButton("Bag", quickDefs.Bag, state, quickUnlocked("Bag", state));
+    const bag = HudText.quickButton("Bag", defs.Bag, state, quickUnlocked("Bag", state), lang);
     setHudButton(el.btnBag, bag.text, bag.size, bag.disabled);
   }
 
   function renderBag(state) {
+    const lang = uiLang();
     const ores = state.Ores || {};
     const mult = luaOr(state.Multiplier, 1);
     let y = 0;
@@ -764,9 +873,9 @@
         const value = Config.stackValue(ore, n, mult);
         rowsHtml.push(`<div class="bag-row" data-bag-ore="${ore.Id}" style="top:${y}px">
           <span class="dot" style="background:${ore.Color}"></span>
-          <span class="b-name">${ore.Name}</span>
+          <span class="b-name">${entryText(ore, "Name", lang)}</span>
           <span class="b-count">${HudText.bag.count(n)}</span>
-          <span class="b-value">${HudText.bag.value(value)}</span>
+          <span class="b-value">${HudText.bag.value(value, lang)}</span>
         </div>`);
         y += 20;
         shown += 1;
@@ -779,17 +888,19 @@
     el.bagRows.style.height = layout.rowsHeight + "px";
     el.bagTotalLabel.style.top = layout.totalY + "px";
     el.bagTotalValue.style.top = layout.totalY + "px";
-    el.bagTotalValue.textContent = HudText.bag.total(state.SellTotal);
+    el.bagTotalValue.textContent = HudText.bag.total(state.SellTotal, lang);
     bagExpandedHeight = layout.expandedHeight;
     applyBagLayout();
   }
 
   function renderPanels(state) {
+    const lang = uiLang();
     // shop
-    el.shopCoins.textContent = HudText.shop.coins(state.RebirthCoins);
+    el.shopCoins.textContent = HudText.shop.coins(state.RebirthCoins, lang);
     for (const item of Config.REBIRTH_SHOP) {
       const row = el.shopRows[item.Id];
-      const info = HudText.shop.row(item, state);
+      const info = HudText.shop.row(item, state, lang);
+      $(".r-name", row).textContent = entryText(item, "Name", lang);
       $('[data-field="level"]', row).textContent = info.level;
       $('[data-field="effect"]', row).textContent = info.effect;
       const buy = $(".buy-btn", row);
@@ -809,7 +920,10 @@
       const row = el.achRows[achievement.Id];
       const nameEl = $(".r-name", row);
       const progressEl = $('[data-field="progress"]', row);
-      const info = HudText.achievement.progress(achievement, unlocked[achievement.Id], dataLike);
+      nameEl.textContent = entryText(achievement, "Name", lang);
+      $(".r-text", row).textContent = entryText(achievement, "Text", lang);
+      $(".r-reward", row).textContent = HudText.achievement.reward(achievement.Reward, lang);
+      const info = HudText.achievement.progress(achievement, unlocked[achievement.Id], dataLike, lang);
       if (info.done) achDone += 1;
       nameEl.style.color = info.done ? COLORS.green : COLORS.text;
       progressEl.textContent = info.text;
@@ -827,7 +941,10 @@
       if (!goal) continue;
       const progressEl = $('[data-field="progress"]', row);
       const fillEl = $('[data-field="fill"]', row);
-      const res = HudText.mineGoal.row(info, goal, savedGoals[goal.Id], rebirths);
+      $(".r-name", row).textContent = entryText(info, "Title", lang);
+      $(".r-text", row).textContent = entryText(goal, "Text", lang);
+      $(".r-reward", row).textContent = HudText.achievement.reward(goal.Reward, lang);
+      const res = HudText.mineGoal.row(info, goal, savedGoals[goal.Id], rebirths, lang);
       if (res.done) goalDone += 1;
       progressEl.textContent = res.text;
       const color = res.state === "locked" ? COLORS.muted : (res.state === "done" ? COLORS.green : COLORS.accent);
@@ -844,7 +961,9 @@
       const row = el.dailyGoalRows[goal.Id];
       const progressEl = $('[data-field="progress"]', row);
       const fillEl = $('[data-field="fill"]', row);
-      const res = HudText.dailyGoal.row(goal, savedDaily[goal.Id]);
+      $(".r-name", row).textContent = entryText(goal, "Text", lang);
+      $(".r-reward", row).textContent = HudText.achievement.reward(goal.Reward, lang);
+      const res = HudText.dailyGoal.row(goal, savedDaily[goal.Id], lang);
       if (res.done) dailyDone += 1;
       progressEl.textContent = res.text;
       const color = res.done ? COLORS.green : COLORS.accent;
@@ -858,22 +977,26 @@
     const discovered = state.Discoveries || {};
     let colCount = 0;
     for (const ore of Config.ORES) {
-      const statusEl = $('[data-field="status"]', el.collectionRows[ore.Id]);
+      const colRow = el.collectionRows[ore.Id];
+      const statusEl = $('[data-field="status"]', colRow);
+      $(".r-name", colRow).textContent = entryText(ore, "Name", lang);
+      $(".r-reward", colRow).textContent = HudText.collection.reward(ore.DiscoverReward, lang);
       const found = !!discovered[ore.Id];
       if (found) colCount += 1;
-      statusEl.textContent = HudText.collection.status(found);
+      statusEl.textContent = HudText.collection.status(found, lang);
       statusEl.style.color = found ? COLORS.green : COLORS.muted;
     }
     el.collectionCount.textContent = HudText.count(colCount, Config.ORES.length);
 
     // settings
     const settings = state.Settings || {};
-    el.soundToggle.textContent = HudText.settings.sound(settings.SoundMuted === true);
-    el.effectsToggle.textContent = HudText.settings.effects(settings.EffectsReduced === true);
+    el.soundToggle.textContent = HudText.settings.sound(settings.SoundMuted === true, lang);
+    el.effectsToggle.textContent = HudText.settings.effects(settings.EffectsReduced === true, lang);
+    el.languageToggle.textContent = HudText.settings.language(lang);
   }
 
   function renderTutorial(state) {
-    const text = HudText.tutorial(state);
+    const text = HudText.tutorial(state, uiLang());
     if (text == null) {
       el.tutorial.hidden = true;
       document.body.classList.remove("tutorial-on");
@@ -898,8 +1021,8 @@
     if (key !== currentSceneKey) {
       currentSceneKey = key;
       const layout = world.enter(key);
-      el.sceneTitle.textContent = layout.isMine ? layout.title : "로비";
-      el.sceneSubtitle.textContent = layout.isMine ? layout.subtitle : "발판으로 이동해 판매·강화·환생·광산에 들어가세요";
+      el.sceneTitle.textContent = layout.title;
+      el.sceneSubtitle.textContent = layout.subtitle;
       $("#cds-bg").style.background = layout.background;
     }
     world.sync(state);
@@ -950,10 +1073,11 @@
   // ------------------------------------------------------------------
   function handleQuickAction(station) {
     playClick();
+    const lang = uiLang();
     const state = core.getState();
     const unlocked = quickUnlocked(station, state);
-    const def = quickDefs[station];
-    const toast = HudText.quickToast(station, def, state, unlocked);
+    const def = quickDefsFor(lang)[station];
+    const toast = HudText.quickToast(station, def, state, unlocked, lang);
     if (toast) {
       showToast(toast);
       return;
@@ -962,6 +1086,52 @@
     else if (station === "Pickaxe") core.upgradePickaxe();
     else core.upgradeBag();
     renderAll();
+  }
+
+  const PANEL_TITLE_KEYS = {
+    "shop-panel": "shop",
+    "achievements-panel": "achievements",
+    "mine-goals-panel": "mineGoals",
+    "daily-goals-panel": "dailyGoals",
+    "collection-panel": "collection",
+    "settings-panel": "settings",
+  };
+
+  // Update static labels, panel titles, buttons and world control hints.
+  function applyStaticLanguage() {
+    const lang = uiLang();
+    const L = HudText.labelsFor(lang);
+    el.bagTitle.textContent = L.bag;
+    el.collectionBtn.textContent = L.collectionButton;
+    el.settingsBtn.textContent = L.settingsButton;
+    el.bagEmpty.textContent = L.emptyBag;
+    el.bagTotalLabel.textContent = L.totalLabel;
+    el.tutorialSkip.textContent = L.skip;
+    el.btnDaily.textContent = L.menu.daily;
+    el.btnShop.textContent = L.menu.shop;
+    el.btnAchievements.textContent = L.menu.achievements;
+    el.btnMineGoals.textContent = L.menu.mineGoals;
+    el.btnDailyGoals.textContent = L.menu.dailyGoals;
+    for (const name of Object.keys(el.panels)) {
+      const panel = el.panels[name];
+      const title = $(".popup-title", panel);
+      if (title && PANEL_TITLE_KEYS[name]) title.textContent = L[PANEL_TITLE_KEYS[name]];
+      const close = $(".popup-close", panel);
+      if (close) close.textContent = L.close;
+    }
+    el.shopHint.textContent = L.shopHint;
+    el.saveExport.textContent = pickLang(lang, "저장 코드 내보내기", "Export save code");
+    el.saveImport.textContent = pickLang(lang, "저장 코드 불러오기", "Import save code");
+    el.saveReset.textContent = pickLang(lang, "진행 초기화", "Reset progress");
+    el.saveDialogClose.textContent = L.close;
+    el.saveDialogCopy.textContent = pickLang(lang, "복사", "Copy");
+    if (el.worldHint) el.worldHint.textContent = pickLang(lang, "WASD/방향키 이동 · Space 점프 · 드래그 시점 · E 상호작용 · V 시점 전환", "WASD/Arrows move · Space jump · Drag to look · E interact · V view");
+    if (el.jumpBtn) { el.jumpBtn.textContent = pickLang(lang, "점프", "Jump"); el.jumpBtn.setAttribute("aria-label", pickLang(lang, "점프", "Jump")); }
+    if (el.actionBtn) el.actionBtn.setAttribute("aria-label", pickLang(lang, "상호작용", "Interact"));
+    if (el["joy"]) el["joy"].setAttribute("aria-label", pickLang(lang, "이동 조이스틱", "Move joystick"));
+    if (el["canvas"]) el["canvas"].setAttribute("aria-label", pickLang(lang, "3D 게임 화면", "3D game view"));
+    document.documentElement.lang = lang === "en" ? "en" : "ko";
+    applyBagLayout();
   }
 
   // ------------------------------------------------------------------
@@ -1024,36 +1194,37 @@
     el.saveDialogText.hidden = false;
     el.saveDialogCopy.hidden = false;
     el.saveDialogApply.hidden = false;
+    const lang = uiLang();
     if (mode === "export") {
-      el.saveDialogTitle.textContent = "저장 코드 내보내기";
-      el.saveDialogNote.textContent = "아래 코드를 복사해 보관하세요. 같은 코드를 불러오면 지금 진행이 복구됩니다.";
+      el.saveDialogTitle.textContent = pickLang(lang, "저장 코드 내보내기", "Export save code");
+      el.saveDialogNote.textContent = pickLang(lang, "아래 코드를 복사해 보관하세요. 같은 코드를 불러오면 지금 진행이 복구됩니다.", "Copy the code below and keep it safe. Load the same code to restore this progress.");
       let code = "";
-      try { code = SaveCode ? SaveCode.encode(core.exportSave()) : ""; } catch (e) { code = ""; }
+      try { code = SaveCode ? SaveCode.encode(core.exportSave(), lang) : ""; } catch (e) { code = ""; }
       el.saveDialogText.readOnly = true;
       el.saveDialogText.value = code;
       el.saveDialogCopy.hidden = false;
       el.saveDialogApply.hidden = true;
-      if (!code) setSaveDialogMessage("저장 코드를 만들 수 없습니다.", false);
+      if (!code) setSaveDialogMessage(pickLang(lang, "저장 코드를 만들 수 없습니다.", "Could not create a save code."), false);
       el.saveDialogText.focus();
       el.saveDialogText.select();
     } else if (mode === "import") {
-      el.saveDialogTitle.textContent = "저장 코드 불러오기";
-      el.saveDialogNote.textContent = "저장 코드를 붙여넣고 적용을 누르면 그 진행으로 바뀝니다. 지금 진행은 덮어써집니다.";
+      el.saveDialogTitle.textContent = pickLang(lang, "저장 코드 불러오기", "Import save code");
+      el.saveDialogNote.textContent = pickLang(lang, "저장 코드를 붙여넣고 적용을 누르면 그 진행으로 바뀝니다. 지금 진행은 덮어써집니다.", "Paste a save code and press Apply to switch to that progress. Your current progress will be overwritten.");
       el.saveDialogText.readOnly = false;
       el.saveDialogText.value = "";
       el.saveDialogCopy.hidden = true;
       el.saveDialogApply.hidden = false;
-      el.saveDialogApply.textContent = "적용";
+      el.saveDialogApply.textContent = pickLang(lang, "적용", "Apply");
       el.saveDialogText.focus();
     } else {
-      el.saveDialogTitle.textContent = "진행 초기화";
-      el.saveDialogNote.textContent = "모든 진행과 저장을 지우고 처음부터 시작합니다. 되돌릴 수 없습니다.";
+      el.saveDialogTitle.textContent = pickLang(lang, "진행 초기화", "Reset progress");
+      el.saveDialogNote.textContent = pickLang(lang, "모든 진행과 저장을 지우고 처음부터 시작합니다. 되돌릴 수 없습니다.", "Erase all progress and saves and start over. This cannot be undone.");
       el.saveDialogText.hidden = true;
       el.saveDialogText.readOnly = true;
       el.saveDialogText.value = "";
       el.saveDialogCopy.hidden = true;
       el.saveDialogApply.hidden = false;
-      el.saveDialogApply.textContent = "초기화";
+      el.saveDialogApply.textContent = pickLang(lang, "초기화", "Reset");
     }
     el.saveDialog.classList.add("open");
   }
@@ -1073,11 +1244,12 @@
       el.saveDialogText.select();
       let ok = false;
       try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
-      setSaveDialogMessage(ok ? "복사했습니다." : "복사할 수 없으면 코드를 직접 선택해 복사하세요.", ok);
+      const lang = uiLang();
+      setSaveDialogMessage(ok ? pickLang(lang, "복사했습니다.", "Copied.") : pickLang(lang, "복사할 수 없으면 코드를 직접 선택해 복사하세요.", "If copying fails, select the code and copy it manually."), ok);
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).then(function () {
-        setSaveDialogMessage("복사했습니다.", true);
+        setSaveDialogMessage(pickLang(uiLang(), "복사했습니다.", "Copied."), true);
       }, fallback);
     } else {
       fallback();
@@ -1092,7 +1264,8 @@
       return;
     }
     if (saveDialogMode !== "import") return;
-    const res = SaveCode ? SaveCode.decode(el.saveDialogText.value) : { ok: false, error: "저장 코드 도구를 불러오지 못했습니다." };
+    const lang = uiLang();
+    const res = SaveCode ? SaveCode.decode(el.saveDialogText.value, lang) : { ok: false, error: pickLang(lang, "저장 코드 도구를 불러오지 못했습니다.", "Could not load the save code tool.") };
     if (!res.ok) {
       setSaveDialogMessage(res.error, false);
       return;
@@ -1100,7 +1273,7 @@
     let clean = null;
     try { clean = Core.sanitize(res.save, Config); } catch (e) { clean = null; }
     if (!clean || typeof clean !== "object") {
-      setSaveDialogMessage("저장 데이터를 확인할 수 없습니다.", false);
+      setSaveDialogMessage(pickLang(lang, "저장 데이터를 확인할 수 없습니다.", "Could not read the save data."), false);
       return;
     }
     try {
@@ -1109,7 +1282,7 @@
       window.location.reload();
     } catch (e) {
       saveDisabled = false;
-      setSaveDialogMessage("저장을 쓸 수 없습니다. 브라우저 저장 공간을 확인해 주세요.", false);
+      setSaveDialogMessage(pickLang(lang, "저장을 쓸 수 없습니다. 브라우저 저장 공간을 확인해 주세요.", "Could not write the save. Check your browser storage space."), false);
     }
   }
 
@@ -1119,7 +1292,11 @@
   function init() {
     el.sceneTitle = $("#scene-title");
     el.sceneSubtitle = $("#scene-subtitle");
-    buildHud();
+    el.worldHint = $("#world-hint");
+    el.jumpBtn = $("#world-jump-btn");
+    el.actionBtn = $("#world-action");
+    el["joy"] = $("#world-joy");
+    el["canvas"] = $("#world-canvas");
 
     core = Core.createGame({
       data: loadSave(),
@@ -1130,6 +1307,8 @@
       },
       schedule: function (fn, ms) { return setTimeout(fn, ms); },
     });
+    buildHud();
+    applyStaticLanguage();
 
     if (World3D) {
       world = World3D.create({
@@ -1150,6 +1329,7 @@
           const data = core.getData();
           return Math.round((Config.mineCooldown(data.RebirthShop.MiningSpeed || 0) + 0.01) * 1000);
         },
+        getLanguage: function () { return uiLang(); },
         onInteract: onWorldInteract,
       });
     }
@@ -1199,7 +1379,7 @@
       if (!data.SoundMuted) playClick();
       renderAll();
       saveNow();
-      showToast(HudText.settings.soundToast(data.SoundMuted));
+      showToast(HudText.settings.soundToast(data.SoundMuted, uiLang()));
     });
     el.effectsToggle.addEventListener("click", function () {
       const data = core.getData();
@@ -1207,7 +1387,18 @@
       playClick();
       renderAll();
       saveNow();
-      showToast(HudText.settings.effectsToast(data.EffectsReduced));
+      showToast(HudText.settings.effectsToast(data.EffectsReduced, uiLang()));
+    });
+    el.languageToggle.addEventListener("click", function () {
+      playClick();
+      const next = uiLang() === "en" ? "ko" : "en";
+      core.setLanguage(next);
+      applyStaticLanguage();
+      if (world) world.relocalize();
+      currentSceneKey = null;
+      renderAll();
+      saveNow();
+      showToast(HudText.settings.languageToast(next));
     });
     el.saveExport.addEventListener("click", function () { playClick(); openSaveDialog("export"); });
     el.saveImport.addEventListener("click", function () { playClick(); openSaveDialog("import"); });
@@ -1228,7 +1419,7 @@
 
     updateHudScale();
     renderAll();
-    showToast(HudText.welcome);
+    showToast(HudText.welcomeFor(uiLang()));
 
     let lastTick = performance.now();
     setInterval(function () {

@@ -24,6 +24,17 @@ local BUTTON_BORDER = Color3.fromRGB(18, 15, 12)
 
 local DEFAULTS = Config.DEFAULT_DATA
 local FIRST_QUEST = Config.QUESTS[1]
+-- 화면 표시 언어. 저장 데이터의 Language 설정을 따르며 기본값은 한국어다.
+local language = Config.normalizeLanguage(DEFAULTS.Language)
+local function pick(ko, en)
+    if language == "en" then return en end
+    return ko
+end
+-- 정의 표에 있는 한국어/영어 문구 중 현재 언어의 것을 고른다.
+local function defText(def, field)
+    if language == "en" then return def[field .. "En"] or def[field] end
+    return def[field]
+end
 
 local gui = Instance.new("ScreenGui")
 gui.Name = "DeepMineHUD"
@@ -184,6 +195,8 @@ clickSound.Parent = SoundService
 local soundMuted = false
 local effectsReduced = false
 local settingsInitialized = false
+local languageToggle -- 설정 패널의 언어 버튼. 아래에서 만든다.
+local applyLanguageUI -- 아래에서 정의한다. 언어가 바뀌면 화면 전체를 다시 그린다.
 local function playClick()
     if not soundMuted then
         SoundService:PlayLocalSound(clickSound)
@@ -207,8 +220,10 @@ local function makePopupPanel(name, width, height)
     return p
 end
 
+local closeButtons = {}
 local function makeCloseButton(panel, x)
     local b = makeSmallButton(panel, "Close", "닫기", x, 7, 46, 24)
+    closeButtons[#closeButtons + 1] = b
     b.Activated:Connect(function()
         playClick()
         panel.Visible = false
@@ -383,16 +398,23 @@ end)
 
 -- 퀵 버튼: 로비 발판을 한 번 이용했거나 첫 목표를 마치면 열린다.
 local quickButtons = {
-    Sell = {Button = sellBtn, LockedText = "판매\n발판 이용",
-        Guide = "로비의 초록색 판매소 발판을 먼저 이용해 주세요."},
-    Pickaxe = {Button = upgradeBtn, LockedText = "곡괭이\n발판 이용",
+    Sell = {Button = sellBtn, LockedText = "판매\n발판 이용", LockedTextEn = "Sell\nUse pad",
+        Guide = "로비의 초록색 판매소 발판을 먼저 이용해 주세요.",
+        GuideEn = "Use the green sales pad in the lobby first."},
+    Pickaxe = {Button = upgradeBtn, LockedText = "곡괭이\n발판 이용", LockedTextEn = "Pickaxe\nUse pad",
         Guide = "로비의 노란색 곡괭이 강화 발판을 먼저 이용해 주세요.",
-        Name = "곡괭이", Upgrades = Config.PICKAXE_UPGRADES, Stat = "Power", Default = DEFAULTS.PickaxePower,
-        MaxText = "곡괭이 MAX", MaxToast = "곡괭이가 이미 최고 단계입니다.", Remote = "UpgradeRequest"},
-    Bag = {Button = bagBtn, LockedText = "가방\n발판 이용",
+        GuideEn = "Use the yellow pickaxe upgrade pad in the lobby first.",
+        Name = "곡괭이", NameEn = "Pickaxe", Upgrades = Config.PICKAXE_UPGRADES, Stat = "Power", Default = DEFAULTS.PickaxePower,
+        MaxText = "곡괭이 MAX", MaxTextEn = "Pickaxe MAX",
+        MaxToast = "곡괭이가 이미 최고 단계입니다.", MaxToastEn = "Your pickaxe is already at max level.",
+        Remote = "UpgradeRequest"},
+    Bag = {Button = bagBtn, LockedText = "가방\n발판 이용", LockedTextEn = "Bag\nUse pad",
         Guide = "로비의 파란색 가방 강화 발판을 먼저 이용해 주세요.",
-        Name = "가방", Upgrades = Config.BAG_UPGRADES, Stat = "Capacity", Default = DEFAULTS.BagCapacity,
-        MaxText = "가방 MAX", MaxToast = "가방이 이미 최고 단계입니다.", Remote = "BagUpgradeRequest"},
+        GuideEn = "Use the blue bag upgrade pad in the lobby first.",
+        Name = "가방", NameEn = "Bag", Upgrades = Config.BAG_UPGRADES, Stat = "Capacity", Default = DEFAULTS.BagCapacity,
+        MaxText = "가방 MAX", MaxTextEn = "Bag MAX",
+        MaxToast = "가방이 이미 최고 단계입니다.", MaxToastEn = "Your bag is already at max level.",
+        Remote = "BagUpgradeRequest"},
 }
 local currentState = nil
 local quickUnlocked = {}
@@ -408,19 +430,23 @@ end
 local function updateUpgradeButton(station, state, coins)
     local def = quickButtons[station]
     if not quickUnlocked[station] then
-        setShownText(def.Button, def.LockedText)
+        setShownText(def.Button, defText(def, "LockedText"))
         setShown(def.Button, "TextSize", 12)
         showButtonEnabled(def.Button, false)
         return
     end
     local nextUpgrade = nextUpgradeFor(def, state)
     if not nextUpgrade then
-        setShownText(def.Button, def.MaxText)
+        setShownText(def.Button, defText(def, "MaxText"))
         setShown(def.Button, "TextSize", 13)
         showButtonEnabled(def.Button, false)
         return
     end
-    setShownText(def.Button, ("%s 강화\n%s 코인"):format(def.Name, formatNumber(nextUpgrade.Cost)))
+    if language == "en" then
+        setShownText(def.Button, ("Upgrade\n%s coins"):format(formatNumber(nextUpgrade.Cost)))
+    else
+        setShownText(def.Button, ("%s 강화\n%s 코인"):format(def.Name, formatNumber(nextUpgrade.Cost)))
+    end
     setShown(def.Button, "TextSize", 12)
     showButtonEnabled(def.Button, coins >= nextUpgrade.Cost)
 end
@@ -430,7 +456,7 @@ local function updateActionButtons(state)
     if not state then
         for station, def in pairs(quickButtons) do
             quickUnlocked[station] = false
-            setShownText(def.Button, def.LockedText)
+            setShownText(def.Button, defText(def, "LockedText"))
             setShown(def.Button, "TextSize", 12)
             showButtonEnabled(def.Button, false)
         end
@@ -445,7 +471,11 @@ local function updateActionButtons(state)
     end
 
     local sell = quickButtons.Sell
-    setShownText(sell.Button, quickUnlocked.Sell and "판매" or sell.LockedText)
+    if language == "en" then
+        setShownText(sell.Button, quickUnlocked.Sell and "Sell" or sell.LockedTextEn)
+    else
+        setShownText(sell.Button, quickUnlocked.Sell and "판매" or sell.LockedText)
+    end
     setShown(sell.Button, "TextSize", quickUnlocked.Sell and 14 or 12)
     showButtonEnabled(sell.Button, quickUnlocked.Sell)
 
@@ -458,7 +488,7 @@ local function handleQuickAction(station)
     local def = quickButtons[station]
     playClick()
     if not quickUnlocked[station] then
-        showToast(def.Guide)
+        showToast(defText(def, "Guide"))
         return
     end
     if station == "Sell" then
@@ -469,9 +499,13 @@ local function handleQuickAction(station)
     local coins = math.floor(state.Coins or 0)
     local nextUpgrade = nextUpgradeFor(def, state)
     if not nextUpgrade then
-        showToast(def.MaxToast)
+        showToast(defText(def, "MaxToast"))
     elseif coins < nextUpgrade.Cost then
-        showToast(("코인이 부족합니다. 필요 %s / 보유 %s"):format(formatNumber(nextUpgrade.Cost), formatNumber(coins)))
+        if language == "en" then
+            showToast(("Not enough coins. Need %s / have %s"):format(formatNumber(nextUpgrade.Cost), formatNumber(coins)))
+        else
+            showToast(("코인이 부족합니다. 필요 %s / 보유 %s"):format(formatNumber(nextUpgrade.Cost), formatNumber(coins)))
+        end
     else
         remotes:WaitForChild(def.Remote):FireServer()
     end
@@ -495,7 +529,7 @@ bagPanel.Parent = hudRoot
 corner(bagPanel, 12)
 stroke(bagPanel)
 
-label(bagPanel, "Title", "가방", UDim2.fromOffset(14, 6), UDim2.fromOffset(30, 18), 13, ACCENT, Enum.Font.SourceSansBold)
+local bagTitleLabel = label(bagPanel, "Title", "가방", UDim2.fromOffset(14, 6), UDim2.fromOffset(30, 18), 13, ACCENT, Enum.Font.SourceSansBold)
 
 local collectionBtn = makeSmallButton(bagPanel, "CollectionBtn", "도감", 46, 5, 48, 22)
 local settingsBtn = makeSmallButton(bagPanel, "SettingsBtn", "설정", 98, 5, 48, 22)
@@ -530,7 +564,7 @@ local function applyBagLayout()
     bagTotalLabel.Visible = not bagCollapsed
     bagTotalValue.Visible = not bagCollapsed
     bagEmpty.Visible = (not bagCollapsed) and bagEmptyShown
-    bagToggle.Text = bagCollapsed and "펼치기" or "접기"
+    bagToggle.Text = bagCollapsed and pick("펼치기", "Show") or pick("접기", "Hide")
     bagPanel.Size = UDim2.fromOffset(228, bagCollapsed and 34 or bagExpandedHeight)
 end
 
@@ -562,10 +596,10 @@ local function makeBagRow(ore)
     dot.Parent = rowFrame
     corner(dot, 5)
 
-    label(rowFrame, "Name", ore.Name, UDim2.fromOffset(16, 0), UDim2.fromOffset(54, 20), 14, TEXT_COLOR)
+    local name = label(rowFrame, "Name", Config.textFor(ore, "Name", language), UDim2.fromOffset(16, 0), UDim2.fromOffset(54, 20), language == "en" and 12 or 14, TEXT_COLOR)
     local count = label(rowFrame, "Count", "", UDim2.fromOffset(70, 0), UDim2.fromOffset(44, 20), 14, TEXT_COLOR, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
     local value = label(rowFrame, "Value", "", UDim2.fromOffset(114, 0), UDim2.fromOffset(86, 20), 13, GOLD, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
-    return { Row = rowFrame, Count = count, Value = value, Y = -1 }
+    return { Row = rowFrame, Name = name, Count = count, Value = value, Y = -1 }
 end
 
 local function updateBagPanel(state)
@@ -581,9 +615,14 @@ local function updateBagPanel(state)
                 entry = makeBagRow(ore)
                 bagRowCache[ore.Id] = entry
             end
+            setShownText(entry.Name, Config.textFor(ore, "Name", language))
             setShownText(entry.Count, "×" .. n)
             local value = Config.stackValue(ore, n, mult)
-            setShownText(entry.Value, formatNumber(value) .. " 코인")
+            if language == "en" then
+                setShownText(entry.Value, formatNumber(value) .. " coins")
+            else
+                setShownText(entry.Value, formatNumber(value) .. " 코인")
+            end
             if entry.Y ~= y then
                 entry.Y = y
                 entry.Row.Position = UDim2.fromOffset(0, y)
@@ -595,7 +634,11 @@ local function updateBagPanel(state)
             bagRowCache[ore.Id] = nil
         end
     end
-    setShownText(bagTotalValue, formatNumber(state.SellTotal or 0) .. " 코인")
+    if language == "en" then
+        setShownText(bagTotalValue, formatNumber(state.SellTotal or 0) .. " coins")
+    else
+        setShownText(bagTotalValue, formatNumber(state.SellTotal or 0) .. " 코인")
+    end
     if bagShownCount ~= shown then
         bagShownCount = shown
         local rowsHeight = math.max(shown, 1) * 20
@@ -613,9 +656,9 @@ end
 
 shopPanel = makePopupPanel("ShopPanel", 320, SHOP_PANEL_HEIGHT)
 
-label(shopPanel, "Title", "환생 상점", UDim2.fromOffset(14, 8), UDim2.fromOffset(140, 20), 15, VIOLET, Enum.Font.SourceSansBold)
+local shopTitleLabel = label(shopPanel, "Title", "환생 상점", UDim2.fromOffset(14, 8), UDim2.fromOffset(140, 20), 15, VIOLET, Enum.Font.SourceSansBold)
 local shopCoinLabel = label(shopPanel, "Coins", "환생 코인 0", UDim2.fromOffset(14, 29), UDim2.fromOffset(130, 18), 13, GOLD, Enum.Font.SourceSansBold)
-label(shopPanel, "Hint", "환생 시 획득", UDim2.fromOffset(146, 29), UDim2.fromOffset(160, 18), 11, MUTED, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
+local shopHintLabel = label(shopPanel, "Hint", "환생 시 획득", UDim2.fromOffset(146, 29), UDim2.fromOffset(160, 18), 11, MUTED, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
 
 makeCloseButton(shopPanel, 262)
 
@@ -630,7 +673,7 @@ for i, item in ipairs(Config.REBIRTH_SHOP) do
     row.Parent = shopPanel
     corner(row, 8)
 
-    label(row, "Name", item.Name, UDim2.fromOffset(10, 3), UDim2.fromOffset(94, 18), 14, TEXT_COLOR, Enum.Font.SourceSansBold)
+    local nameLabel = label(row, "Name", item.Name, UDim2.fromOffset(10, 3), UDim2.fromOffset(94, 18), 14, TEXT_COLOR, Enum.Font.SourceSansBold)
     local levelLabel = label(row, "Level", "", UDim2.fromOffset(70, 3), UDim2.fromOffset(116, 18), 12, ACCENT, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
     local effectLabel = label(row, "Effect", "", UDim2.fromOffset(10, 21), UDim2.fromOffset(176, 16), 11, MUTED, Enum.Font.SourceSans)
 
@@ -655,25 +698,29 @@ for i, item in ipairs(Config.REBIRTH_SHOP) do
         remote:FireServer(item.Id)
     end)
 
-    shopRows[item.Id] = { Level = levelLabel, Effect = effectLabel, Button = buy }
+    shopRows[item.Id] = { Name = nameLabel, Level = levelLabel, Effect = effectLabel, Button = buy }
 end
 
 local function updateShop(state)
     local coins = math.floor(state.RebirthCoins or 0)
     local levels = state.Shop or {}
-    setShownText(shopCoinLabel, "환생 코인 " .. formatNumber(coins))
+    if language == "en" then
+        setShownText(shopCoinLabel, "Rebirth coins " .. formatNumber(coins))
+    else
+        setShownText(shopCoinLabel, "환생 코인 " .. formatNumber(coins))
+    end
     for _, item in ipairs(Config.REBIRTH_SHOP) do
         local row = shopRows[item.Id]
         local level = math.clamp(math.floor(tonumber(levels[item.Id]) or 0), 0, item.MaxLevel)
         setShownText(row.Level, ("%d / %d"):format(level, item.MaxLevel))
         -- 0단계일 때는 다음 단계(1단계)에서 얻는 효과를 미리 보여 준다.
-        setShownText(row.Effect, Config.shopEffectText(item.Id, math.max(level, 1)))
+        setShownText(row.Effect, Config.shopEffectText(item.Id, math.max(level, 1), language))
         if level >= item.MaxLevel then
-            setShownText(row.Button, "최고 단계")
+            setShownText(row.Button, pick("최고 단계", "MAX"))
             showButtonEnabled(row.Button, false)
         else
             local cost = Config.shopCost(item, level)
-            setShownText(row.Button, formatNumber(cost) .. " 환생 코인")
+            setShownText(row.Button, pick(formatNumber(cost) .. " 환생 코인", formatNumber(cost) .. " Rebirth coins"))
             showButtonEnabled(row.Button, coins >= cost)
         end
     end
@@ -685,7 +732,7 @@ updateShop({RebirthCoins = DEFAULTS.RebirthCoins, Shop = DEFAULTS.RebirthShop})
 
 achievementsPanel = makePopupPanel("AchievementsPanel", 320, ACHIEVEMENTS_PANEL_HEIGHT)
 
-label(achievementsPanel, "Title", "업적", UDim2.fromOffset(14, 8), UDim2.fromOffset(120, 20), 15, ACCENT, Enum.Font.SourceSansBold)
+local achievementsTitleLabel = label(achievementsPanel, "Title", "업적", UDim2.fromOffset(14, 8), UDim2.fromOffset(120, 20), 15, ACCENT, Enum.Font.SourceSansBold)
 local achievementCountLabel = label(achievementsPanel, "Count", ("0 / %d"):format(#Config.ACHIEVEMENTS), UDim2.fromOffset(140, 10), UDim2.fromOffset(112, 18), 12, MUTED, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
 
 makeCloseButton(achievementsPanel, 262)
@@ -702,10 +749,10 @@ for i, achievement in ipairs(Config.ACHIEVEMENTS) do
     corner(row, 8)
 
     local nameLabel = label(row, "Name", achievement.Name, UDim2.fromOffset(10, 3), UDim2.fromOffset(150, 18), 13, TEXT_COLOR, Enum.Font.SourceSansBold)
-    label(row, "Reward", ("+%d 코인"):format(achievement.Reward), UDim2.fromOffset(160, 3), UDim2.fromOffset(122, 18), 11, GOLD, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
-    label(row, "Text", achievement.Text, UDim2.fromOffset(10, 21), UDim2.fromOffset(190, 16), 11, MUTED, Enum.Font.SourceSans)
+    local rewardLabel = label(row, "Reward", ("+%d 코인"):format(achievement.Reward), UDim2.fromOffset(160, 3), UDim2.fromOffset(122, 18), 11, GOLD, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
+    local textLabel = label(row, "Text", achievement.Text, UDim2.fromOffset(10, 21), UDim2.fromOffset(190, 16), 11, MUTED, Enum.Font.SourceSans)
     local progressLabel = label(row, "Progress", "", UDim2.fromOffset(200, 21), UDim2.fromOffset(82, 16), 11, ACCENT, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
-    achievementRows[achievement.Id] = { Name = nameLabel, Progress = progressLabel }
+    achievementRows[achievement.Id] = { Name = nameLabel, Reward = rewardLabel, Text = textLabel, Progress = progressLabel }
 end
 
 -- 업적 표시에 쓰는 값만 모아 서명을 만든다. 서명이 그대로면 진행도를 다시 계산하지 않는다.
@@ -759,7 +806,7 @@ local function updateAchievements(state)
         if unlocked[achievement.Id] then
             doneCount += 1
             setShown(row.Name, "TextColor3", GREEN)
-            setShownText(row.Progress, "완료")
+            setShownText(row.Progress, pick("완료", "Done"))
             setShown(row.Progress, "TextColor3", GREEN)
         else
             local progress = math.clamp(math.floor(Config.achievementProgress(data, achievement)), 0, achievement.Goal)
@@ -777,7 +824,7 @@ updateAchievements({})
 
 mineGoalsPanel = makePopupPanel("MineGoalsPanel", 320, MINE_GOALS_PANEL_HEIGHT)
 
-label(mineGoalsPanel, "Title", "광산 목표", UDim2.fromOffset(14, 8), UDim2.fromOffset(120, 20), 15, ACCENT, Enum.Font.SourceSansBold)
+local mineGoalsTitleLabel = label(mineGoalsPanel, "Title", "광산 목표", UDim2.fromOffset(14, 8), UDim2.fromOffset(120, 20), 15, ACCENT, Enum.Font.SourceSansBold)
 local mineGoalsCountLabel = label(mineGoalsPanel, "Count", ("0 / %d"):format(#Config.MINE_GOAL_AREAS), UDim2.fromOffset(140, 10), UDim2.fromOffset(112, 18), 12, MUTED, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
 
 makeCloseButton(mineGoalsPanel, 262)
@@ -794,9 +841,9 @@ for i, info in ipairs(Config.MINE_GOAL_AREAS) do
     corner(row, 8)
 
     local goal = Config.MINE_GOALS[info.Id] and Config.MINE_GOALS[info.Id][1]
-    label(row, "Name", info.Title, UDim2.fromOffset(10, 4), UDim2.fromOffset(130, 18), 13, TEXT_COLOR, Enum.Font.SourceSansBold)
-    label(row, "Reward", goal and ("+%d 코인"):format(goal.Reward) or "", UDim2.fromOffset(160, 4), UDim2.fromOffset(122, 18), 11, GOLD, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
-    label(row, "Goal", goal and goal.Text or "", UDim2.fromOffset(10, 23), UDim2.fromOffset(190, 16), 11, MUTED, Enum.Font.SourceSans)
+    local nameLabel = label(row, "Name", info.Title, UDim2.fromOffset(10, 4), UDim2.fromOffset(130, 18), 13, TEXT_COLOR, Enum.Font.SourceSansBold)
+    local rewardLabel = label(row, "Reward", goal and ("+%d 코인"):format(goal.Reward) or "", UDim2.fromOffset(160, 4), UDim2.fromOffset(122, 18), 11, GOLD, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
+    local goalLabel = label(row, "Goal", goal and goal.Text or "", UDim2.fromOffset(10, 23), UDim2.fromOffset(190, 16), 11, MUTED, Enum.Font.SourceSans)
     local progress = label(row, "Progress", "", UDim2.fromOffset(190, 23), UDim2.fromOffset(92, 16), 11, ACCENT, Enum.Font.SourceSansBold, Enum.TextXAlignment.Right)
 
     local barBg = Instance.new("Frame")
@@ -816,7 +863,7 @@ for i, info in ipairs(Config.MINE_GOAL_AREAS) do
     barFill.Parent = barBg
     corner(barFill, 4)
 
-    mineGoalRows[info.Id] = { Progress = progress, BarFill = barFill, Goal = goal }
+    mineGoalRows[info.Id] = { Name = nameLabel, Reward = rewardLabel, GoalText = goalLabel, Progress = progress, BarFill = barFill, Goal = goal }
 end
 
 local mineGoalsKey = nil
@@ -843,12 +890,16 @@ local function updateMineGoals(state)
             local progress = math.clamp(math.floor(tonumber(saved[goal.Id]) or 0), 0, goal.Count)
             if progress >= goal.Count then doneCount += 1 end
             if rebirths < info.Required then
-                setShownText(row.Progress, ("환생 %d회 후"):format(info.Required))
+                if language == "en" then
+                    setShownText(row.Progress, ("Rebirth %d+"):format(info.Required))
+                else
+                    setShownText(row.Progress, ("환생 %d회 후"):format(info.Required))
+                end
                 setShown(row.Progress, "TextColor3", MUTED)
                 setShownBar(row.BarFill, 0)
                 setShown(row.BarFill, "BackgroundColor3", MUTED)
             elseif progress >= goal.Count then
-                setShownText(row.Progress, "완료")
+                setShownText(row.Progress, pick("완료", "Done"))
                 setShown(row.Progress, "TextColor3", GREEN)
                 setShownBar(row.BarFill, 1)
                 setShown(row.BarFill, "BackgroundColor3", GREEN)
@@ -869,7 +920,7 @@ updateMineGoals({})
 
 dailyGoalsPanel = makePopupPanel("DailyGoalsPanel", 320, DAILY_GOALS_PANEL_HEIGHT)
 
-label(dailyGoalsPanel, "Title", "일일 목표", UDim2.fromOffset(14, 8), UDim2.fromOffset(120, 20), 15, ACCENT, Enum.Font.SourceSansBold)
+local dailyGoalsTitleLabel = label(dailyGoalsPanel, "Title", "일일 목표", UDim2.fromOffset(14, 8), UDim2.fromOffset(120, 20), 15, ACCENT, Enum.Font.SourceSansBold)
 local dailyGoalsCountLabel = label(dailyGoalsPanel, "Count", ("0 / %d"):format(#Config.DAILY_GOALS), UDim2.fromOffset(140, 10), UDim2.fromOffset(112, 18), 12, MUTED, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
 
 makeCloseButton(dailyGoalsPanel, 262)
@@ -885,8 +936,8 @@ for i, goal in ipairs(Config.DAILY_GOALS) do
     row.Parent = dailyGoalsPanel
     corner(row, 8)
 
-    label(row, "Text", goal.Text, UDim2.fromOffset(10, 4), UDim2.fromOffset(180, 18), 12, TEXT_COLOR, Enum.Font.SourceSansBold)
-    label(row, "Reward", ("+%d 코인"):format(goal.Reward), UDim2.fromOffset(176, 4), UDim2.fromOffset(106, 18), 11, GOLD, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
+    local textLabel = label(row, "Text", goal.Text, UDim2.fromOffset(10, 4), UDim2.fromOffset(180, 18), 12, TEXT_COLOR, Enum.Font.SourceSansBold)
+    local rewardLabel = label(row, "Reward", ("+%d 코인"):format(goal.Reward), UDim2.fromOffset(176, 4), UDim2.fromOffset(106, 18), 11, GOLD, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
     local progress = label(row, "Progress", "", UDim2.fromOffset(10, 21), UDim2.fromOffset(272, 15), 11, ACCENT, Enum.Font.SourceSans)
 
     local barBg = Instance.new("Frame")
@@ -906,7 +957,7 @@ for i, goal in ipairs(Config.DAILY_GOALS) do
     barFill.Parent = barBg
     corner(barFill, 3)
 
-    dailyGoalRows[goal.Id] = { Progress = progress, BarFill = barFill }
+    dailyGoalRows[goal.Id] = { Text = textLabel, Reward = rewardLabel, Progress = progress, BarFill = barFill }
 end
 
 local dailyGoalsKey = nil
@@ -927,12 +978,16 @@ local function updateDailyGoals(state)
         local progress = math.clamp(math.floor(tonumber(saved[goal.Id]) or 0), 0, goal.Count)
         if progress >= goal.Count then
             doneCount += 1
-            setShownText(row.Progress, "완료")
+            setShownText(row.Progress, pick("완료", "Done"))
             setShown(row.Progress, "TextColor3", GREEN)
             setShownBar(row.BarFill, 1)
             setShown(row.BarFill, "BackgroundColor3", GREEN)
         else
-            setShownText(row.Progress, ("진행 %d / %d"):format(progress, goal.Count))
+            if language == "en" then
+                setShownText(row.Progress, ("Progress %d / %d"):format(progress, goal.Count))
+            else
+                setShownText(row.Progress, ("진행 %d / %d"):format(progress, goal.Count))
+            end
             setShown(row.Progress, "TextColor3", ACCENT)
             setShownBar(row.BarFill, math.clamp(progress / goal.Count, 0, 1))
             setShown(row.BarFill, "BackgroundColor3", ACCENT)
@@ -947,7 +1002,7 @@ updateDailyGoals({})
 
 collectionPanel = makePopupPanel("CollectionPanel", COLLECTION_PANEL_WIDTH, COLLECTION_PANEL_HEIGHT)
 
-label(collectionPanel, "Title", "광물 도감", UDim2.fromOffset(14, 8), UDim2.fromOffset(120, 20), 15, ACCENT, Enum.Font.SourceSansBold)
+local collectionTitleLabel = label(collectionPanel, "Title", "광물 도감", UDim2.fromOffset(14, 8), UDim2.fromOffset(120, 20), 15, ACCENT, Enum.Font.SourceSansBold)
 local collectionCountLabel = label(collectionPanel, "Count", ("0 / %d"):format(#Config.ORES), UDim2.fromOffset(250, 10), UDim2.fromOffset(100, 18), 12, MUTED, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
 makeCloseButton(collectionPanel, COLLECTION_PANEL_WIDTH - 60)
 
@@ -973,9 +1028,10 @@ for i, ore in ipairs(Config.ORES) do
     dot.Parent = row
     corner(dot, 5)
 
-    label(row, "Name", ore.Name, UDim2.fromOffset(26, 3), UDim2.fromOffset(94, 18), 13, TEXT_COLOR, Enum.Font.SourceSansBold)
-    label(row, "Reward", ("첫 발견 +%d 코인"):format(ore.DiscoverReward or 0), UDim2.fromOffset(26, 21), UDim2.fromOffset(120, 16), 10, MUTED, Enum.Font.SourceSans)
-    collectionRows[ore.Id] = label(row, "Status", "미발견", UDim2.fromOffset(120, 4), UDim2.fromOffset(64, 18), 10, MUTED, Enum.Font.SourceSansBold, Enum.TextXAlignment.Right)
+    local nameLabel = label(row, "Name", ore.Name, UDim2.fromOffset(26, 3), UDim2.fromOffset(94, 18), 13, TEXT_COLOR, Enum.Font.SourceSansBold)
+    local rewardLabel = label(row, "Reward", ("첫 발견 +%d 코인"):format(ore.DiscoverReward or 0), UDim2.fromOffset(26, 21), UDim2.fromOffset(120, 16), 10, MUTED, Enum.Font.SourceSans)
+    local statusLabel = label(row, "Status", "미발견", UDim2.fromOffset(120, 4), UDim2.fromOffset(64, 18), 10, MUTED, Enum.Font.SourceSansBold, Enum.TextXAlignment.Right)
+    collectionRows[ore.Id] = { Name = nameLabel, Reward = rewardLabel, Status = statusLabel }
 end
 
 local collectionKey = nil
@@ -990,13 +1046,13 @@ local function updateCollection(state)
     collectionKey = key
     local count = 0
     for _, ore in ipairs(Config.ORES) do
-        local statusLabel = collectionRows[ore.Id]
+        local statusLabel = collectionRows[ore.Id].Status
         if discovered[ore.Id] then
             count += 1
-            setShownText(statusLabel, "발견")
+            setShownText(statusLabel, pick("발견", "Found"))
             setShown(statusLabel, "TextColor3", GREEN)
         else
-            setShownText(statusLabel, "미발견")
+            setShownText(statusLabel, pick("미발견", "Not found"))
             setShown(statusLabel, "TextColor3", MUTED)
         end
     end
@@ -1007,21 +1063,31 @@ updateCollection({})
 
 -- 설정 패널: 소리와 화면 효과를 기기에서 바꾼다 ---------------
 
-settingsPanel = makePopupPanel("SettingsPanel", 320, 52 + 2 * 46 + 10)
+settingsPanel = makePopupPanel("SettingsPanel", 320, 52 + 3 * 46 + 10)
 
-label(settingsPanel, "Title", "설정", UDim2.fromOffset(14, 8), UDim2.fromOffset(120, 20), 15, ACCENT, Enum.Font.SourceSansBold)
+local settingsTitleLabel = label(settingsPanel, "Title", "설정", UDim2.fromOffset(14, 8), UDim2.fromOffset(120, 20), 15, ACCENT, Enum.Font.SourceSansBold)
 makeCloseButton(settingsPanel, 262)
 
 local soundToggle = makeSmallButton(settingsPanel, "SoundToggle", "소리: 켜짐", 14, 52, 292, 40)
 soundToggle.TextSize = 14
 local effectsToggle = makeSmallButton(settingsPanel, "EffectsToggle", "효과: 보통", 14, 98, 292, 40)
 effectsToggle.TextSize = 14
+languageToggle = makeSmallButton(settingsPanel, "LanguageToggle", "언어: 한국어 → English", 14, 144, 292, 40)
+languageToggle.TextSize = 14
 
 local function applySettings()
-    setShownText(soundToggle, soundMuted and "소리: 꺼짐" or "소리: 켜짐")
-    setShownText(effectsToggle, effectsReduced and "효과: 줄이기" or "효과: 보통")
+    if language == "en" then
+        setShownText(soundToggle, soundMuted and "Sound: Off" or "Sound: On")
+        setShownText(effectsToggle, effectsReduced and "Effects: Reduced" or "Effects: Normal")
+        setShownText(languageToggle, "Language: English → 한국어")
+    else
+        setShownText(soundToggle, soundMuted and "소리: 꺼짐" or "소리: 켜짐")
+        setShownText(effectsToggle, effectsReduced and "효과: 줄이기" or "효과: 보통")
+        setShownText(languageToggle, "언어: 한국어 → English")
+    end
     player:SetAttribute("SoundMuted", soundMuted)
     player:SetAttribute("EffectsReduced", effectsReduced)
+    player:SetAttribute("Language", language)
     -- 조명도 함께 끄면 저사양 기기에서 화면 계산이 가벼워진다.
     for _, inst in ipairs(workspace:GetDescendants()) do
         if inst:IsA("PointLight") then
@@ -1034,6 +1100,7 @@ local function sendSettings()
     remotes:WaitForChild("StateRequest"):FireServer("Settings", {
         SoundMuted = soundMuted,
         EffectsReduced = effectsReduced,
+        Language = language,
     })
 end
 
@@ -1042,7 +1109,11 @@ soundToggle.Activated:Connect(function()
     playClick()
     applySettings()
     sendSettings()
-    showToast(soundMuted and "소리를 껐습니다." or "소리를 켰습니다.")
+    if language == "en" then
+        showToast(soundMuted and "Sound off." or "Sound on.")
+    else
+        showToast(soundMuted and "소리를 껐습니다." or "소리를 켰습니다.")
+    end
 end)
 
 effectsToggle.Activated:Connect(function()
@@ -1050,7 +1121,25 @@ effectsToggle.Activated:Connect(function()
     playClick()
     applySettings()
     sendSettings()
-    showToast(effectsReduced and "화면 효과를 줄였습니다." or "화면 효과를 보통으로 되돌렸습니다.")
+    if language == "en" then
+        showToast(effectsReduced and "Effects reduced." or "Effects set to normal.")
+    else
+        showToast(effectsReduced and "화면 효과를 줄였습니다." or "화면 효과를 보통으로 되돌렸습니다.")
+    end
+end)
+
+-- 언어 버튼: 누르는 즉시 화면을 바꾸고 서버 저장 데이터에도 언어를 보낸다.
+languageToggle.Activated:Connect(function()
+    language = language == "en" and "ko" or "en"
+    playClick()
+    applySettings()
+    applyLanguageUI()
+    sendSettings()
+    if language == "en" then
+        showToast("Language set to English.")
+    else
+        showToast("언어를 한국어로 바꿨습니다.")
+    end
 end)
 
 -- 서버 저장 데이터의 설정을 화면에 적용한다. 값이 그대로면 화면을 다시 계산하지 않는다.
@@ -1058,11 +1147,93 @@ local function applySettingsFromState(settings)
     if type(settings) ~= "table" then return end
     local muted = settings.SoundMuted == true
     local reduced = settings.EffectsReduced == true
-    if settingsInitialized and muted == soundMuted and reduced == effectsReduced then return end
+    local lang = Config.normalizeLanguage(settings.Language)
+    if settingsInitialized and muted == soundMuted and reduced == effectsReduced and lang == language then return end
+    local languageChanged = lang ~= language
     settingsInitialized = true
     soundMuted = muted
     effectsReduced = reduced
+    language = lang
     applySettings()
+    if languageChanged then applyLanguageUI() end
+end
+
+-- 월드 간판과 프롬프트 문구도 화면 언어에 맞춘다. 원래 한국어 문구를 기억해 두고 되돌린다.
+local WORLD_EN = {
+    ["광물을 캐고, 팔고, 환생하세요!"] = "Mine, sell, and rebirth!",
+    ["판매소"] = "Sales Pad",
+    ["광물을 코인으로"] = "Turn ores into coins",
+    ["곡괭이 강화"] = "Pickaxe Upgrade",
+    ["공격력 강화"] = "Increase power",
+    ["가방 강화"] = "Bag Upgrade",
+    ["최대 칸 수 확장"] = "Expand bag capacity",
+    ["환생"] = "Rebirth",
+    ["가치 +25%, 처음부터"] = "Value +25%, start over",
+    ["심층 광산"] = "Deep Mine",
+    ["용암 광산"] = "Lava Mine",
+    ["빙하 광산"] = "Frost Mine",
+    ["광물 판매"] = "Sell ores",
+    ["강화하기"] = "Upgrade",
+    ["환생하기 (길게 누르기)"] = "Rebirth (hold)",
+    ["들어가기"] = "Enter",
+    ["열기"] = "Open",
+    ["숨은 보물상자"] = "Hidden Treasure",
+    ["나가기"] = "Exit",
+    ["로비"] = "Lobby",
+}
+local WORLD_EN_PATTERNS = {
+    { "^환생 (%d+)회 후 개방$", "Unlocks after %1 rebirths" },
+}
+local worldTextOriginals = setmetatable({}, {__mode = "k"})
+
+local function translateWorldText(text)
+    if language ~= "en" or type(text) ~= "string" then return text end
+    local direct = WORLD_EN[text]
+    if direct then return direct end
+    for _, pair in ipairs(WORLD_EN_PATTERNS) do
+        local out, count = text:gsub(pair[1], pair[2])
+        if count > 0 then return out end
+    end
+    return text
+end
+
+local function localizeWorldInstance(inst)
+    if inst:IsA("TextLabel") then
+        local original = worldTextOriginals[inst]
+        if not original then
+            original = inst.Text
+            worldTextOriginals[inst] = original
+        end
+        local mapped = translateWorldText(original)
+        if inst.Text ~= mapped then inst.Text = mapped end
+    elseif inst:IsA("ProximityPrompt") then
+        local original = worldTextOriginals[inst]
+        if not original then
+            original = {ActionText = inst.ActionText, ObjectText = inst.ObjectText}
+            worldTextOriginals[inst] = original
+        end
+        local action = translateWorldText(original.ActionText or "")
+        local object = translateWorldText(original.ObjectText or "")
+        if inst.ActionText ~= action then inst.ActionText = action end
+        if inst.ObjectText ~= object then inst.ObjectText = object end
+    end
+end
+
+local function applyWorldLanguage()
+    for _, inst in ipairs(workspace:GetDescendants()) do
+        localizeWorldInstance(inst)
+    end
+end
+
+if workspace.DescendantAdded then
+    workspace.DescendantAdded:Connect(function(inst)
+        localizeWorldInstance(inst)
+        if inst.GetDescendants then
+            for _, child in ipairs(inst:GetDescendants()) do
+                localizeWorldInstance(child)
+            end
+        end
+    end)
 end
 
 applySettings()
@@ -1138,17 +1309,32 @@ local function updateQuest(quest)
     if key ~= questShownKey then
         questShownKey = key
         if quest then
-            setShownText(questStepLabel, quest.Label or ("목표 %d / %d"):format(quest.Step, quest.Total))
+            if language == "en" then
+                setShownText(questStepLabel, quest.Label or ("Quest %d / %d"):format(quest.Step, quest.Total))
+            else
+                setShownText(questStepLabel, quest.Label or ("목표 %d / %d"):format(quest.Step, quest.Total))
+            end
             setShownText(questTextLabel, quest.Text)
-            setShownText(questRewardLabel, ("보상 %d 코인"):format(quest.Reward))
+            if language == "en" then
+                setShownText(questRewardLabel, ("+%d coins"):format(quest.Reward))
+            else
+                setShownText(questRewardLabel, ("보상 %d 코인"):format(quest.Reward))
+            end
             setShownText(questHintLabel, quest.Hint)
             setShown(barFill, "BackgroundColor3", ACCENT)
             setShownBar(barFill, math.clamp(quest.Progress / quest.Count, 0, 1))
         else
-            setShownText(questStepLabel, "안내 목표")
-            setShownText(questTextLabel, "모든 목표 완료!")
-            setShownText(questRewardLabel, "")
-            setShownText(questHintLabel, "이제 자유롭게 플레이하세요.")
+            if language == "en" then
+                setShownText(questStepLabel, "Guide")
+                setShownText(questTextLabel, "All goals complete!")
+                setShownText(questRewardLabel, "")
+                setShownText(questHintLabel, "Play freely now.")
+            else
+                setShownText(questStepLabel, "안내 목표")
+                setShownText(questTextLabel, "모든 목표 완료!")
+                setShownText(questRewardLabel, "")
+                setShownText(questHintLabel, "이제 자유롭게 플레이하세요.")
+            end
             setShown(barFill, "BackgroundColor3", GREEN)
             setShownBar(barFill, 1)
         end
@@ -1158,12 +1344,22 @@ local function updateQuest(quest)
 end
 
 local function updateStatus(state)
-    setShownText(coinsLabel, "코인 " .. formatNumber(state.Coins or 0))
-    setShownText(bagLabel, ("가방 %d / %d"):format(math.floor(state.Used or 0), math.floor(state.Capacity or 0)))
-    setShownText(powerLabel, ("곡괭이 공격력 %d"):format(math.floor(state.Power or 1)))
+    if language == "en" then
+        setShownText(coinsLabel, "Coins " .. formatNumber(state.Coins or 0))
+        setShownText(bagLabel, ("Bag %d / %d"):format(math.floor(state.Used or 0), math.floor(state.Capacity or 0)))
+        setShownText(powerLabel, ("Pickaxe power %d"):format(math.floor(state.Power or 1)))
+    else
+        setShownText(coinsLabel, "코인 " .. formatNumber(state.Coins or 0))
+        setShownText(bagLabel, ("가방 %d / %d"):format(math.floor(state.Used or 0), math.floor(state.Capacity or 0)))
+        setShownText(powerLabel, ("곡괭이 공격력 %d"):format(math.floor(state.Power or 1)))
+    end
     local mult = state.Multiplier or (1 + (state.Rebirths or 0) * Config.REBIRTH_VALUE_BONUS)
     local bonus = math.floor((mult - 1) * 100 + 0.5)
-    setShownText(rebirthLabel, ("환생 %d회 · 광물 가치 +%d%%"):format(math.floor(state.Rebirths or 0), bonus))
+    if language == "en" then
+        setShownText(rebirthLabel, ("Rebirth %d · Ore value +%d%%"):format(math.floor(state.Rebirths or 0), bonus))
+    else
+        setShownText(rebirthLabel, ("환생 %d회 · 광물 가치 +%d%%"):format(math.floor(state.Rebirths or 0), bonus))
+    end
     updateShop(state)
     updateAchievements(state)
     updateMineGoals(state)
@@ -1171,6 +1367,87 @@ local function updateStatus(state)
     updateCollection(state)
     updateActionButtons(state)
     applySettingsFromState(state.Settings)
+end
+
+-- 언어가 바뀌면 고정 라벨과 패널 행 이름을 새 언어로 바꾸고, 캐시를 비워 다시 그린다.
+local tutorialSkip
+local tutorialShownKey = nil
+local updateTutorial
+
+applyLanguageUI = function()
+    player:SetAttribute("Language", language)
+    setShownText(bagTitleLabel, pick("가방", "Bag"))
+    setShownText(collectionBtn, pick("도감", "Book"))
+    setShownText(settingsBtn, pick("설정", "Setup"))
+    setShownText(bagEmpty, pick("비어 있음", "Empty"))
+    setShownText(bagTotalLabel, pick("판매 합계", "Total value"))
+    setShownText(tutorialSkip, pick("건너뛰기", "Skip"))
+    setShownText(shopTitleLabel, pick("환생 상점", "Rebirth Shop"))
+    setShownText(shopHintLabel, pick("환생 시 획득", "Earned by rebirthing"))
+    setShownText(achievementsTitleLabel, pick("업적", "Achievements"))
+    setShownText(mineGoalsTitleLabel, pick("광산 목표", "Mine Goals"))
+    setShownText(dailyGoalsTitleLabel, pick("일일 목표", "Daily Goals"))
+    setShownText(collectionTitleLabel, pick("광물 도감", "Ore Collection"))
+    setShownText(settingsTitleLabel, pick("설정", "Settings"))
+    for _, b in ipairs(closeButtons) do
+        setShownText(b, pick("닫기", "Close"))
+    end
+    setShownText(dailyBtn, pick("일일 보상", "Daily"))
+    setShownText(shopBtn, pick("상점", "Shop"))
+    setShownText(achievementsBtn, pick("업적", "Awards"))
+    setShownText(mineGoalsBtn, pick("광산 목표", "Mine Goals"))
+    setShownText(dailyGoalsBtn, pick("일일 목표", "Daily Goals"))
+    for _, item in ipairs(Config.REBIRTH_SHOP) do
+        setShownText(shopRows[item.Id].Name, Config.textFor(item, "Name", language))
+    end
+    for _, achievement in ipairs(Config.ACHIEVEMENTS) do
+        local row = achievementRows[achievement.Id]
+        setShownText(row.Name, Config.textFor(achievement, "Name", language))
+        setShownText(row.Reward, pick(("+%d 코인"):format(achievement.Reward), ("+%d coins"):format(achievement.Reward)))
+        setShownText(row.Text, Config.textFor(achievement, "Text", language))
+    end
+    for _, info in ipairs(Config.MINE_GOAL_AREAS) do
+        local row = mineGoalRows[info.Id]
+        local goal = row.Goal
+        setShownText(row.Name, Config.textFor(info, "Title", language))
+        if goal then
+            setShownText(row.Reward, pick(("+%d 코인"):format(goal.Reward), ("+%d coins"):format(goal.Reward)))
+            setShownText(row.GoalText, Config.textFor(goal, "Text", language))
+        end
+    end
+    for _, goal in ipairs(Config.DAILY_GOALS) do
+        local row = dailyGoalRows[goal.Id]
+        setShownText(row.Text, Config.textFor(goal, "Text", language))
+        setShownText(row.Reward, pick(("+%d 코인"):format(goal.Reward), ("+%d coins"):format(goal.Reward)))
+    end
+    for _, ore in ipairs(Config.ORES) do
+        local row = collectionRows[ore.Id]
+        setShownText(row.Name, Config.textFor(ore, "Name", language))
+        setShownText(row.Reward, pick(("첫 발견 +%d 코인"):format(ore.DiscoverReward or 0), ("First find +%d coins"):format(ore.DiscoverReward or 0)))
+    end
+    questShownKey = nil
+    achievementKey = nil
+    mineGoalsKey = nil
+    dailyGoalsKey = nil
+    collectionKey = nil
+    tutorialShownKey = nil
+    for id, entry in pairs(bagRowCache) do
+        entry.Row:Destroy()
+        bagRowCache[id] = nil
+    end
+    bagShownCount = nil
+    applyWorldLanguage()
+    applySettings()
+    -- 토글 직후에는 아직 이전 언어가 담긴 상태가 남아 있다. 다시 그리는 동안 언어가 되돌아가지 않게 맞춘다.
+    if currentState and type(currentState.Settings) == "table" then
+        currentState.Settings.Language = language
+    end
+    if currentState then
+        updateStatus(currentState)
+        updateBagPanel(currentState)
+        updateQuest(currentState.Quest)
+        updateTutorial(currentState)
+    end
 end
 
 -- 화면 위쪽 알림 메시지 ----------------------------------------
@@ -1263,8 +1540,8 @@ stroke(tutorialFrame)
 local tutorialText = label(tutorialFrame, "Text", "", UDim2.fromOffset(12, 6), UDim2.fromOffset(300, 34), 14, TEXT_COLOR, Enum.Font.SourceSansBold)
 tutorialText.TextWrapped = true
 
-local tutorialShownKey = nil
-local tutorialSkip = makeSmallButton(tutorialFrame, "Skip", "건너뛰기", 318, 11, 90, 24)
+tutorialShownKey = nil
+tutorialSkip = makeSmallButton(tutorialFrame, "Skip", "건너뛰기", 318, 11, 90, 24)
 tutorialSkip.Activated:Connect(function()
     playClick()
     remotes:WaitForChild("StateRequest"):FireServer("TutorialSkip", {})
@@ -1273,7 +1550,7 @@ tutorialSkip.Activated:Connect(function()
     tutorialFrame.Visible = false
 end)
 
-local function updateTutorial(state)
+function updateTutorial(state)
     local step = state and state.TutorialStep
     if type(step) ~= "number" or step < 0 then
         if tutorialShownKey ~= "hidden" then
@@ -1285,13 +1562,21 @@ local function updateTutorial(state)
     local tutorialStep = Config.TUTORIAL_STEPS and Config.TUTORIAL_STEPS[step + 1]
     local text = ""
     if tutorialStep then
-        text = ("튜토리얼: %s"):format(tutorialStep.Text)
+        if language == "en" then
+            text = ("Tutorial: %s"):format(Config.textFor(tutorialStep, "Text", language))
+        else
+            text = ("튜토리얼: %s"):format(tutorialStep.Text)
+        end
     else
         local quest = state.Quest
         if quest then
-            text = ("튜토리얼: %s"):format(quest.Text)
+            if language == "en" then
+                text = ("Tutorial: %s"):format(quest.Text)
+            else
+                text = ("튜토리얼: %s"):format(quest.Text)
+            end
         else
-            text = "튜토리얼: 자유롭게 플레이하세요"
+            text = pick("튜토리얼: 자유롭게 플레이하세요", "Tutorial: Play freely")
         end
     end
     local key = "shown\0" .. text
@@ -1303,12 +1588,22 @@ end
 
 -- 서버 연결 -------------------------------------------------
 
+local welcomeShown = false
+local function welcomeText()
+    return pick("DEEP MINE에 오신 것을 환영합니다! 빛 기둥을 따라가 광물을 채굴해 보세요.", "Welcome to DEEP MINE! Follow the light beam and mine some ores.")
+end
+
 remotes:WaitForChild("StateUpdate").OnClientEvent:Connect(function(state)
     if type(state) ~= "table" then return end
     updateStatus(state)
     updateBagPanel(state)
     updateQuest(state.Quest)
     updateTutorial(state)
+    -- 첫 상태에서 저장된 언어를 확인한 뒤 환영 알림을 띄운다.
+    if not welcomeShown then
+        welcomeShown = true
+        showToast(welcomeText())
+    end
 end)
 
 remotes:WaitForChild("Notify").OnClientEvent:Connect(function(msg)
@@ -1319,5 +1614,3 @@ end)
 
 -- 화면이 준비되면 서버에 현재 상태를 다시 보내 달라고 요청한다.
 remotes:WaitForChild("StateRequest"):FireServer()
-
-showToast("DEEP MINE에 오신 것을 환영합니다! 빛 기둥을 따라가 광물을 채굴해 보세요.")

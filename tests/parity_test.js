@@ -391,6 +391,7 @@ const CONFIG_FUNCTIONS = [
   "defaultRebirthShop", "defaultStats", "oreById", "stackValue", "maxPickaxePower",
   "rebirthCost", "shopItemById", "shopCost", "shopEffectText", "mineCooldown",
   "luckChance", "autoMineInterval", "offlineReward", "dailyReward", "achievementProgress", "dayNumber",
+  "normalizeLanguage", "textFor",
 ];
 
 let scalarCount = 0;
@@ -415,7 +416,7 @@ for (const fn of CONFIG_FUNCTIONS) {
 }
 
 eq(norm(Config.ORES), luaConfig.ORES.map((o) => ({
-  Id: o.Id, Name: o.Name, Value: o.Value, Health: o.Health, Chance: o.Chance, Depth: o.Depth,
+  Id: o.Id, Name: o.Name, NameEn: o.NameEn, Value: o.Value, Health: o.Health, Chance: o.Chance, Depth: o.Depth,
   DiscoverReward: o.DiscoverReward, Color: rgbHex(o.Color), Material: luaEnum(o.Material),
 })), "ORES match GameConfig.lua");
 for (const key of TABLE_KEYS) {
@@ -454,6 +455,42 @@ for (const item of Config.REBIRTH_SHOP) {
     eq(Config.shopEffectText(item.Id, level), expected, "shopEffectText " + item.Id + " level " + level + " matches GameConfig.lua");
   }
 }
+// English shop effects: English format strings from GameConfig.lua.
+const shopTextEn = {
+  Speed: luaLiteral(gameConfigLua, "Walk speed +"),
+  Value: luaLiteral(gameConfigLua, "Ore value +"),
+  Luck: luaLiteral(gameConfigLua, "Extra ore chance "),
+  AutoSell: luaLiteral(gameConfigLua, "Auto sells when the bag is full"),
+  AutoMine: luaLiteral(gameConfigLua, "Auto-mines nearby ores every "),
+  Reach: luaLiteral(gameConfigLua, "Mining reach +"),
+  RebirthGain: luaLiteral(gameConfigLua, "Rebirth coins +"),
+  MiningSpeed: luaLiteral(gameConfigLua, "Mining interval "),
+  OfflineGain: luaLiteral(gameConfigLua, "Offline reward +"),
+};
+for (const item of Config.REBIRTH_SHOP) {
+  for (let level = 0; level <= item.MaxLevel; level++) {
+    let expected;
+    if (item.Id === "Speed") expected = fmt(shopTextEn.Speed, [Config.SHOP_SPEED_PER_LEVEL * level]);
+    else if (item.Id === "Value") expected = fmt(shopTextEn.Value, [Math.floor(Config.SHOP_VALUE_PER_LEVEL * 100 * level + 0.5)]);
+    else if (item.Id === "Luck") expected = fmt(shopTextEn.Luck, [Math.floor(Config.SHOP_LUCK_PER_LEVEL * 100 * level + 0.5)]);
+    else if (item.Id === "AutoSell") expected = shopTextEn.AutoSell;
+    else if (item.Id === "AutoMine") expected = fmt(shopTextEn.AutoMine, [Config.autoMineInterval(level)]);
+    else if (item.Id === "Reach") expected = fmt(shopTextEn.Reach, [Config.SHOP_REACH_PER_LEVEL * level]);
+    else if (item.Id === "RebirthGain") expected = fmt(shopTextEn.RebirthGain, [Config.SHOP_REBIRTH_BONUS_PER_LEVEL * level]);
+    else if (item.Id === "MiningSpeed") expected = fmt(shopTextEn.MiningSpeed, [Config.mineCooldown(level)]);
+    else if (item.Id === "OfflineGain") expected = fmt(shopTextEn.OfflineGain, [Math.floor(Config.SHOP_OFFLINE_PER_LEVEL * 100 * level + 0.5)]);
+    else check(false, "unhandled shop item " + item.Id);
+    eq(Config.shopEffectText(item.Id, level, "en"), expected, "shopEffectText en " + item.Id + " level " + level + " matches GameConfig.lua");
+  }
+}
+eq(Config.normalizeLanguage("en"), "en", "normalizeLanguage accepts en");
+eq(Config.normalizeLanguage("ko"), "ko", "normalizeLanguage accepts ko");
+eq(Config.normalizeLanguage("fr"), Config.DEFAULT_LANGUAGE, "normalizeLanguage falls back to default");
+eq(Config.normalizeLanguage(undefined), "ko", "normalizeLanguage defaults to ko");
+eq(Config.textFor(Config.ORES[0], "Name", "en"), luaConfig.ORES[0].NameEn, "textFor reads NameEn");
+eq(Config.textFor(Config.ORES[0], "Name", "ko"), luaConfig.ORES[0].Name, "textFor reads Name");
+eq(Config.textFor(Config.QUESTS[0], "Text", "en"), luaConfig.QUESTS[0].TextEn, "textFor reads TextEn from GameConfig");
+eq(Config.textFor(Config.QUESTS[0], "Hint", "en"), luaConfig.QUESTS[0].HintEn, "textFor reads HintEn from GameConfig");
 
 // --- DataService.lua sanitize clamps vs web/core.js sanitize ----------
 const powerBounds = luaRule(dataServiceLua, /d\.PickaxePower = math\.clamp\(math\.floor\(tonumber\(raw\.PickaxePower\) or 1\), (-?\d+), (-?\d+)\)/, "PickaxePower clamp").slice(1);
@@ -468,6 +505,8 @@ luaRule(dataServiceLua, /d\.Coins = math\.max\(0, math\.floor\(tonumber\(raw\.Co
 luaRule(dataServiceLua, /d\.Rebirths = math\.max\(0, math\.floor\(tonumber\(raw\.Rebirths\) or 0\)\)/, "Rebirths clamp");
 luaRule(dataServiceLua, /d\.SoundMuted = raw\.SoundMuted == true/, "SoundMuted boolean rule");
 luaRule(dataServiceLua, /d\.EffectsReduced = raw\.EffectsReduced == true/, "EffectsReduced boolean rule");
+luaRule(dataServiceLua, /d\.Language = Config\.normalizeLanguage\(raw\.Language\)/, "Language normalize rule");
+check(dataServiceLua.includes("Language = Config.normalizeLanguage(d.Language)"), "defaults include normalized Language");
 luaRule(dataServiceLua, /local maxStep = #Config\.QUESTS \+ 1/, "QuestStep max");
 luaRule(dataServiceLua, /d\.QuestStep = math\.clamp\([^\n]*, 1, maxStep\)/, "QuestStep clamp");
 luaRule(dataServiceLua, /d\.QuestProgress = math\.clamp\(math\.floor\(tonumber\(raw\.QuestProgress\) or 0\), 0, quest\.Count - 1\)/, "QuestProgress clamp");
@@ -557,8 +596,10 @@ for (const area of areaDefs) {
   const mine = Config.MINES[area.Id];
   check(!!mine, "web has mine " + area.Id);
   eq(mine.Title, area.Title, area.Id + " title matches Main.lua");
+  eq(mine.TitleEn, area.TitleEn, area.Id + " English title matches Main.lua");
   eq(mine.Required, area.Required, area.Id + " required rebirths match Main.lua");
   eq(mine.EnterMessage, area.EnterMessage, area.Id + " enter message matches Main.lua");
+  eq(mine.EnterMessageEn, area.EnterMessageEn, area.Id + " English enter message matches Main.lua");
   eq(mine.Rows, area.OreRows, area.Id + " rows match Main.lua");
   eq(mine.Cols, areaCols, area.Id + " columns match Main.lua");
   eq(mine.MinDepth, area.MinDepth, area.Id + " min depth matches Main.lua");
@@ -570,6 +611,7 @@ for (const area of areaDefs) {
   const goalArea = Config.MINE_GOAL_AREAS.find((g) => g.Id === area.Id);
   check(!!goalArea, "mine goal area " + area.Id);
   eq(goalArea.Title, area.Title, area.Id + " goal area title matches AREA_DEFS");
+  eq(goalArea.TitleEn, area.TitleEn, area.Id + " goal area English title matches AREA_DEFS");
   eq(goalArea.Required, area.Required, area.Id + " goal area required matches AREA_DEFS");
 }
 const normalMineRule = luaRule(mainLua, /for row = 0, (\d+) do\s*\n\s*local tier = math\.floor\(row \/ (\d+)\)/, "normal mine row loop");
@@ -694,7 +736,7 @@ luaRule(mainLua, /if d\.RebirthShop\.AutoSell < 1 or countOres\(d\) < d\.BagCapa
   check(game.mineBlockAt("Mine", 0), "mining succeeds after AutoSell clears the full bag");
   eq(data.Stats.Sold, Config.BAG_UPGRADES[0].Capacity, "AutoSell sold the full bag");
   eq(data.Ores.Stone, 1, "mined ore stays in the bag after AutoSell");
-  const prefixRule = luaRule(mainLua, /local prefix = auto and "([^"]+)" or "([^"]+)"/, "sell prefix rule");
+  const prefixRule = luaRule(mainLua, /local prefix = auto and tr\(d, "([^"]+)", "[^"]+"\)\s*\n\s*or tr\(d, "([^"]+)", "[^"]+"\)/, "sell prefix rule");
   const sellFmt = luaLiteral(mainLua, " → %d 코인");
   const firstLine = lastMsg(messages).split("\n")[0];
   eq(firstLine, fmt(sellFmt, [prefixRule[1], fmt(oreSummaryFmt, [stone.Name, Config.BAG_UPGRADES[0].Capacity]), total]), "auto sell message matches Main.lua");
@@ -736,7 +778,7 @@ const bagDoneFmt = luaLiteral(mainLua, "가방 강화 완료! 최대 ");
 const poorFmt = luaLiteral(mainLua, "코인이 부족합니다. 필요 ");
 luaRule(mainLua, /for _, u in ipairs\(Config\.PICKAXE_UPGRADES\) do\s*\n\s*if u\.Power > d\.PickaxePower then/, "pickaxe upgrade loop");
 luaRule(mainLua, /for _, u in ipairs\(Config\.BAG_UPGRADES\) do\s*\n\s*if u\.Capacity > d\.BagCapacity then/, "bag upgrade loop");
-luaRule(mainLua, /if d\.Coins < nextUpgrade\.Cost then\s*\n\s*notify\(player, \("코인이 부족합니다\. 필요 %d \/ 보유 %d"\):format\(nextUpgrade\.Cost, d\.Coins\)\)/, "upgrade cost guard");
+luaRule(mainLua, /if d\.Coins < nextUpgrade\.Cost then\s*\n\s*notify\(player, tr\(d, "코인이 부족합니다\. 필요 %d \/ 보유 %d", "Not enough coins\. Need %d \/ have %d", nextUpgrade\.Cost, d\.Coins\)\)/, "upgrade cost guard");
 {
   const { game, data, messages } = newGame();
   const firstUp = Config.PICKAXE_UPGRADES[0];
@@ -762,8 +804,8 @@ luaRule(mainLua, /if d\.Coins < nextUpgrade\.Cost then\s*\n\s*notify\(player, \(
   eq(lastMsg(messages), bagMaxMsg, "bag max message matches Main.lua");
 }
 
-luaRule(mainLua, /local maxPower = Config\.maxPickaxePower\(\)\s*\n\s*if d\.PickaxePower < maxPower then\s*\n\s*notify\(player, \("환생하려면 곡괭이를 최고 단계\(공격력 %d\)까지 강화해야 합니다\."\):format\(maxPower\)\)/, "rebirth max pickaxe guard");
-luaRule(mainLua, /local cost = Config\.rebirthCost\(d\.Rebirths\)\s*\n\s*if d\.Coins < cost then\s*\n\s*notify\(player, \("코인이 부족합니다\. 필요 %d \/ 보유 %d"\):format\(cost, d\.Coins\)\)/, "rebirth cost guard");
+luaRule(mainLua, /local maxPower = Config\.maxPickaxePower\(\)\s*\n\s*if d\.PickaxePower < maxPower then\s*\n\s*notify\(player, tr\(d, "환생하려면 곡괭이를 최고 단계\(공격력 %d\)까지 강화해야 합니다\.", "To rebirth, upgrade your pickaxe to max \(power %d\)\.", maxPower\)\)/, "rebirth max pickaxe guard");
+luaRule(mainLua, /local cost = Config\.rebirthCost\(d\.Rebirths\)\s*\n\s*if d\.Coins < cost then\s*\n\s*notify\(player, tr\(d, "코인이 부족합니다\. 필요 %d \/ 보유 %d", "Not enough coins\. Need %d \/ have %d", cost, d\.Coins\)\)/, "rebirth cost guard");
 const rebirthRewardLine = luaRule(mainLua, /local coinReward = ([^\n]+)/, "rebirth coin reward formula")[1].trim();
 eq(rebirthRewardLine, "d.Rebirths + Config.SHOP_REBIRTH_BONUS_PER_LEVEL * d.RebirthShop.RebirthGain", "Main.lua rebirth reward formula text");
 const rebirthFmt = luaLiteral(mainLua, "환생 완료!");
@@ -796,9 +838,9 @@ const maxPickFmt = luaLiteral(mainLua, "환생하려면 곡괭이를 최고 단�
   eq(lastMsg(messages).split("\n")[0], fmt(rebirthFmt, [data.Rebirths, bonus, reward]), "rebirth message matches Main.lua");
 }
 
-luaRule(mainLua, /if level >= item\.MaxLevel then\s*\n\s*notify\(player, \("%s 강화가 이미 최고 단계입니다\."\):format\(item\.Name\)\)/, "shop max level guard");
-luaRule(mainLua, /if d\.RebirthCoins < cost then\s*\n\s*notify\(player, \("환생 코인이 부족합니다\. 필요 %d \/ 보유 %d"\):format\(cost, d\.RebirthCoins\)\)/, "shop cost guard");
-luaRule(mainLua, /notifyAction\(player, \("환생 상점 강화 완료! %s"\):format\(Config\.shopEffectText\(item\.Id, level \+ 1\)\)\)/, "shop effect message");
+luaRule(mainLua, /if level >= item\.MaxLevel then\s*\n\s*notify\(player, tr\(d, "%s 강화가 이미 최고 단계입니다\.", "%s is already at max level\.", textOf\(item, "Name", d\)\)\)/, "shop max level guard");
+luaRule(mainLua, /if d\.RebirthCoins < cost then\s*\n\s*notify\(player, tr\(d, "환생 코인이 부족합니다\. 필요 %d \/ 보유 %d", "Not enough rebirth coins\. Need %d \/ have %d", cost, d\.RebirthCoins\)\)/, "shop cost guard");
+luaRule(mainLua, /notifyAction\(player, tr\(d, "환생 상점 강화 완료! %s", "Rebirth shop upgrade! %s", Config\.shopEffectText\(item\.Id, level \+ 1, playerLanguage\(d\)\)\)\)/, "shop effect message");
 const shopPoorFmt = luaLiteral(mainLua, "환생 코인이 부족합니다.");
 const shopMaxFmt = luaLiteral(mainLua, "강화가 이미 최고 단계입니다.");
 const shopDoneFmt = luaLiteral(mainLua, "환생 상점 강화 완료!");
@@ -816,7 +858,7 @@ const shopDoneFmt = luaLiteral(mainLua, "환생 상점 강화 완료!");
   eq(lastMsg(messages), fmt(shopMaxFmt, [item.Name]), "shop max message matches Main.lua");
 }
 
-luaRule(mainLua, /if d\.LastDaily >= today then\s*\n\s*notify\(player, "오늘의 일일 보상은 이미 받았습니다\. 내일 다시 받아 주세요\."\)/, "daily once per day guard");
+luaRule(mainLua, /if d\.LastDaily >= today then\s*\n\s*notify\(player, tr\(d, "오늘의 일일 보상은 이미 받았습니다\. 내일 다시 받아 주세요\.", "You already claimed today's daily reward\. Come back tomorrow\."\)\)/, "daily once per day guard");
 luaRule(mainLua, /if d\.LastDaily == today - 1 then\s*\n\s*d\.DailyStreak = \(d\.DailyStreak or 0\) \+ 1/, "daily streak continues");
 const dailyFmt = luaLiteral(mainLua, "일일 보상!");
 const dailyAlready = luaLiteral(mainLua, "오늘의 일일 보상은 이미 받았습니다.");
@@ -866,8 +908,8 @@ luaRule(mainLua, /if lastSeen <= 0 then return nil end/, "offline reward skipped
   eq(messages[0], fmt(offlineFmt, [Core.formatDuration(600), expected.coins]), "offline message matches Main.lua");
 }
 
-luaRule(mainLua, /notify\(player, \("%s은 환생 %d회 후에 열립니다\."\):format\(area\.Title, area\.Required\)\)/, "locked mine message");
-luaRule(mainLua, /if reward and not d\.VisitedMines\[area\.Id\] then\s*\n\s*d\.VisitedMines\[area\.Id\] = true\s*\n\s*d\.Coins \+= reward\s*\n\s*message = message \.\. \("\\n첫 방문 보상! \+%d 코인"\):format\(reward\)/, "first visit reward rule");
+luaRule(mainLua, /notify\(player, tr\(d, "%s은 환생 %d회 후에 열립니다\.", "%s unlocks after %d rebirths\.", textOf\(area, "Title", d\), area\.Required\)\)/, "locked mine message");
+luaRule(mainLua, /if reward and not d\.VisitedMines\[area\.Id\] then\s*\n\s*d\.VisitedMines\[area\.Id\] = true\s*\n\s*d\.Coins \+= reward\s*\n\s*message = message \.\. tr\(d, "\\n첫 방문 보상! \+%d 코인", "\\nFirst visit reward! \+%d coins", reward\)/, "first visit reward rule");
 const lockedFmt = luaLiteral(mainLua, "은 환생 %d회 후에 열립니다.");
 const firstVisitFmt = luaLiteral(mainLua, "첫 방문 보상!");
 {
@@ -885,7 +927,7 @@ const firstVisitFmt = luaLiteral(mainLua, "첫 방문 보상!");
   eq(lastMsg(messages), luaLiteral(mainLua, "로비로 돌아왔습니다."), "exit mine message matches Main.lua");
 }
 
-luaRule(mainLua, /if not d or d\.Rebirths < area\.Required then return end\s*\n\s*if type\(d\.FoundTreasures\) ~= "table" then d\.FoundTreasures = \{\} end\s*\n\s*if d\.FoundTreasures\[treasure\.Id\] then\s*\n\s*notify\(player, "이미 열어 본 보물상자입니다\."\)/, "treasure rebirth and once guard");
+luaRule(mainLua, /if not d or d\.Rebirths < area\.Required then return end\s*\n\s*if type\(d\.FoundTreasures\) ~= "table" then d\.FoundTreasures = \{\} end\s*\n\s*if d\.FoundTreasures\[treasure\.Id\] then\s*\n\s*notify\(player, tr\(d, "이미 열어 본 보물상자입니다\.", "You already opened this treasure chest\."\)\)/, "treasure rebirth and once guard");
 const treasureFmt = luaLiteral(mainLua, "숨은 보물상자 발견!");
 const treasureAlready = luaLiteral(mainLua, "이미 열어 본 보물상자입니다.");
 {
@@ -913,7 +955,7 @@ const achievementFmt = luaLiteral(mainLua, "업적 달성!");
 const discoveryFmt = luaLiteral(mainLua, "도감 등록!");
 const questLabelFmt = luaLiteral(mainLua, "목표 %d / %d");
 const repeatLabelFmt = luaLiteral(mainLua, "반복 목표 %d / %d");
-luaRule(mainLua, /msg = msg \.\. " 모든 목표 완료!"/, "all quests done suffix");
+luaRule(mainLua, /doneMsg = doneMsg \.\. tr\(d, " 모든 목표 완료!", " All quests complete!"\)/, "all quests done suffix");
 luaRule(mainLua, /for _, msg in ipairs\(checkAchievements\(d\)\) do\s*\n\s*lines\[#lines \+ 1\] = msg/, "achievement checks run after actions");
 {
   const { game, data, messages } = newGame();
@@ -992,13 +1034,114 @@ luaRule(mainLua, /for _, msg in ipairs\(checkAchievements\(d\)\) do\s*\n\s*lines
 }
 {
   const { game, data, messages } = newGame({ data: { Ores: { Stone: 2 }, Achievements: { FirstMine: true }, Discoveries: { Stone: true } } });
-  const prefixRule = luaRule(mainLua, /local prefix = auto and "([^"]+)" or "([^"]+)"/, "sell prefix rule");
+  const prefixRule = luaRule(mainLua, /local prefix = auto and tr\(d, "([^"]+)", "[^"]+"\)\s*\n\s*or tr\(d, "([^"]+)", "[^"]+"\)/, "sell prefix rule");
   const sellFmt = luaLiteral(mainLua, " → %d 코인");
   const total = game.sellTotal();
   game.sell(false);
   eq(lastMsg(messages).split("\n")[0], fmt(sellFmt, [prefixRule[2], fmt(oreSummaryFmt, [Config.oreById("Stone").Name, 2]), total]), "sell message matches Main.lua");
   eq(data.Stats.Sold, 2, "sell counts all sold ores");
   eq(data.Ores.Stone, undefined, "bag is empty after sell");
+}
+
+// --- English language parity (Main.lua / GameConfig.lua / DataService.lua) ---
+{
+  const hourMinFmtEn = luaExactLiteral(mainLua, "%dh %dm");
+  const hourFmtEn = luaExactLiteral(mainLua, "%dh");
+  const minFmtEn = luaExactLiteral(mainLua, "%dm");
+  eq(Core.formatDuration(0, "en"), fmt(minFmtEn, [1]), "formatDuration en 0s matches Main.lua");
+  eq(Core.formatDuration(600, "en"), fmt(minFmtEn, [10]), "formatDuration en 10m matches Main.lua");
+  eq(Core.formatDuration(3600, "en"), fmt(hourFmtEn, [1]), "formatDuration en 1h matches Main.lua");
+  eq(Core.formatDuration(3900, "en"), fmt(hourMinFmtEn, [1, 5]), "formatDuration en 1h 5m matches Main.lua");
+}
+{
+  const enData = { Language: "en" };
+  const { game, data, messages } = newGame({ data: enData });
+  eq(game.questInfo().Label, fmt(luaLiteral(mainLua, "Quest %d / %d"), [1, Config.QUESTS.length]), "English quest label matches Main.lua");
+  eq(game.questInfo().Text, Config.QUESTS[0].TextEn, "English quest text uses TextEn");
+  eq(game.questInfo().Hint, Config.QUESTS[0].HintEn, "English quest hint uses HintEn");
+  eq(game.getState().Settings.Language, "en", "state Settings exposes Language");
+  game.sell(false);
+  eq(lastMsg(messages), luaLiteral(mainLua, "No ores to sell."), "English empty sell message matches Main.lua");
+  data.Coins = 0;
+  game.upgradePickaxe();
+  eq(lastMsg(messages), fmt(luaLiteral(mainLua, "Not enough coins. Need %d / have %d"), [Config.PICKAXE_UPGRADES[0].Cost, 0]), "English poor message matches Main.lua");
+  data.Coins = Config.PICKAXE_UPGRADES[0].Cost;
+  game.upgradePickaxe();
+  eq(lastMsg(messages).split("\n")[0], fmt(luaLiteral(mainLua, "Pickaxe upgraded! Power %d"), [Config.PICKAXE_UPGRADES[0].Power]), "English pickaxe upgrade message matches Main.lua");
+  data.PickaxePower = Config.maxPickaxePower();
+  game.upgradePickaxe();
+  eq(lastMsg(messages), luaLiteral(mainLua, "Your pickaxe is already at max level."), "English pickaxe max message matches Main.lua");
+  data.BagCapacity = Config.BAG_UPGRADES[Config.BAG_UPGRADES.length - 1].Capacity;
+  game.upgradeBag();
+  eq(lastMsg(messages), luaLiteral(mainLua, "Your bag is already at max level."), "English bag max message matches Main.lua");
+}
+{
+  const today = Config.dayNumber(1800000000);
+  const { game, messages } = newGame({ data: { Language: "en", LastDaily: today } });
+  check(!game.claimDaily(), "English daily already blocked");
+  eq(lastMsg(messages), luaLiteral(mainLua, "You already claimed today's daily reward. Come back tomorrow."), "English daily already message matches Main.lua");
+}
+{
+  const { game, messages } = newGame({ data: { Language: "en" } });
+  check(!game.enterMine("Deep"), "English locked mine blocked");
+  eq(lastMsg(messages), fmt(luaLiteral(mainLua, "%s unlocks after %d rebirths."), [Config.MINES.Deep.TitleEn, Config.MINES.Deep.Required]), "English locked mine message matches Main.lua");
+  const deep = newGame({ data: { Language: "en", Rebirths: 1 } });
+  check(deep.game.enterMine("Deep"), "English unlocked mine enters");
+  const firstVisitEn = luaLiteral(mainLua, "First visit reward! +%d coins");
+  eq(lastMsg(deep.messages), Config.MINES.Deep.EnterMessageEn + fmt(firstVisitEn, [Config.MINE_FIRST_VISIT_REWARDS.Deep]), "English first visit message matches Main.lua");
+  deep.game.exitMine();
+  eq(lastMsg(deep.messages), luaLiteral(mainLua, "Back in the lobby."), "English exit message matches Main.lua");
+}
+{
+  const treasure = Config.MINE_TREASURES.Deep;
+  const { game, messages } = newGame({ data: { Language: "en", Rebirths: 1, Achievements: { Rebirth1: true } } });
+  check(game.openTreasure("Deep"), "English treasure opens");
+  eq(lastMsg(messages), fmt(luaLiteral(mainLua, "Hidden treasure found! %s (+%d coins)"), [treasure.NameEn, treasure.Reward]), "English treasure message matches Main.lua");
+  check(!game.openTreasure("Deep"), "English treasure once");
+  eq(lastMsg(messages), luaLiteral(mainLua, "You already opened this treasure chest."), "English treasure already message matches Main.lua");
+}
+{
+  const { game, data, messages } = newGame({ data: { Language: "en", QuestProgress: 2, Achievements: { FirstMine: true }, Discoveries: { Stone: true } } });
+  game.enterMine("Mine");
+  const b = game.getMineBlocks("Mine")[0];
+  b.oreId = "Stone"; b.health = 1;
+  game.mineBlockAt("Mine", 0);
+  const q = Config.QUESTS[0];
+  check(lastMsg(messages).split("\n").includes(fmt(luaLiteral(mainLua, "Quest complete! %s (+%d coins)"), [q.TextEn, q.Reward])), "English quest complete message matches Main.lua");
+  eq(data.QuestStep, 2, "English quest advances");
+}
+{
+  const lastQuest = Config.QUESTS[Config.QUESTS.length - 1];
+  const cost = Config.rebirthCost(0);
+  const { game, data, messages } = newGame({
+    data: { Language: "en", QuestStep: Config.QUESTS.length, PickaxePower: Config.maxPickaxePower(), Coins: cost, Achievements: { FirstMine: true, PickaxeMax: true, Rebirth1: true }, TutorialStep: 0 },
+  });
+  check(game.rebirth(), "English final guide quest rebirth succeeds");
+  const expected = fmt(luaLiteral(mainLua, "Quest complete! %s (+%d coins)"), [lastQuest.TextEn, lastQuest.Reward]) + luaLiteral(mainLua, "All quests complete!");
+  check(lastMsg(messages).split("\n").includes(expected), "English all quests complete message matches Main.lua");
+  eq(data.TutorialStep, -1, "English tutorial ends after all guide quests");
+}
+{
+  const { game, messages } = newGame({ data: { Language: "en", Ores: { Stone: 2 }, BagCapacity: Config.BAG_UPGRADES[0].Capacity, Achievements: { FirstMine: true }, Discoveries: { Stone: true } } });
+  game.sell(false);
+  const firstLine = lastMsg(messages).split("\n")[0];
+  check(firstLine.startsWith(luaLiteral(mainLua, "Sold! ")), "English sell prefix matches Main.lua");
+  check(firstLine.includes(Config.ORE_BY_ID ? "" : "Stone") && firstLine.endsWith(" coins"), "English sell message uses English ore names and coins");
+}
+{
+  const { game, data, messages } = newGame({ data: { Language: "en", RebirthCoins: 0, Achievements: { Shop1: true } } });
+  const item = Config.REBIRTH_SHOP[0];
+  game.buyShop(item.Id);
+  eq(lastMsg(messages), fmt(luaLiteral(mainLua, "Not enough rebirth coins. Need %d / have %d"), [Config.shopCost(item, 0), 0]), "English shop poor message matches Main.lua");
+  data.RebirthCoins = Config.shopCost(item, 0);
+  game.buyShop(item.Id);
+  eq(lastMsg(messages).split("\n")[0], fmt(luaLiteral(mainLua, "Rebirth shop upgrade! %s"), [Config.shopEffectText(item.Id, 1, "en")]), "English shop buy message matches Main.lua");
+}
+{
+  const low = Core.sanitize({ Language: "fr" });
+  eq(low.Language, "ko", "sanitize normalizes unknown language to ko");
+  eq(Core.sanitize({ Language: "en" }).Language, "en", "sanitize keeps en");
+  eq(Config.defaultData().Language, "ko", "default data language is ko");
 }
 
 console.log("PARITY TESTS PASSED: " + passed);

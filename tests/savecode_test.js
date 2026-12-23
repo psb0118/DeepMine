@@ -103,12 +103,21 @@ for (const id of ["save-export", "save-import", "save-reset", "save-dialog", "sa
 for (const text of ["저장 코드 내보내기", "저장 코드 불러오기", "진행 초기화", "Deep Mine 저장 코드가 아닙니다."]) {
   check(ui.includes(text) || fs.readFileSync(path.join(ROOT, "web/savecode.js"), "utf8").includes(text), "save tool text exists: " + text);
 }
-for (const call of ["SaveCode.encode(core.exportSave())", "SaveCode.decode(el.saveDialogText.value)", "saveDisabled = true", "localStorage.removeItem(SAVE_KEY)", "location.reload()", "navigator.clipboard.writeText(text)"]) {
+for (const call of ["SaveCode.encode(core.exportSave(), lang)", "SaveCode.decode(el.saveDialogText.value, lang)", "saveDisabled = true", "localStorage.removeItem(SAVE_KEY)", "location.reload()", "navigator.clipboard.writeText(text)"]) {
   check(ui.includes(call), "web/ui.js uses " + call);
 }
 check(ui.includes("if (!core || saveDisabled) return;"), "autosave stops after reset or import starts");
 check(css.includes("#save-dialog-actions") && css.includes("user-select: text"), "save dialog styles exist");
 check(css.includes(".web-tool-btn"), "settings save buttons are styled");
+
+// --- English save codes ---------------------------------------------
+check(SaveCode.decode("HELLO", "en").error === "Not a Deep Mine save code.", "English wrong-prefix error");
+check(SaveCode.decode("", "en").error === "Enter a save code.", "English empty-code error");
+check(SaveCode.decode(code, "en").ok === true, "English decode still accepts a valid code");
+let enEncodeError = "";
+try { SaveCode.encode(null, "en"); } catch (e) { enEncodeError = e.message; }
+check(enEncodeError === "No save data.", "English encode error message");
+check(ui.includes("saveDialog.title") || ui.includes("SaveDialog"), "save dialog localizes through ui language helpers");
 
 console.log("SAVE CODE TESTS " + (failed === 0 ? "PASSED" : "FAILED") + ": " + passed + " passed, " + failed + " failed");
 process.exit(failed === 0 ? 0 : 1);

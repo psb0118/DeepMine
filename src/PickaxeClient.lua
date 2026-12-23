@@ -260,7 +260,8 @@ local function breakEffect(oreId, position, count)
     local ore = Config.oreById(oreId)
     local rare = ore and (ore.DiscoverReward or 0) >= 600
     playSound(position, "rbxasset://sounds/electronicpingshort.wav", rare and 0.7 or 0.55, oreId == "Crystal" and 0.7 or (rare and 0.6 or 0.9))
-    floatText(anchor, ("+%d %s"):format(count, ore and ore.Name or oreId), color)
+    local oreName = ore and Config.textFor(ore, "Name", Config.normalizeLanguage(player:GetAttribute("Language"))) or oreId
+    floatText(anchor, ("+%d %s"):format(count, oreName), color)
     if not effectsReduced() then
         local burstCount = rare and 40 or (oreId == "Crystal" and 34 or 24)
         makeBurst(position, color, burstCount, rare and 0.9 or 0.7, rare and 16 or 13, rare and 0.55 or 0.42, 0.03)

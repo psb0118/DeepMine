@@ -279,9 +279,9 @@ eq(Ui.bag.layout(0, false).expandedHeight, bagInitialHeight, "initial bag height
 luaRule(/setShownText\(shopCoinLabel, "환생 코인 " \.\. formatNumber\(coins\)\)/, "shop coins line");
 luaRule(/local level = math\.clamp\(math\.floor\(tonumber\(levels\[item\.Id\]\) or 0\), 0, item\.MaxLevel\)/, "shop level clamp");
 luaRule(/setShownText\(row\.Level, \("%d \/ %d"\):format\(level, item\.MaxLevel\)\)/, "shop level line");
-luaRule(/setShownText\(row\.Effect, Config\.shopEffectText\(item\.Id, math\.max\(level, 1\)\)\)/, "shop effect line");
-luaRule(/setShownText\(row\.Button, "최고 단계"\)/, "shop max button line");
-luaRule(/setShownText\(row\.Button, formatNumber\(cost\) \.\. " 환생 코인"\)/, "shop cost button line");
+luaRule(/setShownText\(row\.Effect, Config\.shopEffectText\(item\.Id, math\.max\(level, 1\), language\)\)/, "shop effect line");
+luaRule(/setShownText\(row\.Button, pick\("최고 단계", "MAX"\)\)/, "shop max button line");
+luaRule(/setShownText\(row\.Button, pick\(formatNumber\(cost\) \.\. " 환생 코인", formatNumber\(cost\) \.\. " Rebirth coins"\)\)/, "shop cost button line");
 for (const coins of [0, 12, 1234, 1234567]) {
   eq(Ui.shop.coins(coins), lit("환생 코인 ") + luaFormatNumber(coins), "shop coins " + coins + " matches Client.lua");
 }
@@ -381,7 +381,7 @@ for (const info of Config.MINE_GOAL_AREAS) {
 
 // --- daily goals panel --------------------------------------------
 luaRule(/setShownText\(row\.Progress, \("진행 %d \/ %d"\):format\(progress, goal\.Count\)\)/, "daily goal progress line");
-luaRule(/setShownText\(row\.Progress, "완료"\)/, "daily goal complete line");
+luaRule(/setShownText\(row\.Progress, pick\("완료", "Done"\)\)/, "daily goal complete line");
 luaRule(/setShownText\(dailyGoalsCountLabel, \("%d \/ %d"\):format\(doneCount, #Config\.DAILY_GOALS\)\)/, "daily goals count line");
 for (const goal of Config.DAILY_GOALS) {
   eq(Ui.dailyGoal.row(goal, 0), {
@@ -400,9 +400,9 @@ for (const goal of Config.DAILY_GOALS) {
 }
 
 // --- collection panel ---------------------------------------------
-luaRule(/label\(row, "Reward", \("첫 발견 \+%d 코인"\):format\(ore\.DiscoverReward or 0\)/, "collection reward label");
-luaRule(/setShownText\(statusLabel, "발견"\)/, "collection found line");
-luaRule(/setShownText\(statusLabel, "미발견"\)/, "collection not found line");
+luaRule(/local rewardLabel = label\(row, "Reward", \("첫 발견 \+%d 코인"\):format\(ore\.DiscoverReward or 0\)/, "collection reward label");
+luaRule(/setShownText\(statusLabel, pick\("발견", "Found"\)\)/, "collection found line");
+luaRule(/setShownText\(statusLabel, pick\("미발견", "Not found"\)\)/, "collection not found line");
 luaRule(/setShownText\(collectionCountLabel, \("%d \/ %d"\):format\(count, #Config\.ORES\)\)/, "collection count line");
 for (const ore of Config.ORES) {
   eq(Ui.collection.reward(ore.DiscoverReward), fmt(lit("첫 발견 +%d 코인"), [luaOr(ore.DiscoverReward, 0)]), ore.Id + " collection reward matches Client.lua");
@@ -428,7 +428,7 @@ eq(Ui.settings.effectsToast(false), lit("화면 효과를 보통으로 되돌렸
 // --- tutorial text ------------------------------------------------
 luaRule(/text = \("튜토리얼: %s"\):format\(tutorialStep\.Text\)/, "tutorial step text line");
 luaRule(/text = \("튜토리얼: %s"\):format\(quest\.Text\)/, "tutorial quest fallback line");
-luaRule(/text = "튜토리얼: 자유롭게 플레이하세요"/, "tutorial free play line");
+luaRule(/text = pick\("튜토리얼: 자유롭게 플레이하세요", "Tutorial: Play freely"\)/, "tutorial free play line");
 for (let i = 0; i < Config.TUTORIAL_STEPS.length; i++) {
   eq(Ui.tutorial({ TutorialStep: i, Quest: { Text: "무시" } }), fmt(lit("튜토리얼: %s"), [Config.TUTORIAL_STEPS[i].Text]), "tutorial step " + i + " matches Client.lua");
 }
@@ -463,6 +463,172 @@ for (const key of Object.keys(colorNames)) {
 // --- HUD rendering uses the shared text helpers -------------------
 for (const call of ["HudText.initialHud(", "HudText.status(", "HudText.quest(", "HudText.quickButton(", "HudText.quickToast(", "HudText.bag.", "HudText.shop.", "HudText.achievement.", "HudText.mineGoal.", "HudText.dailyGoal.", "HudText.collection.", "HudText.settings.", "HudText.tutorial("]) {
   check(uiSource.includes(call), "web/ui.js uses " + call);
+}
+
+
+// --- English language parity --------------------------------------
+{
+  const LEN = Ui.labelsFor("en");
+  eq(Ui.labelsFor("ko"), Ui.labels, "labelsFor ko returns the Korean labels");
+  eq(Ui.quickTextsFor("ko"), Ui.quickTexts, "quickTextsFor ko returns the Korean quick texts");
+  for (const key of ["bag", "close", "skip", "shop", "achievements", "mineGoals", "dailyGoals", "collection", "settings", "emptyBag", "totalLabel", "collapse", "expand", "collectionButton", "settingsButton", "shopHint"]) {
+    lit(LEN[key]);
+  }
+  eq(LEN.bag, "Bag", "English bag label");
+  eq(LEN.close, "Close", "English close label");
+  eq(LEN.skip, "Skip", "English skip label");
+  eq(LEN.shop, "Rebirth Shop", "English shop title");
+  eq(LEN.achievements, "Achievements", "English achievements title");
+  eq(LEN.mineGoals, "Mine Goals", "English mine goals title");
+  eq(LEN.dailyGoals, "Daily Goals", "English daily goals title");
+  eq(LEN.collection, "Ore Collection", "English collection title");
+  eq(LEN.settings, "Settings", "English settings title");
+  eq(LEN.emptyBag, "Empty", "English empty bag label");
+  eq(LEN.totalLabel, "Total value", "English bag total label");
+  eq(LEN.collapse, "Hide", "English collapse label");
+  eq(LEN.expand, "Show", "English expand label");
+  eq(LEN.collectionButton, "Book", "English collection button");
+  eq(LEN.settingsButton, "Setup", "English settings button");
+  eq(LEN.shopHint, "Earned by rebirthing", "English shop hint");
+  eq(LEN.menu.sell, "Sell", "English sell button");
+  eq(LEN.menu.pickaxe, "Pickaxe", "English pickaxe button");
+  eq(LEN.menu.bag, "Bag", "English bag button");
+  eq(LEN.menu.daily, "Daily", "English daily button");
+  eq(LEN.menu.shop, "Shop", "English shop button");
+  eq(LEN.menu.achievements, "Awards", "English achievements button");
+  eq(LEN.menu.mineGoals, "Mine Goals", "English mine goals button");
+  eq(LEN.menu.dailyGoals, "Daily Goals", "English daily goals button");
+  eq(LEN.noneQuest.step, "Guide", "English no-quest step");
+  eq(LEN.noneQuest.text, "All goals complete!", "English no-quest text");
+  eq(LEN.noneQuest.hint, "Play freely now.", "English no-quest hint");
+}
+{
+  const init = Ui.initialHud("en");
+  eq(init.questStep, "Quest 1 / " + Config.QUESTS.length, "English initial quest step");
+  eq(init.coins, "Coins 0", "English initial coins");
+  eq(init.bag, "Bag 0 / " + DEFAULTS.BagCapacity, "English initial bag");
+  eq(init.power, "Pickaxe power 1", "English initial power");
+  eq(init.rebirth, "Rebirth 0 · Ore value +0%", "English initial rebirth");
+  eq(init.questText, Config.QUESTS[0].TextEn, "English initial quest text");
+  eq(init.questReward, "+" + Config.QUESTS[0].Reward + " coins", "English initial quest reward");
+  eq(init.questHint, Config.QUESTS[0].HintEn, "English initial quest hint");
+  eq(init.shopCoins, "Rebirth coins 0", "English initial shop coins");
+  eq(init.sound, "Sound: On", "English initial sound toggle");
+  eq(init.effects, "Effects: Normal", "English initial effects toggle");
+  eq(init.language, "Language: English → 한국어", "English language toggle label");
+  eq(init.bagTotal, "0 coins", "English initial bag total");
+  for (const text of ["Quest %d / %d", "Coins ", "Bag %d / %d", "Pickaxe power %d", "Rebirth %d · Ore value +%d%%", "+%d coins", "Rebirth coins ", "Sound: On", "Effects: Normal", "Language: English → 한국어"].slice(0, 9)) {
+    lit(text);
+  }
+  check(clientLiterals.includes(" coins"), "Client.lua has English bag value suffix");
+}
+{
+  const s = { Coins: 1234, Used: 2, Capacity: 30, Power: 3, Rebirths: 1, Multiplier: 1.25 };
+  eq(Ui.status(s, "en"), {
+    coins: "Coins 1,234", bag: "Bag 2 / 30", power: "Pickaxe power 3", rebirth: "Rebirth 1 · Ore value +25%",
+  }, "English status values match Client.lua");
+  const q = { Step: 2, Total: Config.QUESTS.length, Text: "Mine 3 ores", Hint: "Hint", Progress: 2, Count: 4, Reward: 1234 };
+  eq(Ui.quest(q, "en"), {
+    step: "Quest 2 / " + Config.QUESTS.length, text: "Mine 3 ores", reward: "+1234 coins",
+    hint: "Hint", fill: 0.5, done: false,
+  }, "English quest panel values match Client.lua");
+  eq(Ui.quest(null, "en"), {
+    step: "Guide", text: "All goals complete!", reward: "", hint: "Play freely now.", fill: 1, done: true,
+  }, "English no-quest panel values match Client.lua");
+}
+{
+  const QTEN = Ui.quickTextsFor("en");
+  const enDefs = {
+    Sell: Object.assign({}, QTEN.Sell),
+    Pickaxe: Object.assign({ Upgrades: Config.PICKAXE_UPGRADES, Stat: "Power", Default: DEFAULTS.PickaxePower }, QTEN.Pickaxe),
+    Bag: Object.assign({ Upgrades: Config.BAG_UPGRADES, Stat: "Capacity", Default: DEFAULTS.BagCapacity }, QTEN.Bag),
+  };
+  eq(QTEN.Sell.LockedText, lit("Sell\nUse pad"), "English sell locked label matches Client.lua");
+  eq(QTEN.Sell.Guide, lit("Use the green sales pad in the lobby first."), "English sell guide matches Client.lua");
+  eq(QTEN.Pickaxe.Name, "Pickaxe", "English pickaxe quick name");
+  eq(QTEN.Pickaxe.LockedText, lit("Pickaxe\nUse pad"), "English pickaxe locked label matches Client.lua");
+  eq(QTEN.Pickaxe.Guide, lit("Use the yellow pickaxe upgrade pad in the lobby first."), "English pickaxe guide matches Client.lua");
+  eq(QTEN.Pickaxe.MaxText, lit("Pickaxe MAX"), "English pickaxe max label matches Client.lua");
+  eq(QTEN.Pickaxe.MaxToast, lit("Your pickaxe is already at max level."), "English pickaxe max toast matches Client.lua");
+  eq(QTEN.Bag.LockedText, lit("Bag\nUse pad"), "English bag locked label matches Client.lua");
+  eq(QTEN.Bag.Guide, lit("Use the blue bag upgrade pad in the lobby first."), "English bag guide matches Client.lua");
+  eq(QTEN.Bag.MaxText, lit("Bag MAX"), "English bag max label matches Client.lua");
+  eq(QTEN.Bag.MaxToast, lit("Your bag is already at max level."), "English bag max toast matches Client.lua");
+  lit("Upgrade\n%s coins");
+  lit("Not enough coins. Need %s / have %s");
+  eq(Ui.quickButton("Sell", enDefs.Sell, {}, true, "en"), { text: "Sell", size: 14, disabled: false }, "English sell button matches Client.lua");
+  eq(Ui.quickButton("Sell", enDefs.Sell, {}, false, "en"), { text: "Sell\nUse pad", size: 12, disabled: true }, "English locked sell button matches Client.lua");
+  const firstUp = Config.PICKAXE_UPGRADES[0];
+  eq(Ui.quickButton("Pickaxe", enDefs.Pickaxe, { Power: 1, Coins: 0 }, true, "en"), { text: "Upgrade\n" + firstUp.Cost + " coins", size: 12, disabled: true }, "English pickaxe button matches Client.lua");
+  eq(Ui.quickButton("Pickaxe", enDefs.Pickaxe, { Power: 1, Coins: firstUp.Cost }, true, "en"), { text: "Upgrade\n" + firstUp.Cost + " coins", size: 12, disabled: false }, "English affordable pickaxe button matches Client.lua");
+  eq(Ui.quickButton("Pickaxe", enDefs.Pickaxe, { Power: Config.maxPickaxePower(), Coins: 999999 }, true, "en"), { text: "Pickaxe MAX", size: 13, disabled: true }, "English pickaxe max button matches Client.lua");
+  eq(Ui.quickButton("Bag", enDefs.Bag, { Capacity: 30, Coins: 999999 }, false, "en"), { text: "Bag\nUse pad", size: 12, disabled: true }, "English locked bag button matches Client.lua");
+  eq(Ui.quickToast("Sell", enDefs.Sell, { Coins: 0 }, false, "en"), "Use the green sales pad in the lobby first.", "English sell locked toast matches Client.lua");
+  eq(Ui.quickToast("Pickaxe", enDefs.Pickaxe, { Power: 1, Coins: 0 }, true, "en"), "Not enough coins. Need " + firstUp.Cost + " / have 0", "English poor toast matches Client.lua");
+  eq(Ui.quickToast("Pickaxe", enDefs.Pickaxe, { Power: Config.maxPickaxePower(), Coins: 0 }, true, "en"), "Your pickaxe is already at max level.", "English pickaxe max toast");
+  eq(Ui.quickToast("Bag", enDefs.Bag, { Capacity: 30, Coins: 0 }, true, "en").startsWith("Not enough coins. Need "), true, "English bag poor toast");
+}
+{
+  eq(Ui.bag.value(1234, "en"), "1,234 coins", "English bag value matches Client.lua");
+  eq(Ui.bag.total(59, "en"), "59 coins", "English bag total matches Client.lua");
+  eq(Ui.bag.toggle(false, "en"), "Hide", "English expanded bag toggle");
+  eq(Ui.bag.toggle(true, "en"), "Show", "English collapsed bag toggle");
+  eq(Ui.shop.coins(30, "en"), "Rebirth coins 30", "English shop coins matches Client.lua");
+  const item = Config.REBIRTH_SHOP[0];
+  eq(Ui.shop.row(item, { RebirthCoins: 0, Shop: {} }, "en"), {
+    level: "0 / " + item.MaxLevel, effect: Config.shopEffectText(item.Id, 1, "en"),
+    buy: Config.shopCost(item, 0) + " Rebirth coins", disabled: true,
+  }, "English shop row matches Client.lua");
+  const maxState = { RebirthCoins: 999, Shop: {} };
+  maxState.Shop[item.Id] = item.MaxLevel;
+  eq(Ui.shop.row(item, maxState, "en").buy, lit("MAX"), "English shop MAX label matches Client.lua");
+  lit("Rebirth coins ");
+  eq(Ui.achievement.reward(20, "en"), "+20 coins", "English achievement reward matches Client.lua");
+  eq(Ui.achievement.progress(Config.ACHIEVEMENTS[0], true, {}, "en"), { text: "Done", done: true }, "English achievement done matches Client.lua");
+  lit("Done");
+  const goalArea = Config.MINE_GOAL_AREAS[0];
+  const goal = Config.MINE_GOALS[goalArea.Id][0];
+  eq(Ui.mineGoal.row(goalArea, goal, 0, 0, "en").text, "Rebirth " + goalArea.Required + "+", "English locked mine goal matches Client.lua");
+  lit("Rebirth %d+");
+  eq(Ui.mineGoal.row(goalArea, goal, goal.Count, goalArea.Required, "en"), { done: true, fill: 1, text: "Done", state: "done" }, "English done mine goal matches Client.lua");
+  eq(Ui.dailyGoal.row(Config.DAILY_GOALS[0], 4, "en").text, "Progress 4 / " + Config.DAILY_GOALS[0].Count, "English daily goal progress matches Client.lua");
+  lit("Progress %d / %d");
+  eq(Ui.dailyGoal.row(Config.DAILY_GOALS[0], Config.DAILY_GOALS[0].Count, "en"), { text: "Done", fill: 1, done: true }, "English daily goal done matches Client.lua");
+  eq(Ui.collection.reward(10, "en"), "First find +10 coins", "English collection reward matches Client.lua");
+  eq(Ui.collection.status(true, "en"), lit("Found"), "English collection found matches Client.lua");
+  eq(Ui.collection.status(false, "en"), lit("Not found"), "English collection not found matches Client.lua");
+  lit("First find +%d coins");
+}
+{
+  eq(Ui.settings.sound(false, "en"), lit("Sound: On"), "English sound on matches Client.lua");
+  eq(Ui.settings.sound(true, "en"), lit("Sound: Off"), "English sound off matches Client.lua");
+  eq(Ui.settings.effects(false, "en"), lit("Effects: Normal"), "English effects normal matches Client.lua");
+  eq(Ui.settings.effects(true, "en"), lit("Effects: Reduced"), "English effects reduced matches Client.lua");
+  eq(Ui.settings.language("ko"), lit("언어: 한국어 → English"), "Korean language toggle matches Client.lua");
+  eq(Ui.settings.language("en"), "Language: English → 한국어", "English language toggle");
+  eq(Ui.settings.soundToast(true, "en"), lit("Sound off."), "English sound off toast matches Client.lua");
+  eq(Ui.settings.soundToast(false, "en"), lit("Sound on."), "English sound on toast matches Client.lua");
+  eq(Ui.settings.effectsToast(true, "en"), lit("Effects reduced."), "English effects reduced toast matches Client.lua");
+  eq(Ui.settings.effectsToast(false, "en"), lit("Effects set to normal."), "English effects normal toast matches Client.lua");
+  eq(Ui.settings.languageToast("en"), lit("Language set to English."), "English language toast matches Client.lua");
+  eq(Ui.settings.languageToast("ko"), lit("언어를 한국어로 바꿨습니다."), "Korean language toast matches Client.lua");
+}
+{
+  lit("Tutorial: %s");
+  lit("Tutorial: Play freely");
+  eq(Ui.tutorial({ TutorialStep: 0, Quest: { Text: "Mine 3 ores" } }, "en"), "Tutorial: " + Config.TUTORIAL_STEPS[0].TextEn, "English tutorial step matches Client.lua");
+  eq(Ui.tutorial({ TutorialStep: Config.TUTORIAL_STEPS.length, Quest: { Text: "Mine 10 ores" } }, "en"), "Tutorial: Mine 10 ores", "English tutorial quest fallback matches Client.lua");
+  eq(Ui.tutorial({ TutorialStep: Config.TUTORIAL_STEPS.length }, "en"), "Tutorial: Play freely", "English tutorial free play matches Client.lua");
+  eq(Ui.welcomeFor("en"), lit("Welcome to DEEP MINE! Follow the light beam and mine some ores."), "English welcome toast matches Client.lua");
+  eq(Ui.welcomeFor("ko"), Ui.welcome, "Korean welcome toast unchanged");
+}
+{
+  eq(Config.textFor(Config.QUESTS[0], "Text", "en"), "Mine 3 ores", "English quest Text");
+  eq(Config.textFor(Config.ACHIEVEMENTS[0], "Name", "en"), "First Mine", "English achievement Name");
+  eq(Config.textFor(Config.DAILY_GOALS[0], "Text", "en"), "Mine 15 ores", "English daily goal Text");
+  eq(Config.textFor(Config.MINE_TREASURES.Deep, "Name", "en"), "Deep Treasure Chest", "English treasure Name");
+  eq(Config.textFor(Config.TUTORIAL_STEPS[0], "Text", "en"), "Follow the light beam and mine 3 ores", "English tutorial Text");
+  check(Config.textFor(Config.QUESTS[0], "Text", "fr") === Config.QUESTS[0].Text, "unknown language falls back to Korean");
 }
 
 console.log("UI PARITY TESTS PASSED: " + passed);

@@ -808,6 +808,9 @@ Config.MAX_MINE_DISTANCE = 28
 Config.MINE_COOLDOWN = 0.3
 Config.ORE_RESPAWN_SECONDS = 8
 
+-- 언어 설정: 화면과 알림을 "ko"(한국어) 또는 "en"(English)로 보여 준다.
+Config.DEFAULT_LANGUAGE = "ko"
+
 -- 오프라인 보상: 자리를 비운 시간만큼 코인을 준다. (5분부터, 최대 4시간)
 Config.OFFLINE_MIN_SECONDS = 300
 Config.OFFLINE_MAX_SECONDS = 4 * 60 * 60
@@ -841,93 +844,93 @@ Config.MINE_FIRST_VISIT_REWARDS = {
 
 -- 광산마다 하나씩 숨겨진 방에 있는 보물상자. 한 번만 열 수 있다.
 Config.MINE_TREASURES = {
-    Deep = {Id = "Deep", Name = "심층 보물상자", Reward = 800},
-    Lava = {Id = "Lava", Name = "용암 보물상자", Reward = 5000},
-    Frost = {Id = "Frost", Name = "빙하 보물상자", Reward = 20000},
+    Deep = {Id = "Deep", Name = "심층 보물상자", NameEn = "Deep Treasure Chest", Reward = 800},
+    Lava = {Id = "Lava", Name = "용암 보물상자", NameEn = "Lava Treasure Chest", Reward = 5000},
+    Frost = {Id = "Frost", Name = "빙하 보물상자", NameEn = "Frost Treasure Chest", Reward = 20000},
 }
 
 -- 광산별 목표: 그 광산에서 지정한 광물을 정해진 수만큼 캐면 한 번만 보상을 준다.
 -- MINE_GOAL_AREAS는 화면에 보여 주는 순서다.
 Config.MINE_GOAL_AREAS = {
-    {Id = "Deep",  Title = "심층 광산", Required = 1},
-    {Id = "Lava",  Title = "용암 광산", Required = 3},
-    {Id = "Frost", Title = "빙하 광산", Required = 5},
+    {Id = "Deep",  Title = "심층 광산", TitleEn = "Deep Mine", Required = 1},
+    {Id = "Lava",  Title = "용암 광산", TitleEn = "Lava Mine", Required = 3},
+    {Id = "Frost", Title = "빙하 광산", TitleEn = "Frost Mine", Required = 5},
 }
 Config.MINE_GOALS = {
-    Deep  = {{Id = "DeepRuby",  Text = "루비 5개 캐기",    OreId = "Ruby",     Count = 5, Reward = 3000}},
-    Lava  = {{Id = "LavaPrism", Text = "프리즘 3개 캐기", OreId = "Prism",    Count = 3, Reward = 10000}},
-    Frost = {{Id = "FrostStar", Text = "별빛석 2개 캐기", OreId = "StarStone", Count = 2, Reward = 30000}},
+    Deep  = {{Id = "DeepRuby",  Text = "루비 5개 캐기",    TextEn = "Mine 5 Rubies",     OreId = "Ruby",     Count = 5, Reward = 3000}},
+    Lava  = {{Id = "LavaPrism", Text = "프리즘 3개 캐기", TextEn = "Mine 3 Prisms",    OreId = "Prism",    Count = 3, Reward = 10000}},
+    Frost = {{Id = "FrostStar", Text = "별빛석 2개 캐기", TextEn = "Mine 2 Star Stones", OreId = "StarStone", Count = 2, Reward = 30000}},
 }
 
 Config.ORES = {
-    {Id = "Stone",    Name = "돌",     Value = 2,    Health = 3,  Chance = 62, Depth = 0, DiscoverReward = 10,   Color = Color3.fromRGB(105, 112, 122), Material = Enum.Material.Slate},
-    {Id = "Copper",   Name = "구리",   Value = 8,    Health = 5,  Chance = 22, Depth = 0, DiscoverReward = 25,   Color = Color3.fromRGB(190, 112, 68),  Material = Enum.Material.Metal},
-    {Id = "Iron",     Name = "철",     Value = 18,   Health = 8,  Chance = 11, Depth = 1, DiscoverReward = 60,   Color = Color3.fromRGB(155, 165, 177), Material = Enum.Material.Metal},
-    {Id = "Gold",     Name = "금",     Value = 55,   Health = 12, Chance = 4,  Depth = 2, DiscoverReward = 150,  Color = Color3.fromRGB(255, 196, 54),  Material = Enum.Material.Metal},
-    {Id = "Crystal",  Name = "수정",   Value = 160,  Health = 18, Chance = 1,  Depth = 3, DiscoverReward = 400,  Color = Color3.fromRGB(93, 220, 255),  Material = Enum.Material.Neon},
-    {Id = "Obsidian", Name = "흑요석", Value = 420,  Health = 24, Chance = 20, Depth = 4, DiscoverReward = 300,  Color = Color3.fromRGB(120, 85, 165),  Material = Enum.Material.Slate},
-    {Id = "Ruby",     Name = "루비",   Value = 900,  Health = 32, Chance = 12, Depth = 5, DiscoverReward = 600,  Color = Color3.fromRGB(225, 55, 85),   Material = Enum.Material.Neon},
-    {Id = "Diamond",  Name = "다이아", Value = 2000,  Health = 46, Chance = 6,  Depth = 6, DiscoverReward = 1500, Color = Color3.fromRGB(150, 235, 255), Material = Enum.Material.Neon},
-    {Id = "Magma",    Name = "용암석", Value = 3000,  Health = 40, Chance = 30, Depth = 7, DiscoverReward = 1500, Color = Color3.fromRGB(255, 120, 70),  Material = Enum.Material.Neon},
-    {Id = "Prism",    Name = "프리즘", Value = 7000,  Health = 55, Chance = 10, Depth = 8, DiscoverReward = 3000, Color = Color3.fromRGB(190, 255, 240), Material = Enum.Material.Neon},
-    {Id = "Sapphire", Name = "사파이어", Value = 16000, Health = 70, Chance = 25, Depth = 9, DiscoverReward = 2500, Color = Color3.fromRGB(80, 140, 255),  Material = Enum.Material.Neon},
-    {Id = "StarStone", Name = "별빛석", Value = 40000, Health = 90, Chance = 6,  Depth = 9, DiscoverReward = 4000, Color = Color3.fromRGB(255, 245, 190), Material = Enum.Material.Neon},
+    {Id = "Stone",    Name = "돌",     NameEn = "Stone",     Value = 2,    Health = 3,  Chance = 62, Depth = 0, DiscoverReward = 10,   Color = Color3.fromRGB(105, 112, 122), Material = Enum.Material.Slate},
+    {Id = "Copper",   Name = "구리",   NameEn = "Copper",    Value = 8,    Health = 5,  Chance = 22, Depth = 0, DiscoverReward = 25,   Color = Color3.fromRGB(190, 112, 68),  Material = Enum.Material.Metal},
+    {Id = "Iron",     Name = "철",     NameEn = "Iron",      Value = 18,   Health = 8,  Chance = 11, Depth = 1, DiscoverReward = 60,   Color = Color3.fromRGB(155, 165, 177), Material = Enum.Material.Metal},
+    {Id = "Gold",     Name = "금",     NameEn = "Gold",      Value = 55,   Health = 12, Chance = 4,  Depth = 2, DiscoverReward = 150,  Color = Color3.fromRGB(255, 196, 54),  Material = Enum.Material.Metal},
+    {Id = "Crystal",  Name = "수정",   NameEn = "Crystal",   Value = 160,  Health = 18, Chance = 1,  Depth = 3, DiscoverReward = 400,  Color = Color3.fromRGB(93, 220, 255),  Material = Enum.Material.Neon},
+    {Id = "Obsidian", Name = "흑요석", NameEn = "Obsidian",  Value = 420,  Health = 24, Chance = 20, Depth = 4, DiscoverReward = 300,  Color = Color3.fromRGB(120, 85, 165),  Material = Enum.Material.Slate},
+    {Id = "Ruby",     Name = "루비",   NameEn = "Ruby",      Value = 900,  Health = 32, Chance = 12, Depth = 5, DiscoverReward = 600,  Color = Color3.fromRGB(225, 55, 85),   Material = Enum.Material.Neon},
+    {Id = "Diamond",  Name = "다이아", NameEn = "Diamond",   Value = 2000, Health = 46, Chance = 6,  Depth = 6, DiscoverReward = 1500, Color = Color3.fromRGB(150, 235, 255), Material = Enum.Material.Neon},
+    {Id = "Magma",    Name = "용암석", NameEn = "Magma",     Value = 3000, Health = 40, Chance = 30, Depth = 7, DiscoverReward = 1500, Color = Color3.fromRGB(255, 120, 70),  Material = Enum.Material.Neon},
+    {Id = "Prism",    Name = "프리즘", NameEn = "Prism",     Value = 7000, Health = 55, Chance = 10, Depth = 8, DiscoverReward = 3000, Color = Color3.fromRGB(190, 255, 240), Material = Enum.Material.Neon},
+    {Id = "Sapphire", Name = "사파이어", NameEn = "Sapphire", Value = 16000, Health = 70, Chance = 25, Depth = 9, DiscoverReward = 2500, Color = Color3.fromRGB(80, 140, 255),  Material = Enum.Material.Neon},
+    {Id = "StarStone", Name = "별빛석", NameEn = "StarStone", Value = 40000, Health = 90, Chance = 6,  Depth = 9, DiscoverReward = 4000, Color = Color3.fromRGB(255, 245, 190), Material = Enum.Material.Neon},
 }
 
 -- 튜토리얼 명시 단계 (퀘스트와 별개로 진행)
 Config.TUTORIAL_STEPS = {
-    {Id = "Mine",    Text = "빛 기둥을 따라가 광물을 3개 캐세요",  Hint = "빛 기둥을 따라가 광물을 채굴하세요"},
-    {Id = "Sell",    Text = "판매소에서 광물 팔기",                  Hint = "초록색 판매소 발판을 이용하세요"},
-    {Id = "Pickaxe", Text = "곡괭이 강화하기",                      Hint = "노란색 곡괭이 강화 발판을 이용하세요"},
-    {Id = "Bag",     Text = "가방 강화하기",                        Hint = "파란색 가방 강화 발판을 이용하세요"},
-    {Id = "Rebirth", Text = "환생하기",                            Hint = "보라색 환생 발판에서 길게 누르세요"},
+    {Id = "Mine",    Text = "빛 기둥을 따라가 광물을 3개 캐세요",  TextEn = "Follow the light beam and mine 3 ores", Hint = "빛 기둥을 따라가 광물을 채굴하세요", HintEn = "Follow the light beam and mine ores"},
+    {Id = "Sell",    Text = "판매소에서 광물 팔기",                  TextEn = "Sell ores at the sales pad", Hint = "초록색 판매소 발판을 이용하세요", HintEn = "Use the green sales pad"},
+    {Id = "Pickaxe", Text = "곡괭이 강화하기",                      TextEn = "Upgrade your pickaxe", Hint = "노란색 곡괭이 강화 발판을 이용하세요", HintEn = "Use the yellow pickaxe pad"},
+    {Id = "Bag",     Text = "가방 강화하기",                        TextEn = "Upgrade your bag", Hint = "파란색 가방 강화 발판을 이용하세요", HintEn = "Use the blue bag pad"},
+    {Id = "Rebirth", Text = "환생하기",                            TextEn = "Rebirth", Hint = "보라색 환생 발판에서 길게 누르세요", HintEn = "Hold the purple rebirth pad"},
 }
 
 -- 처음 하는 플레이어를 위한 안내 목표 (순서대로 하나씩 완료)
 -- Target: 빛 기둥을 세울 로비 파트 이름
 Config.QUESTS = {
-    {Id = "Mine",    Target = "MineBeacon", Text = "광물 3개 캐기",       Hint = "빛 기둥을 따라가 광물을 채굴하세요", Count = 3, Reward = 60},
-    {Id = "Sell",    Target = "SellPad",    Text = "판매소에서 광물 팔기", Hint = "초록색 판매소 발판을 이용하세요",   Count = 1, Reward = 100},
-    {Id = "Pickaxe", Target = "PickaxePad", Text = "곡괭이 강화하기",      Hint = "노란색 곡괭이 강화 발판을 이용하세요",     Count = 1, Reward = 200},
-    {Id = "Bag",     Target = "BagPad",     Text = "가방 강화하기",        Hint = "파란색 가방 발판을 이용하세요",     Count = 1, Reward = 300},
-    {Id = "Rebirth", Target = "RebirthPad", Text = "환생하기",             Hint = "보라색 환생 발판에서 길게 누르세요",   Count = 1, Reward = 2000},
+    {Id = "Mine",    Target = "MineBeacon", TextEn = "Mine 3 ores", Text = "광물 3개 캐기",       HintEn = "Follow the light beam and mine ores", Hint = "빛 기둥을 따라가 광물을 채굴하세요", Count = 3, Reward = 60},
+    {Id = "Sell",    Target = "SellPad",    TextEn = "Sell ores at the sales pad", Text = "판매소에서 광물 팔기", HintEn = "Use the green sales pad", Hint = "초록색 판매소 발판을 이용하세요",   Count = 1, Reward = 100},
+    {Id = "Pickaxe", Target = "PickaxePad", TextEn = "Upgrade your pickaxe", Text = "곡괭이 강화하기",      HintEn = "Use the yellow pickaxe pad", Hint = "노란색 곡괭이 강화 발판을 이용하세요",     Count = 1, Reward = 200},
+    {Id = "Bag",     Target = "BagPad",     TextEn = "Upgrade your bag", Text = "가방 강화하기",        HintEn = "Use the blue bag pad", Hint = "파란색 가방 발판을 이용하세요",     Count = 1, Reward = 300},
+    {Id = "Rebirth", Target = "RebirthPad", TextEn = "Rebirth", Text = "환생하기",             HintEn = "Hold the purple rebirth pad", Hint = "보라색 환생 발판에서 길게 누르세요",   Count = 1, Reward = 2000},
 }
 
 -- 안내 목표를 모두 마친 뒤에는 이 목표들이 순서대로 계속 이어진다.
 Config.REPEAT_QUESTS = {
-    {Id = "Mine", Target = "MineBeacon", Text = "광물 10개 캐기",   Hint = "빛 기둥을 따라가 광물을 채굴하세요", Count = 10, Reward = 120},
-    {Id = "Sell", Target = "SellPad",    Text = "광물 10개 판매하기", Hint = "초록색 판매소 발판을 이용하세요",   Count = 10, Reward = 160},
-    {Id = "Mine", Target = "MineBeacon", Text = "광물 20개 캐기",   Hint = "빛 기둥을 따라가 광물을 채굴하세요", Count = 20, Reward = 260},
-    {Id = "Sell", Target = "SellPad",    Text = "광물 20개 판매하기", Hint = "초록색 판매소 발판을 이용하세요",   Count = 20, Reward = 340},
-    {Id = "Pickaxe", Target = "PickaxePad", Text = "곡괭이 또는 가방 강화하기", Hint = "노란색 곡괭이 강화 발판이나 퀵 버튼을 이용하세요", AlsoIds = {Bag = true}, Count = 1, Reward = 450},
-    {Id = "Rebirth", Target = "RebirthPad", Text = "환생하기", Hint = "보라색 환생 발판에서 길게 누르세요", Count = 1, Reward = 800},
+    {Id = "Mine", Target = "MineBeacon", Text = "광물 10개 캐기",   TextEn = "Mine 10 ores",              Hint = "빛 기둥을 따라가 광물을 채굴하세요", HintEn = "Follow the light beam and mine ores", Count = 10, Reward = 120},
+    {Id = "Sell", Target = "SellPad",    Text = "광물 10개 판매하기", TextEn = "Sell 10 ores",             Hint = "초록색 판매소 발판을 이용하세요",   HintEn = "Use the green sales pad", Count = 10, Reward = 160},
+    {Id = "Mine", Target = "MineBeacon", Text = "광물 20개 캐기",   TextEn = "Mine 20 ores",              Hint = "빛 기둥을 따라가 광물을 채굴하세요", HintEn = "Follow the light beam and mine ores", Count = 20, Reward = 260},
+    {Id = "Sell", Target = "SellPad",    Text = "광물 20개 판매하기", TextEn = "Sell 20 ores",             Hint = "초록색 판매소 발판을 이용하세요",   HintEn = "Use the green sales pad", Count = 20, Reward = 340},
+    {Id = "Pickaxe", Target = "PickaxePad", Text = "곡괭이 또는 가방 강화하기", TextEn = "Upgrade your pickaxe or bag", Hint = "노란색 곡괭이 강화 발판이나 퀵 버튼을 이용하세요", HintEn = "Use the yellow pickaxe pad or the quick buttons", AlsoIds = {Bag = true}, Count = 1, Reward = 450},
+    {Id = "Rebirth", Target = "RebirthPad", Text = "환생하기", TextEn = "Rebirth", Hint = "보라색 환생 발판에서 길게 누르세요", HintEn = "Hold the purple rebirth pad", Count = 1, Reward = 800},
 }
 
 Config.REBIRTH_SHOP = {
-    {Id = "Speed",    Name = "이동 속도", MaxLevel = 5, BaseCost = 1, CostStep = 1},
-    {Id = "Value",    Name = "광물 가치", MaxLevel = 5, BaseCost = 1, CostStep = 1},
-    {Id = "Luck",     Name = "행운",      MaxLevel = 5, BaseCost = 2, CostStep = 1},
-    {Id = "AutoSell", Name = "자동 판매", MaxLevel = 1, BaseCost = 5, CostStep = 0},
-    {Id = "AutoMine", Name = "자동 채굴", MaxLevel = 3, BaseCost = 8, CostStep = 6},
-    {Id = "Reach",    Name = "채굴 거리", MaxLevel = 5, BaseCost = 3, CostStep = 2},
-    {Id = "RebirthGain", Name = "환생 보상", MaxLevel = 5, BaseCost = 4, CostStep = 3},
-    {Id = "MiningSpeed", Name = "곡괭이 속도", MaxLevel = 5, BaseCost = 2, CostStep = 2},
-    {Id = "OfflineGain", Name = "오프라인", MaxLevel = 5, BaseCost = 2, CostStep = 1},
+    {Id = "Speed",    Name = "이동 속도", NameEn = "Speed", MaxLevel = 5, BaseCost = 1, CostStep = 1},
+    {Id = "Value",    Name = "광물 가치", NameEn = "Ore Value", MaxLevel = 5, BaseCost = 1, CostStep = 1},
+    {Id = "Luck",     Name = "행운",      NameEn = "Luck", MaxLevel = 5, BaseCost = 2, CostStep = 1},
+    {Id = "AutoSell", Name = "자동 판매", NameEn = "Auto Sell", MaxLevel = 1, BaseCost = 5, CostStep = 0},
+    {Id = "AutoMine", Name = "자동 채굴", NameEn = "Auto Mine", MaxLevel = 3, BaseCost = 8, CostStep = 6},
+    {Id = "Reach",    Name = "채굴 거리", NameEn = "Reach", MaxLevel = 5, BaseCost = 3, CostStep = 2},
+    {Id = "RebirthGain", Name = "환생 보상", NameEn = "Rebirth Gain", MaxLevel = 5, BaseCost = 4, CostStep = 3},
+    {Id = "MiningSpeed", Name = "곡괭이 속도", NameEn = "Mine Speed", MaxLevel = 5, BaseCost = 2, CostStep = 2},
+    {Id = "OfflineGain", Name = "오프라인", NameEn = "Offline", MaxLevel = 5, BaseCost = 2, CostStep = 1},
 }
 
 -- 업적: 조건을 채우면 보상을 한 번만 자동으로 받는다. Stat은 진행도를 세는 값이다.
 Config.ACHIEVEMENTS = {
-    {Id = "FirstMine",  Name = "첫 채굴",     Text = "광물 1개 캐기",           Stat = "Mined",       Goal = 1,   Reward = 20},
-    {Id = "Sell10",     Name = "판매 시작",   Text = "광물 10개 판매하기",          Stat = "Sold",        Goal = 10,  Reward = 80},
-    {Id = "Mine100",    Name = "베테랑 광부", Text = "광물 100개 캐기",         Stat = "Mined",       Goal = 100, Reward = 300},
-    {Id = "PickaxeMax", Name = "곡괭이 장인", Text = "곡괭이 최고 강화",        Stat = "Power",       Goal = 8,   Reward = 400},
-    {Id = "BagMax",     Name = "가방 장인",   Text = "가방 최고 강화",          Stat = "BagCapacity", Goal = 200, Reward = 400},
-    {Id = "Rebirth1",   Name = "첫 환생",     Text = "환생 1회 하기",           Stat = "Rebirths",    Goal = 1,   Reward = 200},
-    {Id = "Shop1",      Name = "상점 단골",   Text = "환생 상점에서 혜택 구매하기", Stat = "ShopLevels",  Goal = 1,   Reward = 100},
-    {Id = "Sell100",    Name = "판매 달인",   Text = "광물 100개 판매하기",     Stat = "Sold",        Goal = 100, Reward = 600},
-    {Id = "Rebirth3",   Name = "환생 베테랑", Text = "환생 3회 하기",           Stat = "Rebirths",    Goal = 3,   Reward = 1000},
-    {Id = "AllOres",    Name = "광물 박사",   Text = "광물 12종 모두 발견하기", Stat = "Discoveries", Goal = #Config.ORES, Reward = 3000},
-    {Id = "Explorer",   Name = "숨은 보물 탐험가", Text = "숨은 보물상자 3개 모두 열기", Stat = "Treasures", Goal = 3, Reward = 3000},
+    {Id = "FirstMine",  Name = "첫 채굴",     NameEn = "First Mine",      Text = "광물 1개 캐기",           TextEn = "Mine 1 ore",                     Stat = "Mined",       Goal = 1,   Reward = 20},
+    {Id = "Sell10",     Name = "판매 시작",   NameEn = "Start Selling",   Text = "광물 10개 판매하기",          TextEn = "Sell 10 ores",                   Stat = "Sold",        Goal = 10,  Reward = 80},
+    {Id = "Mine100",    Name = "베테랑 광부", NameEn = "Veteran Miner",   Text = "광물 100개 캐기",         TextEn = "Mine 100 ores",                  Stat = "Mined",       Goal = 100, Reward = 300},
+    {Id = "PickaxeMax", Name = "곡괭이 장인", NameEn = "Pickaxe Master",  Text = "곡괭이 최고 강화",        TextEn = "Max out your pickaxe",           Stat = "Power",       Goal = 8,   Reward = 400},
+    {Id = "BagMax",     Name = "가방 장인",   NameEn = "Bag Master",      Text = "가방 최고 강화",          TextEn = "Max out your bag",               Stat = "BagCapacity", Goal = 200, Reward = 400},
+    {Id = "Rebirth1",   Name = "첫 환생",     NameEn = "First Rebirth",   Text = "환생 1회 하기",           TextEn = "Rebirth once",                   Stat = "Rebirths",    Goal = 1,   Reward = 200},
+    {Id = "Shop1",      Name = "상점 단골",   NameEn = "Shop Regular",    Text = "환생 상점에서 혜택 구매하기", TextEn = "Buy a rebirth shop upgrade",  Stat = "ShopLevels",  Goal = 1,   Reward = 100},
+    {Id = "Sell100",    Name = "판매 달인",   NameEn = "Sales Master",    Text = "광물 100개 판매하기",     TextEn = "Sell 100 ores",                  Stat = "Sold",        Goal = 100, Reward = 600},
+    {Id = "Rebirth3",   Name = "환생 베테랑", NameEn = "Rebirth Veteran", Text = "환생 3회 하기",           TextEn = "Rebirth 3 times",                Stat = "Rebirths",    Goal = 3,   Reward = 1000},
+    {Id = "AllOres",    Name = "광물 박사",   NameEn = "Ore Expert",      Text = "광물 12종 모두 발견하기", TextEn = "Discover all 12 ores",           Stat = "Discoveries", Goal = #Config.ORES, Reward = 3000},
+    {Id = "Explorer",   Name = "숨은 보물 탐험가", NameEn = "Treasure Explorer", Text = "숨은 보물상자 3개 모두 열기", TextEn = "Open all 3 hidden treasure chests", Stat = "Treasures", Goal = 3, Reward = 3000},
 }
 
 -- 일일 보상: 한국 시간 자정이 지나면 다시 받는다. 연속 출석(최대 7일)과 환생 횟수에 따라 커진다.
@@ -939,9 +942,9 @@ Config.DAILY_DAY_OFFSET = 9 * 60 * 60
 
 -- 일일 목표: 한국 시간 자정이 지나면 새로 시작한다. 세 목표를 이루면 각각 작은 보상을 준다.
 Config.DAILY_GOALS = {
-    {Id = "DailyMine",    Action = "Mine",    Text = "광물 15개 캐기",             Count = 15, Reward = 200},
-    {Id = "DailySell",    Action = "Sell",    Text = "광물 10개 판매하기",          Count = 10, Reward = 200},
-    {Id = "DailyUpgrade", Action = "Pickaxe", AlsoIds = {Bag = true}, Text = "곡괭이 또는 가방 1회 강화", Count = 1, Reward = 100},
+    {Id = "DailyMine",    Action = "Mine",    Text = "광물 15개 캐기",             TextEn = "Mine 15 ores",                 Count = 15, Reward = 200},
+    {Id = "DailySell",    Action = "Sell",    Text = "광물 10개 판매하기",          TextEn = "Sell 10 ores",                 Count = 10, Reward = 200},
+    {Id = "DailyUpgrade", Action = "Pickaxe", AlsoIds = {Bag = true}, Text = "곡괭이 또는 가방 1회 강화", TextEn = "Upgrade pickaxe or bag once", Count = 1, Reward = 100},
 }
 
 function Config.defaultRebirthShop()
@@ -962,7 +965,7 @@ Config.DEFAULT_DATA = {
     RebirthCoins = 0, RebirthShop = Config.defaultRebirthShop(),
     Stats = Config.defaultStats(), Achievements = {}, Discoveries = {}, LastDaily = 0, DailyStreak = 0,
     QuestStep = 1, QuestProgress = 0, RepeatStep = 1, RepeatProgress = 0, LastSeen = 0,
-    SoundMuted = false, EffectsReduced = false, VisitedMines = {}, TutorialStep = 0,
+    SoundMuted = false, EffectsReduced = false, Language = Config.DEFAULT_LANGUAGE, VisitedMines = {}, TutorialStep = 0,
     FoundTreasures = {}, MineGoals = {}, DailyGoalDay = 0, DailyGoals = {}, ProcessedReceipts = {},
 }
 
@@ -1022,24 +1025,50 @@ function Config.shopCost(item, level)
     return item.BaseCost + item.CostStep * level
 end
 
-function Config.shopEffectText(id, level)
+-- 언어 코드를 "ko" 또는 "en"으로 맞춘다. 모르는 값은 기본 언어로 돌린다.
+function Config.normalizeLanguage(value)
+    if value == "en" then return "en" end
+    return Config.DEFAULT_LANGUAGE
+end
+
+-- 항목 표의 표시 문구를 언어에 맞춰 돌려준다. 영어 문구가 없으면 원래 문구를 쓴다.
+function Config.textFor(entry, field, lang)
+    if type(entry) ~= "table" then return nil end
+    if Config.normalizeLanguage(lang) == "en" then
+        local english = entry[field .. "En"]
+        if english ~= nil then return english end
+    end
+    return entry[field]
+end
+
+function Config.shopEffectText(id, level, lang)
+    local english = Config.normalizeLanguage(lang) == "en"
     if id == "Speed" then
+        if english then return ("Walk speed +%d"):format(Config.SHOP_SPEED_PER_LEVEL * level) end
         return ("걷는 속도 +%d"):format(Config.SHOP_SPEED_PER_LEVEL * level)
     elseif id == "Value" then
+        if english then return ("Ore value +%d%%"):format(math.floor(Config.SHOP_VALUE_PER_LEVEL * 100 * level + 0.5)) end
         return ("광물 가치 +%d%%"):format(math.floor(Config.SHOP_VALUE_PER_LEVEL * 100 * level + 0.5))
     elseif id == "Luck" then
+        if english then return ("Extra ore chance %d%%"):format(math.floor(Config.SHOP_LUCK_PER_LEVEL * 100 * level + 0.5)) end
         return ("추가 광물 확률 %d%%"):format(math.floor(Config.SHOP_LUCK_PER_LEVEL * 100 * level + 0.5))
     elseif id == "AutoSell" then
+        if english then return "Auto sells when the bag is full" end
         return "가방이 가득 차면 자동 판매"
     elseif id == "AutoMine" then
+        if english then return ("Auto-mines nearby ores every %ds"):format(Config.autoMineInterval(level)) end
         return ("%d초마다 주변 광물을 자동으로 캡니다"):format(Config.autoMineInterval(level))
     elseif id == "Reach" then
+        if english then return ("Mining reach +%d"):format(Config.SHOP_REACH_PER_LEVEL * level) end
         return ("채굴 거리 +%d"):format(Config.SHOP_REACH_PER_LEVEL * level)
     elseif id == "RebirthGain" then
+        if english then return ("Rebirth coins +%d"):format(Config.SHOP_REBIRTH_BONUS_PER_LEVEL * level) end
         return ("환생 코인 +%d개"):format(Config.SHOP_REBIRTH_BONUS_PER_LEVEL * level)
     elseif id == "MiningSpeed" then
+        if english then return ("Mining interval %.2fs"):format(Config.mineCooldown(level)) end
         return ("채굴 간격 %.2f초"):format(Config.mineCooldown(level))
     elseif id == "OfflineGain" then
+        if english then return ("Offline reward +%d%%"):format(math.floor(Config.SHOP_OFFLINE_PER_LEVEL * 100 * level + 0.5)) end
         return ("오프라인 보상 +%d%%"):format(math.floor(Config.SHOP_OFFLINE_PER_LEVEL * 100 * level + 0.5))
     end
     return ""
@@ -1206,7 +1235,8 @@ local function defaults()
         Achievements = {}, Discoveries = {}, LastDaily = 0, DailyStreak = 0,
         QuestStep = d.QuestStep, QuestProgress = d.QuestProgress,
         RepeatStep = d.RepeatStep, RepeatProgress = d.RepeatProgress, LastSeen = 0,
-        SoundMuted = d.SoundMuted == true, EffectsReduced = d.EffectsReduced == true, VisitedMines = {},
+        SoundMuted = d.SoundMuted == true, EffectsReduced = d.EffectsReduced == true,
+        Language = Config.normalizeLanguage(d.Language), VisitedMines = {},
         TutorialStep = 0, FoundTreasures = {}, MineGoals = {}, DailyGoalDay = 0, DailyGoals = {},
         ProcessedReceipts = {}, ProcessedReceiptOrder = {},
     }
@@ -1315,6 +1345,7 @@ local function sanitize(raw)
     d.TutorialStep = math.clamp(math.floor(tonumber(raw.TutorialStep) or 0), -1, #Config.TUTORIAL_STEPS)
     d.SoundMuted = raw.SoundMuted == true
     d.EffectsReduced = raw.EffectsReduced == true
+    d.Language = Config.normalizeLanguage(raw.Language)
     if type(raw.VisitedMines) == "table" then
         for id in pairs(Config.MINE_FIRST_VISIT_REWARDS) do if raw.VisitedMines[id] then d.VisitedMines[id] = true end end
     end
@@ -1814,6 +1845,23 @@ local function notify(player, msg)
     Remotes.Notify:FireClient(player, msg)
 end
 
+-- 플레이어 저장 데이터의 언어 설정("ko" 또는 "en")을 돌려준다.
+local function playerLanguage(d)
+    return Config.normalizeLanguage(d and d.Language)
+end
+
+-- 플레이어 언어에 맞는 문구를 고른다. 인자를 주면 string.format으로 채운다.
+local function tr(d, ko, en, ...)
+    local template = playerLanguage(d) == "en" and en or ko
+    if select("#", ...) > 0 then return template:format(...) end
+    return template
+end
+
+-- 설정 항목의 표시 문구를 플레이어 언어에 맞춰 돌려준다.
+local function textOf(entry, field, d)
+    return Config.textFor(entry, field, playerLanguage(d))
+end
+
 -- 플레이어가 나갈 때 지우는 접속 중 전용 값
 local function clearPlayerRuntime(player)
     lastMine[player] = nil
@@ -1922,7 +1970,7 @@ local function oreSummary(d)
     for _, ore in ipairs(Config.ORES) do
         local n = d.Ores[ore.Id]
         if n and n > 0 then
-            parts[#parts + 1] = ("%s %d"):format(ore.Name, n)
+            parts[#parts + 1] = ("%s %d"):format(textOf(ore, "Name", d), n)
         end
     end
     return table.concat(parts, " · ")
@@ -1941,9 +1989,9 @@ local function questInfo(d)
             Target = quest.Target,
             Step = d.QuestStep,
             Total = #Config.QUESTS,
-            Label = ("목표 %d / %d"):format(d.QuestStep, #Config.QUESTS),
-            Text = quest.Text,
-            Hint = quest.Hint,
+            Label = tr(d, "목표 %d / %d", "Quest %d / %d", d.QuestStep, #Config.QUESTS),
+            Text = textOf(quest, "Text", d),
+            Hint = textOf(quest, "Hint", d),
             Progress = d.QuestProgress,
             Count = quest.Count,
             Reward = quest.Reward,
@@ -1957,9 +2005,9 @@ local function questInfo(d)
         Step = d.RepeatStep,
         Total = #Config.REPEAT_QUESTS,
         Repeat = true,
-        Label = ("반복 목표 %d / %d"):format(d.RepeatStep, #Config.REPEAT_QUESTS),
-        Text = repeatQuest.Text,
-        Hint = repeatQuest.Hint,
+        Label = tr(d, "반복 목표 %d / %d", "Repeat %d / %d", d.RepeatStep, #Config.REPEAT_QUESTS),
+        Text = textOf(repeatQuest, "Text", d),
+        Hint = textOf(repeatQuest, "Hint", d),
         Progress = d.RepeatProgress,
         Count = repeatQuest.Count,
         Reward = repeatQuest.Reward,
@@ -1994,13 +2042,13 @@ local function advanceQuest(player, questId, amount)
                 d.TutorialStep = math.clamp(d.QuestStep - 1, 0, #Config.TUTORIAL_STEPS)
             end
         end
-        local msg = ("목표 완료! %s (+%d 코인)"):format(quest.Text, quest.Reward)
+        local doneMsg = tr(d, "목표 완료! %s (+%d 코인)", "Quest complete! %s (+%d coins)", textOf(quest, "Text", d), quest.Reward)
         if Config.QUESTS[d.QuestStep] == nil then
-            msg = msg .. " 모든 목표 완료!"
+            doneMsg = doneMsg .. tr(d, " 모든 목표 완료!", " All quests complete!")
             if d.TutorialStep ~= -1 then d.TutorialStep = -1 end
         end
         logFunnel(player, "quest_" .. quest.Id)
-        return msg
+        return doneMsg
     end
     local repeatQuest = Config.REPEAT_QUESTS[d.RepeatStep]
     if not repeatQuest or not questMatches(repeatQuest, questId) then return nil end
@@ -2009,7 +2057,7 @@ local function advanceQuest(player, questId, amount)
     d.RepeatProgress = 0
     d.RepeatStep = d.RepeatStep % #Config.REPEAT_QUESTS + 1
     d.Coins += repeatQuest.Reward
-    return ("반복 목표 완료! %s (+%d 코인)"):format(repeatQuest.Text, repeatQuest.Reward)
+    return tr(d, "반복 목표 완료! %s (+%d 코인)", "Repeat quest complete! %s (+%d coins)", textOf(repeatQuest, "Text", d), repeatQuest.Reward)
 end
 
 -- 일일 목표: 날짜가 바뀌면 진행도를 비운다. 진행도가 목표에 닿은 동작만 오늘 날짜에 반영한다.
@@ -2041,7 +2089,7 @@ local function advanceDailyGoals(player, actionId, amount)
                 if progress >= goal.Count then
                     d.Coins += goal.Reward
                     messages = messages or {}
-                    messages[#messages + 1] = ("일일 목표 완료! %s (+%d 코인)"):format(goal.Text, goal.Reward)
+                    messages[#messages + 1] = tr(d, "일일 목표 완료! %s (+%d 코인)", "Daily goal complete! %s (+%d coins)", textOf(goal, "Text", d), goal.Reward)
                 end
             end
         end
@@ -2069,8 +2117,8 @@ local function advanceMineGoal(player, areaId, oreId, amount)
                     for _, info in ipairs(Config.MINE_GOAL_AREAS) do
                         if info.Id == areaId then areaInfo = info break end
                     end
-                    local title = areaInfo and areaInfo.Title or areaId
-                    return ("광산 목표 완료! %s: %s (+%d 코인)"):format(title, goal.Text, goal.Reward)
+                    local title = areaInfo and textOf(areaInfo, "Title", d) or areaId
+                    return tr(d, "광산 목표 완료! %s: %s (+%d 코인)", "Mine goal complete! %s: %s (+%d coins)", title, textOf(goal, "Text", d), goal.Reward)
                 end
             end
         end
@@ -2086,7 +2134,7 @@ local function checkAchievements(d)
             and Config.achievementProgress(d, achievement) >= achievement.Goal then
             d.Achievements[achievement.Id] = true
             d.Coins += achievement.Reward
-            messages[#messages + 1] = ("업적 달성! %s (+%d 코인)"):format(achievement.Name, achievement.Reward)
+            messages[#messages + 1] = tr(d, "업적 달성! %s (+%d 코인)", "Achievement unlocked! %s (+%d coins)", textOf(achievement, "Name", d), achievement.Reward)
         end
     end
     return messages
@@ -2143,6 +2191,7 @@ local function sendState(player)
         Settings = {
             SoundMuted = d.SoundMuted == true,
             EffectsReduced = d.EffectsReduced == true,
+            Language = Config.normalizeLanguage(d.Language),
         },
         TutorialStep = d.TutorialStep or 0,
         FoundTreasures = d.FoundTreasures or {},
@@ -2152,10 +2201,17 @@ local function sendState(player)
     })
     local ls = player:FindFirstChild("leaderstats")
     if ls then
-        local coins = ls:FindFirstChild("코인")
-        local rebirths = ls:FindFirstChild("환생")
-        if coins then coins.Value = d.Coins end
-        if rebirths then rebirths.Value = d.Rebirths end
+        local coins = ls:FindFirstChild("코인") or ls:FindFirstChild("Coins")
+        local rebirths = ls:FindFirstChild("환생") or ls:FindFirstChild("Rebirths")
+        local coinName, rebirthName = tr(d, "코인", "Coins"), tr(d, "환생", "Rebirths")
+        if coins then
+            if coins.Name ~= coinName then coins.Name = coinName end
+            coins.Value = d.Coins
+        end
+        if rebirths then
+            if rebirths.Name ~= rebirthName then rebirths.Name = rebirthName end
+            rebirths.Value = d.Rebirths
+        end
     end
 end
 
@@ -2166,7 +2222,7 @@ local function updateTool(player)
         local t = container and container:FindFirstChild("StarterPickaxe")
         if t then
             t:SetAttribute("Power", d.PickaxePower)
-            t.ToolTip = ("곡괭이 공격력 %d · 광물을 클릭해 채굴하세요"):format(d.PickaxePower)
+            t.ToolTip = tr(d, "곡괭이 공격력 %d · 광물을 클릭해 채굴하세요", "Pickaxe power %d · Click an ore to mine", d.PickaxePower)
         end
     end
     apply(player:FindFirstChildOfClass("Backpack"))
@@ -2210,7 +2266,7 @@ local function sell(player, auto)
     if not d then return end
     local total = sellTotal(d)
     if total <= 0 then
-        if not auto then notify(player, "판매할 광물이 없습니다.") end
+        if not auto then notify(player, tr(d, "판매할 광물이 없습니다.", "No ores to sell.")) end
         return
     end
     local summary = oreSummary(d)
@@ -2222,8 +2278,9 @@ local function sell(player, auto)
         d.Progression.CoinsFromSales = (d.Progression.CoinsFromSales or 0) + total
     end
     table.clear(d.Ores)
-    local prefix = auto and "가방이 가득 차서 자동 판매! " or "판매 완료! "
-    notifyAction(player, ("%s%s → %d 코인"):format(prefix, summary, total), "Sell", soldCount)
+    local prefix = auto and tr(d, "가방이 가득 차서 자동 판매! ", "Bag full - auto sold! ")
+        or tr(d, "판매 완료! ", "Sold! ")
+    notifyAction(player, tr(d, "%s%s → %d 코인", "%s%s → %d coins", prefix, summary, total), "Sell", soldCount)
     sendState(player)
 end
 
@@ -2245,17 +2302,17 @@ local function upgradePickaxe(player)
         end
     end
     if not nextUpgrade then
-        notify(player, "곡괭이가 이미 최고 단계입니다.")
+        notify(player, tr(d, "곡괭이가 이미 최고 단계입니다.", "Your pickaxe is already at max level."))
         return
     end
     if d.Coins < nextUpgrade.Cost then
-        notify(player, ("코인이 부족합니다. 필요 %d / 보유 %d"):format(nextUpgrade.Cost, d.Coins))
+        notify(player, tr(d, "코인이 부족합니다. 필요 %d / 보유 %d", "Not enough coins. Need %d / have %d", nextUpgrade.Cost, d.Coins))
         return
     end
     d.Coins -= nextUpgrade.Cost
     d.PickaxePower = nextUpgrade.Power
     updateTool(player)
-    notifyAction(player, ("곡괭이 강화 완료! 공격력 %d"):format(d.PickaxePower), "Pickaxe")
+    notifyAction(player, tr(d, "곡괭이 강화 완료! 공격력 %d", "Pickaxe upgraded! Power %d", d.PickaxePower), "Pickaxe")
     sendState(player)
 end
 
@@ -2270,16 +2327,16 @@ local function upgradeBag(player)
         end
     end
     if not nextUpgrade then
-        notify(player, "가방이 이미 최고 단계입니다.")
+        notify(player, tr(d, "가방이 이미 최고 단계입니다.", "Your bag is already at max level."))
         return
     end
     if d.Coins < nextUpgrade.Cost then
-        notify(player, ("코인이 부족합니다. 필요 %d / 보유 %d"):format(nextUpgrade.Cost, d.Coins))
+        notify(player, tr(d, "코인이 부족합니다. 필요 %d / 보유 %d", "Not enough coins. Need %d / have %d", nextUpgrade.Cost, d.Coins))
         return
     end
     d.Coins -= nextUpgrade.Cost
     d.BagCapacity = nextUpgrade.Capacity
-    notifyAction(player, ("가방 강화 완료! 최대 %d개"):format(d.BagCapacity), "Bag")
+    notifyAction(player, tr(d, "가방 강화 완료! 최대 %d개", "Bag upgraded! Capacity %d", d.BagCapacity), "Bag")
     sendState(player)
 end
 
@@ -2288,12 +2345,12 @@ local function rebirth(player)
     if not d then return end
     local maxPower = Config.maxPickaxePower()
     if d.PickaxePower < maxPower then
-        notify(player, ("환생하려면 곡괭이를 최고 단계(공격력 %d)까지 강화해야 합니다."):format(maxPower))
+        notify(player, tr(d, "환생하려면 곡괭이를 최고 단계(공격력 %d)까지 강화해야 합니다.", "To rebirth, upgrade your pickaxe to max (power %d).", maxPower))
         return
     end
     local cost = Config.rebirthCost(d.Rebirths)
     if d.Coins < cost then
-        notify(player, ("코인이 부족합니다. 필요 %d / 보유 %d"):format(cost, d.Coins))
+        notify(player, tr(d, "코인이 부족합니다. 필요 %d / 보유 %d", "Not enough coins. Need %d / have %d", cost, d.Coins))
         return
     end
     checkpointMineTime(player)
@@ -2341,7 +2398,7 @@ local function rebirth(player)
     table.clear(d.Ores)
     updateTool(player)
     local bonus = math.floor((valueMultiplier(d) - 1) * 100 + 0.5)
-    notifyAction(player, ("환생 완료! %d회차 · 광물 가치 +%d%% · 환생 코인 +%d"):format(d.Rebirths, bonus, coinReward), "Rebirth")
+    notifyAction(player, tr(d, "환생 완료! %d회차 · 광물 가치 +%d%% · 환생 코인 +%d", "Rebirth complete! Rebirth %d · Ore value +%d%% · Rebirth coins +%d", d.Rebirths, bonus, coinReward), "Rebirth")
     sendState(player)
 end
 
@@ -2355,12 +2412,12 @@ local function buyShopUpgrade(player, itemId)
     local level = (d.RebirthShop[item.Id]) or 0
     level = math.max(0, math.floor(tonumber(level) or 0))
     if level >= item.MaxLevel then
-        notify(player, ("%s 강화가 이미 최고 단계입니다."):format(item.Name))
+        notify(player, tr(d, "%s 강화가 이미 최고 단계입니다.", "%s is already at max level.", textOf(item, "Name", d)))
         return
     end
     local cost = Config.shopCost(item, level)
     if d.RebirthCoins < cost then
-        notify(player, ("환생 코인이 부족합니다. 필요 %d / 보유 %d"):format(cost, d.RebirthCoins))
+        notify(player, tr(d, "환생 코인이 부족합니다. 필요 %d / 보유 %d", "Not enough rebirth coins. Need %d / have %d", cost, d.RebirthCoins))
         return
     end
     d.RebirthCoins -= cost
@@ -2368,7 +2425,7 @@ local function buyShopUpgrade(player, itemId)
     if item.Id == "Speed" then
         applyWalkSpeed(player)
     end
-    notifyAction(player, ("환생 상점 강화 완료! %s"):format(Config.shopEffectText(item.Id, level + 1)))
+    notifyAction(player, tr(d, "환생 상점 강화 완료! %s", "Rebirth shop upgrade! %s", Config.shopEffectText(item.Id, level + 1, playerLanguage(d))))
     sendState(player)
 end
 
@@ -2378,7 +2435,7 @@ local function claimDaily(player)
     if not d then return end
     local today = Config.dayNumber(os.time())
     if d.LastDaily >= today then
-        notify(player, "오늘의 일일 보상은 이미 받았습니다. 내일 다시 받아 주세요.")
+        notify(player, tr(d, "오늘의 일일 보상은 이미 받았습니다. 내일 다시 받아 주세요.", "You already claimed today's daily reward. Come back tomorrow."))
         return
     end
     if d.LastDaily == today - 1 then
@@ -2389,7 +2446,7 @@ local function claimDaily(player)
     local reward = Config.dailyReward(d.DailyStreak, d.Rebirths)
     d.LastDaily = today
     d.Coins += reward
-    notifyAction(player, ("일일 보상! %d일 연속 +%d 코인"):format(d.DailyStreak, reward))
+    notifyAction(player, tr(d, "일일 보상! %d일 연속 +%d 코인", "Daily reward! %d-day streak +%d coins", d.DailyStreak, reward))
     sendState(player)
 end
 
@@ -2440,11 +2497,11 @@ local function mineBlock(player, block, ore)
     if not hrp or (hrp.Position - block.Position).Magnitude > maxDistance then return false end
     local tool = char:FindFirstChild("StarterPickaxe")
     if not tool then
-        notify(player, "곡괭이를 먼저 장착해 주세요.")
+        notify(player, tr(d, "곡괭이를 먼저 장착해 주세요.", "Equip your pickaxe first."))
         return false
     end
     if not autoSellIfFull(player, d) and countOres(d) >= d.BagCapacity then
-        notify(player, "가방이 가득 찼습니다. 판매소에서 광물을 판매해 주세요.")
+        notify(player, tr(d, "가방이 가득 찼습니다. 판매소에서 광물을 판매해 주세요.", "Your bag is full. Sell ores at the sales pad."))
         return false
     end
     local hp = block:GetAttribute("Health")
@@ -2479,7 +2536,7 @@ local function mineBlock(player, block, ore)
             d.Discoveries[ore.Id] = true
             local reward = ore.DiscoverReward or 0
             d.Coins += reward
-            discoveryMsg = ("도감 등록! %s (+%d 코인)"):format(ore.Name, reward)
+            discoveryMsg = tr(d, "도감 등록! %s (+%d 코인)", "Collection entry! %s (+%d coins)", textOf(ore, "Name", d), reward)
         end
         -- 서버가 파괴를 확정한 뒤에만 모든 클라이언트에 연출을 보낸다.
         local goalMsg = area and advanceMineGoal(player, area.Id, ore.Id, gained) or nil
@@ -2779,8 +2836,9 @@ end
 -- 환생 횟수로 열리는 광산들. 같은 구조를 위치와 색만 바꿔 만든다.
 local AREA_DEFS = {
     {
-        Id = "Deep", FolderName = "DeepMine", GateName = "DeepGate", Title = "심층 광산", Required = 1,
+        Id = "Deep", FolderName = "DeepMine", GateName = "DeepGate", Title = "심층 광산", TitleEn = "Deep Mine", Required = 1,
         EnterMessage = "심층 광산에 들어왔습니다. 깊은 곳일수록 귀한 광물이 나옵니다.",
+        EnterMessageEn = "Entered the Deep Mine. Deeper mines have rarer ores.",
         GatePos = Vector3.new(30, 0, 34), PadColor = Color3.fromRGB(70, 110, 190), SignColor = Color3.fromRGB(140, 200, 255),
         Spawn = Vector3.new(0, 4, -374), FloorZ = -420, FloorLength = 120, ExitZ = -366,
         FloorColor = Color3.fromRGB(24, 26, 34), WallColor = Color3.fromRGB(34, 38, 50), CeilingColor = Color3.fromRGB(28, 31, 42),
@@ -2791,8 +2849,9 @@ local AREA_DEFS = {
         Treasure = {Z = -374, Side = 1},
     },
     {
-        Id = "Lava", FolderName = "LavaMine", GateName = "LavaGate", Title = "용암 광산", Required = 3,
+        Id = "Lava", FolderName = "LavaMine", GateName = "LavaGate", Title = "용암 광산", TitleEn = "Lava Mine", Required = 3,
         EnterMessage = "용암 광산에 들어왔습니다. 뜨거운 광물이 기다립니다.",
+        EnterMessageEn = "Entered the Lava Mine. Hot ores are waiting.",
         GatePos = Vector3.new(-30, 0, 34), PadColor = Color3.fromRGB(196, 86, 52), SignColor = Color3.fromRGB(255, 160, 110),
         Spawn = Vector3.new(0, 4, -600), FloorZ = -640, FloorLength = 110, ExitZ = -592,
         FloorColor = Color3.fromRGB(30, 20, 18), WallColor = Color3.fromRGB(58, 40, 36), CeilingColor = Color3.fromRGB(40, 28, 26),
@@ -2803,8 +2862,9 @@ local AREA_DEFS = {
         Treasure = {Z = -602, Side = -1},
     },
     {
-        Id = "Frost", FolderName = "FrostMine", GateName = "FrostGate", Title = "빙하 광산", Required = 5,
+        Id = "Frost", FolderName = "FrostMine", GateName = "FrostGate", Title = "빙하 광산", TitleEn = "Frost Mine", Required = 5,
         EnterMessage = "빙하 광산에 들어왔습니다. 차가운 별빛 광물이 기다립니다.",
+        EnterMessageEn = "Entered the Frost Mine. Cold starlight ores are waiting.",
         GatePos = Vector3.new(0, 0, 43), PadColor = Color3.fromRGB(72, 150, 200), SignColor = Color3.fromRGB(170, 225, 255),
         Spawn = Vector3.new(0, 4, -840), FloorZ = -880, FloorLength = 110, ExitZ = -832,
         FloorColor = Color3.fromRGB(26, 32, 44), WallColor = Color3.fromRGB(46, 58, 78), CeilingColor = Color3.fromRGB(38, 46, 62),
@@ -2837,18 +2897,18 @@ local function enterMineArea(player, area)
     local d = DataService.Get(player)
     if not d then return end
     if d.Rebirths < area.Required then
-        notify(player, ("%s은 환생 %d회 후에 열립니다."):format(area.Title, area.Required))
+        notify(player, tr(d, "%s은 환생 %d회 후에 열립니다.", "%s unlocks after %d rebirths.", textOf(area, "Title", d), area.Required))
         return
     end
     -- 캐릭터가 없어 이동하지 못했으면 방문으로 세지 않는다.
     if not teleportTo(player, area.Spawn) then return end
-    local message = area.EnterMessage
+    local message = textOf(area, "EnterMessage", d)
     local reward = Config.MINE_FIRST_VISIT_REWARDS[area.Id]
     if type(d.VisitedMines) ~= "table" then d.VisitedMines = {} end
     if reward and not d.VisitedMines[area.Id] then
         d.VisitedMines[area.Id] = true
         d.Coins += reward
-        message = message .. ("\n첫 방문 보상! +%d 코인"):format(reward)
+        message = message .. tr(d, "\n첫 방문 보상! +%d 코인", "\nFirst visit reward! +%d coins", reward)
         sendState(player)
     end
     notify(player, message)
@@ -2906,7 +2966,7 @@ local function makeTreasureRoom(folder, area, prefix, side, z0)
         if not d or d.Rebirths < area.Required then return end
         if type(d.FoundTreasures) ~= "table" then d.FoundTreasures = {} end
         if d.FoundTreasures[treasure.Id] then
-            notify(player, "이미 열어 본 보물상자입니다.")
+            notify(player, tr(d, "이미 열어 본 보물상자입니다.", "You already opened this treasure chest."))
             return
         end
         local char = player.Character
@@ -2914,21 +2974,25 @@ local function makeTreasureRoom(folder, area, prefix, side, z0)
         if not hrp or (hrp.Position - chest.Position).Magnitude > 16 then return end
         d.FoundTreasures[treasure.Id] = true
         d.Coins += treasure.Reward
-        notifyAction(player, ("숨은 보물상자 발견! %s (+%d 코인)"):format(treasure.Name, treasure.Reward))
+        notifyAction(player, tr(d, "숨은 보물상자 발견! %s (+%d 코인)", "Hidden treasure found! %s (+%d coins)", textOf(treasure, "Name", d), treasure.Reward))
         sendState(player)
     end)
 end
 
-local function formatDuration(seconds)
+local function formatDuration(seconds, lang)
+    local english = Config.normalizeLanguage(lang) == "en"
     local minutes = math.max(1, math.floor(seconds / 60))
     if minutes >= 60 then
         local hours = math.floor(minutes / 60)
         local rest = minutes % 60
         if rest > 0 then
+            if english then return ("%dh %dm"):format(hours, rest) end
             return ("%d시간 %d분"):format(hours, rest)
         end
+        if english then return ("%dh"):format(hours) end
         return ("%d시간"):format(hours)
     end
+    if english then return ("%dm"):format(minutes) end
     return ("%d분"):format(minutes)
 end
 
@@ -2941,6 +3005,9 @@ local function grantOfflineReward(player, d)
     local coins, seconds = Config.offlineReward(now - lastSeen, d.Rebirths, d.RebirthShop and d.RebirthShop.OfflineGain or 0)
     if coins <= 0 then return nil end
     d.Coins += coins
+    if playerLanguage(d) == "en" then
+        return ("Offline reward! +%d coins while away for %s"):format(coins, formatDuration(seconds, "en"))
+    end
     return ("오프라인 보상! %s 동안 +%d 코인"):format(formatDuration(seconds), coins)
 end
 
@@ -3101,7 +3168,8 @@ local function createWorld()
         exitPrompt.Parent = exitPad
         exitPrompt.Triggered:Connect(function(player)
             teleportTo(player, LOBBY_SPAWN_POS)
-            notify(player, "로비로 돌아왔습니다.")
+            local exitData = DataService.Get(player)
+            notify(player, tr(exitData, "로비로 돌아왔습니다.", "Back in the lobby."))
         end)
         for row = 0, area.OreRows - 1 do
             local tier = area.TierBase + math.floor(row / area.TierRowDiv)
@@ -3175,17 +3243,18 @@ local function onPlayer(player)
     ls.Name = "leaderstats"
     ls.Parent = player
     local coins = Instance.new("IntValue")
-    coins.Name = "코인"
+    coins.Name = tr(d, "코인", "Coins")
     coins.Parent = ls
     local rebirths = Instance.new("IntValue")
-    rebirths.Name = "환생"
+    rebirths.Name = tr(d, "환생", "Rebirths")
     rebirths.Parent = ls
 
     sendState(player)
     if isSessionOnly then
         task.delay(1.5, function()
             if player.Parent then
-                notify(player, "저장 서버에 연결하지 못해 이번 플레이 내용은 저장되지 않습니다.")
+                local saveData = DataService.Get(player)
+                notify(player, tr(saveData, "저장 서버에 연결하지 못해 이번 플레이 내용은 저장되지 않습니다.", "Could not reach the save server. Progress from this session will not be saved."))
             end
         end)
     end
@@ -3245,11 +3314,12 @@ Remotes.StateRequest.OnServerEvent:Connect(function(player, action, payload)
     local isSettings = action == "Settings" and type(payload) == "table"
     local setSound = isSettings and type(payload.SoundMuted) == "boolean"
     local setEffects = isSettings and type(payload.EffectsReduced) == "boolean"
+    local setLanguage = isSettings and (payload.Language == "ko" or payload.Language == "en")
     local isTutorialSkip = action == "TutorialSkip"
     local isTutorialComplete = action == "TutorialComplete" and (d.TutorialStep or 0) >= 0
     local isTutorialAdvance = action == "TutorialAdvance" and (d.TutorialStep or 0) >= 0
 
-    if not (isSync or (isSettings and (setSound or setEffects))
+    if not (isSync or (isSettings and (setSound or setEffects or setLanguage))
         or isTutorialSkip or isTutorialComplete or isTutorialAdvance) then
         return
     end
@@ -3258,6 +3328,10 @@ Remotes.StateRequest.OnServerEvent:Connect(function(player, action, payload)
     if isSettings then
         if setSound then d.SoundMuted = payload.SoundMuted end
         if setEffects then d.EffectsReduced = payload.EffectsReduced end
+        if setLanguage then
+            d.Language = payload.Language
+            updateTool(player)
+        end
     elseif isTutorialSkip or isTutorialComplete then
         if (d.TutorialStep or -1) >= 0 then
             logFunnel(player, isTutorialSkip and "tutorial_skip" or "tutorial_complete")
@@ -3310,7 +3384,12 @@ MarketplaceService.ProcessReceipt = function(receiptInfo)
     if not saved then return Enum.ProductPurchaseDecision.NotProcessedYet end
     sendState(player)
     if not alreadyProcessed then
-        notify(player, ("%s %d개를 지급했습니다."):format(product.Type == "Coins" and "코인" or "환생 코인", amount))
+        local receiptData = DataService.Get(player)
+        if playerLanguage(receiptData) == "en" then
+            notify(player, ("Granted %d %s."):format(amount, product.Type == "Coins" and "coins" or "rebirth coins"))
+        else
+            notify(player, ("%s %d개를 지급했습니다."):format(product.Type == "Coins" and "코인" or "환생 코인", amount))
+        end
     end
     return Enum.ProductPurchaseDecision.PurchaseGranted
 end
@@ -3387,6 +3466,17 @@ local BUTTON_BORDER = Color3.fromRGB(18, 15, 12)
 
 local DEFAULTS = Config.DEFAULT_DATA
 local FIRST_QUEST = Config.QUESTS[1]
+-- 화면 표시 언어. 저장 데이터의 Language 설정을 따르며 기본값은 한국어다.
+local language = Config.normalizeLanguage(DEFAULTS.Language)
+local function pick(ko, en)
+    if language == "en" then return en end
+    return ko
+end
+-- 정의 표에 있는 한국어/영어 문구 중 현재 언어의 것을 고른다.
+local function defText(def, field)
+    if language == "en" then return def[field .. "En"] or def[field] end
+    return def[field]
+end
 
 local gui = Instance.new("ScreenGui")
 gui.Name = "DeepMineHUD"
@@ -3547,6 +3637,8 @@ clickSound.Parent = SoundService
 local soundMuted = false
 local effectsReduced = false
 local settingsInitialized = false
+local languageToggle -- 설정 패널의 언어 버튼. 아래에서 만든다.
+local applyLanguageUI -- 아래에서 정의한다. 언어가 바뀌면 화면 전체를 다시 그린다.
 local function playClick()
     if not soundMuted then
         SoundService:PlayLocalSound(clickSound)
@@ -3570,8 +3662,10 @@ local function makePopupPanel(name, width, height)
     return p
 end
 
+local closeButtons = {}
 local function makeCloseButton(panel, x)
     local b = makeSmallButton(panel, "Close", "닫기", x, 7, 46, 24)
+    closeButtons[#closeButtons + 1] = b
     b.Activated:Connect(function()
         playClick()
         panel.Visible = false
@@ -3746,16 +3840,23 @@ end)
 
 -- 퀵 버튼: 로비 발판을 한 번 이용했거나 첫 목표를 마치면 열린다.
 local quickButtons = {
-    Sell = {Button = sellBtn, LockedText = "판매\n발판 이용",
-        Guide = "로비의 초록색 판매소 발판을 먼저 이용해 주세요."},
-    Pickaxe = {Button = upgradeBtn, LockedText = "곡괭이\n발판 이용",
+    Sell = {Button = sellBtn, LockedText = "판매\n발판 이용", LockedTextEn = "Sell\nUse pad",
+        Guide = "로비의 초록색 판매소 발판을 먼저 이용해 주세요.",
+        GuideEn = "Use the green sales pad in the lobby first."},
+    Pickaxe = {Button = upgradeBtn, LockedText = "곡괭이\n발판 이용", LockedTextEn = "Pickaxe\nUse pad",
         Guide = "로비의 노란색 곡괭이 강화 발판을 먼저 이용해 주세요.",
-        Name = "곡괭이", Upgrades = Config.PICKAXE_UPGRADES, Stat = "Power", Default = DEFAULTS.PickaxePower,
-        MaxText = "곡괭이 MAX", MaxToast = "곡괭이가 이미 최고 단계입니다.", Remote = "UpgradeRequest"},
-    Bag = {Button = bagBtn, LockedText = "가방\n발판 이용",
+        GuideEn = "Use the yellow pickaxe upgrade pad in the lobby first.",
+        Name = "곡괭이", NameEn = "Pickaxe", Upgrades = Config.PICKAXE_UPGRADES, Stat = "Power", Default = DEFAULTS.PickaxePower,
+        MaxText = "곡괭이 MAX", MaxTextEn = "Pickaxe MAX",
+        MaxToast = "곡괭이가 이미 최고 단계입니다.", MaxToastEn = "Your pickaxe is already at max level.",
+        Remote = "UpgradeRequest"},
+    Bag = {Button = bagBtn, LockedText = "가방\n발판 이용", LockedTextEn = "Bag\nUse pad",
         Guide = "로비의 파란색 가방 강화 발판을 먼저 이용해 주세요.",
-        Name = "가방", Upgrades = Config.BAG_UPGRADES, Stat = "Capacity", Default = DEFAULTS.BagCapacity,
-        MaxText = "가방 MAX", MaxToast = "가방이 이미 최고 단계입니다.", Remote = "BagUpgradeRequest"},
+        GuideEn = "Use the blue bag upgrade pad in the lobby first.",
+        Name = "가방", NameEn = "Bag", Upgrades = Config.BAG_UPGRADES, Stat = "Capacity", Default = DEFAULTS.BagCapacity,
+        MaxText = "가방 MAX", MaxTextEn = "Bag MAX",
+        MaxToast = "가방이 이미 최고 단계입니다.", MaxToastEn = "Your bag is already at max level.",
+        Remote = "BagUpgradeRequest"},
 }
 local currentState = nil
 local quickUnlocked = {}
@@ -3771,19 +3872,23 @@ end
 local function updateUpgradeButton(station, state, coins)
     local def = quickButtons[station]
     if not quickUnlocked[station] then
-        setShownText(def.Button, def.LockedText)
+        setShownText(def.Button, defText(def, "LockedText"))
         setShown(def.Button, "TextSize", 12)
         showButtonEnabled(def.Button, false)
         return
     end
     local nextUpgrade = nextUpgradeFor(def, state)
     if not nextUpgrade then
-        setShownText(def.Button, def.MaxText)
+        setShownText(def.Button, defText(def, "MaxText"))
         setShown(def.Button, "TextSize", 13)
         showButtonEnabled(def.Button, false)
         return
     end
-    setShownText(def.Button, ("%s 강화\n%s 코인"):format(def.Name, formatNumber(nextUpgrade.Cost)))
+    if language == "en" then
+        setShownText(def.Button, ("Upgrade\n%s coins"):format(formatNumber(nextUpgrade.Cost)))
+    else
+        setShownText(def.Button, ("%s 강화\n%s 코인"):format(def.Name, formatNumber(nextUpgrade.Cost)))
+    end
     setShown(def.Button, "TextSize", 12)
     showButtonEnabled(def.Button, coins >= nextUpgrade.Cost)
 end
@@ -3793,7 +3898,7 @@ local function updateActionButtons(state)
     if not state then
         for station, def in pairs(quickButtons) do
             quickUnlocked[station] = false
-            setShownText(def.Button, def.LockedText)
+            setShownText(def.Button, defText(def, "LockedText"))
             setShown(def.Button, "TextSize", 12)
             showButtonEnabled(def.Button, false)
         end
@@ -3808,7 +3913,11 @@ local function updateActionButtons(state)
     end
 
     local sell = quickButtons.Sell
-    setShownText(sell.Button, quickUnlocked.Sell and "판매" or sell.LockedText)
+    if language == "en" then
+        setShownText(sell.Button, quickUnlocked.Sell and "Sell" or sell.LockedTextEn)
+    else
+        setShownText(sell.Button, quickUnlocked.Sell and "판매" or sell.LockedText)
+    end
     setShown(sell.Button, "TextSize", quickUnlocked.Sell and 14 or 12)
     showButtonEnabled(sell.Button, quickUnlocked.Sell)
 
@@ -3821,7 +3930,7 @@ local function handleQuickAction(station)
     local def = quickButtons[station]
     playClick()
     if not quickUnlocked[station] then
-        showToast(def.Guide)
+        showToast(defText(def, "Guide"))
         return
     end
     if station == "Sell" then
@@ -3832,9 +3941,13 @@ local function handleQuickAction(station)
     local coins = math.floor(state.Coins or 0)
     local nextUpgrade = nextUpgradeFor(def, state)
     if not nextUpgrade then
-        showToast(def.MaxToast)
+        showToast(defText(def, "MaxToast"))
     elseif coins < nextUpgrade.Cost then
-        showToast(("코인이 부족합니다. 필요 %s / 보유 %s"):format(formatNumber(nextUpgrade.Cost), formatNumber(coins)))
+        if language == "en" then
+            showToast(("Not enough coins. Need %s / have %s"):format(formatNumber(nextUpgrade.Cost), formatNumber(coins)))
+        else
+            showToast(("코인이 부족합니다. 필요 %s / 보유 %s"):format(formatNumber(nextUpgrade.Cost), formatNumber(coins)))
+        end
     else
         remotes:WaitForChild(def.Remote):FireServer()
     end
@@ -3858,7 +3971,7 @@ bagPanel.Parent = hudRoot
 corner(bagPanel, 12)
 stroke(bagPanel)
 
-label(bagPanel, "Title", "가방", UDim2.fromOffset(14, 6), UDim2.fromOffset(30, 18), 13, ACCENT, Enum.Font.SourceSansBold)
+local bagTitleLabel = label(bagPanel, "Title", "가방", UDim2.fromOffset(14, 6), UDim2.fromOffset(30, 18), 13, ACCENT, Enum.Font.SourceSansBold)
 
 local collectionBtn = makeSmallButton(bagPanel, "CollectionBtn", "도감", 46, 5, 48, 22)
 local settingsBtn = makeSmallButton(bagPanel, "SettingsBtn", "설정", 98, 5, 48, 22)
@@ -3893,7 +4006,7 @@ local function applyBagLayout()
     bagTotalLabel.Visible = not bagCollapsed
     bagTotalValue.Visible = not bagCollapsed
     bagEmpty.Visible = (not bagCollapsed) and bagEmptyShown
-    bagToggle.Text = bagCollapsed and "펼치기" or "접기"
+    bagToggle.Text = bagCollapsed and pick("펼치기", "Show") or pick("접기", "Hide")
     bagPanel.Size = UDim2.fromOffset(228, bagCollapsed and 34 or bagExpandedHeight)
 end
 
@@ -3925,10 +4038,10 @@ local function makeBagRow(ore)
     dot.Parent = rowFrame
     corner(dot, 5)
 
-    label(rowFrame, "Name", ore.Name, UDim2.fromOffset(16, 0), UDim2.fromOffset(54, 20), 14, TEXT_COLOR)
+    local name = label(rowFrame, "Name", Config.textFor(ore, "Name", language), UDim2.fromOffset(16, 0), UDim2.fromOffset(54, 20), language == "en" and 12 or 14, TEXT_COLOR)
     local count = label(rowFrame, "Count", "", UDim2.fromOffset(70, 0), UDim2.fromOffset(44, 20), 14, TEXT_COLOR, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
     local value = label(rowFrame, "Value", "", UDim2.fromOffset(114, 0), UDim2.fromOffset(86, 20), 13, GOLD, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
-    return { Row = rowFrame, Count = count, Value = value, Y = -1 }
+    return { Row = rowFrame, Name = name, Count = count, Value = value, Y = -1 }
 end
 
 local function updateBagPanel(state)
@@ -3944,9 +4057,14 @@ local function updateBagPanel(state)
                 entry = makeBagRow(ore)
                 bagRowCache[ore.Id] = entry
             end
+            setShownText(entry.Name, Config.textFor(ore, "Name", language))
             setShownText(entry.Count, "×" .. n)
             local value = Config.stackValue(ore, n, mult)
-            setShownText(entry.Value, formatNumber(value) .. " 코인")
+            if language == "en" then
+                setShownText(entry.Value, formatNumber(value) .. " coins")
+            else
+                setShownText(entry.Value, formatNumber(value) .. " 코인")
+            end
             if entry.Y ~= y then
                 entry.Y = y
                 entry.Row.Position = UDim2.fromOffset(0, y)
@@ -3958,7 +4076,11 @@ local function updateBagPanel(state)
             bagRowCache[ore.Id] = nil
         end
     end
-    setShownText(bagTotalValue, formatNumber(state.SellTotal or 0) .. " 코인")
+    if language == "en" then
+        setShownText(bagTotalValue, formatNumber(state.SellTotal or 0) .. " coins")
+    else
+        setShownText(bagTotalValue, formatNumber(state.SellTotal or 0) .. " 코인")
+    end
     if bagShownCount ~= shown then
         bagShownCount = shown
         local rowsHeight = math.max(shown, 1) * 20
@@ -3976,9 +4098,9 @@ end
 
 shopPanel = makePopupPanel("ShopPanel", 320, SHOP_PANEL_HEIGHT)
 
-label(shopPanel, "Title", "환생 상점", UDim2.fromOffset(14, 8), UDim2.fromOffset(140, 20), 15, VIOLET, Enum.Font.SourceSansBold)
+local shopTitleLabel = label(shopPanel, "Title", "환생 상점", UDim2.fromOffset(14, 8), UDim2.fromOffset(140, 20), 15, VIOLET, Enum.Font.SourceSansBold)
 local shopCoinLabel = label(shopPanel, "Coins", "환생 코인 0", UDim2.fromOffset(14, 29), UDim2.fromOffset(130, 18), 13, GOLD, Enum.Font.SourceSansBold)
-label(shopPanel, "Hint", "환생 시 획득", UDim2.fromOffset(146, 29), UDim2.fromOffset(160, 18), 11, MUTED, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
+local shopHintLabel = label(shopPanel, "Hint", "환생 시 획득", UDim2.fromOffset(146, 29), UDim2.fromOffset(160, 18), 11, MUTED, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
 
 makeCloseButton(shopPanel, 262)
 
@@ -3993,7 +4115,7 @@ for i, item in ipairs(Config.REBIRTH_SHOP) do
     row.Parent = shopPanel
     corner(row, 8)
 
-    label(row, "Name", item.Name, UDim2.fromOffset(10, 3), UDim2.fromOffset(94, 18), 14, TEXT_COLOR, Enum.Font.SourceSansBold)
+    local nameLabel = label(row, "Name", item.Name, UDim2.fromOffset(10, 3), UDim2.fromOffset(94, 18), 14, TEXT_COLOR, Enum.Font.SourceSansBold)
     local levelLabel = label(row, "Level", "", UDim2.fromOffset(70, 3), UDim2.fromOffset(116, 18), 12, ACCENT, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
     local effectLabel = label(row, "Effect", "", UDim2.fromOffset(10, 21), UDim2.fromOffset(176, 16), 11, MUTED, Enum.Font.SourceSans)
 
@@ -4018,25 +4140,29 @@ for i, item in ipairs(Config.REBIRTH_SHOP) do
         remote:FireServer(item.Id)
     end)
 
-    shopRows[item.Id] = { Level = levelLabel, Effect = effectLabel, Button = buy }
+    shopRows[item.Id] = { Name = nameLabel, Level = levelLabel, Effect = effectLabel, Button = buy }
 end
 
 local function updateShop(state)
     local coins = math.floor(state.RebirthCoins or 0)
     local levels = state.Shop or {}
-    setShownText(shopCoinLabel, "환생 코인 " .. formatNumber(coins))
+    if language == "en" then
+        setShownText(shopCoinLabel, "Rebirth coins " .. formatNumber(coins))
+    else
+        setShownText(shopCoinLabel, "환생 코인 " .. formatNumber(coins))
+    end
     for _, item in ipairs(Config.REBIRTH_SHOP) do
         local row = shopRows[item.Id]
         local level = math.clamp(math.floor(tonumber(levels[item.Id]) or 0), 0, item.MaxLevel)
         setShownText(row.Level, ("%d / %d"):format(level, item.MaxLevel))
         -- 0단계일 때는 다음 단계(1단계)에서 얻는 효과를 미리 보여 준다.
-        setShownText(row.Effect, Config.shopEffectText(item.Id, math.max(level, 1)))
+        setShownText(row.Effect, Config.shopEffectText(item.Id, math.max(level, 1), language))
         if level >= item.MaxLevel then
-            setShownText(row.Button, "최고 단계")
+            setShownText(row.Button, pick("최고 단계", "MAX"))
             showButtonEnabled(row.Button, false)
         else
             local cost = Config.shopCost(item, level)
-            setShownText(row.Button, formatNumber(cost) .. " 환생 코인")
+            setShownText(row.Button, pick(formatNumber(cost) .. " 환생 코인", formatNumber(cost) .. " Rebirth coins"))
             showButtonEnabled(row.Button, coins >= cost)
         end
     end
@@ -4048,7 +4174,7 @@ updateShop({RebirthCoins = DEFAULTS.RebirthCoins, Shop = DEFAULTS.RebirthShop})
 
 achievementsPanel = makePopupPanel("AchievementsPanel", 320, ACHIEVEMENTS_PANEL_HEIGHT)
 
-label(achievementsPanel, "Title", "업적", UDim2.fromOffset(14, 8), UDim2.fromOffset(120, 20), 15, ACCENT, Enum.Font.SourceSansBold)
+local achievementsTitleLabel = label(achievementsPanel, "Title", "업적", UDim2.fromOffset(14, 8), UDim2.fromOffset(120, 20), 15, ACCENT, Enum.Font.SourceSansBold)
 local achievementCountLabel = label(achievementsPanel, "Count", ("0 / %d"):format(#Config.ACHIEVEMENTS), UDim2.fromOffset(140, 10), UDim2.fromOffset(112, 18), 12, MUTED, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
 
 makeCloseButton(achievementsPanel, 262)
@@ -4065,10 +4191,10 @@ for i, achievement in ipairs(Config.ACHIEVEMENTS) do
     corner(row, 8)
 
     local nameLabel = label(row, "Name", achievement.Name, UDim2.fromOffset(10, 3), UDim2.fromOffset(150, 18), 13, TEXT_COLOR, Enum.Font.SourceSansBold)
-    label(row, "Reward", ("+%d 코인"):format(achievement.Reward), UDim2.fromOffset(160, 3), UDim2.fromOffset(122, 18), 11, GOLD, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
-    label(row, "Text", achievement.Text, UDim2.fromOffset(10, 21), UDim2.fromOffset(190, 16), 11, MUTED, Enum.Font.SourceSans)
+    local rewardLabel = label(row, "Reward", ("+%d 코인"):format(achievement.Reward), UDim2.fromOffset(160, 3), UDim2.fromOffset(122, 18), 11, GOLD, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
+    local textLabel = label(row, "Text", achievement.Text, UDim2.fromOffset(10, 21), UDim2.fromOffset(190, 16), 11, MUTED, Enum.Font.SourceSans)
     local progressLabel = label(row, "Progress", "", UDim2.fromOffset(200, 21), UDim2.fromOffset(82, 16), 11, ACCENT, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
-    achievementRows[achievement.Id] = { Name = nameLabel, Progress = progressLabel }
+    achievementRows[achievement.Id] = { Name = nameLabel, Reward = rewardLabel, Text = textLabel, Progress = progressLabel }
 end
 
 -- 업적 표시에 쓰는 값만 모아 서명을 만든다. 서명이 그대로면 진행도를 다시 계산하지 않는다.
@@ -4122,7 +4248,7 @@ local function updateAchievements(state)
         if unlocked[achievement.Id] then
             doneCount += 1
             setShown(row.Name, "TextColor3", GREEN)
-            setShownText(row.Progress, "완료")
+            setShownText(row.Progress, pick("완료", "Done"))
             setShown(row.Progress, "TextColor3", GREEN)
         else
             local progress = math.clamp(math.floor(Config.achievementProgress(data, achievement)), 0, achievement.Goal)
@@ -4140,7 +4266,7 @@ updateAchievements({})
 
 mineGoalsPanel = makePopupPanel("MineGoalsPanel", 320, MINE_GOALS_PANEL_HEIGHT)
 
-label(mineGoalsPanel, "Title", "광산 목표", UDim2.fromOffset(14, 8), UDim2.fromOffset(120, 20), 15, ACCENT, Enum.Font.SourceSansBold)
+local mineGoalsTitleLabel = label(mineGoalsPanel, "Title", "광산 목표", UDim2.fromOffset(14, 8), UDim2.fromOffset(120, 20), 15, ACCENT, Enum.Font.SourceSansBold)
 local mineGoalsCountLabel = label(mineGoalsPanel, "Count", ("0 / %d"):format(#Config.MINE_GOAL_AREAS), UDim2.fromOffset(140, 10), UDim2.fromOffset(112, 18), 12, MUTED, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
 
 makeCloseButton(mineGoalsPanel, 262)
@@ -4157,9 +4283,9 @@ for i, info in ipairs(Config.MINE_GOAL_AREAS) do
     corner(row, 8)
 
     local goal = Config.MINE_GOALS[info.Id] and Config.MINE_GOALS[info.Id][1]
-    label(row, "Name", info.Title, UDim2.fromOffset(10, 4), UDim2.fromOffset(130, 18), 13, TEXT_COLOR, Enum.Font.SourceSansBold)
-    label(row, "Reward", goal and ("+%d 코인"):format(goal.Reward) or "", UDim2.fromOffset(160, 4), UDim2.fromOffset(122, 18), 11, GOLD, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
-    label(row, "Goal", goal and goal.Text or "", UDim2.fromOffset(10, 23), UDim2.fromOffset(190, 16), 11, MUTED, Enum.Font.SourceSans)
+    local nameLabel = label(row, "Name", info.Title, UDim2.fromOffset(10, 4), UDim2.fromOffset(130, 18), 13, TEXT_COLOR, Enum.Font.SourceSansBold)
+    local rewardLabel = label(row, "Reward", goal and ("+%d 코인"):format(goal.Reward) or "", UDim2.fromOffset(160, 4), UDim2.fromOffset(122, 18), 11, GOLD, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
+    local goalLabel = label(row, "Goal", goal and goal.Text or "", UDim2.fromOffset(10, 23), UDim2.fromOffset(190, 16), 11, MUTED, Enum.Font.SourceSans)
     local progress = label(row, "Progress", "", UDim2.fromOffset(190, 23), UDim2.fromOffset(92, 16), 11, ACCENT, Enum.Font.SourceSansBold, Enum.TextXAlignment.Right)
 
     local barBg = Instance.new("Frame")
@@ -4179,7 +4305,7 @@ for i, info in ipairs(Config.MINE_GOAL_AREAS) do
     barFill.Parent = barBg
     corner(barFill, 4)
 
-    mineGoalRows[info.Id] = { Progress = progress, BarFill = barFill, Goal = goal }
+    mineGoalRows[info.Id] = { Name = nameLabel, Reward = rewardLabel, GoalText = goalLabel, Progress = progress, BarFill = barFill, Goal = goal }
 end
 
 local mineGoalsKey = nil
@@ -4206,12 +4332,16 @@ local function updateMineGoals(state)
             local progress = math.clamp(math.floor(tonumber(saved[goal.Id]) or 0), 0, goal.Count)
             if progress >= goal.Count then doneCount += 1 end
             if rebirths < info.Required then
-                setShownText(row.Progress, ("환생 %d회 후"):format(info.Required))
+                if language == "en" then
+                    setShownText(row.Progress, ("Rebirth %d+"):format(info.Required))
+                else
+                    setShownText(row.Progress, ("환생 %d회 후"):format(info.Required))
+                end
                 setShown(row.Progress, "TextColor3", MUTED)
                 setShownBar(row.BarFill, 0)
                 setShown(row.BarFill, "BackgroundColor3", MUTED)
             elseif progress >= goal.Count then
-                setShownText(row.Progress, "완료")
+                setShownText(row.Progress, pick("완료", "Done"))
                 setShown(row.Progress, "TextColor3", GREEN)
                 setShownBar(row.BarFill, 1)
                 setShown(row.BarFill, "BackgroundColor3", GREEN)
@@ -4232,7 +4362,7 @@ updateMineGoals({})
 
 dailyGoalsPanel = makePopupPanel("DailyGoalsPanel", 320, DAILY_GOALS_PANEL_HEIGHT)
 
-label(dailyGoalsPanel, "Title", "일일 목표", UDim2.fromOffset(14, 8), UDim2.fromOffset(120, 20), 15, ACCENT, Enum.Font.SourceSansBold)
+local dailyGoalsTitleLabel = label(dailyGoalsPanel, "Title", "일일 목표", UDim2.fromOffset(14, 8), UDim2.fromOffset(120, 20), 15, ACCENT, Enum.Font.SourceSansBold)
 local dailyGoalsCountLabel = label(dailyGoalsPanel, "Count", ("0 / %d"):format(#Config.DAILY_GOALS), UDim2.fromOffset(140, 10), UDim2.fromOffset(112, 18), 12, MUTED, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
 
 makeCloseButton(dailyGoalsPanel, 262)
@@ -4248,8 +4378,8 @@ for i, goal in ipairs(Config.DAILY_GOALS) do
     row.Parent = dailyGoalsPanel
     corner(row, 8)
 
-    label(row, "Text", goal.Text, UDim2.fromOffset(10, 4), UDim2.fromOffset(180, 18), 12, TEXT_COLOR, Enum.Font.SourceSansBold)
-    label(row, "Reward", ("+%d 코인"):format(goal.Reward), UDim2.fromOffset(176, 4), UDim2.fromOffset(106, 18), 11, GOLD, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
+    local textLabel = label(row, "Text", goal.Text, UDim2.fromOffset(10, 4), UDim2.fromOffset(180, 18), 12, TEXT_COLOR, Enum.Font.SourceSansBold)
+    local rewardLabel = label(row, "Reward", ("+%d 코인"):format(goal.Reward), UDim2.fromOffset(176, 4), UDim2.fromOffset(106, 18), 11, GOLD, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
     local progress = label(row, "Progress", "", UDim2.fromOffset(10, 21), UDim2.fromOffset(272, 15), 11, ACCENT, Enum.Font.SourceSans)
 
     local barBg = Instance.new("Frame")
@@ -4269,7 +4399,7 @@ for i, goal in ipairs(Config.DAILY_GOALS) do
     barFill.Parent = barBg
     corner(barFill, 3)
 
-    dailyGoalRows[goal.Id] = { Progress = progress, BarFill = barFill }
+    dailyGoalRows[goal.Id] = { Text = textLabel, Reward = rewardLabel, Progress = progress, BarFill = barFill }
 end
 
 local dailyGoalsKey = nil
@@ -4290,12 +4420,16 @@ local function updateDailyGoals(state)
         local progress = math.clamp(math.floor(tonumber(saved[goal.Id]) or 0), 0, goal.Count)
         if progress >= goal.Count then
             doneCount += 1
-            setShownText(row.Progress, "완료")
+            setShownText(row.Progress, pick("완료", "Done"))
             setShown(row.Progress, "TextColor3", GREEN)
             setShownBar(row.BarFill, 1)
             setShown(row.BarFill, "BackgroundColor3", GREEN)
         else
-            setShownText(row.Progress, ("진행 %d / %d"):format(progress, goal.Count))
+            if language == "en" then
+                setShownText(row.Progress, ("Progress %d / %d"):format(progress, goal.Count))
+            else
+                setShownText(row.Progress, ("진행 %d / %d"):format(progress, goal.Count))
+            end
             setShown(row.Progress, "TextColor3", ACCENT)
             setShownBar(row.BarFill, math.clamp(progress / goal.Count, 0, 1))
             setShown(row.BarFill, "BackgroundColor3", ACCENT)
@@ -4310,7 +4444,7 @@ updateDailyGoals({})
 
 collectionPanel = makePopupPanel("CollectionPanel", COLLECTION_PANEL_WIDTH, COLLECTION_PANEL_HEIGHT)
 
-label(collectionPanel, "Title", "광물 도감", UDim2.fromOffset(14, 8), UDim2.fromOffset(120, 20), 15, ACCENT, Enum.Font.SourceSansBold)
+local collectionTitleLabel = label(collectionPanel, "Title", "광물 도감", UDim2.fromOffset(14, 8), UDim2.fromOffset(120, 20), 15, ACCENT, Enum.Font.SourceSansBold)
 local collectionCountLabel = label(collectionPanel, "Count", ("0 / %d"):format(#Config.ORES), UDim2.fromOffset(250, 10), UDim2.fromOffset(100, 18), 12, MUTED, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
 makeCloseButton(collectionPanel, COLLECTION_PANEL_WIDTH - 60)
 
@@ -4336,9 +4470,10 @@ for i, ore in ipairs(Config.ORES) do
     dot.Parent = row
     corner(dot, 5)
 
-    label(row, "Name", ore.Name, UDim2.fromOffset(26, 3), UDim2.fromOffset(94, 18), 13, TEXT_COLOR, Enum.Font.SourceSansBold)
-    label(row, "Reward", ("첫 발견 +%d 코인"):format(ore.DiscoverReward or 0), UDim2.fromOffset(26, 21), UDim2.fromOffset(120, 16), 10, MUTED, Enum.Font.SourceSans)
-    collectionRows[ore.Id] = label(row, "Status", "미발견", UDim2.fromOffset(120, 4), UDim2.fromOffset(64, 18), 10, MUTED, Enum.Font.SourceSansBold, Enum.TextXAlignment.Right)
+    local nameLabel = label(row, "Name", ore.Name, UDim2.fromOffset(26, 3), UDim2.fromOffset(94, 18), 13, TEXT_COLOR, Enum.Font.SourceSansBold)
+    local rewardLabel = label(row, "Reward", ("첫 발견 +%d 코인"):format(ore.DiscoverReward or 0), UDim2.fromOffset(26, 21), UDim2.fromOffset(120, 16), 10, MUTED, Enum.Font.SourceSans)
+    local statusLabel = label(row, "Status", "미발견", UDim2.fromOffset(120, 4), UDim2.fromOffset(64, 18), 10, MUTED, Enum.Font.SourceSansBold, Enum.TextXAlignment.Right)
+    collectionRows[ore.Id] = { Name = nameLabel, Reward = rewardLabel, Status = statusLabel }
 end
 
 local collectionKey = nil
@@ -4353,13 +4488,13 @@ local function updateCollection(state)
     collectionKey = key
     local count = 0
     for _, ore in ipairs(Config.ORES) do
-        local statusLabel = collectionRows[ore.Id]
+        local statusLabel = collectionRows[ore.Id].Status
         if discovered[ore.Id] then
             count += 1
-            setShownText(statusLabel, "발견")
+            setShownText(statusLabel, pick("발견", "Found"))
             setShown(statusLabel, "TextColor3", GREEN)
         else
-            setShownText(statusLabel, "미발견")
+            setShownText(statusLabel, pick("미발견", "Not found"))
             setShown(statusLabel, "TextColor3", MUTED)
         end
     end
@@ -4370,21 +4505,31 @@ updateCollection({})
 
 -- 설정 패널: 소리와 화면 효과를 기기에서 바꾼다 ---------------
 
-settingsPanel = makePopupPanel("SettingsPanel", 320, 52 + 2 * 46 + 10)
+settingsPanel = makePopupPanel("SettingsPanel", 320, 52 + 3 * 46 + 10)
 
-label(settingsPanel, "Title", "설정", UDim2.fromOffset(14, 8), UDim2.fromOffset(120, 20), 15, ACCENT, Enum.Font.SourceSansBold)
+local settingsTitleLabel = label(settingsPanel, "Title", "설정", UDim2.fromOffset(14, 8), UDim2.fromOffset(120, 20), 15, ACCENT, Enum.Font.SourceSansBold)
 makeCloseButton(settingsPanel, 262)
 
 local soundToggle = makeSmallButton(settingsPanel, "SoundToggle", "소리: 켜짐", 14, 52, 292, 40)
 soundToggle.TextSize = 14
 local effectsToggle = makeSmallButton(settingsPanel, "EffectsToggle", "효과: 보통", 14, 98, 292, 40)
 effectsToggle.TextSize = 14
+languageToggle = makeSmallButton(settingsPanel, "LanguageToggle", "언어: 한국어 → English", 14, 144, 292, 40)
+languageToggle.TextSize = 14
 
 local function applySettings()
-    setShownText(soundToggle, soundMuted and "소리: 꺼짐" or "소리: 켜짐")
-    setShownText(effectsToggle, effectsReduced and "효과: 줄이기" or "효과: 보통")
+    if language == "en" then
+        setShownText(soundToggle, soundMuted and "Sound: Off" or "Sound: On")
+        setShownText(effectsToggle, effectsReduced and "Effects: Reduced" or "Effects: Normal")
+        setShownText(languageToggle, "Language: English → 한국어")
+    else
+        setShownText(soundToggle, soundMuted and "소리: 꺼짐" or "소리: 켜짐")
+        setShownText(effectsToggle, effectsReduced and "효과: 줄이기" or "효과: 보통")
+        setShownText(languageToggle, "언어: 한국어 → English")
+    end
     player:SetAttribute("SoundMuted", soundMuted)
     player:SetAttribute("EffectsReduced", effectsReduced)
+    player:SetAttribute("Language", language)
     -- 조명도 함께 끄면 저사양 기기에서 화면 계산이 가벼워진다.
     for _, inst in ipairs(workspace:GetDescendants()) do
         if inst:IsA("PointLight") then
@@ -4397,6 +4542,7 @@ local function sendSettings()
     remotes:WaitForChild("StateRequest"):FireServer("Settings", {
         SoundMuted = soundMuted,
         EffectsReduced = effectsReduced,
+        Language = language,
     })
 end
 
@@ -4405,7 +4551,11 @@ soundToggle.Activated:Connect(function()
     playClick()
     applySettings()
     sendSettings()
-    showToast(soundMuted and "소리를 껐습니다." or "소리를 켰습니다.")
+    if language == "en" then
+        showToast(soundMuted and "Sound off." or "Sound on.")
+    else
+        showToast(soundMuted and "소리를 껐습니다." or "소리를 켰습니다.")
+    end
 end)
 
 effectsToggle.Activated:Connect(function()
@@ -4413,7 +4563,25 @@ effectsToggle.Activated:Connect(function()
     playClick()
     applySettings()
     sendSettings()
-    showToast(effectsReduced and "화면 효과를 줄였습니다." or "화면 효과를 보통으로 되돌렸습니다.")
+    if language == "en" then
+        showToast(effectsReduced and "Effects reduced." or "Effects set to normal.")
+    else
+        showToast(effectsReduced and "화면 효과를 줄였습니다." or "화면 효과를 보통으로 되돌렸습니다.")
+    end
+end)
+
+-- 언어 버튼: 누르는 즉시 화면을 바꾸고 서버 저장 데이터에도 언어를 보낸다.
+languageToggle.Activated:Connect(function()
+    language = language == "en" and "ko" or "en"
+    playClick()
+    applySettings()
+    applyLanguageUI()
+    sendSettings()
+    if language == "en" then
+        showToast("Language set to English.")
+    else
+        showToast("언어를 한국어로 바꿨습니다.")
+    end
 end)
 
 -- 서버 저장 데이터의 설정을 화면에 적용한다. 값이 그대로면 화면을 다시 계산하지 않는다.
@@ -4421,11 +4589,93 @@ local function applySettingsFromState(settings)
     if type(settings) ~= "table" then return end
     local muted = settings.SoundMuted == true
     local reduced = settings.EffectsReduced == true
-    if settingsInitialized and muted == soundMuted and reduced == effectsReduced then return end
+    local lang = Config.normalizeLanguage(settings.Language)
+    if settingsInitialized and muted == soundMuted and reduced == effectsReduced and lang == language then return end
+    local languageChanged = lang ~= language
     settingsInitialized = true
     soundMuted = muted
     effectsReduced = reduced
+    language = lang
     applySettings()
+    if languageChanged then applyLanguageUI() end
+end
+
+-- 월드 간판과 프롬프트 문구도 화면 언어에 맞춘다. 원래 한국어 문구를 기억해 두고 되돌린다.
+local WORLD_EN = {
+    ["광물을 캐고, 팔고, 환생하세요!"] = "Mine, sell, and rebirth!",
+    ["판매소"] = "Sales Pad",
+    ["광물을 코인으로"] = "Turn ores into coins",
+    ["곡괭이 강화"] = "Pickaxe Upgrade",
+    ["공격력 강화"] = "Increase power",
+    ["가방 강화"] = "Bag Upgrade",
+    ["최대 칸 수 확장"] = "Expand bag capacity",
+    ["환생"] = "Rebirth",
+    ["가치 +25%, 처음부터"] = "Value +25%, start over",
+    ["심층 광산"] = "Deep Mine",
+    ["용암 광산"] = "Lava Mine",
+    ["빙하 광산"] = "Frost Mine",
+    ["광물 판매"] = "Sell ores",
+    ["강화하기"] = "Upgrade",
+    ["환생하기 (길게 누르기)"] = "Rebirth (hold)",
+    ["들어가기"] = "Enter",
+    ["열기"] = "Open",
+    ["숨은 보물상자"] = "Hidden Treasure",
+    ["나가기"] = "Exit",
+    ["로비"] = "Lobby",
+}
+local WORLD_EN_PATTERNS = {
+    { "^환생 (%d+)회 후 개방$", "Unlocks after %1 rebirths" },
+}
+local worldTextOriginals = setmetatable({}, {__mode = "k"})
+
+local function translateWorldText(text)
+    if language ~= "en" or type(text) ~= "string" then return text end
+    local direct = WORLD_EN[text]
+    if direct then return direct end
+    for _, pair in ipairs(WORLD_EN_PATTERNS) do
+        local out, count = text:gsub(pair[1], pair[2])
+        if count > 0 then return out end
+    end
+    return text
+end
+
+local function localizeWorldInstance(inst)
+    if inst:IsA("TextLabel") then
+        local original = worldTextOriginals[inst]
+        if not original then
+            original = inst.Text
+            worldTextOriginals[inst] = original
+        end
+        local mapped = translateWorldText(original)
+        if inst.Text ~= mapped then inst.Text = mapped end
+    elseif inst:IsA("ProximityPrompt") then
+        local original = worldTextOriginals[inst]
+        if not original then
+            original = {ActionText = inst.ActionText, ObjectText = inst.ObjectText}
+            worldTextOriginals[inst] = original
+        end
+        local action = translateWorldText(original.ActionText or "")
+        local object = translateWorldText(original.ObjectText or "")
+        if inst.ActionText ~= action then inst.ActionText = action end
+        if inst.ObjectText ~= object then inst.ObjectText = object end
+    end
+end
+
+local function applyWorldLanguage()
+    for _, inst in ipairs(workspace:GetDescendants()) do
+        localizeWorldInstance(inst)
+    end
+end
+
+if workspace.DescendantAdded then
+    workspace.DescendantAdded:Connect(function(inst)
+        localizeWorldInstance(inst)
+        if inst.GetDescendants then
+            for _, child in ipairs(inst:GetDescendants()) do
+                localizeWorldInstance(child)
+            end
+        end
+    end)
 end
 
 applySettings()
@@ -4501,17 +4751,32 @@ local function updateQuest(quest)
     if key ~= questShownKey then
         questShownKey = key
         if quest then
-            setShownText(questStepLabel, quest.Label or ("목표 %d / %d"):format(quest.Step, quest.Total))
+            if language == "en" then
+                setShownText(questStepLabel, quest.Label or ("Quest %d / %d"):format(quest.Step, quest.Total))
+            else
+                setShownText(questStepLabel, quest.Label or ("목표 %d / %d"):format(quest.Step, quest.Total))
+            end
             setShownText(questTextLabel, quest.Text)
-            setShownText(questRewardLabel, ("보상 %d 코인"):format(quest.Reward))
+            if language == "en" then
+                setShownText(questRewardLabel, ("+%d coins"):format(quest.Reward))
+            else
+                setShownText(questRewardLabel, ("보상 %d 코인"):format(quest.Reward))
+            end
             setShownText(questHintLabel, quest.Hint)
             setShown(barFill, "BackgroundColor3", ACCENT)
             setShownBar(barFill, math.clamp(quest.Progress / quest.Count, 0, 1))
         else
-            setShownText(questStepLabel, "안내 목표")
-            setShownText(questTextLabel, "모든 목표 완료!")
-            setShownText(questRewardLabel, "")
-            setShownText(questHintLabel, "이제 자유롭게 플레이하세요.")
+            if language == "en" then
+                setShownText(questStepLabel, "Guide")
+                setShownText(questTextLabel, "All goals complete!")
+                setShownText(questRewardLabel, "")
+                setShownText(questHintLabel, "Play freely now.")
+            else
+                setShownText(questStepLabel, "안내 목표")
+                setShownText(questTextLabel, "모든 목표 완료!")
+                setShownText(questRewardLabel, "")
+                setShownText(questHintLabel, "이제 자유롭게 플레이하세요.")
+            end
             setShown(barFill, "BackgroundColor3", GREEN)
             setShownBar(barFill, 1)
         end
@@ -4521,12 +4786,22 @@ local function updateQuest(quest)
 end
 
 local function updateStatus(state)
-    setShownText(coinsLabel, "코인 " .. formatNumber(state.Coins or 0))
-    setShownText(bagLabel, ("가방 %d / %d"):format(math.floor(state.Used or 0), math.floor(state.Capacity or 0)))
-    setShownText(powerLabel, ("곡괭이 공격력 %d"):format(math.floor(state.Power or 1)))
+    if language == "en" then
+        setShownText(coinsLabel, "Coins " .. formatNumber(state.Coins or 0))
+        setShownText(bagLabel, ("Bag %d / %d"):format(math.floor(state.Used or 0), math.floor(state.Capacity or 0)))
+        setShownText(powerLabel, ("Pickaxe power %d"):format(math.floor(state.Power or 1)))
+    else
+        setShownText(coinsLabel, "코인 " .. formatNumber(state.Coins or 0))
+        setShownText(bagLabel, ("가방 %d / %d"):format(math.floor(state.Used or 0), math.floor(state.Capacity or 0)))
+        setShownText(powerLabel, ("곡괭이 공격력 %d"):format(math.floor(state.Power or 1)))
+    end
     local mult = state.Multiplier or (1 + (state.Rebirths or 0) * Config.REBIRTH_VALUE_BONUS)
     local bonus = math.floor((mult - 1) * 100 + 0.5)
-    setShownText(rebirthLabel, ("환생 %d회 · 광물 가치 +%d%%"):format(math.floor(state.Rebirths or 0), bonus))
+    if language == "en" then
+        setShownText(rebirthLabel, ("Rebirth %d · Ore value +%d%%"):format(math.floor(state.Rebirths or 0), bonus))
+    else
+        setShownText(rebirthLabel, ("환생 %d회 · 광물 가치 +%d%%"):format(math.floor(state.Rebirths or 0), bonus))
+    end
     updateShop(state)
     updateAchievements(state)
     updateMineGoals(state)
@@ -4534,6 +4809,87 @@ local function updateStatus(state)
     updateCollection(state)
     updateActionButtons(state)
     applySettingsFromState(state.Settings)
+end
+
+-- 언어가 바뀌면 고정 라벨과 패널 행 이름을 새 언어로 바꾸고, 캐시를 비워 다시 그린다.
+local tutorialSkip
+local tutorialShownKey = nil
+local updateTutorial
+
+applyLanguageUI = function()
+    player:SetAttribute("Language", language)
+    setShownText(bagTitleLabel, pick("가방", "Bag"))
+    setShownText(collectionBtn, pick("도감", "Book"))
+    setShownText(settingsBtn, pick("설정", "Setup"))
+    setShownText(bagEmpty, pick("비어 있음", "Empty"))
+    setShownText(bagTotalLabel, pick("판매 합계", "Total value"))
+    setShownText(tutorialSkip, pick("건너뛰기", "Skip"))
+    setShownText(shopTitleLabel, pick("환생 상점", "Rebirth Shop"))
+    setShownText(shopHintLabel, pick("환생 시 획득", "Earned by rebirthing"))
+    setShownText(achievementsTitleLabel, pick("업적", "Achievements"))
+    setShownText(mineGoalsTitleLabel, pick("광산 목표", "Mine Goals"))
+    setShownText(dailyGoalsTitleLabel, pick("일일 목표", "Daily Goals"))
+    setShownText(collectionTitleLabel, pick("광물 도감", "Ore Collection"))
+    setShownText(settingsTitleLabel, pick("설정", "Settings"))
+    for _, b in ipairs(closeButtons) do
+        setShownText(b, pick("닫기", "Close"))
+    end
+    setShownText(dailyBtn, pick("일일 보상", "Daily"))
+    setShownText(shopBtn, pick("상점", "Shop"))
+    setShownText(achievementsBtn, pick("업적", "Awards"))
+    setShownText(mineGoalsBtn, pick("광산 목표", "Mine Goals"))
+    setShownText(dailyGoalsBtn, pick("일일 목표", "Daily Goals"))
+    for _, item in ipairs(Config.REBIRTH_SHOP) do
+        setShownText(shopRows[item.Id].Name, Config.textFor(item, "Name", language))
+    end
+    for _, achievement in ipairs(Config.ACHIEVEMENTS) do
+        local row = achievementRows[achievement.Id]
+        setShownText(row.Name, Config.textFor(achievement, "Name", language))
+        setShownText(row.Reward, pick(("+%d 코인"):format(achievement.Reward), ("+%d coins"):format(achievement.Reward)))
+        setShownText(row.Text, Config.textFor(achievement, "Text", language))
+    end
+    for _, info in ipairs(Config.MINE_GOAL_AREAS) do
+        local row = mineGoalRows[info.Id]
+        local goal = row.Goal
+        setShownText(row.Name, Config.textFor(info, "Title", language))
+        if goal then
+            setShownText(row.Reward, pick(("+%d 코인"):format(goal.Reward), ("+%d coins"):format(goal.Reward)))
+            setShownText(row.GoalText, Config.textFor(goal, "Text", language))
+        end
+    end
+    for _, goal in ipairs(Config.DAILY_GOALS) do
+        local row = dailyGoalRows[goal.Id]
+        setShownText(row.Text, Config.textFor(goal, "Text", language))
+        setShownText(row.Reward, pick(("+%d 코인"):format(goal.Reward), ("+%d coins"):format(goal.Reward)))
+    end
+    for _, ore in ipairs(Config.ORES) do
+        local row = collectionRows[ore.Id]
+        setShownText(row.Name, Config.textFor(ore, "Name", language))
+        setShownText(row.Reward, pick(("첫 발견 +%d 코인"):format(ore.DiscoverReward or 0), ("First find +%d coins"):format(ore.DiscoverReward or 0)))
+    end
+    questShownKey = nil
+    achievementKey = nil
+    mineGoalsKey = nil
+    dailyGoalsKey = nil
+    collectionKey = nil
+    tutorialShownKey = nil
+    for id, entry in pairs(bagRowCache) do
+        entry.Row:Destroy()
+        bagRowCache[id] = nil
+    end
+    bagShownCount = nil
+    applyWorldLanguage()
+    applySettings()
+    -- 토글 직후에는 아직 이전 언어가 담긴 상태가 남아 있다. 다시 그리는 동안 언어가 되돌아가지 않게 맞춘다.
+    if currentState and type(currentState.Settings) == "table" then
+        currentState.Settings.Language = language
+    end
+    if currentState then
+        updateStatus(currentState)
+        updateBagPanel(currentState)
+        updateQuest(currentState.Quest)
+        updateTutorial(currentState)
+    end
 end
 
 -- 화면 위쪽 알림 메시지 ----------------------------------------
@@ -4626,8 +4982,8 @@ stroke(tutorialFrame)
 local tutorialText = label(tutorialFrame, "Text", "", UDim2.fromOffset(12, 6), UDim2.fromOffset(300, 34), 14, TEXT_COLOR, Enum.Font.SourceSansBold)
 tutorialText.TextWrapped = true
 
-local tutorialShownKey = nil
-local tutorialSkip = makeSmallButton(tutorialFrame, "Skip", "건너뛰기", 318, 11, 90, 24)
+tutorialShownKey = nil
+tutorialSkip = makeSmallButton(tutorialFrame, "Skip", "건너뛰기", 318, 11, 90, 24)
 tutorialSkip.Activated:Connect(function()
     playClick()
     remotes:WaitForChild("StateRequest"):FireServer("TutorialSkip", {})
@@ -4636,7 +4992,7 @@ tutorialSkip.Activated:Connect(function()
     tutorialFrame.Visible = false
 end)
 
-local function updateTutorial(state)
+function updateTutorial(state)
     local step = state and state.TutorialStep
     if type(step) ~= "number" or step < 0 then
         if tutorialShownKey ~= "hidden" then
@@ -4648,13 +5004,21 @@ local function updateTutorial(state)
     local tutorialStep = Config.TUTORIAL_STEPS and Config.TUTORIAL_STEPS[step + 1]
     local text = ""
     if tutorialStep then
-        text = ("튜토리얼: %s"):format(tutorialStep.Text)
+        if language == "en" then
+            text = ("Tutorial: %s"):format(Config.textFor(tutorialStep, "Text", language))
+        else
+            text = ("튜토리얼: %s"):format(tutorialStep.Text)
+        end
     else
         local quest = state.Quest
         if quest then
-            text = ("튜토리얼: %s"):format(quest.Text)
+            if language == "en" then
+                text = ("Tutorial: %s"):format(quest.Text)
+            else
+                text = ("튜토리얼: %s"):format(quest.Text)
+            end
         else
-            text = "튜토리얼: 자유롭게 플레이하세요"
+            text = pick("튜토리얼: 자유롭게 플레이하세요", "Tutorial: Play freely")
         end
     end
     local key = "shown\0" .. text
@@ -4666,12 +5030,22 @@ end
 
 -- 서버 연결 -------------------------------------------------
 
+local welcomeShown = false
+local function welcomeText()
+    return pick("DEEP MINE에 오신 것을 환영합니다! 빛 기둥을 따라가 광물을 채굴해 보세요.", "Welcome to DEEP MINE! Follow the light beam and mine some ores.")
+end
+
 remotes:WaitForChild("StateUpdate").OnClientEvent:Connect(function(state)
     if type(state) ~= "table" then return end
     updateStatus(state)
     updateBagPanel(state)
     updateQuest(state.Quest)
     updateTutorial(state)
+    -- 첫 상태에서 저장된 언어를 확인한 뒤 환영 알림을 띄운다.
+    if not welcomeShown then
+        welcomeShown = true
+        showToast(welcomeText())
+    end
 end)
 
 remotes:WaitForChild("Notify").OnClientEvent:Connect(function(msg)
@@ -4681,9 +5055,7 @@ remotes:WaitForChild("Notify").OnClientEvent:Connect(function(msg)
 end)
 
 -- 화면이 준비되면 서버에 현재 상태를 다시 보내 달라고 요청한다.
-remotes:WaitForChild("StateRequest"):FireServer()
-
-showToast("DEEP MINE에 오신 것을 환영합니다! 빛 기둥을 따라가 광물을 채굴해 보세요.")]=====],
+remotes:WaitForChild("StateRequest"):FireServer()]=====],
     PickaxeClient = [=====[-- Deep Mine: 곡괭이 클라이언트 (스윙, 타격/파괴 효과, 강화 단계 색상)
 local tool = script.Parent
 local Players = game:GetService("Players")
@@ -4946,7 +5318,8 @@ local function breakEffect(oreId, position, count)
     local ore = Config.oreById(oreId)
     local rare = ore and (ore.DiscoverReward or 0) >= 600
     playSound(position, "rbxasset://sounds/electronicpingshort.wav", rare and 0.7 or 0.55, oreId == "Crystal" and 0.7 or (rare and 0.6 or 0.9))
-    floatText(anchor, ("+%d %s"):format(count, ore and ore.Name or oreId), color)
+    local oreName = ore and Config.textFor(ore, "Name", Config.normalizeLanguage(player:GetAttribute("Language"))) or oreId
+    floatText(anchor, ("+%d %s"):format(count, oreName), color)
     if not effectsReduced() then
         local burstCount = rare and 40 or (oreId == "Crystal" and 34 or 24)
         makeBurst(position, color, burstCount, rare and 0.9 or 0.7, rare and 16 or 13, rare and 0.55 or 0.42, 0.03)
@@ -8190,6 +8563,480 @@ local function testMultiPlayer()
     eq(M.store.data["u_201"].RebirthShop.Reach, 1, "first player shop saved")
 end
 
+-- 언어 설정(한국어/English) ----------------------------------------
+local function testLanguage()
+    -- 서버: 기본 한국어, 영어 전환, 저장·재접속, 알림·목표·툴팁·리더스탯
+    local Config, DS = freshMain()
+    M.time = 1800000000
+    local P = M.joinPlayer("EN", 291)
+    M.advance(1.05)
+    local d = DS.Get(P)
+    eq(d.Language, "ko", "language default ko")
+    eq(M.lastState(P).Settings.Language, "ko", "default state language ko")
+    local ls = P:FindFirstChild("leaderstats")
+    check(ls:FindFirstChild("코인") ~= nil and ls:FindFirstChild("환생") ~= nil, "default leaderstats use Korean names")
+    local tool = P.Character:FindFirstChild("StarterPickaxe")
+    eq(tool.ToolTip, "곡괭이 공격력 1 · 광물을 클릭해 채굴하세요", "default tooltip Korean")
+
+    M.remote("StateRequest").OnServerEvent:Fire(P, "Settings", {Language = "en"})
+    eq(d.Language, "en", "settings language switches to en")
+    eq(M.lastState(P).Settings.Language, "en", "state sends language en")
+    check(ls:FindFirstChild("Coins") ~= nil and ls:FindFirstChild("Rebirths") ~= nil and ls:FindFirstChild("코인") == nil,
+        "leaderstats renamed in English")
+    eq(tool.ToolTip, "Pickaxe power 1 · Click an ore to mine", "English tooltip")
+    for _, bad in ipairs({"fr", "EN", 123, true, ""}) do
+        M.remote("StateRequest").OnServerEvent:Fire(P, "Settings", {Language = bad})
+    end
+    eq(d.Language, "en", "unknown language values are ignored")
+
+    -- 저장 후 재접속해도 언어가 유지된다.
+    M.leavePlayer(P)
+    eq(M.store.data["u_291"].Language, "en", "language saved on leave")
+    P = M.joinPlayer("EN2", 291)
+    M.advance(1.05)
+    d = DS.Get(P)
+    eq(d.Language, "en", "language restored on rejoin")
+    eq(M.lastState(P).Settings.Language, "en", "rejoin state language en")
+    check(P:FindFirstChild("leaderstats"):FindFirstChild("Coins") ~= nil, "English leaderstats after rejoin")
+    eq(P.Character:FindFirstChild("StarterPickaxe").ToolTip, "Pickaxe power 1 · Click an ore to mine", "English tooltip after rejoin")
+
+    -- 알 수 없는 저장 언어는 한국어로 바뀐다.
+    M.store.data["u_293"] = {Version = 4, Coins = 0, Language = "fr"}
+    local Q = M.joinPlayer("LangBad", 293)
+    M.advance(1.05)
+    eq(DS.Get(Q).Language, "ko", "unknown saved language normalized to ko")
+    check(Q:FindFirstChild("leaderstats"):FindFirstChild("코인") ~= nil, "normalized language uses Korean leaderstats")
+    M.leavePlayer(Q)
+
+    local function sendState()
+        M.remote("StateRequest").OnServerEvent:Fire(P)
+    end
+    local function lastIs(text, label)
+        eq(M.lastNotify(P), text, label)
+    end
+
+    d.QuestStep = 1
+    d.QuestProgress = 0
+    d.TutorialStep = -1
+    d.Achievements.FirstMine = true
+    d.Achievements.Rebirth1 = true
+    d.Achievements.Rebirth3 = true
+    d.Discoveries.Stone = true
+    d.Ores = {}
+    d.Coins = 0
+    sendState()
+    local st = M.lastState(P)
+    eq(st.Quest.Label, "Quest 1 / 5", "English state quest label")
+    eq(st.Quest.Text, "Mine 3 ores", "English state quest text")
+    eq(st.Quest.Hint, "Follow the light beam and mine ores", "English state quest hint")
+
+    M.remote("SellRequest").OnServerEvent:Fire(P)
+    lastIs("No ores to sell.", "English empty sell notification")
+    M.remote("UpgradeRequest").OnServerEvent:Fire(P)
+    lastIs("Not enough coins. Need 50 / have 0", "English pickaxe coin shortage")
+    M.remote("BagUpgradeRequest").OnServerEvent:Fire(P)
+    lastIs("Not enough coins. Need 100 / have 0", "English bag coin shortage")
+    d.Coins = 50
+    M.remote("UpgradeRequest").OnServerEvent:Fire(P)
+    check(string.find(M.lastNotify(P), "Pickaxe upgraded! Power 2", 1, true) ~= nil, "English pickaxe upgrade notification")
+    d.PickaxePower = Config.maxPickaxePower()
+    M.remote("UpgradeRequest").OnServerEvent:Fire(P)
+    lastIs("Your pickaxe is already at max level.", "English pickaxe max notification")
+    d.Coins = 100
+    M.remote("BagUpgradeRequest").OnServerEvent:Fire(P)
+    check(string.find(M.lastNotify(P), "Bag upgraded! Capacity 50", 1, true) ~= nil, "English bag upgrade notification")
+    d.BagCapacity = Config.BAG_UPGRADES[#Config.BAG_UPGRADES].Capacity
+    M.remote("BagUpgradeRequest").OnServerEvent:Fire(P)
+    lastIs("Your bag is already at max level.", "English bag max notification")
+    d.Ores = {Stone = 2}
+    M.remote("SellRequest").OnServerEvent:Fire(P)
+    check(string.find(M.lastNotify(P), "Sold! Stone 2 → 4 coins", 1, true) ~= nil, "English sell notification")
+
+    d.Rebirths = 0
+    M.triggerPad("DeepGatePad", P)
+    lastIs("Deep Mine unlocks after 1 rebirths.", "English locked mine notification")
+    d.Rebirths = 1
+    d.VisitedMines = {}
+    d.Achievements.Rebirth1 = true
+    M.triggerPad("DeepGatePad", P)
+    check(string.find(M.lastNotify(P), "Entered the Deep Mine. Deeper mines have rarer ores.\nFirst visit reward! +500 coins", 1, true) ~= nil,
+        "English deep mine enter and first visit notification")
+    local chest = M.deepFolder():FindFirstChild("DeepTreasure")
+    check(chest ~= nil, "deep treasure chest exists")
+    local prompt = chest:FindFirstChild("TreasurePrompt")
+    M.placeNear(P, chest.Position + Vector3.new(0, 0, 4))
+    d.FoundTreasures.Deep = true
+    prompt.Triggered:Fire(P)
+    lastIs("You already opened this treasure chest.", "English treasure already opened notification")
+    d.FoundTreasures.Deep = nil
+    prompt.Triggered:Fire(P)
+    check(string.find(M.lastNotify(P), "Hidden treasure found! Deep Treasure Chest (+800 coins)", 1, true) ~= nil,
+        "English treasure found notification")
+
+    d.LastDaily = Config.dayNumber(M.time)
+    d.DayStreak = 0
+    M.remote("DailyRequest").OnServerEvent:Fire(P)
+    lastIs("You already claimed today's daily reward. Come back tomorrow.", "English daily already claimed notification")
+    d.LastDaily = 0
+    d.DayStreak = 0
+    d.Coins = 0
+    M.remote("DailyRequest").OnServerEvent:Fire(P)
+    check(string.find(M.lastNotify(P), "Daily reward! 1-day streak +", 1, true) ~= nil, "English daily reward notification")
+
+    d.RebirthCoins = 0
+    d.Achievements.Shop1 = true
+    M.remote("ShopRequest").OnServerEvent:Fire(P, "AutoMine")
+    lastIs("Not enough rebirth coins. Need 8 / have 0", "English shop coin shortage notification")
+    d.RebirthCoins = 8
+    M.remote("ShopRequest").OnServerEvent:Fire(P, "AutoMine")
+    check(string.find(M.lastNotify(P), "Rebirth shop upgrade! Auto-mines nearby ores every 3s", 1, true) ~= nil,
+        "English shop upgrade notification")
+    d.RebirthShop.Speed = 5
+    M.remote("ShopRequest").OnServerEvent:Fire(P, "Speed")
+    lastIs("Speed is already at max level.", "English shop max notification")
+
+    d.QuestStep = #Config.QUESTS + 1
+    d.RepeatStep = 1
+    d.RepeatProgress = 0
+    sendState()
+    st = M.lastState(P)
+    eq(st.Quest.Label, "Repeat 1 / 6", "English repeat quest label")
+    eq(st.Quest.Text, "Mine 10 ores", "English repeat quest text")
+
+    d.RepeatStep = 2
+    d.RepeatProgress = 0
+    d.Discoveries = {}
+    d.Achievements = {Rebirth1 = true, Rebirth3 = true, Shop1 = true, PickaxeMax = true}
+    d.Ores = {}
+    local block = M.oresIn(M.mineFolder())[1]
+    block:SetAttribute("OreId", "Stone")
+    block:SetAttribute("Health", 1)
+    block:SetAttribute("MaxHealth", 1)
+    M.placeNear(P, block.Position + Vector3.new(0, 0, 4))
+    M.advance(0.31)
+    M.requestMine(P, block)
+    check(string.find(M.lastNotify(P), "Collection entry! Stone (+10 coins)", 1, true) ~= nil, "English collection entry notification")
+    check(string.find(M.lastNotify(P), "Achievement unlocked! First Mine (+20 coins)", 1, true) ~= nil, "English achievement notification")
+
+    d.QuestStep = 5
+    d.QuestProgress = 0
+    d.PickaxePower = Config.maxPickaxePower()
+    d.Rebirths = 1
+    d.RebirthCoins = 0
+    d.Coins = Config.rebirthCost(1)
+    d.Achievements = {FirstMine = true, PickaxeMax = true, Rebirth1 = true, Rebirth3 = true, Shop1 = true}
+    d.TutorialStep = -1
+    M.triggerPad("RebirthPad", P)
+    check(string.find(M.lastNotify(P), "Quest complete! Rebirth (+2000 coins) All quests complete!", 1, true) ~= nil,
+        "English all quests complete notification")
+    eq(d.Rebirths, 2, "rebirth happened with English quest completion")
+    eq(d.QuestStep, #Config.QUESTS + 1, "guide quests finished in English")
+
+    M.store.data["u_294"] = {Version = 4, Coins = 0, Language = "en", LastSeen = M.time - 600}
+    local O = M.joinPlayer("ENOff", 294)
+    eq(DS.Get(O).Language, "en", "offline player language en")
+    eq(DS.Get(O).Coins, 20, "offline reward coins granted")
+    M.advance(3.5)
+    check(M.notifyContains(O, "Offline reward! +20 coins while away for 10m"), "English offline reward notification")
+    M.leavePlayer(O)
+
+    -- 클라이언트: 영어 저장 계정으로 시작, 화면·월드·토스트·토글
+    Config, DS = freshMain()
+    M.time = 1800000000
+    local C0 = M.joinPlayer("LangSeed", 300)
+    M.advance(1.05)
+    DS.Get(C0).Language = "en"
+    M.leavePlayer(C0)
+    local C = M.joinPlayer("Lang", 300)
+    M.advance(1.05)
+    local dc = DS.Get(C)
+    eq(dc.Language, "en", "client language en restored on rejoin")
+    M.localPlayer = C
+    M.playersService.LocalPlayer = C
+    local camera = M.newInstance("Camera")
+    camera.ViewportSize = Vector2.new(1280, 720)
+    M.workspace.CurrentCamera = camera
+    M.loadClient()
+
+    local playerGui = C:FindFirstChild("PlayerGui")
+    local hud = playerGui:FindFirstChild("DeepMineHUD"):FindFirstChild("HudRoot")
+    local status = hud:FindFirstChild("Status")
+    local buttons = hud:FindFirstChild("Buttons")
+    local tutorial = hud:FindFirstChild("Tutorial")
+    local bagPanel = hud:FindFirstChild("BagPanel")
+    local shopPanel = hud:FindFirstChild("ShopPanel")
+    local achievementsPanel = hud:FindFirstChild("AchievementsPanel")
+    local collectionPanel = hud:FindFirstChild("CollectionPanel")
+    local settingsPanel = hud:FindFirstChild("SettingsPanel")
+    local mineGoalsPanel = hud:FindFirstChild("MineGoalsPanel")
+    local dailyGoalsPanel = hud:FindFirstChild("DailyGoalsPanel")
+    local function sendState()
+        M.remote("StateRequest").OnServerEvent:Fire(C)
+    end
+
+    eq(C:GetAttribute("Language"), "en", "client language attribute en")
+    eq(hud:FindFirstChild("Toast").Text, "Welcome to DEEP MINE! Follow the light beam and mine some ores.", "English welcome toast")
+    eq(status:FindFirstChild("Coins").Text, "Coins 0", "English coins status")
+    eq(status:FindFirstChild("Bag").Text, "Bag 0 / 30", "English bag status")
+    eq(status:FindFirstChild("Power").Text, "Pickaxe power 1", "English power status")
+    eq(status:FindFirstChild("Rebirth").Text, "Rebirth 0 · Ore value +0%", "English rebirth status")
+    eq(status:FindFirstChild("QuestStep").Text, "Quest 1 / 5", "English quest step label")
+    eq(status:FindFirstChild("QuestText").Text, "Mine 3 ores", "English quest text label")
+    eq(status:FindFirstChild("QuestReward").Text, "+60 coins", "English quest reward label")
+    eq(status:FindFirstChild("QuestHint").Text, "Follow the light beam and mine ores", "English quest hint label")
+    eq(tutorial:FindFirstChild("Text").Text, "Tutorial: Follow the light beam and mine 3 ores", "English tutorial text")
+    eq(tutorial:FindFirstChild("Skip").Text, "Skip", "English tutorial skip button")
+    eq(buttons:FindFirstChild("Sell").Text, "Sell\nUse pad", "English sell locked button")
+    eq(buttons:FindFirstChild("Upgrade").Text, "Pickaxe\nUse pad", "English pickaxe locked button")
+    eq(buttons:FindFirstChild("Bag").Text, "Bag\nUse pad", "English bag locked button")
+    eq(buttons:FindFirstChild("Daily").Text, "Daily", "English daily button")
+    eq(buttons:FindFirstChild("ShopBtn").Text, "Shop", "English shop button")
+    eq(buttons:FindFirstChild("AchievementsBtn").Text, "Awards", "English achievements button")
+    eq(buttons:FindFirstChild("MineGoalsBtn").Text, "Mine Goals", "English mine goals button")
+    eq(buttons:FindFirstChild("DailyGoalsBtn").Text, "Daily Goals", "English daily goals button")
+    eq(bagPanel:FindFirstChild("Title").Text, "Bag", "English bag title")
+    eq(bagPanel:FindFirstChild("CollectionBtn").Text, "Book", "English collection button")
+    eq(bagPanel:FindFirstChild("SettingsBtn").Text, "Setup", "English settings button")
+    eq(bagPanel:FindFirstChild("BagToggle").Text, "Hide", "English bag toggle")
+    eq(bagPanel:FindFirstChild("TotalValue").Text, "0 coins", "English bag total value")
+    eq(shopPanel:FindFirstChild("Title").Text, "Rebirth Shop", "English shop title")
+    eq(shopPanel:FindFirstChild("Hint").Text, "Earned by rebirthing", "English shop hint")
+    eq(shopPanel:FindFirstChild("Coins").Text, "Rebirth coins 0", "English shop coins")
+    local autoRow = shopPanel:FindFirstChild("AutoMine")
+    eq(autoRow:FindFirstChild("Name").Text, "Auto Mine", "English shop row name")
+    eq(autoRow:FindFirstChild("Effect").Text, "Auto-mines nearby ores every 3s", "English shop effect")
+    eq(autoRow:FindFirstChild("Buy").Text, "8 Rebirth coins", "English shop buy label")
+    eq(shopPanel:FindFirstChild("MiningSpeed"):FindFirstChild("Name").Text, "Mine Speed", "English mining speed name")
+    eq(shopPanel:FindFirstChild("MiningSpeed"):FindFirstChild("Effect").Text, "Mining interval 0.27s", "English mining speed effect")
+    eq(achievementsPanel:FindFirstChild("Title").Text, "Achievements", "English achievements title")
+    local firstMineRow = achievementsPanel:FindFirstChild("FirstMine")
+    eq(firstMineRow:FindFirstChild("Name").Text, "First Mine", "English achievement name")
+    eq(firstMineRow:FindFirstChild("Text").Text, "Mine 1 ore", "English achievement text")
+    eq(firstMineRow:FindFirstChild("Reward").Text, "+20 coins", "English achievement reward")
+    eq(firstMineRow:FindFirstChild("Progress").Text, "0 / 1", "English achievement progress")
+    eq(mineGoalsPanel:FindFirstChild("Title").Text, "Mine Goals", "English mine goals title")
+    local deepGoalRow = mineGoalsPanel:FindFirstChild("Deep")
+    eq(deepGoalRow:FindFirstChild("Name").Text, "Deep Mine", "English mine goal name")
+    eq(deepGoalRow:FindFirstChild("Goal").Text, "Mine 5 Rubies", "English mine goal text")
+    eq(deepGoalRow:FindFirstChild("Reward").Text, "+3000 coins", "English mine goal reward")
+    eq(deepGoalRow:FindFirstChild("Progress").Text, "Rebirth 1+", "English mine goal lock text")
+    eq(dailyGoalsPanel:FindFirstChild("Title").Text, "Daily Goals", "English daily goals title")
+    local dailyMineRow = dailyGoalsPanel:FindFirstChild("DailyMine")
+    eq(dailyMineRow:FindFirstChild("Text").Text, "Mine 15 ores", "English daily goal text")
+    eq(dailyMineRow:FindFirstChild("Reward").Text, "+200 coins", "English daily goal reward")
+    eq(dailyMineRow:FindFirstChild("Progress").Text, "Progress 0 / 15", "English daily goal progress")
+    eq(collectionPanel:FindFirstChild("Title").Text, "Ore Collection", "English collection title")
+    local stoneCollection = collectionPanel:FindFirstChild("Stone")
+    eq(stoneCollection:FindFirstChild("Name").Text, "Stone", "English collection name")
+    eq(stoneCollection:FindFirstChild("Reward").Text, "First find +10 coins", "English collection reward")
+    eq(stoneCollection:FindFirstChild("Status").Text, "Not found", "English collection status")
+    eq(settingsPanel:FindFirstChild("Title").Text, "Settings", "English settings title")
+    eq(settingsPanel:FindFirstChild("SoundToggle").Text, "Sound: On", "English sound toggle")
+    eq(settingsPanel:FindFirstChild("EffectsToggle").Text, "Effects: Normal", "English effects toggle")
+    eq(settingsPanel:FindFirstChild("LanguageToggle").Text, "Language: English → 한국어", "English language toggle")
+
+    -- 3D 월드 간판과 프롬프트
+    local lobby = M.world():FindFirstChild("Lobby")
+    local titleBoard = lobby:FindFirstChild("TitleBoard"):FindFirstChild("BoardGui")
+    eq(titleBoard:FindFirstChild("Subtitle").Text, "Mine, sell, and rebirth!", "English lobby board subtitle")
+    local sellBoard = lobby:FindFirstChild("SellBoard"):FindFirstChild("BoardGui")
+    eq(sellBoard:FindFirstChild("Title").Text, "Sales Pad", "English sales pad board title")
+    eq(sellBoard:FindFirstChild("Subtitle").Text, "Turn ores into coins", "English sales pad board subtitle")
+    local sellPadPrompt = lobby:FindFirstChild("SellPad"):FindFirstChild("StationPrompt")
+    eq(sellPadPrompt.ObjectText, "Sales Pad", "English sales prompt object")
+    eq(sellPadPrompt.ActionText, "Sell ores", "English sales prompt action")
+    local pickBoard = lobby:FindFirstChild("PickaxeBoard"):FindFirstChild("BoardGui")
+    eq(pickBoard:FindFirstChild("Title").Text, "Pickaxe Upgrade", "English pickaxe board title")
+    eq(pickBoard:FindFirstChild("Subtitle").Text, "Increase power", "English pickaxe board subtitle")
+    local deepGateBoard = lobby:FindFirstChild("DeepGateBoard"):FindFirstChild("BoardGui")
+    eq(deepGateBoard:FindFirstChild("Title").Text, "Deep Mine", "English deep gate board title")
+    eq(deepGateBoard:FindFirstChild("Subtitle").Text, "Unlocks after 1 rebirths", "English deep gate board subtitle")
+    local deepGatePrompt = lobby:FindFirstChild("DeepGatePad"):FindFirstChild("StationPrompt")
+    eq(deepGatePrompt.ObjectText, "Deep Mine", "English deep gate prompt object")
+    eq(deepGatePrompt.ActionText, "Enter", "English deep gate prompt action")
+    local deepFolder = M.deepFolder()
+    local treasurePrompt = deepFolder:FindFirstChild("DeepTreasure"):FindFirstChild("TreasurePrompt")
+    eq(treasurePrompt.ObjectText, "Hidden Treasure", "English treasure prompt object")
+    eq(treasurePrompt.ActionText, "Open", "English treasure prompt action")
+    local exitPrompt = deepFolder:FindFirstChild("DeepExitPad"):FindFirstChild("DeepExitPrompt")
+    eq(exitPrompt.ObjectText, "Lobby", "English exit prompt object")
+    eq(exitPrompt.ActionText, "Exit", "English exit prompt action")
+
+    -- 상태가 오면 영어 HUD 값이 채워진다.
+    dc.Ores = {Stone = 2, Gold = 1}
+    dc.QuestStep = 1
+    dc.QuestProgress = 0
+    dc.TutorialStep = 0
+    dc.Rebirths = 0
+    dc.PickaxePower = 1
+    dc.BagCapacity = 30
+    dc.Coins = 0
+    dc.RebirthCoins = 0
+    dc.MineGoals = {}
+    dc.DailyGoals = {}
+    dc.DailyGoalDay = Config.dayNumber(M.time)
+    dc.Discoveries = {}
+    dc.Achievements = {}
+    sendState()
+    eq(status:FindFirstChild("Bag").Text, "Bag 3 / 30", "English bag count after state")
+    eq(tutorial:FindFirstChild("Text").Text, "Tutorial: Follow the light beam and mine 3 ores", "English tutorial after state")
+    local rows = bagPanel:FindFirstChild("Rows")
+    local stoneRow = rows:FindFirstChild("Stone")
+    check(stoneRow ~= nil, "English bag stone row exists")
+    eq(stoneRow:FindFirstChild("Name").Text, "Stone", "English bag row name")
+    eq(stoneRow:FindFirstChild("Count").Text, "×2", "English bag row count")
+    eq(stoneRow:FindFirstChild("Value").Text, "4 coins", "English bag row value")
+    eq(rows:FindFirstChild("Gold"):FindFirstChild("Name").Text, "Gold", "English gold bag row")
+    eq(rows:FindFirstChild("Gold"):FindFirstChild("Value").Text, "55 coins", "English gold bag value")
+    eq(bagPanel:FindFirstChild("TotalValue").Text, "59 coins", "English bag total after state")
+
+    -- 언어 토글: 누르면 즉시 한국어로 바뀌고 서버 저장소에도 반영된다.
+    local languageToggle = settingsPanel:FindFirstChild("LanguageToggle")
+    languageToggle.Activated:Fire()
+    eq(dc.Language, "ko", "language toggle saves ko on server")
+    eq(M.lastState(C).Settings.Language, "ko", "language toggle sends ko state")
+    eq(C:GetAttribute("Language"), "ko", "client language attribute ko after toggle")
+    eq(hud:FindFirstChild("Toast").Text, "언어를 한국어로 바꿨습니다.", "Korean language switch toast")
+    stoneRow = rows:FindFirstChild("Stone")
+    check(stoneRow ~= nil, "Korean bag stone row recreated after toggle")
+    eq(status:FindFirstChild("Coins").Text, "코인 0", "Korean coins status after toggle")
+    eq(status:FindFirstChild("Bag").Text, "가방 3 / 30", "Korean bag status after toggle")
+    eq(status:FindFirstChild("Power").Text, "곡괭이 공격력 1", "Korean power status after toggle")
+    eq(status:FindFirstChild("Rebirth").Text, "환생 0회 · 광물 가치 +0%", "Korean rebirth status after toggle")
+    eq(status:FindFirstChild("QuestStep").Text, "목표 1 / 5", "Korean quest step after toggle")
+    eq(status:FindFirstChild("QuestText").Text, "광물 3개 캐기", "Korean quest text after toggle")
+    eq(status:FindFirstChild("QuestReward").Text, "보상 60 코인", "Korean quest reward after toggle")
+    eq(status:FindFirstChild("QuestHint").Text, "빛 기둥을 따라가 광물을 채굴하세요", "Korean quest hint after toggle")
+    eq(tutorial:FindFirstChild("Text").Text, "튜토리얼: 빛 기둥을 따라가 광물을 3개 캐세요", "Korean tutorial after toggle")
+    eq(buttons:FindFirstChild("Sell").Text, "판매\n발판 이용", "Korean sell locked after toggle")
+    eq(buttons:FindFirstChild("Upgrade").Text, "곡괭이\n발판 이용", "Korean pickaxe locked after toggle")
+    eq(buttons:FindFirstChild("Bag").Text, "가방\n발판 이용", "Korean bag locked after toggle")
+    eq(buttons:FindFirstChild("Daily").Text, "일일 보상", "Korean daily button after toggle")
+    eq(buttons:FindFirstChild("ShopBtn").Text, "상점", "Korean shop button after toggle")
+    eq(buttons:FindFirstChild("AchievementsBtn").Text, "업적", "Korean achievements button after toggle")
+    eq(buttons:FindFirstChild("MineGoalsBtn").Text, "광산 목표", "Korean mine goals button after toggle")
+    eq(buttons:FindFirstChild("DailyGoalsBtn").Text, "일일 목표", "Korean daily goals button after toggle")
+    eq(bagPanel:FindFirstChild("Title").Text, "가방", "Korean bag title after toggle")
+    eq(bagPanel:FindFirstChild("CollectionBtn").Text, "도감", "Korean collection button after toggle")
+    eq(bagPanel:FindFirstChild("SettingsBtn").Text, "설정", "Korean settings button after toggle")
+    eq(bagPanel:FindFirstChild("BagToggle").Text, "접기", "Korean bag toggle after toggle")
+    eq(stoneRow:FindFirstChild("Name").Text, "돌", "Korean bag row name after toggle")
+    eq(stoneRow:FindFirstChild("Value").Text, "4 코인", "Korean bag row value after toggle")
+    eq(bagPanel:FindFirstChild("TotalValue").Text, "59 코인", "Korean bag total after toggle")
+    eq(shopPanel:FindFirstChild("Title").Text, "환생 상점", "Korean shop title after toggle")
+    eq(shopPanel:FindFirstChild("Hint").Text, "환생 시 획득", "Korean shop hint after toggle")
+    eq(shopPanel:FindFirstChild("Coins").Text, "환생 코인 0", "Korean shop coins after toggle")
+    eq(autoRow:FindFirstChild("Name").Text, "자동 채굴", "Korean shop row name after toggle")
+    eq(autoRow:FindFirstChild("Effect").Text, "3초마다 주변 광물을 자동으로 캡니다", "Korean shop effect after toggle")
+    eq(autoRow:FindFirstChild("Buy").Text, "8 환생 코인", "Korean shop buy after toggle")
+    eq(achievementsPanel:FindFirstChild("Title").Text, "업적", "Korean achievements title after toggle")
+    eq(firstMineRow:FindFirstChild("Name").Text, "첫 채굴", "Korean achievement name after toggle")
+    eq(firstMineRow:FindFirstChild("Text").Text, "광물 1개 캐기", "Korean achievement text after toggle")
+    eq(firstMineRow:FindFirstChild("Reward").Text, "+20 코인", "Korean achievement reward after toggle")
+    eq(mineGoalsPanel:FindFirstChild("Title").Text, "광산 목표", "Korean mine goals title after toggle")
+    eq(deepGoalRow:FindFirstChild("Name").Text, "심층 광산", "Korean mine goal name after toggle")
+    eq(deepGoalRow:FindFirstChild("Goal").Text, "루비 5개 캐기", "Korean mine goal text after toggle")
+    eq(deepGoalRow:FindFirstChild("Reward").Text, "+3000 코인", "Korean mine goal reward after toggle")
+    eq(deepGoalRow:FindFirstChild("Progress").Text, "환생 1회 후", "Korean mine goal lock after toggle")
+    eq(dailyGoalsPanel:FindFirstChild("Title").Text, "일일 목표", "Korean daily goals title after toggle")
+    eq(dailyMineRow:FindFirstChild("Text").Text, "광물 15개 캐기", "Korean daily goal text after toggle")
+    eq(dailyMineRow:FindFirstChild("Reward").Text, "+200 코인", "Korean daily goal reward after toggle")
+    eq(dailyMineRow:FindFirstChild("Progress").Text, "진행 0 / 15", "Korean daily goal progress after toggle")
+    eq(collectionPanel:FindFirstChild("Title").Text, "광물 도감", "Korean collection title after toggle")
+    eq(stoneCollection:FindFirstChild("Name").Text, "돌", "Korean collection name after toggle")
+    eq(stoneCollection:FindFirstChild("Reward").Text, "첫 발견 +10 코인", "Korean collection reward after toggle")
+    eq(stoneCollection:FindFirstChild("Status").Text, "미발견", "Korean collection status after toggle")
+    eq(settingsPanel:FindFirstChild("Title").Text, "설정", "Korean settings title after toggle")
+    eq(settingsPanel:FindFirstChild("SoundToggle").Text, "소리: 켜짐", "Korean sound toggle after toggle")
+    eq(settingsPanel:FindFirstChild("EffectsToggle").Text, "효과: 보통", "Korean effects toggle after toggle")
+    eq(languageToggle.Text, "언어: 한국어 → English", "Korean language toggle after toggle")
+    eq(titleBoard:FindFirstChild("Subtitle").Text, "광물을 캐고, 팔고, 환생하세요!", "Korean lobby board restored")
+    eq(sellBoard:FindFirstChild("Title").Text, "판매소", "Korean sales pad board restored")
+    eq(sellBoard:FindFirstChild("Subtitle").Text, "광물을 코인으로", "Korean sales pad subtitle restored")
+    eq(sellPadPrompt.ObjectText, "판매소", "Korean sales prompt restored")
+    eq(sellPadPrompt.ActionText, "광물 판매", "Korean sales action restored")
+    eq(deepGateBoard:FindFirstChild("Subtitle").Text, "환생 1회 후 개방", "Korean deep gate board restored")
+    eq(deepGatePrompt.ObjectText, "심층 광산", "Korean deep gate prompt restored")
+    eq(treasurePrompt.ObjectText, "숨은 보물상자", "Korean treasure prompt restored")
+    eq(treasurePrompt.ActionText, "열기", "Korean treasure action restored")
+    eq(exitPrompt.ObjectText, "로비", "Korean exit prompt restored")
+    eq(exitPrompt.ActionText, "나가기", "Korean exit action restored")
+
+    -- 다시 영어로
+    languageToggle.Activated:Fire()
+    eq(dc.Language, "en", "language toggle back to en")
+    eq(M.lastState(C).Settings.Language, "en", "state language en after toggling back")
+    eq(C:GetAttribute("Language"), "en", "client language attribute en after toggling back")
+    eq(hud:FindFirstChild("Toast").Text, "Language set to English.", "English language switch toast")
+    eq(status:FindFirstChild("Coins").Text, "Coins 0", "English coins status after toggling back")
+    eq(buttons:FindFirstChild("Sell").Text, "Sell\nUse pad", "English sell locked after toggling back")
+    eq(languageToggle.Text, "Language: English → 한국어", "English language toggle after toggling back")
+    eq(autoRow:FindFirstChild("Name").Text, "Auto Mine", "English shop row name after toggling back")
+    eq(titleBoard:FindFirstChild("Subtitle").Text, "Mine, sell, and rebirth!", "English lobby board after toggling back")
+    eq(deepGateBoard:FindFirstChild("Subtitle").Text, "Unlocks after 1 rebirths", "English deep gate board after toggling back")
+    eq(treasurePrompt.ObjectText, "Hidden Treasure", "English treasure prompt after toggling back")
+    eq(exitPrompt.ObjectText, "Lobby", "English exit prompt after toggling back")
+
+    -- 반복 목표·완료 표시·퀵 버튼 알림
+    dc.QuestStep = #Config.QUESTS + 1
+    dc.RepeatStep = 1
+    dc.RepeatProgress = 0
+    sendState()
+    eq(status:FindFirstChild("QuestStep").Text, "Repeat 1 / 6", "English repeat label")
+    eq(status:FindFirstChild("QuestText").Text, "Mine 10 ores", "English repeat text")
+    eq(status:FindFirstChild("QuestReward").Text, "+120 coins", "English repeat reward")
+    eq(status:FindFirstChild("QuestHint").Text, "Follow the light beam and mine ores", "English repeat hint")
+    eq(buttons:FindFirstChild("Sell").Text, "Sell", "English sell quick button unlocked")
+    eq(buttons:FindFirstChild("Upgrade").Text, "Upgrade\n50 coins", "English upgrade quick button")
+    eq(buttons:FindFirstChild("Bag").Text, "Upgrade\n100 coins", "English bag quick button")
+
+    dc.Rebirths = 1
+    dc.RebirthCoins = 30
+    dc.RebirthShop.AutoMine = 1
+    dc.MineGoals = {DeepRuby = 5}
+    dc.DailyGoals = {DailyMine = 15}
+    dc.Discoveries = {Stone = true}
+    dc.Achievements = {FirstMine = true}
+    sendState()
+    eq(status:FindFirstChild("Rebirth").Text, "Rebirth 1 · Ore value +25%", "English rebirth status with bonus")
+    eq(deepGoalRow:FindFirstChild("Progress").Text, "Done", "English mine goal done")
+    eq(dailyMineRow:FindFirstChild("Progress").Text, "Done", "English daily goal done")
+    eq(stoneCollection:FindFirstChild("Status").Text, "Found", "English collection found")
+    eq(firstMineRow:FindFirstChild("Progress").Text, "Done", "English achievement done")
+    eq(shopPanel:FindFirstChild("Coins").Text, "Rebirth coins 30", "English shop coins updated")
+    eq(autoRow:FindFirstChild("Level").Text, "1 / 3", "English shop level updated")
+    eq(autoRow:FindFirstChild("Effect").Text, "Auto-mines nearby ores every 3s", "English shop effect updated")
+    eq(autoRow:FindFirstChild("Buy").Text, "14 Rebirth coins", "English shop next cost updated")
+
+    dc.Coins = 0
+    sendState()
+    buttons:FindFirstChild("Upgrade").Activated:Fire()
+    eq(hud:FindFirstChild("Toast").Text, "Not enough coins. Need 50 / have 0", "English quick upgrade shortage toast")
+    buttons:FindFirstChild("Daily").Activated:Fire()
+    check(string.find(hud:FindFirstChild("Toast").Text, "Daily reward! 1-day streak +", 1, true) ~= nil, "English daily quick button toast")
+
+    -- PickaxeClient 광물 이름 말풍선도 화면 언어를 따른다.
+    Config, DS = freshMain()
+    M.time = 1800000000
+    local F = M.joinPlayer("Float", 305)
+    M.advance(1.05)
+    M.localPlayer = F
+    M.playersService.LocalPlayer = F
+    M.loadPickaxeClient(F.Character:FindFirstChild("StarterPickaxe"))
+    local function hasFloatText(want)
+        for _, inst in ipairs(M.workspace:GetDescendants()) do
+            if inst.ClassName == "TextLabel" and inst.Text == want then return true end
+        end
+        return false
+    end
+    F:SetAttribute("Language", "en")
+    M.remote("OreBroken"):FireClient(F, "Stone", Vector3.new(0, 3, 0), 1)
+    check(hasFloatText("+1 Stone"), "PickaxeClient float text English ore name")
+    F:SetAttribute("Language", "ko")
+    M.remote("OreBroken"):FireClient(F, "Gold", Vector3.new(0, 5, 0), 1)
+    check(hasFloatText("+1 금"), "PickaxeClient float text Korean ore name")
+end
+
 -- 실행 ------------------------------------------------------------
 testConfig()
 testDataService()
@@ -8212,6 +9059,7 @@ testNoDataStore()
 testKoreanFont()
 testShutdown()
 testClient()
+testLanguage()
 
 print(("PASSED: %d  FAILED: %d"):format(passed, failed))
 if failed > 0 then

@@ -40,15 +40,19 @@
 
   const LOBBY_BACKGROUND = "radial-gradient(circle at 50% 0%, #1d3440 0%, #141a22 45%, #0f1319 100%)";
   const LOBBY_PADS = [
-    { key: "mine", mineId: "Mine", label: "일반 광산", action: "들어가기", color: "#50c8f0", x: 0, z: -9 },
-    { key: "sell", label: "판매소", action: "판매", color: "#2f9d73", x: -8.2, z: 4 },
-    { key: "pickaxe", label: "곡괭이 강화", action: "강화", color: "#cc973a", x: 8.2, z: 4 },
-    { key: "bag", label: "가방 강화", action: "강화", color: "#3a84cc", x: 8.2, z: -4 },
-    { key: "rebirth", label: "환생", action: "환생", color: "#9c54cc", x: -8.2, z: -4, holdMs: 1200 },
-    { key: "deep", mineId: "Deep", label: "심층 광산", action: "들어가기", color: "#466ebe", x: -8.6, z: 17, required: 1 },
-    { key: "lava", mineId: "Lava", label: "용암 광산", action: "들어가기", color: "#c45634", x: 0, z: 19.2, required: 3 },
-    { key: "frost", mineId: "Frost", label: "빙하 광산", action: "들어가기", color: "#4896c8", x: 8.6, z: 17, required: 5 },
+    { key: "mine", mineId: "Mine", label: "일반 광산", labelEn: "Main Mine", action: "들어가기", actionEn: "Enter", color: "#50c8f0", x: 0, z: -9 },
+    { key: "sell", label: "판매소", labelEn: "Sales Pad", action: "판매", actionEn: "Sell", color: "#2f9d73", x: -8.2, z: 4 },
+    { key: "pickaxe", label: "곡괭이 강화", labelEn: "Pickaxe Upgrade", action: "강화", actionEn: "Upgrade", color: "#cc973a", x: 8.2, z: 4 },
+    { key: "bag", label: "가방 강화", labelEn: "Bag Upgrade", action: "강화", actionEn: "Upgrade", color: "#3a84cc", x: 8.2, z: -4 },
+    { key: "rebirth", label: "환생", labelEn: "Rebirth", action: "환생", actionEn: "Rebirth", color: "#9c54cc", x: -8.2, z: -4, holdMs: 1200 },
+    { key: "deep", mineId: "Deep", label: "심층 광산", labelEn: "Deep Mine", action: "들어가기", actionEn: "Enter", color: "#466ebe", x: -8.6, z: 17, required: 1 },
+    { key: "lava", mineId: "Lava", label: "용암 광산", labelEn: "Lava Mine", action: "들어가기", actionEn: "Enter", color: "#c45634", x: 0, z: 19.2, required: 3 },
+    { key: "frost", mineId: "Frost", label: "빙하 광산", labelEn: "Frost Mine", action: "들어가기", actionEn: "Enter", color: "#4896c8", x: 8.6, z: 17, required: 5 },
   ];
+
+  function resolveLang(lang) {
+    return lang === "en" ? "en" : "ko";
+  }
 
   function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
   function lerp(a, b, t) { return a + (b - a) * t; }
@@ -132,7 +136,9 @@
   // ------------------------------------------------------------------
   // Layout (pure): lobby and mine room geometry
   // ------------------------------------------------------------------
-  function buildLayout(config, key) {
+  function buildLayout(config, key, lang) {
+    const code = resolveLang(lang);
+    const en = code === "en";
     if (key === "Lobby" || !config.MINES[key]) {
       const lamps = [];
       for (const z of [-7, 1, 9, 17]) {
@@ -140,16 +146,24 @@
       }
       return {
         key: "Lobby",
+        lang: code,
         isMine: false,
-        title: "로비",
-        subtitle: "발판을 눌러 판매·강화·환생·광산 이동을 하세요",
+        title: en ? "Lobby" : "로비",
+        subtitle: en ? "Step on a pad to sell, upgrade, rebirth, or enter a mine" : "발판을 눌러 판매·강화·환생·광산 이동을 하세요",
         background: LOBBY_BACKGROUND,
         wall: "#2d3646",
         accent: "#ffd28a",
         lamp: "#ffe2aa",
         bounds: { minX: -14, maxX: 14, minZ: -12, maxZ: 22, height: 8 },
         spawn: { x: 0, z: 14, yaw: 0 },
-        pads: LOBBY_PADS.map(function (p) { return Object.assign({}, p); }),
+        pads: LOBBY_PADS.map(function (p) {
+          const copy = Object.assign({}, p);
+          if (en) {
+            copy.label = p.labelEn || p.label;
+            copy.action = p.actionEn || p.action;
+          }
+          return copy;
+        }),
         rows: 0, cols: 0,
         col0X: 0, row0Z: 0,
         chest: null,
@@ -168,13 +182,14 @@
     const halfW = width / 2;
     const bounds = { minX: -halfW, maxX: halfW, minZ: minZ, maxZ: maxZ, height: ROOM_HEIGHT };
     const pads = [{
-      key: "exit", label: "로비로", action: "나가기", color: "#8a94a6",
+      key: "exit", label: en ? "To Lobby" : "로비로", action: en ? "Exit" : "나가기", color: "#8a94a6",
       x: 0, z: maxZ - 2.2, holdMs: 0, exit: true,
     }];
+    const treasure = config.MINE_TREASURES && config.MINE_TREASURES[key];
     const chest = def.HasTreasure ? {
       x: halfW - 2.8,
       z: minZ + 4.2,
-      label: config.MINE_TREASURES && config.MINE_TREASURES[key] ? config.MINE_TREASURES[key].Name : "숨은 보물상자",
+      label: treasure ? (en ? (treasure.NameEn || treasure.Name) : treasure.Name) : (en ? "Hidden Treasure" : "숨은 보물상자"),
     } : null;
     const lamps = [];
     const lampZ = [maxZ - 4, (maxZ + minZ) / 2, minZ + 4];
@@ -183,9 +198,10 @@
     }
     return {
       key: key,
+      lang: code,
       isMine: true,
-      title: def.Title,
-      subtitle: def.Subtitle,
+      title: en ? (def.TitleEn || def.Title) : def.Title,
+      subtitle: en ? (def.SubtitleEn || def.Subtitle) : def.Subtitle,
       background: def.Background,
       wall: def.Wall,
       accent: def.Accent,
@@ -337,6 +353,7 @@
 
   function findNearestTarget(layout, player, blocks, config, opts) {
     opts = opts || {};
+    const en = resolveLang(opts.lang) === "en";
     let best = null;
     let bestD = Infinity;
     const px = player.x;
@@ -352,7 +369,7 @@
           bestD = d;
           best = {
             kind: "ore", key: "ore", index: b.index, oreId: b.oreId,
-            name: ore ? ore.Name : "", action: "캐기", holdMs: 0,
+            name: ore ? (en ? (ore.NameEn || ore.Name) : ore.Name) : "", action: en ? "Mine" : "캐기", holdMs: 0,
             color: ore ? ore.Color : "#ffffff",
             x: pos.x, y: 1.05, z: pos.z,
           };
@@ -366,7 +383,7 @@
         bestD = d;
         best = {
           kind: "chest", key: "chest", label: layout.chest.label,
-          action: found ? "열림" : "열기", holdMs: found ? 0 : 800, found: found,
+          action: en ? (found ? "Opened" : "Open") : (found ? "열림" : "열기"), holdMs: found ? 0 : 800, found: found,
           x: layout.chest.x, y: 1.1, z: layout.chest.z,
         };
       }
@@ -389,17 +406,19 @@
     return best;
   }
 
-  function promptFor(target, coarse) {
+  function promptFor(target, coarse, lang) {
     if (!target) return "";
+    const en = resolveLang(lang) === "en";
     const prefix = coarse ? "" : "E · ";
-    if (target.kind === "ore") return prefix + target.name + " 캐기";
+    if (target.kind === "ore") return en ? prefix + "Mine " + target.name : prefix + target.name + " 캐기";
     if (target.kind === "chest") {
+      if (en) return prefix + target.label + (target.found ? " (opened)" : (target.holdMs > 0 ? " · Hold" : ""));
       return prefix + target.label + (target.found ? " (열림)" : (target.holdMs > 0 ? " · 길게 누르기" : ""));
     }
     if (target.kind === "pad") {
       let s = prefix + target.label;
-      if (target.locked) s += " · 환생 " + target.required + "회 필요";
-      else if (target.holdMs > 0) s += " · 길게 누르기";
+      if (target.locked) s += en ? " · Needs " + target.required + " rebirths" : " · 환생 " + target.required + "회 필요";
+      else if (target.holdMs > 0) s += en ? " · Hold" : " · 길게 누르기";
       return s;
     }
     return "";
@@ -416,7 +435,8 @@
     }
   }
 
-  function viewButtonLabel(mode) {
+  function viewButtonLabel(mode, lang) {
+    if (resolveLang(lang) === "en") return mode === "first" ? "View: First person" : "View: Third person";
     return mode === "first" ? "시점: 1인칭" : "시점: 3인칭";
   }
 
@@ -511,7 +531,7 @@
         document.body.classList.toggle("view-first", mode === "first");
         document.body.classList.toggle("view-third", mode === "third");
       }
-      if (elements.viewBtn) elements.viewBtn.textContent = viewButtonLabel(mode);
+      if (elements.viewBtn) elements.viewBtn.textContent = viewButtonLabel(mode, language());
       camPitch = clamp(camPitch, -1.0, 0.9);
       if (persist) {
         try { if (root.localStorage) root.localStorage.setItem(VIEW_KEY, mode); } catch (e) { /* private mode */ }
@@ -534,9 +554,13 @@
     }
 
     // Scene enter / sync --------------------------------------
+    function language() {
+      return resolveLang(opts.getLanguage ? opts.getLanguage() : "ko");
+    }
+
     function enter(key, info) {
       const prevKey = layout ? layout.key : null;
-      layout = buildLayout(config, key);
+      layout = buildLayout(config, key, language());
       const fromMine = !!(info && info.fromMine === true) || (prevKey && prevKey !== "Lobby" && layout.key === "Lobby");
       let spawn = layout.spawn;
       if (layout.key === "Lobby" && fromMine && layout.exitSpawn) spawn = layout.exitSpawn;
@@ -591,6 +615,7 @@
         oreReach: oreReachFor(state.Shop ? state.Shop.Reach : 0),
         rebirths: state.Rebirths || 0,
         foundTreasures: state.FoundTreasures || {},
+        lang: language(),
       });
     }
 
@@ -1281,7 +1306,8 @@
           continue;
         }
         const locked = !!(pad.required && rebirths < pad.required);
-        const text = locked ? pad.label + " · 환생 " + pad.required + "회" : pad.label;
+        const padLang = layout.lang === "en" ? "en" : "ko";
+        const text = locked ? pad.label + (padLang === "en" ? " · Rebirth " + pad.required + "+" : " · 환생 " + pad.required + "회") : pad.label;
         const guide = anchor && anchor.guideKey === pad.key;
         drawPillLabel(basis, { x: pad.x, y: 1.7, z: pad.z }, text, pad.color, {
           dim: locked, guide: guide, glow: guide,
@@ -1293,7 +1319,7 @@
       if (layout.chest) {
         const found = !!(state && state.FoundTreasures && state.FoundTreasures[layout.key]);
         drawPillLabel(basis, { x: layout.chest.x, y: 1.75, z: layout.chest.z },
-          layout.chest.label + (found ? " · 열림" : ""), found ? "#8e8678" : "#e0b24a",
+          layout.chest.label + (found ? (layout.lang === "en" ? " · Opened" : " · 열림") : ""), found ? "#8e8678" : "#e0b24a",
           { dim: found, glow: !found && !reduced });
       }
 
@@ -1311,7 +1337,7 @@
               ctx.font = "700 12px " + FONT;
               ctx.textAlign = "center";
               ctx.textBaseline = "middle";
-              const label = remain + "초";
+              const label = layout.lang === "en" ? remain + "s" : remain + "초";
               const tw = ctx.measureText(label).width;
               roundRectPath(pp.x - tw / 2 - 6, pp.y - 10, tw + 12, 20, 6);
               ctx.fillStyle = "rgba(10,14,20,0.72)";
@@ -1530,11 +1556,12 @@
       lastBlocks = blocks;
 
       nearest = currentNearest();
-      const prompt = promptFor(nearest, coarse);
+      const prompt = promptFor(nearest, coarse, language());
       setPrompt(prompt);
+      const interactLabel = language() === "en" ? "Interact" : "상호작용";
       if (nearest) setAction(nearest.action, false);
-      else setAction("상호작용", true);
-      if (elements.action) elements.action.setAttribute("aria-label", prompt || "상호작용");
+      else setAction(interactLabel, true);
+      if (elements.action) elements.action.setAttribute("aria-label", prompt || interactLabel);
 
       updatePress(now);
       draw(now);
@@ -1567,6 +1594,16 @@
       getRenderInfo: function () { return { scale: renderScale, dpr: lastSize.dpr, width: canvas.width, height: canvas.height }; },
       getCamera: function () { return lastBasis ? { x: lastBasis.x, y: lastBasis.y, z: lastBasis.z, yaw: lastBasis.yaw, pitch: lastBasis.pitch } : null; },
       getNearest: function () { return nearest; },
+      relocalize: function () {
+        const prevKey = layout ? layout.key : null;
+        if (!prevKey) return;
+        layout = buildLayout(config, prevKey, language());
+        nearest = null;
+        if (elements.viewBtn) elements.viewBtn.textContent = viewButtonLabel(mode, language());
+        lastPrompt = null;
+        lastAction = null;
+        lastIdle = null;
+      },
       oreScreenPoint: function (index) {
         if (!layout || !layout.isMine || !lastBasis) return null;
         const cols = Math.max(1, layout.cols);

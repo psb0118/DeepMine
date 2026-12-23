@@ -55,7 +55,8 @@ local function defaults()
         Achievements = {}, Discoveries = {}, LastDaily = 0, DailyStreak = 0,
         QuestStep = d.QuestStep, QuestProgress = d.QuestProgress,
         RepeatStep = d.RepeatStep, RepeatProgress = d.RepeatProgress, LastSeen = 0,
-        SoundMuted = d.SoundMuted == true, EffectsReduced = d.EffectsReduced == true, VisitedMines = {},
+        SoundMuted = d.SoundMuted == true, EffectsReduced = d.EffectsReduced == true,
+        Language = Config.normalizeLanguage(d.Language), VisitedMines = {},
         TutorialStep = 0, FoundTreasures = {}, MineGoals = {}, DailyGoalDay = 0, DailyGoals = {},
         ProcessedReceipts = {}, ProcessedReceiptOrder = {},
     }
@@ -164,6 +165,7 @@ local function sanitize(raw)
     d.TutorialStep = math.clamp(math.floor(tonumber(raw.TutorialStep) or 0), -1, #Config.TUTORIAL_STEPS)
     d.SoundMuted = raw.SoundMuted == true
     d.EffectsReduced = raw.EffectsReduced == true
+    d.Language = Config.normalizeLanguage(raw.Language)
     if type(raw.VisitedMines) == "table" then
         for id in pairs(Config.MINE_FIRST_VISIT_REWARDS) do if raw.VisitedMines[id] then d.VisitedMines[id] = true end end
     end

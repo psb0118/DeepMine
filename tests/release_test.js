@@ -77,17 +77,18 @@ const en = read("release/game_description_en.txt").trim();
 check(ko.length >= 100 && ko.length <= 1000, "Korean description fits the 1000 character limit");
 check(en.length >= 100 && en.length <= 1000, "English description fits the 1000 character limit");
 check(ko.includes("Deep Mine") && ko.includes("환생"), "Korean description names the game and rebirth");
-check(en.includes("Deep Mine") && en.includes("Korean"), "English description names the game and notes the Korean UI");
+check(en.includes("Deep Mine") && en.includes("Korean and English"), "English description names the game and notes Korean and English support");
+check(ko.includes("English"), "Korean description notes English support");
 
 const page = read("release/GAME_PAGE.md");
 for (const name of ["icon.png", "thumbnail.jpg", "game_description_ko.txt", "game_description_en.txt", "PRIVATE_TEST.md"]) {
   check(page.includes(name), "GAME_PAGE.md references " + name);
 }
 check(page.includes("1,000자"), "GAME_PAGE.md explains the description limit");
-check(page.includes("영어 지원 결정"), "GAME_PAGE.md records the English support decision");
+check(page.includes("영어 지원 결정") && page.includes("Language") && page.includes("T10"), "GAME_PAGE.md records the English support decision and test");
 
 const privateTest = read("release/PRIVATE_TEST.md");
-for (const part of ["계정 A", "계정 B", "early testers", "Playtest", "D8", "P1"]) {
+for (const part of ["계정 A", "계정 B", "early testers", "Playtest", "D8", "P1", "T10", "English"]) {
   check(privateTest.includes(part), "PRIVATE_TEST.md covers " + part);
 }
 

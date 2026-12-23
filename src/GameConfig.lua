@@ -12,6 +12,9 @@ Config.MAX_MINE_DISTANCE = 28
 Config.MINE_COOLDOWN = 0.3
 Config.ORE_RESPAWN_SECONDS = 8
 
+-- 언어 설정: 화면과 알림을 "ko"(한국어) 또는 "en"(English)로 보여 준다.
+Config.DEFAULT_LANGUAGE = "ko"
+
 -- 오프라인 보상: 자리를 비운 시간만큼 코인을 준다. (5분부터, 최대 4시간)
 Config.OFFLINE_MIN_SECONDS = 300
 Config.OFFLINE_MAX_SECONDS = 4 * 60 * 60
@@ -45,93 +48,93 @@ Config.MINE_FIRST_VISIT_REWARDS = {
 
 -- 광산마다 하나씩 숨겨진 방에 있는 보물상자. 한 번만 열 수 있다.
 Config.MINE_TREASURES = {
-    Deep = {Id = "Deep", Name = "심층 보물상자", Reward = 800},
-    Lava = {Id = "Lava", Name = "용암 보물상자", Reward = 5000},
-    Frost = {Id = "Frost", Name = "빙하 보물상자", Reward = 20000},
+    Deep = {Id = "Deep", Name = "심층 보물상자", NameEn = "Deep Treasure Chest", Reward = 800},
+    Lava = {Id = "Lava", Name = "용암 보물상자", NameEn = "Lava Treasure Chest", Reward = 5000},
+    Frost = {Id = "Frost", Name = "빙하 보물상자", NameEn = "Frost Treasure Chest", Reward = 20000},
 }
 
 -- 광산별 목표: 그 광산에서 지정한 광물을 정해진 수만큼 캐면 한 번만 보상을 준다.
 -- MINE_GOAL_AREAS는 화면에 보여 주는 순서다.
 Config.MINE_GOAL_AREAS = {
-    {Id = "Deep",  Title = "심층 광산", Required = 1},
-    {Id = "Lava",  Title = "용암 광산", Required = 3},
-    {Id = "Frost", Title = "빙하 광산", Required = 5},
+    {Id = "Deep",  Title = "심층 광산", TitleEn = "Deep Mine", Required = 1},
+    {Id = "Lava",  Title = "용암 광산", TitleEn = "Lava Mine", Required = 3},
+    {Id = "Frost", Title = "빙하 광산", TitleEn = "Frost Mine", Required = 5},
 }
 Config.MINE_GOALS = {
-    Deep  = {{Id = "DeepRuby",  Text = "루비 5개 캐기",    OreId = "Ruby",     Count = 5, Reward = 3000}},
-    Lava  = {{Id = "LavaPrism", Text = "프리즘 3개 캐기", OreId = "Prism",    Count = 3, Reward = 10000}},
-    Frost = {{Id = "FrostStar", Text = "별빛석 2개 캐기", OreId = "StarStone", Count = 2, Reward = 30000}},
+    Deep  = {{Id = "DeepRuby",  Text = "루비 5개 캐기",    TextEn = "Mine 5 Rubies",     OreId = "Ruby",     Count = 5, Reward = 3000}},
+    Lava  = {{Id = "LavaPrism", Text = "프리즘 3개 캐기", TextEn = "Mine 3 Prisms",    OreId = "Prism",    Count = 3, Reward = 10000}},
+    Frost = {{Id = "FrostStar", Text = "별빛석 2개 캐기", TextEn = "Mine 2 Star Stones", OreId = "StarStone", Count = 2, Reward = 30000}},
 }
 
 Config.ORES = {
-    {Id = "Stone",    Name = "돌",     Value = 2,    Health = 3,  Chance = 62, Depth = 0, DiscoverReward = 10,   Color = Color3.fromRGB(105, 112, 122), Material = Enum.Material.Slate},
-    {Id = "Copper",   Name = "구리",   Value = 8,    Health = 5,  Chance = 22, Depth = 0, DiscoverReward = 25,   Color = Color3.fromRGB(190, 112, 68),  Material = Enum.Material.Metal},
-    {Id = "Iron",     Name = "철",     Value = 18,   Health = 8,  Chance = 11, Depth = 1, DiscoverReward = 60,   Color = Color3.fromRGB(155, 165, 177), Material = Enum.Material.Metal},
-    {Id = "Gold",     Name = "금",     Value = 55,   Health = 12, Chance = 4,  Depth = 2, DiscoverReward = 150,  Color = Color3.fromRGB(255, 196, 54),  Material = Enum.Material.Metal},
-    {Id = "Crystal",  Name = "수정",   Value = 160,  Health = 18, Chance = 1,  Depth = 3, DiscoverReward = 400,  Color = Color3.fromRGB(93, 220, 255),  Material = Enum.Material.Neon},
-    {Id = "Obsidian", Name = "흑요석", Value = 420,  Health = 24, Chance = 20, Depth = 4, DiscoverReward = 300,  Color = Color3.fromRGB(120, 85, 165),  Material = Enum.Material.Slate},
-    {Id = "Ruby",     Name = "루비",   Value = 900,  Health = 32, Chance = 12, Depth = 5, DiscoverReward = 600,  Color = Color3.fromRGB(225, 55, 85),   Material = Enum.Material.Neon},
-    {Id = "Diamond",  Name = "다이아", Value = 2000,  Health = 46, Chance = 6,  Depth = 6, DiscoverReward = 1500, Color = Color3.fromRGB(150, 235, 255), Material = Enum.Material.Neon},
-    {Id = "Magma",    Name = "용암석", Value = 3000,  Health = 40, Chance = 30, Depth = 7, DiscoverReward = 1500, Color = Color3.fromRGB(255, 120, 70),  Material = Enum.Material.Neon},
-    {Id = "Prism",    Name = "프리즘", Value = 7000,  Health = 55, Chance = 10, Depth = 8, DiscoverReward = 3000, Color = Color3.fromRGB(190, 255, 240), Material = Enum.Material.Neon},
-    {Id = "Sapphire", Name = "사파이어", Value = 16000, Health = 70, Chance = 25, Depth = 9, DiscoverReward = 2500, Color = Color3.fromRGB(80, 140, 255),  Material = Enum.Material.Neon},
-    {Id = "StarStone", Name = "별빛석", Value = 40000, Health = 90, Chance = 6,  Depth = 9, DiscoverReward = 4000, Color = Color3.fromRGB(255, 245, 190), Material = Enum.Material.Neon},
+    {Id = "Stone",    Name = "돌",     NameEn = "Stone",     Value = 2,    Health = 3,  Chance = 62, Depth = 0, DiscoverReward = 10,   Color = Color3.fromRGB(105, 112, 122), Material = Enum.Material.Slate},
+    {Id = "Copper",   Name = "구리",   NameEn = "Copper",    Value = 8,    Health = 5,  Chance = 22, Depth = 0, DiscoverReward = 25,   Color = Color3.fromRGB(190, 112, 68),  Material = Enum.Material.Metal},
+    {Id = "Iron",     Name = "철",     NameEn = "Iron",      Value = 18,   Health = 8,  Chance = 11, Depth = 1, DiscoverReward = 60,   Color = Color3.fromRGB(155, 165, 177), Material = Enum.Material.Metal},
+    {Id = "Gold",     Name = "금",     NameEn = "Gold",      Value = 55,   Health = 12, Chance = 4,  Depth = 2, DiscoverReward = 150,  Color = Color3.fromRGB(255, 196, 54),  Material = Enum.Material.Metal},
+    {Id = "Crystal",  Name = "수정",   NameEn = "Crystal",   Value = 160,  Health = 18, Chance = 1,  Depth = 3, DiscoverReward = 400,  Color = Color3.fromRGB(93, 220, 255),  Material = Enum.Material.Neon},
+    {Id = "Obsidian", Name = "흑요석", NameEn = "Obsidian",  Value = 420,  Health = 24, Chance = 20, Depth = 4, DiscoverReward = 300,  Color = Color3.fromRGB(120, 85, 165),  Material = Enum.Material.Slate},
+    {Id = "Ruby",     Name = "루비",   NameEn = "Ruby",      Value = 900,  Health = 32, Chance = 12, Depth = 5, DiscoverReward = 600,  Color = Color3.fromRGB(225, 55, 85),   Material = Enum.Material.Neon},
+    {Id = "Diamond",  Name = "다이아", NameEn = "Diamond",   Value = 2000, Health = 46, Chance = 6,  Depth = 6, DiscoverReward = 1500, Color = Color3.fromRGB(150, 235, 255), Material = Enum.Material.Neon},
+    {Id = "Magma",    Name = "용암석", NameEn = "Magma",     Value = 3000, Health = 40, Chance = 30, Depth = 7, DiscoverReward = 1500, Color = Color3.fromRGB(255, 120, 70),  Material = Enum.Material.Neon},
+    {Id = "Prism",    Name = "프리즘", NameEn = "Prism",     Value = 7000, Health = 55, Chance = 10, Depth = 8, DiscoverReward = 3000, Color = Color3.fromRGB(190, 255, 240), Material = Enum.Material.Neon},
+    {Id = "Sapphire", Name = "사파이어", NameEn = "Sapphire", Value = 16000, Health = 70, Chance = 25, Depth = 9, DiscoverReward = 2500, Color = Color3.fromRGB(80, 140, 255),  Material = Enum.Material.Neon},
+    {Id = "StarStone", Name = "별빛석", NameEn = "StarStone", Value = 40000, Health = 90, Chance = 6,  Depth = 9, DiscoverReward = 4000, Color = Color3.fromRGB(255, 245, 190), Material = Enum.Material.Neon},
 }
 
 -- 튜토리얼 명시 단계 (퀘스트와 별개로 진행)
 Config.TUTORIAL_STEPS = {
-    {Id = "Mine",    Text = "빛 기둥을 따라가 광물을 3개 캐세요",  Hint = "빛 기둥을 따라가 광물을 채굴하세요"},
-    {Id = "Sell",    Text = "판매소에서 광물 팔기",                  Hint = "초록색 판매소 발판을 이용하세요"},
-    {Id = "Pickaxe", Text = "곡괭이 강화하기",                      Hint = "노란색 곡괭이 강화 발판을 이용하세요"},
-    {Id = "Bag",     Text = "가방 강화하기",                        Hint = "파란색 가방 강화 발판을 이용하세요"},
-    {Id = "Rebirth", Text = "환생하기",                            Hint = "보라색 환생 발판에서 길게 누르세요"},
+    {Id = "Mine",    Text = "빛 기둥을 따라가 광물을 3개 캐세요",  TextEn = "Follow the light beam and mine 3 ores", Hint = "빛 기둥을 따라가 광물을 채굴하세요", HintEn = "Follow the light beam and mine ores"},
+    {Id = "Sell",    Text = "판매소에서 광물 팔기",                  TextEn = "Sell ores at the sales pad", Hint = "초록색 판매소 발판을 이용하세요", HintEn = "Use the green sales pad"},
+    {Id = "Pickaxe", Text = "곡괭이 강화하기",                      TextEn = "Upgrade your pickaxe", Hint = "노란색 곡괭이 강화 발판을 이용하세요", HintEn = "Use the yellow pickaxe pad"},
+    {Id = "Bag",     Text = "가방 강화하기",                        TextEn = "Upgrade your bag", Hint = "파란색 가방 강화 발판을 이용하세요", HintEn = "Use the blue bag pad"},
+    {Id = "Rebirth", Text = "환생하기",                            TextEn = "Rebirth", Hint = "보라색 환생 발판에서 길게 누르세요", HintEn = "Hold the purple rebirth pad"},
 }
 
 -- 처음 하는 플레이어를 위한 안내 목표 (순서대로 하나씩 완료)
 -- Target: 빛 기둥을 세울 로비 파트 이름
 Config.QUESTS = {
-    {Id = "Mine",    Target = "MineBeacon", Text = "광물 3개 캐기",       Hint = "빛 기둥을 따라가 광물을 채굴하세요", Count = 3, Reward = 60},
-    {Id = "Sell",    Target = "SellPad",    Text = "판매소에서 광물 팔기", Hint = "초록색 판매소 발판을 이용하세요",   Count = 1, Reward = 100},
-    {Id = "Pickaxe", Target = "PickaxePad", Text = "곡괭이 강화하기",      Hint = "노란색 곡괭이 강화 발판을 이용하세요",     Count = 1, Reward = 200},
-    {Id = "Bag",     Target = "BagPad",     Text = "가방 강화하기",        Hint = "파란색 가방 발판을 이용하세요",     Count = 1, Reward = 300},
-    {Id = "Rebirth", Target = "RebirthPad", Text = "환생하기",             Hint = "보라색 환생 발판에서 길게 누르세요",   Count = 1, Reward = 2000},
+    {Id = "Mine",    Target = "MineBeacon", TextEn = "Mine 3 ores", Text = "광물 3개 캐기",       HintEn = "Follow the light beam and mine ores", Hint = "빛 기둥을 따라가 광물을 채굴하세요", Count = 3, Reward = 60},
+    {Id = "Sell",    Target = "SellPad",    TextEn = "Sell ores at the sales pad", Text = "판매소에서 광물 팔기", HintEn = "Use the green sales pad", Hint = "초록색 판매소 발판을 이용하세요",   Count = 1, Reward = 100},
+    {Id = "Pickaxe", Target = "PickaxePad", TextEn = "Upgrade your pickaxe", Text = "곡괭이 강화하기",      HintEn = "Use the yellow pickaxe pad", Hint = "노란색 곡괭이 강화 발판을 이용하세요",     Count = 1, Reward = 200},
+    {Id = "Bag",     Target = "BagPad",     TextEn = "Upgrade your bag", Text = "가방 강화하기",        HintEn = "Use the blue bag pad", Hint = "파란색 가방 발판을 이용하세요",     Count = 1, Reward = 300},
+    {Id = "Rebirth", Target = "RebirthPad", TextEn = "Rebirth", Text = "환생하기",             HintEn = "Hold the purple rebirth pad", Hint = "보라색 환생 발판에서 길게 누르세요",   Count = 1, Reward = 2000},
 }
 
 -- 안내 목표를 모두 마친 뒤에는 이 목표들이 순서대로 계속 이어진다.
 Config.REPEAT_QUESTS = {
-    {Id = "Mine", Target = "MineBeacon", Text = "광물 10개 캐기",   Hint = "빛 기둥을 따라가 광물을 채굴하세요", Count = 10, Reward = 120},
-    {Id = "Sell", Target = "SellPad",    Text = "광물 10개 판매하기", Hint = "초록색 판매소 발판을 이용하세요",   Count = 10, Reward = 160},
-    {Id = "Mine", Target = "MineBeacon", Text = "광물 20개 캐기",   Hint = "빛 기둥을 따라가 광물을 채굴하세요", Count = 20, Reward = 260},
-    {Id = "Sell", Target = "SellPad",    Text = "광물 20개 판매하기", Hint = "초록색 판매소 발판을 이용하세요",   Count = 20, Reward = 340},
-    {Id = "Pickaxe", Target = "PickaxePad", Text = "곡괭이 또는 가방 강화하기", Hint = "노란색 곡괭이 강화 발판이나 퀵 버튼을 이용하세요", AlsoIds = {Bag = true}, Count = 1, Reward = 450},
-    {Id = "Rebirth", Target = "RebirthPad", Text = "환생하기", Hint = "보라색 환생 발판에서 길게 누르세요", Count = 1, Reward = 800},
+    {Id = "Mine", Target = "MineBeacon", Text = "광물 10개 캐기",   TextEn = "Mine 10 ores",              Hint = "빛 기둥을 따라가 광물을 채굴하세요", HintEn = "Follow the light beam and mine ores", Count = 10, Reward = 120},
+    {Id = "Sell", Target = "SellPad",    Text = "광물 10개 판매하기", TextEn = "Sell 10 ores",             Hint = "초록색 판매소 발판을 이용하세요",   HintEn = "Use the green sales pad", Count = 10, Reward = 160},
+    {Id = "Mine", Target = "MineBeacon", Text = "광물 20개 캐기",   TextEn = "Mine 20 ores",              Hint = "빛 기둥을 따라가 광물을 채굴하세요", HintEn = "Follow the light beam and mine ores", Count = 20, Reward = 260},
+    {Id = "Sell", Target = "SellPad",    Text = "광물 20개 판매하기", TextEn = "Sell 20 ores",             Hint = "초록색 판매소 발판을 이용하세요",   HintEn = "Use the green sales pad", Count = 20, Reward = 340},
+    {Id = "Pickaxe", Target = "PickaxePad", Text = "곡괭이 또는 가방 강화하기", TextEn = "Upgrade your pickaxe or bag", Hint = "노란색 곡괭이 강화 발판이나 퀵 버튼을 이용하세요", HintEn = "Use the yellow pickaxe pad or the quick buttons", AlsoIds = {Bag = true}, Count = 1, Reward = 450},
+    {Id = "Rebirth", Target = "RebirthPad", Text = "환생하기", TextEn = "Rebirth", Hint = "보라색 환생 발판에서 길게 누르세요", HintEn = "Hold the purple rebirth pad", Count = 1, Reward = 800},
 }
 
 Config.REBIRTH_SHOP = {
-    {Id = "Speed",    Name = "이동 속도", MaxLevel = 5, BaseCost = 1, CostStep = 1},
-    {Id = "Value",    Name = "광물 가치", MaxLevel = 5, BaseCost = 1, CostStep = 1},
-    {Id = "Luck",     Name = "행운",      MaxLevel = 5, BaseCost = 2, CostStep = 1},
-    {Id = "AutoSell", Name = "자동 판매", MaxLevel = 1, BaseCost = 5, CostStep = 0},
-    {Id = "AutoMine", Name = "자동 채굴", MaxLevel = 3, BaseCost = 8, CostStep = 6},
-    {Id = "Reach",    Name = "채굴 거리", MaxLevel = 5, BaseCost = 3, CostStep = 2},
-    {Id = "RebirthGain", Name = "환생 보상", MaxLevel = 5, BaseCost = 4, CostStep = 3},
-    {Id = "MiningSpeed", Name = "곡괭이 속도", MaxLevel = 5, BaseCost = 2, CostStep = 2},
-    {Id = "OfflineGain", Name = "오프라인", MaxLevel = 5, BaseCost = 2, CostStep = 1},
+    {Id = "Speed",    Name = "이동 속도", NameEn = "Speed", MaxLevel = 5, BaseCost = 1, CostStep = 1},
+    {Id = "Value",    Name = "광물 가치", NameEn = "Ore Value", MaxLevel = 5, BaseCost = 1, CostStep = 1},
+    {Id = "Luck",     Name = "행운",      NameEn = "Luck", MaxLevel = 5, BaseCost = 2, CostStep = 1},
+    {Id = "AutoSell", Name = "자동 판매", NameEn = "Auto Sell", MaxLevel = 1, BaseCost = 5, CostStep = 0},
+    {Id = "AutoMine", Name = "자동 채굴", NameEn = "Auto Mine", MaxLevel = 3, BaseCost = 8, CostStep = 6},
+    {Id = "Reach",    Name = "채굴 거리", NameEn = "Reach", MaxLevel = 5, BaseCost = 3, CostStep = 2},
+    {Id = "RebirthGain", Name = "환생 보상", NameEn = "Rebirth Gain", MaxLevel = 5, BaseCost = 4, CostStep = 3},
+    {Id = "MiningSpeed", Name = "곡괭이 속도", NameEn = "Mine Speed", MaxLevel = 5, BaseCost = 2, CostStep = 2},
+    {Id = "OfflineGain", Name = "오프라인", NameEn = "Offline", MaxLevel = 5, BaseCost = 2, CostStep = 1},
 }
 
 -- 업적: 조건을 채우면 보상을 한 번만 자동으로 받는다. Stat은 진행도를 세는 값이다.
 Config.ACHIEVEMENTS = {
-    {Id = "FirstMine",  Name = "첫 채굴",     Text = "광물 1개 캐기",           Stat = "Mined",       Goal = 1,   Reward = 20},
-    {Id = "Sell10",     Name = "판매 시작",   Text = "광물 10개 판매하기",          Stat = "Sold",        Goal = 10,  Reward = 80},
-    {Id = "Mine100",    Name = "베테랑 광부", Text = "광물 100개 캐기",         Stat = "Mined",       Goal = 100, Reward = 300},
-    {Id = "PickaxeMax", Name = "곡괭이 장인", Text = "곡괭이 최고 강화",        Stat = "Power",       Goal = 8,   Reward = 400},
-    {Id = "BagMax",     Name = "가방 장인",   Text = "가방 최고 강화",          Stat = "BagCapacity", Goal = 200, Reward = 400},
-    {Id = "Rebirth1",   Name = "첫 환생",     Text = "환생 1회 하기",           Stat = "Rebirths",    Goal = 1,   Reward = 200},
-    {Id = "Shop1",      Name = "상점 단골",   Text = "환생 상점에서 혜택 구매하기", Stat = "ShopLevels",  Goal = 1,   Reward = 100},
-    {Id = "Sell100",    Name = "판매 달인",   Text = "광물 100개 판매하기",     Stat = "Sold",        Goal = 100, Reward = 600},
-    {Id = "Rebirth3",   Name = "환생 베테랑", Text = "환생 3회 하기",           Stat = "Rebirths",    Goal = 3,   Reward = 1000},
-    {Id = "AllOres",    Name = "광물 박사",   Text = "광물 12종 모두 발견하기", Stat = "Discoveries", Goal = #Config.ORES, Reward = 3000},
-    {Id = "Explorer",   Name = "숨은 보물 탐험가", Text = "숨은 보물상자 3개 모두 열기", Stat = "Treasures", Goal = 3, Reward = 3000},
+    {Id = "FirstMine",  Name = "첫 채굴",     NameEn = "First Mine",      Text = "광물 1개 캐기",           TextEn = "Mine 1 ore",                     Stat = "Mined",       Goal = 1,   Reward = 20},
+    {Id = "Sell10",     Name = "판매 시작",   NameEn = "Start Selling",   Text = "광물 10개 판매하기",          TextEn = "Sell 10 ores",                   Stat = "Sold",        Goal = 10,  Reward = 80},
+    {Id = "Mine100",    Name = "베테랑 광부", NameEn = "Veteran Miner",   Text = "광물 100개 캐기",         TextEn = "Mine 100 ores",                  Stat = "Mined",       Goal = 100, Reward = 300},
+    {Id = "PickaxeMax", Name = "곡괭이 장인", NameEn = "Pickaxe Master",  Text = "곡괭이 최고 강화",        TextEn = "Max out your pickaxe",           Stat = "Power",       Goal = 8,   Reward = 400},
+    {Id = "BagMax",     Name = "가방 장인",   NameEn = "Bag Master",      Text = "가방 최고 강화",          TextEn = "Max out your bag",               Stat = "BagCapacity", Goal = 200, Reward = 400},
+    {Id = "Rebirth1",   Name = "첫 환생",     NameEn = "First Rebirth",   Text = "환생 1회 하기",           TextEn = "Rebirth once",                   Stat = "Rebirths",    Goal = 1,   Reward = 200},
+    {Id = "Shop1",      Name = "상점 단골",   NameEn = "Shop Regular",    Text = "환생 상점에서 혜택 구매하기", TextEn = "Buy a rebirth shop upgrade",  Stat = "ShopLevels",  Goal = 1,   Reward = 100},
+    {Id = "Sell100",    Name = "판매 달인",   NameEn = "Sales Master",    Text = "광물 100개 판매하기",     TextEn = "Sell 100 ores",                  Stat = "Sold",        Goal = 100, Reward = 600},
+    {Id = "Rebirth3",   Name = "환생 베테랑", NameEn = "Rebirth Veteran", Text = "환생 3회 하기",           TextEn = "Rebirth 3 times",                Stat = "Rebirths",    Goal = 3,   Reward = 1000},
+    {Id = "AllOres",    Name = "광물 박사",   NameEn = "Ore Expert",      Text = "광물 12종 모두 발견하기", TextEn = "Discover all 12 ores",           Stat = "Discoveries", Goal = #Config.ORES, Reward = 3000},
+    {Id = "Explorer",   Name = "숨은 보물 탐험가", NameEn = "Treasure Explorer", Text = "숨은 보물상자 3개 모두 열기", TextEn = "Open all 3 hidden treasure chests", Stat = "Treasures", Goal = 3, Reward = 3000},
 }
 
 -- 일일 보상: 한국 시간 자정이 지나면 다시 받는다. 연속 출석(최대 7일)과 환생 횟수에 따라 커진다.
@@ -143,9 +146,9 @@ Config.DAILY_DAY_OFFSET = 9 * 60 * 60
 
 -- 일일 목표: 한국 시간 자정이 지나면 새로 시작한다. 세 목표를 이루면 각각 작은 보상을 준다.
 Config.DAILY_GOALS = {
-    {Id = "DailyMine",    Action = "Mine",    Text = "광물 15개 캐기",             Count = 15, Reward = 200},
-    {Id = "DailySell",    Action = "Sell",    Text = "광물 10개 판매하기",          Count = 10, Reward = 200},
-    {Id = "DailyUpgrade", Action = "Pickaxe", AlsoIds = {Bag = true}, Text = "곡괭이 또는 가방 1회 강화", Count = 1, Reward = 100},
+    {Id = "DailyMine",    Action = "Mine",    Text = "광물 15개 캐기",             TextEn = "Mine 15 ores",                 Count = 15, Reward = 200},
+    {Id = "DailySell",    Action = "Sell",    Text = "광물 10개 판매하기",          TextEn = "Sell 10 ores",                 Count = 10, Reward = 200},
+    {Id = "DailyUpgrade", Action = "Pickaxe", AlsoIds = {Bag = true}, Text = "곡괭이 또는 가방 1회 강화", TextEn = "Upgrade pickaxe or bag once", Count = 1, Reward = 100},
 }
 
 function Config.defaultRebirthShop()
@@ -166,7 +169,7 @@ Config.DEFAULT_DATA = {
     RebirthCoins = 0, RebirthShop = Config.defaultRebirthShop(),
     Stats = Config.defaultStats(), Achievements = {}, Discoveries = {}, LastDaily = 0, DailyStreak = 0,
     QuestStep = 1, QuestProgress = 0, RepeatStep = 1, RepeatProgress = 0, LastSeen = 0,
-    SoundMuted = false, EffectsReduced = false, VisitedMines = {}, TutorialStep = 0,
+    SoundMuted = false, EffectsReduced = false, Language = Config.DEFAULT_LANGUAGE, VisitedMines = {}, TutorialStep = 0,
     FoundTreasures = {}, MineGoals = {}, DailyGoalDay = 0, DailyGoals = {}, ProcessedReceipts = {},
 }
 
@@ -226,24 +229,50 @@ function Config.shopCost(item, level)
     return item.BaseCost + item.CostStep * level
 end
 
-function Config.shopEffectText(id, level)
+-- 언어 코드를 "ko" 또는 "en"으로 맞춘다. 모르는 값은 기본 언어로 돌린다.
+function Config.normalizeLanguage(value)
+    if value == "en" then return "en" end
+    return Config.DEFAULT_LANGUAGE
+end
+
+-- 항목 표의 표시 문구를 언어에 맞춰 돌려준다. 영어 문구가 없으면 원래 문구를 쓴다.
+function Config.textFor(entry, field, lang)
+    if type(entry) ~= "table" then return nil end
+    if Config.normalizeLanguage(lang) == "en" then
+        local english = entry[field .. "En"]
+        if english ~= nil then return english end
+    end
+    return entry[field]
+end
+
+function Config.shopEffectText(id, level, lang)
+    local english = Config.normalizeLanguage(lang) == "en"
     if id == "Speed" then
+        if english then return ("Walk speed +%d"):format(Config.SHOP_SPEED_PER_LEVEL * level) end
         return ("걷는 속도 +%d"):format(Config.SHOP_SPEED_PER_LEVEL * level)
     elseif id == "Value" then
+        if english then return ("Ore value +%d%%"):format(math.floor(Config.SHOP_VALUE_PER_LEVEL * 100 * level + 0.5)) end
         return ("광물 가치 +%d%%"):format(math.floor(Config.SHOP_VALUE_PER_LEVEL * 100 * level + 0.5))
     elseif id == "Luck" then
+        if english then return ("Extra ore chance %d%%"):format(math.floor(Config.SHOP_LUCK_PER_LEVEL * 100 * level + 0.5)) end
         return ("추가 광물 확률 %d%%"):format(math.floor(Config.SHOP_LUCK_PER_LEVEL * 100 * level + 0.5))
     elseif id == "AutoSell" then
+        if english then return "Auto sells when the bag is full" end
         return "가방이 가득 차면 자동 판매"
     elseif id == "AutoMine" then
+        if english then return ("Auto-mines nearby ores every %ds"):format(Config.autoMineInterval(level)) end
         return ("%d초마다 주변 광물을 자동으로 캡니다"):format(Config.autoMineInterval(level))
     elseif id == "Reach" then
+        if english then return ("Mining reach +%d"):format(Config.SHOP_REACH_PER_LEVEL * level) end
         return ("채굴 거리 +%d"):format(Config.SHOP_REACH_PER_LEVEL * level)
     elseif id == "RebirthGain" then
+        if english then return ("Rebirth coins +%d"):format(Config.SHOP_REBIRTH_BONUS_PER_LEVEL * level) end
         return ("환생 코인 +%d개"):format(Config.SHOP_REBIRTH_BONUS_PER_LEVEL * level)
     elseif id == "MiningSpeed" then
+        if english then return ("Mining interval %.2fs"):format(Config.mineCooldown(level)) end
         return ("채굴 간격 %.2f초"):format(Config.mineCooldown(level))
     elseif id == "OfflineGain" then
+        if english then return ("Offline reward +%d%%"):format(math.floor(Config.SHOP_OFFLINE_PER_LEVEL * 100 * level + 0.5)) end
         return ("오프라인 보상 +%d%%"):format(math.floor(Config.SHOP_OFFLINE_PER_LEVEL * 100 * level + 0.5))
     end
     return ""

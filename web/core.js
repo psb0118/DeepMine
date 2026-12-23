@@ -53,6 +53,7 @@
     d.TutorialStep = clamp(Math.floor(num(raw.TutorialStep, 0)), -1, config.TUTORIAL_STEPS.length);
     d.SoundMuted = raw.SoundMuted === true;
     d.EffectsReduced = raw.EffectsReduced === true;
+    d.Language = raw.Language === "en" ? "en" : config.DEFAULT_LANGUAGE;
     if (raw.VisitedMines && typeof raw.VisitedMines === "object") {
       for (const areaId of Object.keys(config.MINE_FIRST_VISIT_REWARDS)) {
         if (raw.VisitedMines[areaId]) d.VisitedMines[areaId] = true;
@@ -153,15 +154,16 @@
     return world;
   }
 
-  function formatDuration(seconds) {
+  function formatDuration(seconds, lang) {
+    const english = lang === "en";
     const minutes = Math.max(1, Math.floor(seconds / 60));
     if (minutes >= 60) {
       const hours = Math.floor(minutes / 60);
       const rest = minutes % 60;
-      if (rest > 0) return hours + "시간 " + rest + "분";
-      return hours + "시간";
+      if (rest > 0) return english ? hours + "h " + rest + "m" : hours + "시간 " + rest + "분";
+      return english ? hours + "h" : hours + "시간";
     }
-    return minutes + "분";
+    return english ? minutes + "m" : minutes + "분";
   }
 
   function createGame(options) {
@@ -191,6 +193,23 @@
       if (msg && hooks.onNotify) hooks.onNotify(msg);
     }
 
+    // Main.lua playerLanguage: saved language setting ("ko" or "en").
+    function language() {
+      return config.normalizeLanguage(data.Language);
+    }
+
+    function isEnglish() {
+      return language() === "en";
+    }
+
+    function pick(ko, en) {
+      return isEnglish() ? en : ko;
+    }
+
+    function textOf(entry, field) {
+      return config.textFor(entry, field, language());
+    }
+
     function countOres() {
       let n = 0;
       for (const id of Object.keys(data.Ores)) n += data.Ores[id];
@@ -215,7 +234,7 @@
       const parts = [];
       for (const ore of config.ORES) {
         const n = data.Ores[ore.Id];
-        if (n && n > 0) parts.push(ore.Name + " " + n);
+        if (n && n > 0) parts.push(textOf(ore, "Name") + " " + n);
       }
       return parts.join(" · ");
     }
@@ -243,9 +262,9 @@
           Target: quest.Target,
           Step: data.QuestStep,
           Total: config.QUESTS.length,
-          Label: "목표 " + data.QuestStep + " / " + config.QUESTS.length,
-          Text: quest.Text,
-          Hint: quest.Hint,
+          Label: pick("목표 ", "Quest ") + data.QuestStep + " / " + config.QUESTS.length,
+          Text: textOf(quest, "Text"),
+          Hint: textOf(quest, "Hint"),
           Progress: data.QuestProgress,
           Count: quest.Count,
           Reward: quest.Reward,
@@ -259,9 +278,9 @@
         Step: data.RepeatStep,
         Total: config.REPEAT_QUESTS.length,
         Repeat: true,
-        Label: "반복 목표 " + data.RepeatStep + " / " + config.REPEAT_QUESTS.length,
-        Text: repeatQuest.Text,
-        Hint: repeatQuest.Hint,
+        Label: pick("반복 목표 ", "Repeat ") + data.RepeatStep + " / " + config.REPEAT_QUESTS.length,
+        Text: textOf(repeatQuest, "Text"),
+        Hint: textOf(repeatQuest, "Hint"),
         Progress: data.RepeatProgress,
         Count: repeatQuest.Count,
         Reward: repeatQuest.Reward,
@@ -293,6 +312,7 @@
         Settings: {
           SoundMuted: data.SoundMuted === true,
           EffectsReduced: data.EffectsReduced === true,
+          Language: language(),
         },
         TutorialStep: data.TutorialStep || 0,
         FoundTreasures: data.FoundTreasures || {},
@@ -322,9 +342,9 @@
           if (data.QuestStep > config.QUESTS.length) data.TutorialStep = -1;
           else data.TutorialStep = clamp(data.QuestStep - 1, 0, config.TUTORIAL_STEPS.length);
         }
-        let msg = "목표 완료! " + quest.Text + " (+" + quest.Reward + " 코인)";
+        let msg = pick("목표 완료! ", "Quest complete! ") + textOf(quest, "Text") + " (+" + quest.Reward + pick(" 코인)", " coins)");
         if (!config.QUESTS[data.QuestStep - 1]) {
-          msg += " 모든 목표 완료!";
+          msg += pick(" 모든 목표 완료!", " All quests complete!");
           if (data.TutorialStep !== -1) data.TutorialStep = -1;
         }
         return msg;
@@ -336,7 +356,7 @@
       data.RepeatProgress = 0;
       data.RepeatStep = (data.RepeatStep % config.REPEAT_QUESTS.length) + 1;
       data.Coins += repeatQuest.Reward;
-      return "반복 목표 완료! " + repeatQuest.Text + " (+" + repeatQuest.Reward + " 코인)";
+      return pick("반복 목표 완료! ", "Repeat quest complete! ") + textOf(repeatQuest, "Text") + " (+" + repeatQuest.Reward + pick(" 코인)", " coins)");
     }
 
     function advanceDailyGoals(actionId, amount) {
@@ -354,7 +374,7 @@
             if (progress >= goal.Count) {
               data.Coins += goal.Reward;
               if (!messages) messages = [];
-              messages.push("일일 목표 완료! " + goal.Text + " (+" + goal.Reward + " 코인)");
+              messages.push(pick("일일 목표 완료! ", "Daily goal complete! ") + textOf(goal, "Text") + " (+" + goal.Reward + pick(" 코인)", " coins)"));
             }
           }
         }
@@ -375,8 +395,8 @@
             if (progress >= goal.Count) {
               data.Coins += goal.Reward;
               const info = config.MINE_GOAL_AREAS.find(function (a) { return a.Id === areaId; });
-              const title = info ? info.Title : areaId;
-              return "광산 목표 완료! " + title + ": " + goal.Text + " (+" + goal.Reward + " 코인)";
+              const title = info ? textOf(info, "Title") : areaId;
+              return pick("광산 목표 완료! ", "Mine goal complete! ") + title + ": " + textOf(goal, "Text") + " (+" + goal.Reward + pick(" 코인)", " coins)");
             }
           }
         }
@@ -390,7 +410,7 @@
         if (!data.Achievements[achievement.Id] && config.achievementProgress(data, achievement) >= achievement.Goal) {
           data.Achievements[achievement.Id] = true;
           data.Coins += achievement.Reward;
-          messages.push("업적 달성! " + achievement.Name + " (+" + achievement.Reward + " 코인)");
+          messages.push(pick("업적 달성! ", "Achievement unlocked! ") + textOf(achievement, "Name") + " (+" + achievement.Reward + pick(" 코인)", " coins)"));
         }
       }
       return messages;
@@ -423,7 +443,7 @@
     function sellInternal(auto) {
       const total = sellTotal();
       if (total <= 0) {
-        if (!auto) notify("판매할 광물이 없습니다.");
+        if (!auto) notify(pick("판매할 광물이 없습니다.", "No ores to sell."));
         return false;
       }
       const summary = oreSummary();
@@ -431,8 +451,8 @@
       data.Coins += total;
       data.Stats.Sold += soldCount;
       data.Ores = {};
-      const prefix = auto ? "가방이 가득 차서 자동 판매! " : "판매 완료! ";
-      notifyAction(prefix + summary + " → " + total + " 코인", "Sell", soldCount);
+      const prefix = auto ? pick("가방이 가득 차서 자동 판매! ", "Bag full - auto sold! ") : pick("판매 완료! ", "Sold! ");
+      notifyAction(prefix + summary + " → " + total + pick(" 코인", " coins"), "Sell", soldCount);
       sendState();
       return true;
     }
@@ -447,16 +467,16 @@
         if (u.Power > data.PickaxePower) { nextUpgrade = u; break; }
       }
       if (!nextUpgrade) {
-        notify("곡괭이가 이미 최고 단계입니다.");
+        notify(pick("곡괭이가 이미 최고 단계입니다.", "Your pickaxe is already at max level."));
         return false;
       }
       if (data.Coins < nextUpgrade.Cost) {
-        notify("코인이 부족합니다. 필요 " + nextUpgrade.Cost + " / 보유 " + data.Coins);
+        notify(pick("코인이 부족합니다. 필요 ", "Not enough coins. Need ") + nextUpgrade.Cost + pick(" / 보유 ", " / have ") + data.Coins);
         return false;
       }
       data.Coins -= nextUpgrade.Cost;
       data.PickaxePower = nextUpgrade.Power;
-      notifyAction("곡괭이 강화 완료! 공격력 " + data.PickaxePower, "Pickaxe");
+      notifyAction(pick("곡괭이 강화 완료! 공격력 ", "Pickaxe upgraded! Power ") + data.PickaxePower, "Pickaxe");
       sendState();
       return true;
     }
@@ -467,16 +487,16 @@
         if (u.Capacity > data.BagCapacity) { nextUpgrade = u; break; }
       }
       if (!nextUpgrade) {
-        notify("가방이 이미 최고 단계입니다.");
+        notify(pick("가방이 이미 최고 단계입니다.", "Your bag is already at max level."));
         return false;
       }
       if (data.Coins < nextUpgrade.Cost) {
-        notify("코인이 부족합니다. 필요 " + nextUpgrade.Cost + " / 보유 " + data.Coins);
+        notify(pick("코인이 부족합니다. 필요 ", "Not enough coins. Need ") + nextUpgrade.Cost + pick(" / 보유 ", " / have ") + data.Coins);
         return false;
       }
       data.Coins -= nextUpgrade.Cost;
       data.BagCapacity = nextUpgrade.Capacity;
-      notifyAction("가방 강화 완료! 최대 " + data.BagCapacity + "개", "Bag");
+      notifyAction(pick("가방 강화 완료! 최대 ", "Bag upgraded! Capacity ") + data.BagCapacity + pick("개", ""), "Bag");
       sendState();
       return true;
     }
@@ -484,12 +504,12 @@
     function rebirth() {
       const maxPower = config.maxPickaxePower();
       if (data.PickaxePower < maxPower) {
-        notify("환생하려면 곡괭이를 최고 단계(공격력 " + maxPower + ")까지 강화해야 합니다.");
+        notify(pick("환생하려면 곡괭이를 최고 단계(공격력 " + maxPower + ")까지 강화해야 합니다.", "To rebirth, upgrade your pickaxe to max (power " + maxPower + ")."));
         return false;
       }
       const cost = config.rebirthCost(data.Rebirths);
       if (data.Coins < cost) {
-        notify("코인이 부족합니다. 필요 " + cost + " / 보유 " + data.Coins);
+        notify(pick("코인이 부족합니다. 필요 ", "Not enough coins. Need ") + cost + pick(" / 보유 ", " / have ") + data.Coins);
         return false;
       }
       data.Rebirths += 1;
@@ -500,7 +520,8 @@
       data.BagCapacity = config.defaultData().BagCapacity;
       data.Ores = {};
       const bonus = Math.floor((valueMultiplier() - 1) * 100 + 0.5);
-      notifyAction("환생 완료! " + data.Rebirths + "회차 · 광물 가치 +" + bonus + "% · 환생 코인 +" + coinReward, "Rebirth");
+      notifyAction(pick("환생 완료! " + data.Rebirths + "회차 · 광물 가치 +" + bonus + "% · 환생 코인 +" + coinReward,
+        "Rebirth complete! Rebirth " + data.Rebirths + " · Ore value +" + bonus + "% · Rebirth coins +" + coinReward), "Rebirth");
       sendState();
       return true;
     }
@@ -512,17 +533,17 @@
       if (!data.RebirthShop) data.RebirthShop = config.defaultRebirthShop();
       let level = Math.max(0, Math.floor(num(data.RebirthShop[item.Id], 0)));
       if (level >= item.MaxLevel) {
-        notify(item.Name + " 강화가 이미 최고 단계입니다.");
+        notify(pick(item.Name + " 강화가 이미 최고 단계입니다.", textOf(item, "Name") + " is already at max level."));
         return false;
       }
       const cost = config.shopCost(item, level);
       if (data.RebirthCoins < cost) {
-        notify("환생 코인이 부족합니다. 필요 " + cost + " / 보유 " + data.RebirthCoins);
+        notify(pick("환생 코인이 부족합니다. 필요 ", "Not enough rebirth coins. Need ") + cost + pick(" / 보유 ", " / have ") + data.RebirthCoins);
         return false;
       }
       data.RebirthCoins -= cost;
       data.RebirthShop[item.Id] = level + 1;
-      notifyAction("환생 상점 강화 완료! " + config.shopEffectText(item.Id, level + 1));
+      notifyAction(pick("환생 상점 강화 완료! ", "Rebirth shop upgrade! ") + config.shopEffectText(item.Id, level + 1, language()));
       sendState();
       return true;
     }
@@ -530,7 +551,7 @@
     function claimDaily() {
       const today = config.dayNumber(Math.floor(nowSec()));
       if (data.LastDaily >= today) {
-        notify("오늘의 일일 보상은 이미 받았습니다. 내일 다시 받아 주세요.");
+        notify(pick("오늘의 일일 보상은 이미 받았습니다. 내일 다시 받아 주세요.", "You already claimed today's daily reward. Come back tomorrow."));
         return false;
       }
       if (data.LastDaily === today - 1) data.DailyStreak = (data.DailyStreak || 0) + 1;
@@ -538,7 +559,7 @@
       const reward = config.dailyReward(data.DailyStreak, data.Rebirths);
       data.LastDaily = today;
       data.Coins += reward;
-      notifyAction("일일 보상! " + data.DailyStreak + "일 연속 +" + reward + " 코인");
+      notifyAction(pick("일일 보상! " + data.DailyStreak + "일 연속 +" + reward + " 코인", "Daily reward! " + data.DailyStreak + "-day streak +" + reward + " coins"));
       sendState();
       return true;
     }
@@ -554,16 +575,16 @@
       const def = config.MINES[mineId];
       if (!def) return false;
       if (data.Rebirths < def.Required) {
-        notify(def.Title + "은 환생 " + def.Required + "회 후에 열립니다.");
+        notify(pick(def.Title + "은 환생 " + def.Required + "회 후에 열립니다.", textOf(def, "Title") + " unlocks after " + def.Required + " rebirths."));
         return false;
       }
       runtime.inMine = mineId;
-      let message = def.EnterMessage;
+      let message = textOf(def, "EnterMessage");
       const reward = config.MINE_FIRST_VISIT_REWARDS[mineId];
       if (reward && !data.VisitedMines[mineId]) {
         data.VisitedMines[mineId] = true;
         data.Coins += reward;
-        message += "\n첫 방문 보상! +" + reward + " 코인";
+        message += pick("\n첫 방문 보상! +" + reward + " 코인", "\nFirst visit reward! +" + reward + " coins");
         sendState();
       }
       notify(message);
@@ -572,7 +593,7 @@
 
     function exitMine() {
       runtime.inMine = null;
-      notify("로비로 돌아왔습니다.");
+      notify(pick("로비로 돌아왔습니다.", "Back in the lobby."));
       sendState();
     }
 
@@ -582,12 +603,12 @@
       if (!treasure || !def) return false;
       if (data.Rebirths < def.Required) return false;
       if (data.FoundTreasures[treasure.Id]) {
-        notify("이미 열어 본 보물상자입니다.");
+        notify(pick("이미 열어 본 보물상자입니다.", "You already opened this treasure chest."));
         return false;
       }
       data.FoundTreasures[treasure.Id] = true;
       data.Coins += treasure.Reward;
-      notifyAction("숨은 보물상자 발견! " + treasure.Name + " (+" + treasure.Reward + " 코인)");
+      notifyAction(pick("숨은 보물상자 발견! ", "Hidden treasure found! ") + textOf(treasure, "Name") + " (+" + treasure.Reward + pick(" 코인)", " coins)"));
       sendState();
       return true;
     }
@@ -605,7 +626,7 @@
       const cooldown = config.mineCooldown(data.RebirthShop.MiningSpeed || 0);
       if (now - runtime.lastMine < cooldown) return false;
       if (!autoSellIfFull() && countOres() >= data.BagCapacity) {
-        notify("가방이 가득 찼습니다. 판매소에서 광물을 판매해 주세요.");
+        notify(pick("가방이 가득 찼습니다. 판매소에서 광물을 판매해 주세요.", "Your bag is full. Sell ores at the sales pad."));
         return false;
       }
       const ore = config.oreById(block.oreId);
@@ -630,7 +651,7 @@
           data.Discoveries[ore.Id] = true;
           const reward = ore.DiscoverReward || 0;
           data.Coins += reward;
-          discoveryMsg = "도감 등록! " + ore.Name + " (+" + reward + " 코인)";
+          discoveryMsg = pick("도감 등록! ", "Collection entry! ") + textOf(ore, "Name") + " (+" + reward + pick(" 코인)", " coins)");
         }
         const area = mineId !== "Mine" ? def : null;
         const goalMsg = area ? advanceMineGoal(area.Id, ore.Id, gained) : null;
@@ -710,7 +731,8 @@
         const result = config.offlineReward(nowSec() - lastSeen, data.Rebirths, data.RebirthShop.OfflineGain || 0);
         if (result.coins > 0) {
           data.Coins += result.coins;
-          const msg = "오프라인 보상! " + formatDuration(result.seconds) + " 동안 +" + result.coins + " 코인";
+          const msg = pick("오프라인 보상! " + formatDuration(result.seconds) + " 동안 +" + result.coins + " 코인",
+            "Offline reward! +" + result.coins + " coins while away for " + formatDuration(result.seconds, "en"));
           schedule(function () { notify(msg); }, 3400);
         }
       }
@@ -731,6 +753,11 @@
       miningReach,
       questInfo,
       refreshDailyGoals,
+      setLanguage: function (value) {
+        data.Language = config.normalizeLanguage(value);
+        sendState();
+        return data.Language;
+      },
       sell,
       upgradePickaxe,
       upgradeBag,

@@ -14,4 +14,4 @@ Deep Mine is a 3D mining game: follow the light beam, mine ore, sell it at the m
 ◆ How to start
 Mine 3 ore → sell → upgrade pickaxe → upgrade bag → rebirth. Follow the light beam and the guide goals.
 
-Note: the in-game interface is currently in Korean.
+Language: Korean and English are supported. Change it in the Settings panel.

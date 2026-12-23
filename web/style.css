@@ -907,6 +907,7 @@ body:not(.in-mine) #pickaxe { display: none; }
   top: 52px;
 }
 #effects-toggle { top: 98px; }
+#language-toggle { top: 144px; }
 
 @media (min-width: 940px) {
   body.tutorial-on #scene-header { margin-top: 58px; }

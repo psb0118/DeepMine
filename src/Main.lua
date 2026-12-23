@@ -45,6 +45,23 @@ local function notify(player, msg)
     Remotes.Notify:FireClient(player, msg)
 end
 
+-- 플레이어 저장 데이터의 언어 설정("ko" 또는 "en")을 돌려준다.
+local function playerLanguage(d)
+    return Config.normalizeLanguage(d and d.Language)
+end
+
+-- 플레이어 언어에 맞는 문구를 고른다. 인자를 주면 string.format으로 채운다.
+local function tr(d, ko, en, ...)
+    local template = playerLanguage(d) == "en" and en or ko
+    if select("#", ...) > 0 then return template:format(...) end
+    return template
+end
+
+-- 설정 항목의 표시 문구를 플레이어 언어에 맞춰 돌려준다.
+local function textOf(entry, field, d)
+    return Config.textFor(entry, field, playerLanguage(d))
+end
+
 -- 플레이어가 나갈 때 지우는 접속 중 전용 값
 local function clearPlayerRuntime(player)
     lastMine[player] = nil
@@ -153,7 +170,7 @@ local function oreSummary(d)
     for _, ore in ipairs(Config.ORES) do
         local n = d.Ores[ore.Id]
         if n and n > 0 then
-            parts[#parts + 1] = ("%s %d"):format(ore.Name, n)
+            parts[#parts + 1] = ("%s %d"):format(textOf(ore, "Name", d), n)
         end
     end
     return table.concat(parts, " · ")
@@ -172,9 +189,9 @@ local function questInfo(d)
             Target = quest.Target,
             Step = d.QuestStep,
             Total = #Config.QUESTS,
-            Label = ("목표 %d / %d"):format(d.QuestStep, #Config.QUESTS),
-            Text = quest.Text,
-            Hint = quest.Hint,
+            Label = tr(d, "목표 %d / %d", "Quest %d / %d", d.QuestStep, #Config.QUESTS),
+            Text = textOf(quest, "Text", d),
+            Hint = textOf(quest, "Hint", d),
             Progress = d.QuestProgress,
             Count = quest.Count,
             Reward = quest.Reward,
@@ -188,9 +205,9 @@ local function questInfo(d)
         Step = d.RepeatStep,
         Total = #Config.REPEAT_QUESTS,
         Repeat = true,
-        Label = ("반복 목표 %d / %d"):format(d.RepeatStep, #Config.REPEAT_QUESTS),
-        Text = repeatQuest.Text,
-        Hint = repeatQuest.Hint,
+        Label = tr(d, "반복 목표 %d / %d", "Repeat %d / %d", d.RepeatStep, #Config.REPEAT_QUESTS),
+        Text = textOf(repeatQuest, "Text", d),
+        Hint = textOf(repeatQuest, "Hint", d),
         Progress = d.RepeatProgress,
         Count = repeatQuest.Count,
         Reward = repeatQuest.Reward,
@@ -225,13 +242,13 @@ local function advanceQuest(player, questId, amount)
                 d.TutorialStep = math.clamp(d.QuestStep - 1, 0, #Config.TUTORIAL_STEPS)
             end
         end
-        local msg = ("목표 완료! %s (+%d 코인)"):format(quest.Text, quest.Reward)
+        local doneMsg = tr(d, "목표 완료! %s (+%d 코인)", "Quest complete! %s (+%d coins)", textOf(quest, "Text", d), quest.Reward)
         if Config.QUESTS[d.QuestStep] == nil then
-            msg = msg .. " 모든 목표 완료!"
+            doneMsg = doneMsg .. tr(d, " 모든 목표 완료!", " All quests complete!")
             if d.TutorialStep ~= -1 then d.TutorialStep = -1 end
         end
         logFunnel(player, "quest_" .. quest.Id)
-        return msg
+        return doneMsg
     end
     local repeatQuest = Config.REPEAT_QUESTS[d.RepeatStep]
     if not repeatQuest or not questMatches(repeatQuest, questId) then return nil end
@@ -240,7 +257,7 @@ local function advanceQuest(player, questId, amount)
     d.RepeatProgress = 0
     d.RepeatStep = d.RepeatStep % #Config.REPEAT_QUESTS + 1
     d.Coins += repeatQuest.Reward
-    return ("반복 목표 완료! %s (+%d 코인)"):format(repeatQuest.Text, repeatQuest.Reward)
+    return tr(d, "반복 목표 완료! %s (+%d 코인)", "Repeat quest complete! %s (+%d coins)", textOf(repeatQuest, "Text", d), repeatQuest.Reward)
 end
 
 -- 일일 목표: 날짜가 바뀌면 진행도를 비운다. 진행도가 목표에 닿은 동작만 오늘 날짜에 반영한다.
@@ -272,7 +289,7 @@ local function advanceDailyGoals(player, actionId, amount)
                 if progress >= goal.Count then
                     d.Coins += goal.Reward
                     messages = messages or {}
-                    messages[#messages + 1] = ("일일 목표 완료! %s (+%d 코인)"):format(goal.Text, goal.Reward)
+                    messages[#messages + 1] = tr(d, "일일 목표 완료! %s (+%d 코인)", "Daily goal complete! %s (+%d coins)", textOf(goal, "Text", d), goal.Reward)
                 end
             end
         end
@@ -300,8 +317,8 @@ local function advanceMineGoal(player, areaId, oreId, amount)
                     for _, info in ipairs(Config.MINE_GOAL_AREAS) do
                         if info.Id == areaId then areaInfo = info break end
                     end
-                    local title = areaInfo and areaInfo.Title or areaId
-                    return ("광산 목표 완료! %s: %s (+%d 코인)"):format(title, goal.Text, goal.Reward)
+                    local title = areaInfo and textOf(areaInfo, "Title", d) or areaId
+                    return tr(d, "광산 목표 완료! %s: %s (+%d 코인)", "Mine goal complete! %s: %s (+%d coins)", title, textOf(goal, "Text", d), goal.Reward)
                 end
             end
         end
@@ -317,7 +334,7 @@ local function checkAchievements(d)
             and Config.achievementProgress(d, achievement) >= achievement.Goal then
             d.Achievements[achievement.Id] = true
             d.Coins += achievement.Reward
-            messages[#messages + 1] = ("업적 달성! %s (+%d 코인)"):format(achievement.Name, achievement.Reward)
+            messages[#messages + 1] = tr(d, "업적 달성! %s (+%d 코인)", "Achievement unlocked! %s (+%d coins)", textOf(achievement, "Name", d), achievement.Reward)
         end
     end
     return messages
@@ -374,6 +391,7 @@ local function sendState(player)
         Settings = {
             SoundMuted = d.SoundMuted == true,
             EffectsReduced = d.EffectsReduced == true,
+            Language = Config.normalizeLanguage(d.Language),
         },
         TutorialStep = d.TutorialStep or 0,
         FoundTreasures = d.FoundTreasures or {},
@@ -383,10 +401,17 @@ local function sendState(player)
     })
     local ls = player:FindFirstChild("leaderstats")
     if ls then
-        local coins = ls:FindFirstChild("코인")
-        local rebirths = ls:FindFirstChild("환생")
-        if coins then coins.Value = d.Coins end
-        if rebirths then rebirths.Value = d.Rebirths end
+        local coins = ls:FindFirstChild("코인") or ls:FindFirstChild("Coins")
+        local rebirths = ls:FindFirstChild("환생") or ls:FindFirstChild("Rebirths")
+        local coinName, rebirthName = tr(d, "코인", "Coins"), tr(d, "환생", "Rebirths")
+        if coins then
+            if coins.Name ~= coinName then coins.Name = coinName end
+            coins.Value = d.Coins
+        end
+        if rebirths then
+            if rebirths.Name ~= rebirthName then rebirths.Name = rebirthName end
+            rebirths.Value = d.Rebirths
+        end
     end
 end
 
@@ -397,7 +422,7 @@ local function updateTool(player)
         local t = container and container:FindFirstChild("StarterPickaxe")
         if t then
             t:SetAttribute("Power", d.PickaxePower)
-            t.ToolTip = ("곡괭이 공격력 %d · 광물을 클릭해 채굴하세요"):format(d.PickaxePower)
+            t.ToolTip = tr(d, "곡괭이 공격력 %d · 광물을 클릭해 채굴하세요", "Pickaxe power %d · Click an ore to mine", d.PickaxePower)
         end
     end
     apply(player:FindFirstChildOfClass("Backpack"))
@@ -441,7 +466,7 @@ local function sell(player, auto)
     if not d then return end
     local total = sellTotal(d)
     if total <= 0 then
-        if not auto then notify(player, "판매할 광물이 없습니다.") end
+        if not auto then notify(player, tr(d, "판매할 광물이 없습니다.", "No ores to sell.")) end
         return
     end
     local summary = oreSummary(d)
@@ -453,8 +478,9 @@ local function sell(player, auto)
         d.Progression.CoinsFromSales = (d.Progression.CoinsFromSales or 0) + total
     end
     table.clear(d.Ores)
-    local prefix = auto and "가방이 가득 차서 자동 판매! " or "판매 완료! "
-    notifyAction(player, ("%s%s → %d 코인"):format(prefix, summary, total), "Sell", soldCount)
+    local prefix = auto and tr(d, "가방이 가득 차서 자동 판매! ", "Bag full - auto sold! ")
+        or tr(d, "판매 완료! ", "Sold! ")
+    notifyAction(player, tr(d, "%s%s → %d 코인", "%s%s → %d coins", prefix, summary, total), "Sell", soldCount)
     sendState(player)
 end
 
@@ -476,17 +502,17 @@ local function upgradePickaxe(player)
         end
     end
     if not nextUpgrade then
-        notify(player, "곡괭이가 이미 최고 단계입니다.")
+        notify(player, tr(d, "곡괭이가 이미 최고 단계입니다.", "Your pickaxe is already at max level."))
         return
     end
     if d.Coins < nextUpgrade.Cost then
-        notify(player, ("코인이 부족합니다. 필요 %d / 보유 %d"):format(nextUpgrade.Cost, d.Coins))
+        notify(player, tr(d, "코인이 부족합니다. 필요 %d / 보유 %d", "Not enough coins. Need %d / have %d", nextUpgrade.Cost, d.Coins))
         return
     end
     d.Coins -= nextUpgrade.Cost
     d.PickaxePower = nextUpgrade.Power
     updateTool(player)
-    notifyAction(player, ("곡괭이 강화 완료! 공격력 %d"):format(d.PickaxePower), "Pickaxe")
+    notifyAction(player, tr(d, "곡괭이 강화 완료! 공격력 %d", "Pickaxe upgraded! Power %d", d.PickaxePower), "Pickaxe")
     sendState(player)
 end
 
@@ -501,16 +527,16 @@ local function upgradeBag(player)
         end
     end
     if not nextUpgrade then
-        notify(player, "가방이 이미 최고 단계입니다.")
+        notify(player, tr(d, "가방이 이미 최고 단계입니다.", "Your bag is already at max level."))
         return
     end
     if d.Coins < nextUpgrade.Cost then
-        notify(player, ("코인이 부족합니다. 필요 %d / 보유 %d"):format(nextUpgrade.Cost, d.Coins))
+        notify(player, tr(d, "코인이 부족합니다. 필요 %d / 보유 %d", "Not enough coins. Need %d / have %d", nextUpgrade.Cost, d.Coins))
         return
     end
     d.Coins -= nextUpgrade.Cost
     d.BagCapacity = nextUpgrade.Capacity
-    notifyAction(player, ("가방 강화 완료! 최대 %d개"):format(d.BagCapacity), "Bag")
+    notifyAction(player, tr(d, "가방 강화 완료! 최대 %d개", "Bag upgraded! Capacity %d", d.BagCapacity), "Bag")
     sendState(player)
 end
 
@@ -519,12 +545,12 @@ local function rebirth(player)
     if not d then return end
     local maxPower = Config.maxPickaxePower()
     if d.PickaxePower < maxPower then
-        notify(player, ("환생하려면 곡괭이를 최고 단계(공격력 %d)까지 강화해야 합니다."):format(maxPower))
+        notify(player, tr(d, "환생하려면 곡괭이를 최고 단계(공격력 %d)까지 강화해야 합니다.", "To rebirth, upgrade your pickaxe to max (power %d).", maxPower))
         return
     end
     local cost = Config.rebirthCost(d.Rebirths)
     if d.Coins < cost then
-        notify(player, ("코인이 부족합니다. 필요 %d / 보유 %d"):format(cost, d.Coins))
+        notify(player, tr(d, "코인이 부족합니다. 필요 %d / 보유 %d", "Not enough coins. Need %d / have %d", cost, d.Coins))
         return
     end
     checkpointMineTime(player)
@@ -572,7 +598,7 @@ local function rebirth(player)
     table.clear(d.Ores)
     updateTool(player)
     local bonus = math.floor((valueMultiplier(d) - 1) * 100 + 0.5)
-    notifyAction(player, ("환생 완료! %d회차 · 광물 가치 +%d%% · 환생 코인 +%d"):format(d.Rebirths, bonus, coinReward), "Rebirth")
+    notifyAction(player, tr(d, "환생 완료! %d회차 · 광물 가치 +%d%% · 환생 코인 +%d", "Rebirth complete! Rebirth %d · Ore value +%d%% · Rebirth coins +%d", d.Rebirths, bonus, coinReward), "Rebirth")
     sendState(player)
 end
 
@@ -586,12 +612,12 @@ local function buyShopUpgrade(player, itemId)
     local level = (d.RebirthShop[item.Id]) or 0
     level = math.max(0, math.floor(tonumber(level) or 0))
     if level >= item.MaxLevel then
-        notify(player, ("%s 강화가 이미 최고 단계입니다."):format(item.Name))
+        notify(player, tr(d, "%s 강화가 이미 최고 단계입니다.", "%s is already at max level.", textOf(item, "Name", d)))
         return
     end
     local cost = Config.shopCost(item, level)
     if d.RebirthCoins < cost then
-        notify(player, ("환생 코인이 부족합니다. 필요 %d / 보유 %d"):format(cost, d.RebirthCoins))
+        notify(player, tr(d, "환생 코인이 부족합니다. 필요 %d / 보유 %d", "Not enough rebirth coins. Need %d / have %d", cost, d.RebirthCoins))
         return
     end
     d.RebirthCoins -= cost
@@ -599,7 +625,7 @@ local function buyShopUpgrade(player, itemId)
     if item.Id == "Speed" then
         applyWalkSpeed(player)
     end
-    notifyAction(player, ("환생 상점 강화 완료! %s"):format(Config.shopEffectText(item.Id, level + 1)))
+    notifyAction(player, tr(d, "환생 상점 강화 완료! %s", "Rebirth shop upgrade! %s", Config.shopEffectText(item.Id, level + 1, playerLanguage(d))))
     sendState(player)
 end
 
@@ -609,7 +635,7 @@ local function claimDaily(player)
     if not d then return end
     local today = Config.dayNumber(os.time())
     if d.LastDaily >= today then
-        notify(player, "오늘의 일일 보상은 이미 받았습니다. 내일 다시 받아 주세요.")
+        notify(player, tr(d, "오늘의 일일 보상은 이미 받았습니다. 내일 다시 받아 주세요.", "You already claimed today's daily reward. Come back tomorrow."))
         return
     end
     if d.LastDaily == today - 1 then
@@ -620,7 +646,7 @@ local function claimDaily(player)
     local reward = Config.dailyReward(d.DailyStreak, d.Rebirths)
     d.LastDaily = today
     d.Coins += reward
-    notifyAction(player, ("일일 보상! %d일 연속 +%d 코인"):format(d.DailyStreak, reward))
+    notifyAction(player, tr(d, "일일 보상! %d일 연속 +%d 코인", "Daily reward! %d-day streak +%d coins", d.DailyStreak, reward))
     sendState(player)
 end
 
@@ -671,11 +697,11 @@ local function mineBlock(player, block, ore)
     if not hrp or (hrp.Position - block.Position).Magnitude > maxDistance then return false end
     local tool = char:FindFirstChild("StarterPickaxe")
     if not tool then
-        notify(player, "곡괭이를 먼저 장착해 주세요.")
+        notify(player, tr(d, "곡괭이를 먼저 장착해 주세요.", "Equip your pickaxe first."))
         return false
     end
     if not autoSellIfFull(player, d) and countOres(d) >= d.BagCapacity then
-        notify(player, "가방이 가득 찼습니다. 판매소에서 광물을 판매해 주세요.")
+        notify(player, tr(d, "가방이 가득 찼습니다. 판매소에서 광물을 판매해 주세요.", "Your bag is full. Sell ores at the sales pad."))
         return false
     end
     local hp = block:GetAttribute("Health")
@@ -710,7 +736,7 @@ local function mineBlock(player, block, ore)
             d.Discoveries[ore.Id] = true
             local reward = ore.DiscoverReward or 0
             d.Coins += reward
-            discoveryMsg = ("도감 등록! %s (+%d 코인)"):format(ore.Name, reward)
+            discoveryMsg = tr(d, "도감 등록! %s (+%d 코인)", "Collection entry! %s (+%d coins)", textOf(ore, "Name", d), reward)
         end
         -- 서버가 파괴를 확정한 뒤에만 모든 클라이언트에 연출을 보낸다.
         local goalMsg = area and advanceMineGoal(player, area.Id, ore.Id, gained) or nil
@@ -1010,8 +1036,9 @@ end
 -- 환생 횟수로 열리는 광산들. 같은 구조를 위치와 색만 바꿔 만든다.
 local AREA_DEFS = {
     {
-        Id = "Deep", FolderName = "DeepMine", GateName = "DeepGate", Title = "심층 광산", Required = 1,
+        Id = "Deep", FolderName = "DeepMine", GateName = "DeepGate", Title = "심층 광산", TitleEn = "Deep Mine", Required = 1,
         EnterMessage = "심층 광산에 들어왔습니다. 깊은 곳일수록 귀한 광물이 나옵니다.",
+        EnterMessageEn = "Entered the Deep Mine. Deeper mines have rarer ores.",
         GatePos = Vector3.new(30, 0, 34), PadColor = Color3.fromRGB(70, 110, 190), SignColor = Color3.fromRGB(140, 200, 255),
         Spawn = Vector3.new(0, 4, -374), FloorZ = -420, FloorLength = 120, ExitZ = -366,
         FloorColor = Color3.fromRGB(24, 26, 34), WallColor = Color3.fromRGB(34, 38, 50), CeilingColor = Color3.fromRGB(28, 31, 42),
@@ -1022,8 +1049,9 @@ local AREA_DEFS = {
         Treasure = {Z = -374, Side = 1},
     },
     {
-        Id = "Lava", FolderName = "LavaMine", GateName = "LavaGate", Title = "용암 광산", Required = 3,
+        Id = "Lava", FolderName = "LavaMine", GateName = "LavaGate", Title = "용암 광산", TitleEn = "Lava Mine", Required = 3,
         EnterMessage = "용암 광산에 들어왔습니다. 뜨거운 광물이 기다립니다.",
+        EnterMessageEn = "Entered the Lava Mine. Hot ores are waiting.",
         GatePos = Vector3.new(-30, 0, 34), PadColor = Color3.fromRGB(196, 86, 52), SignColor = Color3.fromRGB(255, 160, 110),
         Spawn = Vector3.new(0, 4, -600), FloorZ = -640, FloorLength = 110, ExitZ = -592,
         FloorColor = Color3.fromRGB(30, 20, 18), WallColor = Color3.fromRGB(58, 40, 36), CeilingColor = Color3.fromRGB(40, 28, 26),
@@ -1034,8 +1062,9 @@ local AREA_DEFS = {
         Treasure = {Z = -602, Side = -1},
     },
     {
-        Id = "Frost", FolderName = "FrostMine", GateName = "FrostGate", Title = "빙하 광산", Required = 5,
+        Id = "Frost", FolderName = "FrostMine", GateName = "FrostGate", Title = "빙하 광산", TitleEn = "Frost Mine", Required = 5,
         EnterMessage = "빙하 광산에 들어왔습니다. 차가운 별빛 광물이 기다립니다.",
+        EnterMessageEn = "Entered the Frost Mine. Cold starlight ores are waiting.",
         GatePos = Vector3.new(0, 0, 43), PadColor = Color3.fromRGB(72, 150, 200), SignColor = Color3.fromRGB(170, 225, 255),
         Spawn = Vector3.new(0, 4, -840), FloorZ = -880, FloorLength = 110, ExitZ = -832,
         FloorColor = Color3.fromRGB(26, 32, 44), WallColor = Color3.fromRGB(46, 58, 78), CeilingColor = Color3.fromRGB(38, 46, 62),
@@ -1068,18 +1097,18 @@ local function enterMineArea(player, area)
     local d = DataService.Get(player)
     if not d then return end
     if d.Rebirths < area.Required then
-        notify(player, ("%s은 환생 %d회 후에 열립니다."):format(area.Title, area.Required))
+        notify(player, tr(d, "%s은 환생 %d회 후에 열립니다.", "%s unlocks after %d rebirths.", textOf(area, "Title", d), area.Required))
         return
     end
     -- 캐릭터가 없어 이동하지 못했으면 방문으로 세지 않는다.
     if not teleportTo(player, area.Spawn) then return end
-    local message = area.EnterMessage
+    local message = textOf(area, "EnterMessage", d)
     local reward = Config.MINE_FIRST_VISIT_REWARDS[area.Id]
     if type(d.VisitedMines) ~= "table" then d.VisitedMines = {} end
     if reward and not d.VisitedMines[area.Id] then
         d.VisitedMines[area.Id] = true
         d.Coins += reward
-        message = message .. ("\n첫 방문 보상! +%d 코인"):format(reward)
+        message = message .. tr(d, "\n첫 방문 보상! +%d 코인", "\nFirst visit reward! +%d coins", reward)
         sendState(player)
     end
     notify(player, message)
@@ -1137,7 +1166,7 @@ local function makeTreasureRoom(folder, area, prefix, side, z0)
         if not d or d.Rebirths < area.Required then return end
         if type(d.FoundTreasures) ~= "table" then d.FoundTreasures = {} end
         if d.FoundTreasures[treasure.Id] then
-            notify(player, "이미 열어 본 보물상자입니다.")
+            notify(player, tr(d, "이미 열어 본 보물상자입니다.", "You already opened this treasure chest."))
             return
         end
         local char = player.Character
@@ -1145,21 +1174,25 @@ local function makeTreasureRoom(folder, area, prefix, side, z0)
         if not hrp or (hrp.Position - chest.Position).Magnitude > 16 then return end
         d.FoundTreasures[treasure.Id] = true
         d.Coins += treasure.Reward
-        notifyAction(player, ("숨은 보물상자 발견! %s (+%d 코인)"):format(treasure.Name, treasure.Reward))
+        notifyAction(player, tr(d, "숨은 보물상자 발견! %s (+%d 코인)", "Hidden treasure found! %s (+%d coins)", textOf(treasure, "Name", d), treasure.Reward))
         sendState(player)
     end)
 end
 
-local function formatDuration(seconds)
+local function formatDuration(seconds, lang)
+    local english = Config.normalizeLanguage(lang) == "en"
     local minutes = math.max(1, math.floor(seconds / 60))
     if minutes >= 60 then
         local hours = math.floor(minutes / 60)
         local rest = minutes % 60
         if rest > 0 then
+            if english then return ("%dh %dm"):format(hours, rest) end
             return ("%d시간 %d분"):format(hours, rest)
         end
+        if english then return ("%dh"):format(hours) end
         return ("%d시간"):format(hours)
     end
+    if english then return ("%dm"):format(minutes) end
     return ("%d분"):format(minutes)
 end
 
@@ -1172,6 +1205,9 @@ local function grantOfflineReward(player, d)
     local coins, seconds = Config.offlineReward(now - lastSeen, d.Rebirths, d.RebirthShop and d.RebirthShop.OfflineGain or 0)
     if coins <= 0 then return nil end
     d.Coins += coins
+    if playerLanguage(d) == "en" then
+        return ("Offline reward! +%d coins while away for %s"):format(coins, formatDuration(seconds, "en"))
+    end
     return ("오프라인 보상! %s 동안 +%d 코인"):format(formatDuration(seconds), coins)
 end
 
@@ -1332,7 +1368,8 @@ local function createWorld()
         exitPrompt.Parent = exitPad
         exitPrompt.Triggered:Connect(function(player)
             teleportTo(player, LOBBY_SPAWN_POS)
-            notify(player, "로비로 돌아왔습니다.")
+            local exitData = DataService.Get(player)
+            notify(player, tr(exitData, "로비로 돌아왔습니다.", "Back in the lobby."))
         end)
         for row = 0, area.OreRows - 1 do
             local tier = area.TierBase + math.floor(row / area.TierRowDiv)
@@ -1406,17 +1443,18 @@ local function onPlayer(player)
     ls.Name = "leaderstats"
     ls.Parent = player
     local coins = Instance.new("IntValue")
-    coins.Name = "코인"
+    coins.Name = tr(d, "코인", "Coins")
     coins.Parent = ls
     local rebirths = Instance.new("IntValue")
-    rebirths.Name = "환생"
+    rebirths.Name = tr(d, "환생", "Rebirths")
     rebirths.Parent = ls
 
     sendState(player)
     if isSessionOnly then
         task.delay(1.5, function()
             if player.Parent then
-                notify(player, "저장 서버에 연결하지 못해 이번 플레이 내용은 저장되지 않습니다.")
+                local saveData = DataService.Get(player)
+                notify(player, tr(saveData, "저장 서버에 연결하지 못해 이번 플레이 내용은 저장되지 않습니다.", "Could not reach the save server. Progress from this session will not be saved."))
             end
         end)
     end
@@ -1476,11 +1514,12 @@ Remotes.StateRequest.OnServerEvent:Connect(function(player, action, payload)
     local isSettings = action == "Settings" and type(payload) == "table"
     local setSound = isSettings and type(payload.SoundMuted) == "boolean"
     local setEffects = isSettings and type(payload.EffectsReduced) == "boolean"
+    local setLanguage = isSettings and (payload.Language == "ko" or payload.Language == "en")
     local isTutorialSkip = action == "TutorialSkip"
     local isTutorialComplete = action == "TutorialComplete" and (d.TutorialStep or 0) >= 0
     local isTutorialAdvance = action == "TutorialAdvance" and (d.TutorialStep or 0) >= 0
 
-    if not (isSync or (isSettings and (setSound or setEffects))
+    if not (isSync or (isSettings and (setSound or setEffects or setLanguage))
         or isTutorialSkip or isTutorialComplete or isTutorialAdvance) then
         return
     end
@@ -1489,6 +1528,10 @@ Remotes.StateRequest.OnServerEvent:Connect(function(player, action, payload)
     if isSettings then
         if setSound then d.SoundMuted = payload.SoundMuted end
         if setEffects then d.EffectsReduced = payload.EffectsReduced end
+        if setLanguage then
+            d.Language = payload.Language
+            updateTool(player)
+        end
     elseif isTutorialSkip or isTutorialComplete then
         if (d.TutorialStep or -1) >= 0 then
             logFunnel(player, isTutorialSkip and "tutorial_skip" or "tutorial_complete")
@@ -1541,7 +1584,12 @@ MarketplaceService.ProcessReceipt = function(receiptInfo)
     if not saved then return Enum.ProductPurchaseDecision.NotProcessedYet end
     sendState(player)
     if not alreadyProcessed then
-        notify(player, ("%s %d개를 지급했습니다."):format(product.Type == "Coins" and "코인" or "환생 코인", amount))
+        local receiptData = DataService.Get(player)
+        if playerLanguage(receiptData) == "en" then
+            notify(player, ("Granted %d %s."):format(amount, product.Type == "Coins" and "coins" or "rebirth coins"))
+        else
+            notify(player, ("%s %d개를 지급했습니다."):format(product.Type == "Coins" and "코인" or "환생 코인", amount))
+        end
     end
     return Enum.ProductPurchaseDecision.PurchaseGranted
 end
