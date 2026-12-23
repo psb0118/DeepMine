@@ -258,8 +258,13 @@ function main() {
   const recordsByRebirth = [1, 2, 3, 4, 5, 6].map((rebirth) =>
     runs.map((r) => r.rebirths.find((entry) => entry.rebirth === rebirth)).filter(Boolean)
   );
+  const frostEntryAndDiscovery = Config.MINE_FIRST_VISIT_REWARDS.Frost +
+    Config.oreById("Sapphire").DiscoverReward + Config.oreById("StarStone").DiscoverReward;
+  const sixthRebirthPreparationCost = Config.rebirthCost(5) +
+    Config.PICKAXE_UPGRADES.reduce((sum, upgrade) => sum + upgrade.Cost, 0);
   const checks = [
-    ["all seeded runs reach the third rebirth", successes === RUNS],
+    ["all seeded runs reach the sixth rebirth", successes === RUNS],
+    ["Frost entry plus first two ore discoveries cannot skip mining and selling for rebirth 6", frostEntryAndDiscovery < sixthRebirthPreparationCost],
     ["seed 1 is deterministic", JSON.stringify(simulate(1, 6)) === JSON.stringify(runs[0])],
     ["rebirth timestamps increase", runs.every((r) => r.rebirths.length === 6 && r.rebirths.every((entry, i, all) => i === 0 || all[i - 1].at < entry.at))],
   ];
@@ -267,6 +272,7 @@ function main() {
   console.log("Deep Mine progression simulation through six rebirths (free-player, no optional treasure chests)");
   console.log("Movement values are rough estimates; actual Roblox Studio timing is still required.");
   console.log("Successful runs: " + successes + " / " + RUNS);
+  console.log("Frost entry + first discoveries: " + frostEntryAndDiscovery + " / rebirth 6 preparation cost: " + sixthRebirthPreparationCost);
   for (let i = 0; i < recordsByRebirth.length; i++) {
     const records = recordsByRebirth[i];
     const times = records.map((entry) => entry.intervalSeconds);
