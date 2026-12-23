@@ -24,8 +24,13 @@ local BUTTON_BORDER = Color3.fromRGB(18, 15, 12)
 
 local DEFAULTS = Config.DEFAULT_DATA
 local FIRST_QUEST = Config.QUESTS[1]
--- 화면 표시 언어. 저장 데이터의 Language 설정을 따르며 기본값은 한국어다.
-local language = Config.normalizeLanguage(DEFAULTS.Language)
+-- 첫 서버 상태가 오기 전에는 기기 언어를 사용하고, 서버가 저장 언어를 보내면 즉시 교체한다.
+local initialLanguage = player:GetAttribute("Language")
+if initialLanguage ~= "ko" and initialLanguage ~= "en" then
+    local locale = string.lower(tostring(player.LocaleId or ""))
+    initialLanguage = string.sub(locale, 1, 2) == "en" and "en" or DEFAULTS.Language
+end
+local language = Config.normalizeLanguage(initialLanguage)
 local function pick(ko, en)
     if language == "en" then return en end
     return ko
@@ -1242,6 +1247,7 @@ if workspace.DescendantAdded then
 end
 
 applySettings()
+applyWorldLanguage()
 
 -- 다음에 갈 곳을 알려 주는 빛 기둥 ----------------------------
 
@@ -1454,6 +1460,15 @@ applyLanguageUI = function()
         updateTutorial(currentState)
     end
 end
+
+-- 서버가 저장된 언어를 전달하면 첫 상태 동기화 전후와 관계없이 바로 적용한다.
+player:GetAttributeChangedSignal("Language"):Connect(function()
+    local serverLanguage = player:GetAttribute("Language")
+    if (serverLanguage == "ko" or serverLanguage == "en") and serverLanguage ~= language then
+        language = serverLanguage
+        applyLanguageUI()
+    end
+end)
 
 -- 화면 위쪽 알림 메시지 ----------------------------------------
 

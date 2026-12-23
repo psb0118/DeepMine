@@ -440,6 +440,11 @@
     return mode === "first" ? "시점: 1인칭" : "시점: 3인칭";
   }
 
+  function viewButtonAriaLabel(mode, lang) {
+    if (resolveLang(lang) === "en") return mode === "first" ? "Switch to third-person view" : "Switch to first-person view";
+    return mode === "first" ? "3인칭 시점으로 전환" : "1인칭 시점으로 전환";
+  }
+
   // respawnAt uses Unix seconds (core.js nowSec), not animation milliseconds.
   function respawnSeconds(respawnAt, nowSec) {
     return Math.max(0, Math.ceil((respawnAt || 0) - nowSec));
@@ -531,7 +536,10 @@
         document.body.classList.toggle("view-first", mode === "first");
         document.body.classList.toggle("view-third", mode === "third");
       }
-      if (elements.viewBtn) elements.viewBtn.textContent = viewButtonLabel(mode, language());
+      if (elements.viewBtn) {
+        elements.viewBtn.textContent = viewButtonLabel(mode, language());
+        elements.viewBtn.setAttribute("aria-label", viewButtonAriaLabel(mode, language()));
+      }
       camPitch = clamp(camPitch, -1.0, 0.9);
       if (persist) {
         try { if (root.localStorage) root.localStorage.setItem(VIEW_KEY, mode); } catch (e) { /* private mode */ }
@@ -1599,7 +1607,10 @@
         if (!prevKey) return;
         layout = buildLayout(config, prevKey, language());
         nearest = null;
-        if (elements.viewBtn) elements.viewBtn.textContent = viewButtonLabel(mode, language());
+        if (elements.viewBtn) {
+        elements.viewBtn.textContent = viewButtonLabel(mode, language());
+        elements.viewBtn.setAttribute("aria-label", viewButtonAriaLabel(mode, language()));
+      }
         lastPrompt = null;
         lastAction = null;
         lastIdle = null;

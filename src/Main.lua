@@ -1417,6 +1417,7 @@ local function onPlayer(player)
     end
     local d = DataService.Get(player)
     if d then
+        player:SetAttribute("Language", Config.normalizeLanguage(d.Language))
         progressionCheckpoint[player] = os.clock()
         mineTimeCheckpoint[player] = os.clock()
         task.spawn(function()

@@ -1126,6 +1126,30 @@
     el.saveDialogClose.textContent = L.close;
     el.saveDialogCopy.textContent = pickLang(lang, "복사", "Copy");
     if (el.worldHint) el.worldHint.textContent = pickLang(lang, "WASD/방향키 이동 · Space 점프 · 드래그 시점 · E 상호작용 · V 시점 전환", "WASD/Arrows move · Space jump · Drag to look · E interact · V view");
+    if (el.sceneSubtitle) el.sceneSubtitle.textContent = pickLang(lang, "광물을 캐고, 팔고, 환생하세요!", "Mine ores, sell them, upgrade, and rebirth!");
+    const pageTitle = pickLang(lang, "Deep Mine — 웹 미리보기", "Deep Mine — Web Preview");
+    document.title = pageTitle;
+    const setMeta = function (selector, content) {
+      const node = $(selector);
+      if (node) node.setAttribute("content", content);
+    };
+    const description = pickLang(lang,
+      "Roblox Deep Mine 게임을 브라우저에서 3인칭·1인칭 3D로 미리 보는 페이지입니다. 같은 규칙과 HUD로 채굴·판매·강화·환생을 해 볼 수 있습니다.",
+      "Preview Roblox Deep Mine in a 3D browser experience. Mine ores, sell them, upgrade your gear, and rebirth with the same game rules and HUD.");
+    const shareDescription = pickLang(lang,
+      "광물을 캐고, 팔고, 환생하는 3D 채굴 게임을 브라우저에서 바로 해 보세요.",
+      "Mine ores, sell them, upgrade your gear, and rebirth in this 3D mining game.");
+    setMeta('meta[name="description"]', description);
+    setMeta('meta[property="og:title"]', pageTitle);
+    setMeta('meta[property="og:description"]', shareDescription);
+    setMeta('meta[name="twitter:title"]', pageTitle);
+    setMeta('meta[name="twitter:description"]', shareDescription);
+    if (el.viewBtn) {
+      const mode = world && world.getViewMode ? world.getViewMode() : "third";
+      el.viewBtn.setAttribute("aria-label", mode === "first"
+        ? pickLang(lang, "3인칭 시점으로 전환", "Switch to third-person view")
+        : pickLang(lang, "1인칭 시점으로 전환", "Switch to first-person view"));
+    }
     if (el.jumpBtn) { el.jumpBtn.textContent = pickLang(lang, "점프", "Jump"); el.jumpBtn.setAttribute("aria-label", pickLang(lang, "점프", "Jump")); }
     if (el.actionBtn) el.actionBtn.setAttribute("aria-label", pickLang(lang, "상호작용", "Interact"));
     if (el["joy"]) el["joy"].setAttribute("aria-label", pickLang(lang, "이동 조이스틱", "Move joystick"));
@@ -1294,6 +1318,7 @@
     el.sceneSubtitle = $("#scene-subtitle");
     el.worldHint = $("#world-hint");
     el.jumpBtn = $("#world-jump-btn");
+    el.viewBtn = $("#world-view-btn");
     el.actionBtn = $("#world-action");
     el["joy"] = $("#world-joy");
     el["canvas"] = $("#world-canvas");

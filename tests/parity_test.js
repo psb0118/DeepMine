@@ -12,6 +12,10 @@ const read = (rel) => fs.readFileSync(path.join(ROOT, rel), "utf8");
 const gameConfigLua = read("src/GameConfig.lua");
 const mainLua = read("src/Main.lua");
 const dataServiceLua = read("src/DataService.lua");
+const clientLua = read("src/Client.lua");
+const webUi = read("web/ui.js");
+const world3d = read("web/world3d.js");
+const indexHtml = read("index.html");
 
 let passed = 0;
 function check(cond, label) {
@@ -23,6 +27,12 @@ function eq(actual, expected, label) {
   passed += 1;
 }
 function norm(value) { return JSON.parse(JSON.stringify(value)); }
+
+check(indexHtml.includes('id="world-view-btn"') && indexHtml.includes('aria-label="3인칭 시점으로 전환"'), "view button has a meaningful fallback aria label");
+check(webUi.includes('setMeta(\'meta[name="description"]\', description)') && webUi.includes('setMeta(\'meta[property="og:title"]\', pageTitle)') && webUi.includes('setMeta(\'meta[name="twitter:description"]\', shareDescription)'), "web page metadata follows the selected language");
+check(webUi.includes('el.viewBtn.setAttribute("aria-label"') && world3d.includes("viewButtonAriaLabel(mode, language())"), "view button aria label follows language and camera mode");
+check(clientLua.includes('player.LocaleId') && clientLua.includes('GetAttributeChangedSignal("Language")'), "Roblox client uses device locale before first state and listens for saved language");
+check(mainLua.includes('player:SetAttribute("Language", Config.normalizeLanguage(d.Language))'), "server publishes saved language before first state update");
 
 // --- small Lua literal parser ---------------------------------------
 function tokenize(src) {
