@@ -464,18 +464,63 @@ eq(Ui.settings.soundToast(false), lit("소리를 켰습니다."), "sound on toas
 eq(Ui.settings.effectsToast(true), lit("화면 효과를 줄였습니다."), "effects reduced toast matches Client.lua");
 eq(Ui.settings.effectsToast(false), lit("화면 효과를 보통으로 되돌렸습니다."), "effects normal toast matches Client.lua");
 
-// --- tutorial text ------------------------------------------------
-luaRule(/text = \("튜토리얼: %s"\):format\(tutorialStep\.Text\)/, "tutorial step text line");
-luaRule(/text = \("튜토리얼: %s"\):format\(quest\.Text\)/, "tutorial quest fallback line");
-luaRule(/text = pick\("튜토리얼: 자유롭게 플레이하세요", "Tutorial: Play freely"\)/, "tutorial free play line");
-for (let i = 0; i < Config.TUTORIAL_STEPS.length; i++) {
-  eq(Ui.tutorial({ TutorialStep: i, Quest: { Text: "무시" } }), fmt(lit("튜토리얼: %s"), [Config.TUTORIAL_STEPS[i].Text]), "tutorial step " + i + " matches Client.lua");
+// --- pinned one-line task banner ----------------------------------
+luaRule(/taskText = pick\("자유롭게 플레이하세요", "Play freely"\)/, "tutorial free play line");
+luaRule(/text = \("지금 할 일: %s"\):format\(taskText\)/, "tutorial Korean one-line prefix");
+luaRule(/text = \("To do: %s"\):format\(taskText\)/, "tutorial English one-line prefix");
+luaRule(/text \.\.= \(" \(%d\/%d\)"\):format\(progress, count\)/, "tutorial progress suffix line");
+for (let i = 0; i < Config.QUESTS.length; i++) {
+  eq(Ui.tutorial({ TutorialStep: i, Quest: { Text: "무시" } }), "지금 할 일: " + Config.QUESTS[i].Text, "tutorial step " + i + " uses the quest text");
+  eq(Ui.tutorial({ TutorialStep: i, Quest: { Text: "ignored" } }, "en"), "To do: " + Config.QUESTS[i].TextEn, "English tutorial step " + i + " uses the quest text");
 }
-eq(Ui.tutorial({ TutorialStep: Config.TUTORIAL_STEPS.length, Quest: { Text: "반복 목표" } }), fmt(lit("튜토리얼: %s"), ["반복 목표"]), "tutorial falls back to quest text like Client.lua");
-eq(Ui.tutorial({ TutorialStep: Config.TUTORIAL_STEPS.length }), lit("튜토리얼: 자유롭게 플레이하세요"), "tutorial free play text matches Client.lua");
-eq(Ui.tutorial({ TutorialStep: -1, Quest: { Text: "반복 목표" } }), null, "negative tutorial step hides tutorial");
-eq(Ui.tutorial({}), null, "missing tutorial step hides tutorial");
-eq(Ui.tutorial(null), null, "null state hides tutorial");
+const taskPrefix = lit("지금 할 일: %s");
+const progressSuffix = lit(" (%d/%d)");
+eq(Ui.tutorial({ TutorialStep: 0, Quest: { Text: "광물 3개 캐기", Progress: 1, Count: 3 } }), fmt(taskPrefix, ["광물 3개 캐기"]) + fmt(progressSuffix, [1, 3]), "tutorial shows quest progress");
+eq(Ui.tutorial({ TutorialStep: 0, Quest: { Progress: 99, Count: 3 } }), fmt(taskPrefix, [Config.QUESTS[0].Text]) + fmt(progressSuffix, [3, 3]), "tutorial progress clamps high");
+eq(Ui.tutorial({ TutorialStep: 0, Quest: { Progress: -1, Count: 3 } }), fmt(taskPrefix, [Config.QUESTS[0].Text]) + fmt(progressSuffix, [0, 3]), "tutorial progress clamps low");
+eq(Ui.tutorial({ TutorialStep: 1, Quest: { Progress: 0, Count: 1 } }), fmt(taskPrefix, [Config.QUESTS[1].Text]), "single-count quest has no progress suffix");
+eq(Ui.tutorial({ TutorialStep: Config.QUESTS.length, Quest: { Text: "반복 목표", Progress: 2, Count: 10 } }), fmt(taskPrefix, ["반복 목표"]) + fmt(progressSuffix, [2, 10]), "tutorial falls back to quest text with progress");
+eq(Ui.tutorial({ TutorialStep: Config.QUESTS.length, Quest: { Text: "반복 목표", Count: 1 } }), fmt(taskPrefix, ["반복 목표"]), "tutorial fallback drops single-count suffix");
+eq(Ui.tutorial({ TutorialStep: 0, Quest: { Repeat: true, Progress: 0, Count: 10 } }), fmt(taskPrefix, [Config.QUESTS[0].Text]), "repeat quest progress is ignored while a guide task is pinned");
+luaRule(/type\(quest\) == "table" and quest\.Repeat ~= true and tonumber\(quest\.Count\)/, "tutorial ignores repeat quest progress");
+eq(Ui.tutorial({ TutorialStep: Config.QUESTS.length }), fmt(taskPrefix, [lit("자유롭게 플레이하세요")]), "tutorial free play text matches Client.lua");
+eq(Ui.tutorial({ TutorialStep: -1, Quest: { Text: "반복 목표" } }), null, "negative tutorial step hides banner");
+eq(Ui.tutorial({}), null, "missing tutorial step hides banner");
+eq(Ui.tutorial(null), null, "null state hides banner");
+check(/TextWrapped = false/.test(clientLua), "Client.lua keeps the task banner on one line");
+check(/TextTruncate = Enum\.TextTruncate\.AtEnd/.test(clientLua), "Client.lua truncates a long task line");
+
+// --- first-action feedback ----------------------------------------
+luaRule(/return pick\("첫 환생 성공!", "First rebirth!"\)/, "first rebirth feedback line");
+luaRule(/return pick\("첫 판매 성공!", "First sale!"\)/, "first sale feedback line");
+luaRule(/return pick\(\("곡괭이 강화 성공! 공격력 %d"\):format\(power\), \("Pickaxe upgraded! Power %d"\):format\(power\)\)/, "first pickaxe feedback line");
+luaRule(/return pick\(\("가방 강화 성공! %d칸"\):format\(capacity\), \("Bag upgraded! %d slots"\):format\(capacity\)\)/, "first bag feedback line");
+const feedbackHideSec = Number(luaRule(/task\.delay\(([\d.]+), function\(\)\s*\n\s*if feedbackVersion == version then/, "feedback hide delay")[1]);
+eq(Ui.feedbackTimes.hideMs, feedbackHideSec * 1000, "feedback hide delay matches Client.lua");
+const fbBase = { Sold: 0, Power: 1, Capacity: 30, Rebirths: 0 };
+function fbState(extra) {
+  return Object.assign({ Stats: { Sold: 0 }, Power: 1, Capacity: 30, Rebirths: 0 }, extra || {});
+}
+eq(Ui.feedback(null, fbState(), "ko"), null, "no feedback without previous state");
+eq(Ui.feedback(fbBase, null, "ko"), null, "no feedback without next state");
+eq(Ui.feedback(fbBase, fbState(), "ko"), null, "no feedback when nothing changed");
+eq(Ui.feedback(fbBase, fbState({ Stats: { Sold: 8 } }), "ko"), lit("첫 판매 성공!"), "first sale feedback ko matches Client.lua");
+eq(Ui.feedback(fbBase, fbState({ Stats: { Sold: 8 } }), "en"), lit("First sale!"), "first sale feedback en matches Client.lua");
+eq(Ui.feedback({ Sold: 8, Power: 1, Capacity: 30, Rebirths: 0 }, fbState({ Stats: { Sold: 9 } }), "ko"), null, "later sale has no first feedback");
+eq(Ui.feedback(fbBase, fbState({ Power: 2 }), "ko"), fmt(lit("곡괭이 강화 성공! 공격력 %d"), [2]), "first pickaxe feedback ko matches Client.lua");
+eq(Ui.feedback(fbBase, fbState({ Power: 2 }), "en"), fmt(lit("Pickaxe upgraded! Power %d"), [2]), "first pickaxe feedback en matches Client.lua");
+eq(Ui.feedback({ Sold: 0, Power: 2, Capacity: 30, Rebirths: 0 }, fbState({ Power: 3 }), "ko"), null, "later pickaxe upgrade has no first feedback");
+eq(Ui.feedback(fbBase, fbState({ Capacity: 50 }), "ko"), fmt(lit("가방 강화 성공! %d칸"), [50]), "first bag feedback ko matches Client.lua");
+eq(Ui.feedback(fbBase, fbState({ Capacity: 50 }), "en"), fmt(lit("Bag upgraded! %d slots"), [50]), "first bag feedback en matches Client.lua");
+eq(Ui.feedback({ Sold: 0, Power: 1, Capacity: 50, Rebirths: 0 }, fbState({ Capacity: 70 }), "ko"), null, "later bag upgrade has no first feedback");
+eq(Ui.feedback(fbBase, fbState({ Rebirths: 1 }), "ko"), lit("첫 환생 성공!"), "first rebirth feedback ko matches Client.lua");
+eq(Ui.feedback(fbBase, fbState({ Rebirths: 1 }), "en"), lit("First rebirth!"), "first rebirth feedback en matches Client.lua");
+eq(Ui.feedback(fbBase, fbState({ Stats: { Sold: 1 }, Rebirths: 1 }), "ko"), lit("첫 환생 성공!"), "rebirth feedback takes priority in one update");
+eq(Ui.feedback({ Sold: 3, Power: 1, Capacity: 30, Rebirths: 1 }, fbState({ Stats: { Sold: 3 }, Rebirths: 2 }), "ko"), null, "later rebirth has no first feedback");
+eq(Ui.feedback({ Sold: 3, Power: 1, Capacity: 30, Rebirths: 1 }, fbState({ Stats: { Sold: 3 }, Power: 2 }), "ko"), null, "pickaxe upgrade after rebirth has no first feedback");
+eq(Ui.feedback({ Sold: 3, Power: 1, Capacity: 30, Rebirths: 1 }, fbState({ Stats: { Sold: 3 }, Capacity: 50 }), "ko"), null, "bag upgrade after rebirth has no first feedback");
+eq(Ui.feedbackSnapshot({ Stats: { Sold: 4 }, Power: 3, Capacity: 70, Rebirths: 2 }), { Sold: 4, Power: 3, Capacity: 70, Rebirths: 2 }, "feedback snapshot keeps compared fields");
+eq(Ui.feedbackSnapshot({}), { Sold: 0, Power: 1, Capacity: 0, Rebirths: 0 }, "feedback snapshot defaults");
 
 // --- welcome toast, timings, colors -------------------------------
 eq(Ui.welcome, lit("DEEP MINE에 오신 것을 환영합니다! 빛 기둥을 따라가 광물을 채굴해 보세요."), "welcome toast matches Client.lua");
@@ -500,7 +545,7 @@ for (const key of Object.keys(colorNames)) {
 }
 
 // --- HUD rendering uses the shared text helpers -------------------
-for (const call of ["HudText.initialHud(", "HudText.status(", "HudText.quest(", "HudText.quickButton(", "HudText.quickToast(", "HudText.bag.", "HudText.shop.", "HudText.achievement.", "HudText.mineGoal.", "HudText.dailyGoal.", "HudText.collection.", "HudText.settings.", "HudText.tutorial("]) {
+for (const call of ["HudText.initialHud(", "HudText.status(", "HudText.quest(", "HudText.quickButton(", "HudText.quickToast(", "HudText.bag.", "HudText.shop.", "HudText.achievement.", "HudText.mineGoal.", "HudText.dailyGoal.", "HudText.collection.", "HudText.settings.", "HudText.tutorial(", "HudText.feedback(", "HudText.feedbackSnapshot("]) {
   check(uiSource.includes(call), "web/ui.js uses " + call);
 }
 
@@ -659,11 +704,15 @@ for (const call of ["HudText.initialHud(", "HudText.status(", "HudText.quest(", 
   eq(Ui.settings.languageToast("ko"), lit("언어를 한국어로 바꿨습니다."), "Korean language toast matches Client.lua");
 }
 {
-  lit("Tutorial: %s");
-  lit("Tutorial: Play freely");
-  eq(Ui.tutorial({ TutorialStep: 0, Quest: { Text: "Mine 3 ores" } }, "en"), "Tutorial: " + Config.TUTORIAL_STEPS[0].TextEn, "English tutorial step matches Client.lua");
-  eq(Ui.tutorial({ TutorialStep: Config.TUTORIAL_STEPS.length, Quest: { Text: "Mine 10 ores" } }, "en"), "Tutorial: Mine 10 ores", "English tutorial quest fallback matches Client.lua");
-  eq(Ui.tutorial({ TutorialStep: Config.TUTORIAL_STEPS.length }, "en"), "Tutorial: Play freely", "English tutorial free play matches Client.lua");
+  lit("To do: %s");
+  lit("Play freely");
+  eq(Ui.tutorial({ TutorialStep: 0, Quest: { Progress: 0, Count: 3 } }, "en"), "To do: " + Config.QUESTS[0].TextEn + " (0/3)", "English tutorial step matches Client.lua");
+  eq(Ui.tutorial({ TutorialStep: Config.QUESTS.length, Quest: { Text: "Mine 10 ores" } }, "en"), "To do: Mine 10 ores", "English tutorial quest fallback matches Client.lua");
+  eq(Ui.tutorial({ TutorialStep: Config.QUESTS.length }, "en"), "To do: Play freely", "English tutorial free play matches Client.lua");
+  eq(Ui.feedback({ Sold: 0, Power: 1, Capacity: 30, Rebirths: 0 }, { Stats: { Sold: 2 }, Power: 1, Capacity: 30, Rebirths: 0 }, "en"), "First sale!", "English first sale feedback matches Client.lua");
+  eq(Ui.feedback({ Sold: 0, Power: 1, Capacity: 30, Rebirths: 0 }, { Stats: { Sold: 0 }, Power: 2, Capacity: 30, Rebirths: 0 }, "en"), "Pickaxe upgraded! Power 2", "English first pickaxe feedback matches Client.lua");
+  eq(Ui.feedback({ Sold: 0, Power: 1, Capacity: 30, Rebirths: 0 }, { Stats: { Sold: 0 }, Power: 1, Capacity: 50, Rebirths: 0 }, "en"), "Bag upgraded! 50 slots", "English first bag feedback matches Client.lua");
+  eq(Ui.feedback({ Sold: 0, Power: 1, Capacity: 30, Rebirths: 0 }, { Stats: { Sold: 0 }, Power: 1, Capacity: 30, Rebirths: 1 }, "en"), "First rebirth!", "English first rebirth feedback matches Client.lua");
   eq(Ui.welcomeFor("en"), lit("Welcome to DEEP MINE! Follow the light beam and mine some ores."), "English welcome toast matches Client.lua");
   eq(Ui.welcomeFor("ko"), Ui.welcome, "Korean welcome toast unchanged");
 }

@@ -752,6 +752,8 @@ body:not(.in-mine) #pickaxe { display: none; }
   top: 8px;
   transform: translateX(-50%);
   width: 420px;
+  max-width: calc(100% - 16px);
+  box-sizing: border-box;
   min-height: 46px;
   padding: 5px 12px;
   background: rgba(34, 32, 30, .93);
@@ -769,8 +771,12 @@ body:not(.in-mine) #pickaxe { display: none; }
 .tutorial[hidden] { display: none; }
 #tutorial-text {
   flex: 1;
+  min-width: 0;
   line-height: 1.25;
   padding: 3px 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .tutorial .mini-btn {
   position: static;
@@ -778,6 +784,33 @@ body:not(.in-mine) #pickaxe { display: none; }
   width: 90px;
   height: 24px;
 }
+
+/* Short first-action feedback */
+.feedback {
+  position: absolute;
+  left: 50%;
+  top: 60px;
+  transform: translateX(-50%);
+  max-width: calc(100% - 24px);
+  padding: 7px 16px;
+  border-radius: 999px;
+  background: rgba(18, 48, 40, .94);
+  border: 2px solid #40ba8a;
+  color: #d8ffe9;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 16;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .35);
+}
+.feedback[hidden] { display: none; }
+.feedback.pop { animation: feedback-pop .18s ease-out; }
+@keyframes feedback-pop {
+  from { opacity: 0; transform: translateX(-50%) translateY(-6px) scale(.96); }
+  to { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+}
+body.effects-reduced .feedback.pop { animation: none; }
 
 /* Toast */
 .toast {
@@ -1170,6 +1203,7 @@ body.view-third #pickaxe { display: none; }
   .toast { bottom: 300px; }
   #world-prompt { bottom: 235px; }
   .tutorial { top: 336px; }
+  .feedback { top: 388px; }
 }
 
 
@@ -1318,9 +1352,11 @@ html, body {
   #scene-header { display: none; }
   .toast { bottom: 110px; }
   .tutorial { top: 74px; }
+  .feedback { top: 126px; }
 }
 @media (max-width: 939px) {
   #world-prompt { bottom: calc(235px + env(safe-area-inset-bottom, 0px)); }
   .toast { bottom: calc(300px + env(safe-area-inset-bottom, 0px)); }
   .tutorial { top: calc(336px + env(safe-area-inset-top, 0px)); }
+  .feedback { top: calc(388px + env(safe-area-inset-top, 0px)); }
 }

@@ -2117,7 +2117,17 @@ local function testClient()
     local tutorial = hud:FindFirstChild("Tutorial")
     check(tutorial ~= nil, "tutorial frame exists")
     check(tutorial.Visible == true, "tutorial visible for new player")
-    eq(tutorial:FindFirstChild("Text").Text, "튜토리얼: 빛 기둥을 따라가 광물을 3개 캐세요", "tutorial shows step 0 text")
+    local tutorialLabel = tutorial:FindFirstChild("Text")
+    eq(tutorialLabel.Text, "지금 할 일: 광물 3개 캐기 (0/3)", "pinned task shows the first quest")
+    eq(tutorialLabel.TextWrapped, false, "pinned task stays on one line")
+    eq(tutorialLabel.TextTruncate.Name, "AtEnd", "long pinned task text truncates at the end")
+    check(not string.find(tutorialLabel.Text, "\n", 1, true), "pinned task has no newline")
+    d.QuestProgress = 1
+    sendState()
+    eq(tutorialLabel.Text, "지금 할 일: 광물 3개 캐기 (1/3)", "pinned task shows quest progress")
+    d.QuestProgress = 0
+    sendState()
+    eq(tutorialLabel.Text, "지금 할 일: 광물 3개 캐기 (0/3)", "pinned task progress returns to zero")
     eq(buttons:FindFirstChild("Sell").Text, "판매\n발판 이용", "sell button locked initially")
     d.QuestStep = 6
     d.RepeatStep = 1
@@ -2132,6 +2142,17 @@ local function testClient()
     d.QuestProgress = 0
     sendState()
     eq(buttons:FindFirstChild("Sell").Text, "판매\n발판 이용", "sell locked again for guide step 1")
+    d.TutorialStep = 1
+    d.QuestStep = 2
+    d.QuestProgress = 0
+    sendState()
+    eq(tutorialLabel.Text, "지금 할 일: 판매소에서 광물 팔기", "pinned task moves to the next quest")
+    eq(tutorial.Visible, true, "pinned task stays visible between quests")
+    d.TutorialStep = 0
+    d.QuestStep = 1
+    d.QuestProgress = 0
+    sendState()
+    eq(tutorialLabel.Text, "지금 할 일: 광물 3개 캐기 (0/3)", "pinned task returns to the first quest")
     M.triggerPad("SellPad", C)
     eq(buttons:FindFirstChild("Sell").Text, "판매", "sell unlocks after using sell pad")
     eq(buttons:FindFirstChild("Upgrade").Text, "곡괭이\n발판 이용", "upgrade stays locked after sell pad")
@@ -2434,22 +2455,49 @@ local function testClient()
     sendState()
     eq(#rows:GetChildren(), 2, "bag rows grow again when ore returns")
 
-    -- guide beam is recreated when the target part appears after a state change
+    -- guide beam and highlights follow the current quest target
     local savedQuestStep, savedQuestProgress = d.QuestStep, d.QuestProgress
     local lobby = M.workspace:FindFirstChild("DeepMineWorld"):FindFirstChild("Lobby")
     local sellPad = lobby:FindFirstChild("SellPad")
+    local mineBeacon = lobby:FindFirstChild("MineBeacon")
     local oldBeam = M.workspace:FindFirstChild("GuideBeam")
     check(oldBeam ~= nil, "guide beam exists before target change")
+    local padHighlight = M.workspace:FindFirstChild("GuideHighlight")
+    check(padHighlight ~= nil, "guide pad highlight exists")
+    eq(padHighlight.Enabled, true, "guide pad highlight is enabled")
+    eq(padHighlight.Adornee, mineBeacon, "guide pad highlight points at the mine beacon")
+    local oreHighlight = M.workspace:FindFirstChild("GuideOreHighlight")
+    check(oreHighlight ~= nil, "guide ore highlight exists")
+    eq(oreHighlight.Enabled, false, "guide ore highlight is hidden in the lobby")
+    -- walking into the main mine highlights the nearest alive ore for the mining quest
+    local firstOre = M.oresIn(M.mineFolder())[1]
+    M.placeNear(C, firstOre.Position + Vector3.new(0, 3, 0))
+    sendState()
+    eq(oreHighlight.Enabled, true, "guide ore highlight turns on in the main mine")
+    eq(oreHighlight.Adornee, firstOre, "guide ore highlight points at the nearest ore")
+    M.placeNear(C, Vector3.new(0, 4, 28))
+    sendState()
+    eq(oreHighlight.Enabled, false, "guide ore highlight turns off back in the lobby")
+    eq(oreHighlight.Adornee, nil, "guide ore highlight clears its ore target")
     d.QuestStep = 2
     d.QuestProgress = 0
     sellPad.Parent = nil
     sendState()
     eq(M.workspace:FindFirstChild("GuideBeam"), nil, "guide beam is cleared when target is missing")
+    eq(M.workspace:FindFirstChild("GuideHighlight"), nil, "guide pad highlight is cleared when target is missing")
+    eq(M.workspace:FindFirstChild("GuideOreHighlight"), nil, "guide ore highlight is cleared when target is missing")
     sellPad.Parent = lobby
     sendState()
     local newBeam = M.workspace:FindFirstChild("GuideBeam")
     check(newBeam ~= nil, "guide beam is rebuilt when target appears later")
     check(newBeam ~= oldBeam, "rebuilt guide beam is a new part")
+    local newPadHighlight = M.workspace:FindFirstChild("GuideHighlight")
+    check(newPadHighlight ~= nil, "guide pad highlight is rebuilt when target appears later")
+    eq(newPadHighlight.Enabled, true, "rebuilt guide pad highlight is enabled")
+    eq(newPadHighlight.Adornee, sellPad, "guide pad highlight points at the new quest target")
+    local newOreHighlight = M.workspace:FindFirstChild("GuideOreHighlight")
+    check(newOreHighlight ~= nil, "guide ore highlight is rebuilt when target appears later")
+    eq(newOreHighlight.Enabled, false, "guide ore highlight stays hidden for a pad quest")
     d.QuestStep = savedQuestStep
     d.QuestProgress = savedQuestProgress
     sendState()
@@ -2462,7 +2510,7 @@ local function testClient()
     d.TutorialStep = 0
     sendState()
     eq(tutorial.Visible, true, "tutorial shows again when state says visible")
-    eq(tutorial:FindFirstChild("Text").Text, "튜토리얼: 빛 기둥을 따라가 광물을 3개 캐세요", "tutorial text restored after skip")
+    eq(tutorial:FindFirstChild("Text").Text, "지금 할 일: 광물 3개 캐기", "pinned task is restored after skip")
 
     -- HUD scale follows width and height
     camera.ViewportSize = Vector2.new(360, 640)
@@ -3427,7 +3475,7 @@ local function testLanguage()
     eq(status:FindFirstChild("QuestText").Text, "Mine 3 ores", "English quest text label")
     eq(status:FindFirstChild("QuestReward").Text, "+60 coins", "English quest reward label")
     eq(status:FindFirstChild("QuestHint").Text, "Follow the light beam and mine ores", "English quest hint label")
-    eq(tutorial:FindFirstChild("Text").Text, "Tutorial: Follow the light beam and mine 3 ores", "English tutorial text")
+    eq(tutorial:FindFirstChild("Text").Text, "To do: Mine 3 ores (0/3)", "English pinned task text")
     eq(tutorial:FindFirstChild("Skip").Text, "Skip", "English tutorial skip button")
     eq(buttons:FindFirstChild("Sell").Text, "Sell\nUse pad", "English sell locked button")
     eq(buttons:FindFirstChild("Upgrade").Text, "Pickaxe\nUse pad", "English pickaxe locked button")
@@ -3542,7 +3590,7 @@ local function testLanguage()
     dc.Achievements = {}
     sendState()
     eq(status:FindFirstChild("Bag").Text, "Bag 3 / 30", "English bag count after state")
-    eq(tutorial:FindFirstChild("Text").Text, "Tutorial: Follow the light beam and mine 3 ores", "English tutorial after state")
+    eq(tutorial:FindFirstChild("Text").Text, "To do: Mine 3 ores (0/3)", "English pinned task after state")
     local rows = bagPanel:FindFirstChild("Rows")
     local stoneRow = rows:FindFirstChild("Stone")
     check(stoneRow ~= nil, "English bag stone row exists")
@@ -3587,7 +3635,7 @@ local function testLanguage()
     eq(status:FindFirstChild("QuestText").Text, "광물 3개 캐기", "Korean quest text after toggle")
     eq(status:FindFirstChild("QuestReward").Text, "보상 60 코인", "Korean quest reward after toggle")
     eq(status:FindFirstChild("QuestHint").Text, "빛 기둥을 따라가 광물을 채굴하세요", "Korean quest hint after toggle")
-    eq(tutorial:FindFirstChild("Text").Text, "튜토리얼: 빛 기둥을 따라가 광물을 3개 캐세요", "Korean tutorial after toggle")
+    eq(tutorial:FindFirstChild("Text").Text, "지금 할 일: 광물 3개 캐기 (0/3)", "Korean pinned task after toggle")
     eq(buttons:FindFirstChild("Sell").Text, "판매\n발판 이용", "Korean sell locked after toggle")
     eq(buttons:FindFirstChild("Upgrade").Text, "곡괭이\n발판 이용", "Korean pickaxe locked after toggle")
     eq(buttons:FindFirstChild("Bag").Text, "가방\n발판 이용", "Korean bag locked after toggle")
@@ -3933,6 +3981,126 @@ testDataService()
 testDepartedLockExpiry()
 testLockStoreUnavailable()
 testLockRenewalGrace()
+-- 첫 행동 피드백 --------------------------------------------------
+local function setupFeedbackClient(name, userId, language)
+    local Config, DS = freshMain()
+    M.time = 1800000000
+    local C = M.joinPlayer(name, userId)
+    M.advance(1.05)
+    if language == "en" then
+        M.remote("StateRequest").OnServerEvent:Fire(C, "Settings", {Language = "en"})
+    end
+    M.localPlayer = C
+    M.playersService.LocalPlayer = C
+    local camera = M.newInstance("Camera")
+    camera.ViewportSize = Vector2.new(1280, 720)
+    M.workspace.CurrentCamera = camera
+    M.loadClient()
+    local hud = C:FindFirstChild("PlayerGui"):FindFirstChild("DeepMineHUD"):FindFirstChild("HudRoot")
+    local feedback = hud and hud:FindFirstChild("Feedback")
+    return Config, DS, C, hud, feedback
+end
+
+local function testActionFeedback()
+    local Config, DS, C, hud, feedback = setupFeedbackClient("Fb", 4)
+    check(hud ~= nil and feedback ~= nil, "feedback frame exists")
+    local feedbackLabel = feedback:FindFirstChild("Text")
+    check(feedbackLabel ~= nil, "feedback label exists")
+    eq(feedback.Visible, false, "feedback stays hidden on the first state")
+    local d = DS.Get(C)
+    -- 튜토리얼 배너와 별개로 첫 행동 피드백만 따로 확인한다.
+    d.TutorialStep = -1
+    d.QuestStep = #Config.QUESTS + 1
+    d.RepeatStep = 1
+    d.RepeatProgress = 0
+    M.remote("StateRequest").OnServerEvent:Fire(C)
+    eq(feedback.Visible, false, "feedback stays hidden for an unchanged state")
+    -- 첫 판매
+    d.Ores = {Stone = 1}
+    M.remote("SellRequest").OnServerEvent:Fire(C)
+    eq(feedback.Visible, true, "first sale shows feedback")
+    eq(feedbackLabel.Text, "첫 판매 성공!", "first sale feedback text")
+    M.advance(1.9)
+    eq(feedback.Visible, false, "feedback hides after its short delay")
+    d.Ores = {Stone = 1}
+    M.remote("SellRequest").OnServerEvent:Fire(C)
+    eq(feedback.Visible, false, "second sale has no first feedback")
+    -- 첫 곡괭이 강화
+    d.Coins = 5000
+    d.PickaxePower = 1
+    M.remote("UpgradeRequest").OnServerEvent:Fire(C)
+    eq(feedback.Visible, true, "first pickaxe upgrade shows feedback")
+    eq(feedbackLabel.Text, "곡괭이 강화 성공! 공격력 2", "first pickaxe upgrade feedback text")
+    M.advance(1.9)
+    eq(feedback.Visible, false, "pickaxe feedback hides after its short delay")
+    M.remote("UpgradeRequest").OnServerEvent:Fire(C)
+    eq(feedback.Visible, false, "second pickaxe upgrade has no first feedback")
+    -- 첫 가방 강화
+    d.BagCapacity = 30
+    M.remote("BagUpgradeRequest").OnServerEvent:Fire(C)
+    eq(feedback.Visible, true, "first bag upgrade shows feedback")
+    eq(feedbackLabel.Text, "가방 강화 성공! 50칸", "first bag upgrade feedback text")
+    M.advance(1.9)
+    eq(feedback.Visible, false, "bag feedback hides after its short delay")
+    M.remote("BagUpgradeRequest").OnServerEvent:Fire(C)
+    eq(feedback.Visible, false, "second bag upgrade has no first feedback")
+    -- 첫 환생: 곡괭이·가방 초기화와 겹쳐도 환생 문구만 보여 준다.
+    d.PickaxePower = Config.maxPickaxePower()
+    d.BagCapacity = 70
+    d.Coins = Config.rebirthCost(d.Rebirths)
+    M.triggerPad("RebirthPad", C)
+    eq(d.Rebirths, 1, "rebirth happens for the feedback test")
+    eq(feedback.Visible, true, "first rebirth shows feedback")
+    eq(feedbackLabel.Text, "첫 환생 성공!", "first rebirth feedback text")
+    M.advance(1.9)
+    eq(feedback.Visible, false, "rebirth feedback hides after its short delay")
+    -- 환생 후 강화는 첫 강화 피드백을 다시 띄우지 않는다.
+    d.Coins = 5000
+    M.remote("UpgradeRequest").OnServerEvent:Fire(C)
+    eq(feedback.Visible, false, "pickaxe upgrade after rebirth has no first feedback")
+    d.Coins = 5000
+    M.remote("BagUpgradeRequest").OnServerEvent:Fire(C)
+    eq(feedback.Visible, false, "bag upgrade after rebirth has no first feedback")
+    eq(feedbackLabel.Text, "첫 환생 성공!", "later upgrades keep the previous feedback text")
+end
+
+local function testActionFeedbackEnglish()
+    local Config, DS, C, hud, feedback = setupFeedbackClient("FbEn", 5, "en")
+    check(hud ~= nil and feedback ~= nil, "English feedback frame exists")
+    local feedbackLabel = feedback:FindFirstChild("Text")
+    local d = DS.Get(C)
+    eq(d.Language, "en", "English language is active for the feedback test")
+    eq(hud:FindFirstChild("Tutorial"):FindFirstChild("Text").Text, "To do: Mine 3 ores (0/3)", "English pinned task before actions")
+    eq(feedback.Visible, false, "English feedback stays hidden on the first state")
+    d.TutorialStep = -1
+    d.QuestStep = #Config.QUESTS + 1
+    d.RepeatStep = 1
+    d.RepeatProgress = 0
+    M.remote("StateRequest").OnServerEvent:Fire(C)
+    eq(feedback.Visible, false, "English feedback stays hidden for an unchanged state")
+    d.Ores = {Stone = 1}
+    M.remote("SellRequest").OnServerEvent:Fire(C)
+    eq(feedback.Visible, true, "English first sale shows feedback")
+    eq(feedbackLabel.Text, "First sale!", "English first sale feedback text")
+    M.advance(1.9)
+    eq(feedback.Visible, false, "English sale feedback hides after its short delay")
+    d.Coins = 5000
+    M.remote("UpgradeRequest").OnServerEvent:Fire(C)
+    eq(feedback.Visible, true, "English first pickaxe upgrade shows feedback")
+    eq(feedbackLabel.Text, "Pickaxe upgraded! Power 2", "English first pickaxe feedback text")
+    M.advance(1.9)
+    M.remote("BagUpgradeRequest").OnServerEvent:Fire(C)
+    eq(feedback.Visible, true, "English first bag upgrade shows feedback")
+    eq(feedbackLabel.Text, "Bag upgraded! 50 slots", "English first bag feedback text")
+    M.advance(1.9)
+    d.PickaxePower = Config.maxPickaxePower()
+    d.Coins = Config.rebirthCost(d.Rebirths)
+    M.triggerPad("RebirthPad", C)
+    eq(d.Rebirths, 1, "English rebirth happens for the feedback test")
+    eq(feedback.Visible, true, "English first rebirth shows feedback")
+    eq(feedbackLabel.Text, "First rebirth!", "English first rebirth feedback text")
+end
+
 testSessionTokenFencing()
 testReceiptLedgerLimit()
 testFunnelLogging()
@@ -3949,6 +4117,8 @@ testNoDataStore()
 testKoreanFont()
 testShutdown()
 testClient()
+testActionFeedback()
+testActionFeedbackEnglish()
 testLanguage()
 testPreSyncLanguage()
 testWorldRestoresForcedHidden()

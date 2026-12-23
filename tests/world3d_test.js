@@ -357,6 +357,15 @@ eq(P.guidePadKey("RebirthPad"), "rebirth", "quest RebirthPad guides to rebirth p
 eq(P.guidePadKey("Other"), null, "unknown guide target has no pad");
 eq(P.guidePadKey(null), null, "missing guide target has no pad");
 
+// --- guide ore highlight target -------------------------------------
+eq(P.nearestAliveOreIndex(mineRoom, mineBlocks, ore0.x + 0.1, ore0.z), 0, "guide ore picks the nearest alive ore");
+eq(P.nearestAliveOreIndex(mineRoom, mineBlocks, ore1.x - 0.1, ore1.z), 1, "guide ore follows the player position");
+eq(P.nearestAliveOreIndex(mineRoom, mineBlocks, ore2.x, ore2.z), 1, "guide ore skips dead ores");
+eq(P.nearestAliveOreIndex(mineRoom, mineBlocks, ore0.x - 100, ore0.z - 100), 0, "guide ore picks the closest alive ore from afar");
+eq(P.nearestAliveOreIndex(mineRoom, mineBlocks.map(function (b) { return Object.assign({}, b, { alive: false }); }), ore0.x, ore0.z), -1, "guide ore is empty when every ore is dead");
+eq(P.nearestAliveOreIndex(mineRoom, [], ore0.x, ore0.z), -1, "guide ore is empty without blocks");
+eq(P.nearestAliveOreIndex(mineRoom, null, ore0.x, ore0.z), -1, "guide ore is empty for null blocks");
+
 eq(P.viewButtonLabel("third"), "시점: 3인칭", "third-person button label");
 eq(P.viewButtonLabel("first"), "시점: 1인칭", "first-person button label");
 eq(P.viewButtonLabel("other"), "시점: 3인칭", "unknown mode label falls back to third-person");

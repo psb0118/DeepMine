@@ -351,6 +351,22 @@
     return Math.min(8, BASE_ORE_REACH + REACH_PER_LEVEL * level);
   }
 
+  // Alive ore closest to a point; used by the guide beam and ore highlight.
+  function nearestAliveOreIndex(layout, blocks, x, z) {
+    if (!layout || !blocks) return -1;
+    let best = -1;
+    let bestD = Infinity;
+    const px = Number(x) || 0;
+    const pz = Number(z) || 0;
+    for (const b of blocks) {
+      if (!b.alive) continue;
+      const pos = orePos(layout, b.row, b.col);
+      const d = Math.hypot(px - pos.x, pz - pos.z);
+      if (d < bestD) { bestD = d; best = b.index; }
+    }
+    return best;
+  }
+
   function findNearestTarget(layout, player, blocks, config, opts) {
     opts = opts || {};
     const en = resolveLang(opts.lang) === "en";
@@ -978,6 +994,27 @@
       ctx.fillRect(pp.x - radius, pp.y - radius, radius * 2, radius * 2);
     }
 
+    function drawGroundRing(basis, cx, cz, radius, color, alpha, reduced) {
+      ctx.save();
+      ctx.strokeStyle = hexWithAlpha(color, clamp(alpha, 0, 1));
+      ctx.lineWidth = 3;
+      if (!reduced) {
+        ctx.shadowColor = color;
+        ctx.shadowBlur = 12;
+      }
+      ctx.beginPath();
+      let started = false;
+      for (let i = 0; i <= 28; i++) {
+        const a = (i / 28) * Math.PI * 2;
+        const p = toCanvasPoint(basis, { x: cx + Math.cos(a) * radius, y: 0.12, z: cz + Math.sin(a) * radius }, lastSize.w, lastSize.h, lastFocal);
+        if (!p) { started = false; continue; }
+        if (started) ctx.lineTo(p.x, p.y);
+        else { ctx.moveTo(p.x, p.y); started = true; }
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
     function drawWorldBase(basis, state) {
       const b = layout.bounds;
       const wallRgb = parseColor(layout.wall);
@@ -1220,11 +1257,12 @@
         return pad ? { x: pad.x, z: pad.z, guideKey: padKey } : null;
       }
       if (target === "MineBeacon") {
-        let pick = null;
-        if (blocks) pick = blocks.find(function (b) { return b.alive; }) || blocks[0];
+        const idx = nearestAliveOreIndex(layout, blocks, player.x, player.z);
+        if (idx < 0) return null;
+        const pick = blocks.find(function (b) { return b.index === idx; });
         if (!pick) return null;
         const pos = orePos(layout, pick.row, pick.col);
-        return { x: pos.x, z: pos.z, guideKey: null };
+        return { x: pos.x, z: pos.z, guideKey: null, oreIndex: idx };
       }
       const exit = layout.pads.find(function (p) { return p.key === "exit"; });
       return exit ? { x: exit.x, z: exit.z, guideKey: null, exit: true } : null;
@@ -1288,6 +1326,13 @@
       const focal = lastFocal;
       const reduced = !!(state && state.Settings && state.Settings.EffectsReduced);
       const nowSec = Date.now() / 1000;
+      const guideOreIdx = layout.isMine && anchor && anchor.oreIndex != null ? anchor.oreIndex : -1;
+      let guideOre = null;
+      if (guideOreIdx >= 0 && blocks) {
+        guideOre = blocks.find(function (b) { return b.index === guideOreIdx; }) || null;
+        if (guideOre && !guideOre.alive) guideOre = null;
+      }
+      const guideOrePos = guideOre ? orePos(layout, guideOre.row, guideOre.col) : null;
 
       // Wall lamp and neon ore glows.
       ctx.save();
@@ -1303,6 +1348,10 @@
           const pos = orePos(layout, b.row, b.col);
           drawGlow(basis, { x: pos.x, y: pos.y, z: pos.z }, ore.Color, 1.9, 0.26);
         }
+      }
+      if (guideOrePos && !reduced) {
+        const gp = 0.5 + 0.5 * Math.sin(now / 200);
+        drawGlow(basis, { x: guideOrePos.x, y: guideOrePos.y, z: guideOrePos.z }, GUIDE_COLOR, 2.6, 0.28 + gp * 0.14);
       }
       ctx.restore();
 
@@ -1321,6 +1370,15 @@
           dim: locked, guide: guide, glow: guide,
           border: guide ? GUIDE_COLOR : undefined,
         });
+      }
+
+      // Guide target ore: pulsing ground ring and a short label.
+      if (guideOrePos) {
+        const pulse = reduced ? 0.7 : 0.82 + 0.18 * Math.sin(now / 220);
+        drawGroundRing(basis, guideOrePos.x, guideOrePos.z, 1.15, GUIDE_COLOR, pulse, reduced);
+        drawPillLabel(basis, { x: guideOrePos.x, y: 3.2, z: guideOrePos.z },
+          layout.lang === "en" ? "Mine this" : "지금 캘 광물", GUIDE_COLOR,
+          { guide: true, glow: !reduced, border: GUIDE_COLOR });
       }
 
       // Chest label.
@@ -1642,7 +1700,8 @@
       projectPoint: projectPoint, buildLayout: buildLayout, orePos: orePos,
       stepPlayer: stepPlayer, resolveObstacles: resolveObstacles, cameraFor: cameraFor,
       oreReachFor: oreReachFor, findNearestTarget: findNearestTarget, promptFor: promptFor,
-      guidePadKey: guidePadKey, viewButtonLabel: viewButtonLabel, respawnSeconds: respawnSeconds, lerpAngle: lerpAngle,
+      guidePadKey: guidePadKey, nearestAliveOreIndex: nearestAliveOreIndex,
+      viewButtonLabel: viewButtonLabel, respawnSeconds: respawnSeconds, lerpAngle: lerpAngle,
       JUMP_SPEED: JUMP_SPEED, GRAVITY: GRAVITY, SWING_MS: SWING_MS,
       AVATAR_FADE_START: AVATAR_FADE_START, AVATAR_FADE_END: AVATAR_FADE_END,
       MAX_RENDER_PIXELS: MAX_RENDER_PIXELS, MIN_RENDER_SCALE: MIN_RENDER_SCALE,

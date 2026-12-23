@@ -137,6 +137,7 @@
       return pickLang(lang, HudText.welcome, "Welcome to DEEP MINE! Follow the light beam and mine some ores.");
     },
     toastTimes: { fadeMs: 2700, hideMs: 3150 },
+    feedbackTimes: { hideMs: 1800 },
     labels: LABELS,
     labelsFor: function (lang) { return langCode(lang) === "en" ? LABELS_EN : LABELS; },
     quickTexts: QUICK_TEXTS,
@@ -407,11 +408,52 @@
       state = state || {};
       const step = state.TutorialStep;
       if (typeof step !== "number" || step < 0) return null;
-      const prefix = langCode(lang) === "en" ? "Tutorial: " : "튜토리얼: ";
-      const tutorialStep = Config.TUTORIAL_STEPS[step];
-      if (tutorialStep) return prefix + entryText(tutorialStep, "Text", lang);
-      if (state.Quest) return prefix + state.Quest.Text;
-      return prefix + (langCode(lang) === "en" ? "Play freely" : "자유롭게 플레이하세요");
+      const en = langCode(lang) === "en";
+      const guideQuest = Config.QUESTS[step];
+      let taskText;
+      if (guideQuest) taskText = entryText(guideQuest, "Text", lang);
+      else if (state.Quest && typeof state.Quest.Text === "string") taskText = state.Quest.Text;
+      else taskText = en ? "Play freely" : "자유롭게 플레이하세요";
+      let text = (en ? "To do: " : "지금 할 일: ") + taskText;
+      const quest = state.Quest;
+      const count = quest && quest.Repeat !== true ? Number(quest.Count) : NaN;
+      if (count > 1) {
+        const total = Math.floor(count);
+        const progress = clamp(Math.floor(Number(quest.Progress) || 0), 0, total);
+        text += " (" + progress + "/" + total + ")";
+      }
+      return text;
+    },
+    feedbackSnapshot: function (state) {
+      state = state || {};
+      const stats = state.Stats || {};
+      return {
+        Sold: Math.max(0, Math.floor(Number(luaOr(stats.Sold, 0)) || 0)),
+        Power: Math.floor(Number(luaOr(state.Power, 1)) || 0),
+        Capacity: Math.floor(Number(luaOr(state.Capacity, 0)) || 0),
+        Rebirths: Math.floor(Number(luaOr(state.Rebirths, 0)) || 0),
+      };
+    },
+    feedback: function (prev, state, lang) {
+      if (!prev || !state) return null;
+      const stats = state.Stats || {};
+      const sold = Math.floor(Number(luaOr(stats.Sold, 0)) || 0);
+      const power = Math.floor(Number(luaOr(state.Power, 1)) || 0);
+      const capacity = Math.floor(Number(luaOr(state.Capacity, 0)) || 0);
+      const rebirths = Math.floor(Number(luaOr(state.Rebirths, 0)) || 0);
+      const prevRebirths = Math.floor(Number(luaOr(prev.Rebirths, 0)) || 0);
+      const prevSold = Math.floor(Number(luaOr(prev.Sold, 0)) || 0);
+      const prevPower = Math.floor(Number(luaOr(prev.Power, 1)) || 0);
+      const prevCapacity = Math.floor(Number(luaOr(prev.Capacity, 0)) || 0);
+      if (prevRebirths === 0 && rebirths > 0) return pickLang(lang, "첫 환생 성공!", "First rebirth!");
+      if (prevSold === 0 && sold > 0) return pickLang(lang, "첫 판매 성공!", "First sale!");
+      if (prevRebirths === 0 && prevPower === 1 && power > 1) {
+        return pickLang(lang, "곡괭이 강화 성공! 공격력 " + power, "Pickaxe upgraded! Power " + power);
+      }
+      if (prevRebirths === 0 && prevCapacity === 30 && capacity > 30) {
+        return pickLang(lang, "가방 강화 성공! " + capacity + "칸", "Bag upgraded! " + capacity + " slots");
+      }
+      return null;
     },
   };
 
@@ -581,6 +623,8 @@
         <button id="tutorial-skip" class="mini-btn">${L.skip}</button>
       </div>
 
+      <div id="feedback" class="feedback" role="status" aria-live="polite" hidden></div>
+
       <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true" hidden></div>
 
       <div class="popup panel" id="shop-panel" style="width:320px;height:${SHOP_PANEL_HEIGHT}px">
@@ -675,6 +719,7 @@
     el.tutorial = $("#tutorial", hud);
     el.tutorialText = $("#tutorial-text", hud);
     el.tutorialSkip = $("#tutorial-skip", hud);
+    el.feedback = $("#feedback", hud);
     el.toast = $("#toast", hud);
     el.shopCoins = $("#shop-coins", hud);
     el.achievementsCount = $("#achievements-count", hud);
@@ -724,6 +769,29 @@
   // ------------------------------------------------------------------
   let toastFadeTimer = null;
   let toastHideTimer = null;
+  let feedbackPrev = null;
+  let feedbackHideTimer = null;
+  function showFeedback(msg) {
+    const f = el.feedback;
+    if (!f || !msg) return;
+    clearTimeout(feedbackHideTimer);
+    f.textContent = msg;
+    f.hidden = false;
+    f.classList.remove("pop");
+    // restart the pop animation
+    void f.offsetWidth;
+    f.classList.add("pop");
+    feedbackHideTimer = setTimeout(function () {
+      f.hidden = true;
+      f.classList.remove("pop");
+    }, HudText.feedbackTimes.hideMs);
+  }
+  function renderFeedback(state) {
+    const snapshot = HudText.feedbackSnapshot(state);
+    const msg = HudText.feedback(feedbackPrev, state, uiLang());
+    feedbackPrev = snapshot;
+    if (msg) showFeedback(msg);
+  }
   function showToast(msg) {
     const t = el.toast;
     clearTimeout(toastFadeTimer);
@@ -1240,6 +1308,7 @@
     renderBag(state);
     renderPanels(state);
     renderTutorial(state);
+    renderFeedback(state);
     renderScene(state);
     document.body.classList.toggle("effects-reduced", state.Settings.EffectsReduced === true);
   }
