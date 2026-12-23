@@ -2543,6 +2543,7 @@ local function onPlayer(player)
     local d = DataService.Get(player)
     if d then
         player:SetAttribute("Language", Config.normalizeLanguage(d.Language))
+        player:SetAttribute("LanguageReady", true)
         progressionCheckpoint[player] = os.clock()
         mineTimeCheckpoint[player] = os.clock()
         task.spawn(function()
@@ -3212,6 +3213,7 @@ local BUTTON_BORDER = Color3.fromRGB(18, 15, 12)
 local DEFAULTS = Config.DEFAULT_DATA
 local FIRST_QUEST = Config.QUESTS[1]
 -- 첫 서버 상태가 오기 전에는 기기 언어를 사용하고, 서버가 저장 언어를 보내면 즉시 교체한다.
+local languageReady = player:GetAttribute("LanguageReady") == true
 local initialLanguage = player:GetAttribute("Language")
 if initialLanguage ~= "ko" and initialLanguage ~= "en" then
     local locale = string.lower(tostring(player.LocaleId or ""))
@@ -3230,6 +3232,7 @@ end
 
 local gui = Instance.new("ScreenGui")
 gui.Name = "DeepMineHUD"
+gui.Enabled = languageReady
 gui.ResetOnSpawn = false
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 -- CoreUISafeInsets(기본값): 상단 바와 기기 노치를 피한 안전 영역 안에 UI를 둔다.
@@ -4382,6 +4385,7 @@ local WORLD_EN_PATTERNS = {
     { "^환생 (%d+)회 후 개방$", "Unlocks after %1 rebirths" },
 }
 local worldTextOriginals = setmetatable({}, {__mode = "k"})
+local worldVisibilityOriginals = setmetatable({}, {__mode = "k"})
 
 local function translateWorldText(text)
     if language ~= "en" or type(text) ~= "string" then return text end
@@ -4395,6 +4399,21 @@ local function translateWorldText(text)
 end
 
 local function localizeWorldInstance(inst)
+    if not languageReady then
+        if inst:IsA("TextLabel") then
+            if not worldVisibilityOriginals[inst] then
+                worldVisibilityOriginals[inst] = {Visible = inst.Visible}
+            end
+            inst.Visible = false
+        elseif inst:IsA("ProximityPrompt") then
+            if not worldVisibilityOriginals[inst] then
+                worldVisibilityOriginals[inst] = {Enabled = inst.Enabled}
+            end
+            inst.Enabled = false
+        end
+        return
+    end
+
     if inst:IsA("TextLabel") then
         local original = worldTextOriginals[inst]
         if not original then
@@ -4413,6 +4432,13 @@ local function localizeWorldInstance(inst)
         local object = translateWorldText(original.ObjectText or "")
         if inst.ActionText ~= action then inst.ActionText = action end
         if inst.ObjectText ~= object then inst.ObjectText = object end
+    end
+
+    local visibility = worldVisibilityOriginals[inst]
+    if visibility then
+        if visibility.Visible ~= nil then inst.Visible = visibility.Visible end
+        if visibility.Enabled ~= nil then inst.Enabled = visibility.Enabled end
+        worldVisibilityOriginals[inst] = nil
     end
 end
 
@@ -4648,14 +4674,36 @@ applyLanguageUI = function()
     end
 end
 
--- 서버가 저장된 언어를 전달하면 첫 상태 동기화 전후와 관계없이 바로 적용한다.
-player:GetAttributeChangedSignal("Language"):Connect(function()
+-- 서버가 저장 언어를 확정하기 전에는 HUD·월드 문구·상호작용 프롬프트를 숨겨 언어가 섞여 보이지 않게 한다.
+local function adoptServerLanguage()
     local serverLanguage = player:GetAttribute("Language")
-    if (serverLanguage == "ko" or serverLanguage == "en") and serverLanguage ~= language then
+    if serverLanguage == "ko" or serverLanguage == "en" then
         language = serverLanguage
-        applyLanguageUI()
+    end
+end
+
+player:GetAttributeChangedSignal("Language"):Connect(function()
+    if languageReady then
+        local serverLanguage = player:GetAttribute("Language")
+        if (serverLanguage == "ko" or serverLanguage == "en") and serverLanguage ~= language then
+            language = serverLanguage
+            applyLanguageUI()
+        end
     end
 end)
+
+player:GetAttributeChangedSignal("LanguageReady"):Connect(function()
+    if player:GetAttribute("LanguageReady") == true and not languageReady then
+        adoptServerLanguage()
+        languageReady = true
+        applyLanguageUI()
+        gui.Enabled = true
+    end
+end)
+
+if languageReady then
+    adoptServerLanguage()
+end
 
 -- 화면 위쪽 알림 메시지 ----------------------------------------
 
