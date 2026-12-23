@@ -811,19 +811,18 @@ function DataService.Save(player)
             lockLost[player] = true
             return false
         end
-        -- 플레이 중 저장도 매 시도 직전에 확인한다. 하트비트가 늦기 전에 잠금이 넘어간 경우를 막는다.
-        if lockLost[player] then return false end
-        local ownsLock, lockError = verifyLockOwnership(player)
-        if not ownsLock then
-            if lockError == "LOCK_UNAVAILABLE" then error("세션 잠금 저장소 확인 실패") end
-            error("세션 잠금 소유권 상실")
-        end
         local snapshot = sanitize(data)
         snapshot.LastSeen = os.time()
         local previous
         local persisted
         local ok = retry("데이터 저장 " .. player.Name, function()
+            -- 재시도 대기 중 잠금이 넘어갈 수 있으므로 모든 실제 쓰기 시도 직전에 다시 확인한다.
             if lockLost[player] or not lockTokens[player] then error("세션 잠금이 없습니다.") end
+            local ownsLock, lockError = verifyLockOwnership(player)
+            if not ownsLock then
+                if lockError == "LOCK_UNAVAILABLE" then error("세션 잠금 저장소 확인 실패") end
+                error("세션 잠금 소유권 상실")
+            end
             persisted = store:UpdateAsync(dataKey(player), function(old)
                 if lockLost[player] or not lockTokens[player] then return nil end
                 previous = old
