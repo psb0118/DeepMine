@@ -19,6 +19,9 @@ local progressionCheckpoint = {} -- 플레이 시간 통계를 마지막으로 �
 local mineTimeCheckpoint = {} -- 광산 체류 시간 측정 시각
 local mineIdAtPosition
 local stationsUsed = {} -- 접속 중 판매소·곡괭이·가방 발판을 이용했는지 (저장하지 않음)
+local stateRequestBuckets = {} -- 플레이어별 StateRequest 토큰 버킷
+local STATE_REQUEST_BURST = 20
+local STATE_REQUEST_REFILL_PER_SECOND = 2
 local LOBBY_SPAWN_POS = Vector3.new(0, 4, 28)
 
 -- 도우미 ----------------------------------------------------
@@ -48,6 +51,7 @@ local function clearPlayerRuntime(player)
     progressionCheckpoint[player] = nil
     mineTimeCheckpoint[player] = nil
     stationsUsed[player] = nil
+    stateRequestBuckets[player] = nil
 end
 
 -- 플레이 시간을 메모리에 누적한다. DataStore에는 자동 저장 주기로 반영한다.
@@ -1396,28 +1400,54 @@ Remotes.MineRequest.OnServerEvent:Connect(function(player, block)
     end
 end)
 Remotes.SellRequest.OnServerEvent:Connect(sell)
--- 설정 변경은 기존 StateRequest를 함께 쓴다. 값이 boolean일 때만 받는다.
+-- StateRequest는 초기 상태 동기화, 설정, 튜토리얼 진행에만 사용한다.
+-- 순간적인 UI 이벤트는 허용하되, 지속적인 반복 요청은 플레이어별 토큰 버킷으로 제한한다.
+local function allowStateRequest(player)
+    local now = os.clock()
+    local bucket = stateRequestBuckets[player]
+    if not bucket then
+        bucket = {Tokens = STATE_REQUEST_BURST, UpdatedAt = now}
+        stateRequestBuckets[player] = bucket
+    else
+        local elapsed = math.max(0, now - bucket.UpdatedAt)
+        bucket.Tokens = math.min(STATE_REQUEST_BURST,
+            bucket.Tokens + elapsed * STATE_REQUEST_REFILL_PER_SECOND)
+        bucket.UpdatedAt = now
+    end
+    if bucket.Tokens < 1 then return false end
+    bucket.Tokens -= 1
+    return true
+end
+
 Remotes.StateRequest.OnServerEvent:Connect(function(player, action, payload)
-    if action == "Settings" then
-        local d = DataService.Get(player)
-        if d and type(payload) == "table" then
-            if type(payload.SoundMuted) == "boolean" then d.SoundMuted = payload.SoundMuted end
-            if type(payload.EffectsReduced) == "boolean" then d.EffectsReduced = payload.EffectsReduced end
-        end
-    elseif action == "TutorialSkip" then
-        local d = DataService.Get(player)
-        if d then d.TutorialStep = -1 end
-    elseif action == "TutorialComplete" then
-        local d = DataService.Get(player)
-        if d and (d.TutorialStep or 0) >= 0 then d.TutorialStep = -1 end
-    elseif action == "TutorialAdvance" then
-        local d = DataService.Get(player)
-        if d and (d.TutorialStep or 0) >= 0 then
-            if d.TutorialStep + 1 >= #Config.TUTORIAL_STEPS then
-                d.TutorialStep = -1
-            else
-                d.TutorialStep += 1
-            end
+    local d = DataService.Get(player)
+    if not d then return end
+
+    -- nil action은 클라이언트 최초 상태 동기화 요청으로 유지한다.
+    local isSync = action == nil
+    local isSettings = action == "Settings" and type(payload) == "table"
+    local setSound = isSettings and type(payload.SoundMuted) == "boolean"
+    local setEffects = isSettings and type(payload.EffectsReduced) == "boolean"
+    local isTutorialSkip = action == "TutorialSkip"
+    local isTutorialComplete = action == "TutorialComplete" and (d.TutorialStep or 0) >= 0
+    local isTutorialAdvance = action == "TutorialAdvance" and (d.TutorialStep or 0) >= 0
+
+    if not (isSync or (isSettings and (setSound or setEffects))
+        or isTutorialSkip or isTutorialComplete or isTutorialAdvance) then
+        return
+    end
+    if not allowStateRequest(player) then return end
+
+    if isSettings then
+        if setSound then d.SoundMuted = payload.SoundMuted end
+        if setEffects then d.EffectsReduced = payload.EffectsReduced end
+    elseif isTutorialSkip or isTutorialComplete then
+        d.TutorialStep = -1
+    elseif isTutorialAdvance then
+        if d.TutorialStep + 1 >= #Config.TUTORIAL_STEPS then
+            d.TutorialStep = -1
+        else
+            d.TutorialStep += 1
         end
     end
     sendState(player)
