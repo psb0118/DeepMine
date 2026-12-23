@@ -452,6 +452,7 @@ function M.setup()
     M.localPlayer = nil
     M.modules = {}
     M.datastoreCalls = 0
+    M.guidCounter = 0
     M.datastoreFail = false
     M.fontFail = false
     M.lastTween = nil
@@ -543,6 +544,11 @@ function M.setup()
         Scheduler.delay(t or 0, function()
             if inst.Destroy then inst:Destroy() end
         end)
+    end
+    local httpService = gameObj:GetService("HttpService")
+    httpService.GenerateGUID = function()
+        M.guidCounter = M.guidCounter + 1
+        return "mock-guid-" .. tostring(M.guidCounter)
     end
     local dss = gameObj:GetService("DataStoreService")
     dss.GetDataStore = function(_, name)
