@@ -125,7 +125,7 @@ local function testConfig()
     eq(sapphire.Value, 16000, "sapphire value")
     eq(star.Depth, 9, "starstone depth")
     eq(star.Value, 40000, "starstone value")
-    eq(star.DiscoverReward, 8000, "starstone discovery reward")
+    eq(star.DiscoverReward, 4000, "starstone discovery reward")
     check(Config.oreById("Diamond").Depth < magma.Depth, "old ores stay below new ores")
     eq(Config.stackValue(magma, 2, 1.25), 7500, "stack value rounding")
 
@@ -293,7 +293,7 @@ local function testConfig()
     eq(Config.DEFAULT_DATA.EffectsReduced, false, "DEFAULT_DATA effects reduced")
     eq(Config.MINE_FIRST_VISIT_REWARDS.Deep, 500, "deep first visit reward")
     eq(Config.MINE_FIRST_VISIT_REWARDS.Lava, 3000, "lava first visit reward")
-    eq(Config.MINE_FIRST_VISIT_REWARDS.Frost, 12000, "frost first visit reward")
+    eq(Config.MINE_FIRST_VISIT_REWARDS.Frost, 2000, "frost first visit reward")
     local shop = Config.defaultRebirthShop()
     eq(shop.AutoMine, 0, "default auto mine level")
     eq(shop.Reach, 0, "default reach level")
@@ -312,6 +312,7 @@ end
 local function testDataService()
     local Config, DS = freshServices()
     eq(M.datastoreName, Config.DATASTORE_NAME, "DataService opens configured datastore")
+    eq(M.lockDatastoreName, Config.DATASTORE_NAME .. "_SessionLocks", "DataService opens separate session lock datastore")
 
     -- old v1 save without new fields
     M.store.data["u_42"] = {
@@ -485,6 +486,7 @@ local function testDataService()
     eq(M.store.saveCalls, savesBeforeSession, "session only save skips datastore")
     eq(DS.Release(p44), false, "session only release does not save")
     eq(DS.Get(p44), nil, "session only release clears cache")
+    eq(M.lockStore.data["u_44_session"].ExpiresAt, 0, "session only release frees acquired lock")
 
     -- save writes backup of previous value and updates LastSeen
     M.store.data["u_52"] = {Version = 3, Coins = 50}
@@ -565,32 +567,52 @@ local function testDataService()
     eq(DS.Save(p52), true, "save works after unexpected error")
     eq(M.store.data["u_52"].Coins, 400, "save after unexpected error keeps data")
 
-    -- release failure keeps cache, same user rejoin drops stale cache
+    -- 저장 실패 시 캐시와 세션 잠금을 유지하고 자동 저장으로 복구한다.
     local p53 = M.addPlayer("Leaver", 53)
+    p53.Parent = M.playersService
     eq(DS.Load(p53), false, "leaver loads")
     DS.Get(p53).Coins = 555
     M.store.saveFail = 3
-    eq(DS.Release(p53), false, "release fails when save fails")
+    eq(DS.Release(p53), false, "release reports failed save")
     check(DS.Get(p53) ~= nil, "failed release keeps cache for retry")
     eq(DS.Get(p53).Coins, 555, "failed release keeps unsaved data")
+    local heldLock = M.lockStore.data["u_53_session"]
+    check(type(heldLock) == "table" and heldLock.ExpiresAt > M.time, "failed release retains session lock")
     local p53b = M.addPlayer("Leaver2", 53)
-    eq(DS.Load(p53b), false, "same user rejoins")
-    eq(DS.Get(p53), nil, "stale cache of same user dropped on load")
-    eq(DS.Get(p53b).Coins, 0, "rejoin loads datastore value not stale cache")
+    local rejoinOk, rejoinError = DS.Load(p53b)
+    eq(rejoinOk, false, "same user cannot load while failed save is pending")
+    eq(rejoinError, "SESSION_LOCKED", "pending save blocks a second session")
+    eq(DS.Get(p53b), nil, "blocked rejoin has no cached data")
 
-    -- autosave retries a departed player and clears cache
+    -- 퇴장한 플레이어의 저장은 잠금을 갱신하며 자동 저장에서 재시도한다.
     local p49 = M.addPlayer("Gone", 49)
+    p49.Parent = M.playersService
     eq(DS.Load(p49), false, "gone loads")
     DS.Get(p49).Coins = 321
     M.store.saveFail = 3
     eq(DS.Release(p49), false, "release fails before autosave")
     check(DS.Get(p49) ~= nil, "cache kept for autosave")
+    p53.Parent = nil
     p49.Parent = nil
     M.store.saveFail = 0
     DS.StartAutosave()
-    M.advance(60)
-    eq(DS.Get(p49), nil, "autosave clears departed player after late save")
-    eq(M.store.data["u_49"].Coins, 321, "autosave saved departed player data")
+    local lockExpiryBeforeRenew = M.lockStore.data["u_53_session"].ExpiresAt
+    M.time += 45
+    M.advance(45)
+    check(M.lockStore.data["u_53_session"].ExpiresAt > M.time
+        and M.lockStore.data["u_53_session"].ExpiresAt > lockExpiryBeforeRenew,
+        "departed player's retained session lock continues renewing")
+    M.time += 15
+    M.advance(15)
+    eq(DS.Get(p53), nil, "autosave clears departed player after late save")
+    eq(M.store.data["u_53"].Coins, 555, "autosave saved departed player data")
+    eq(M.lockStore.data["u_53_session"].ExpiresAt, 0, "successful retry releases session lock")
+    eq(DS.Get(p49), nil, "autosave clears second departed player after late save")
+    eq(M.store.data["u_49"].Coins, 321, "autosave saved second departed player data")
+    eq(M.lockStore.data["u_49_session"].ExpiresAt, 0, "second successful retry releases lock")
+    eq(DS.Load(p53b), false, "same user can rejoin after pending save succeeds")
+    eq(DS.Get(p53b).Coins, 555, "rejoin loads the recovered latest data")
+    eq(DS.Release(p53b), true, "rejoined player releases normally")
 
     -- normal release
     local p50 = M.addPlayer("Normal", 50)
@@ -599,6 +621,36 @@ local function testDataService()
     eq(DS.Release(p50), true, "normal release saves")
     eq(DS.Get(p50), nil, "normal release clears cache")
     eq(M.store.data["u_50"].Coins, 8, "normal release wrote data")
+    eq(M.lockStore.data["u_50_session"].ExpiresAt, 0, "normal release unlocks session")
+
+    -- 같은 계정의 두 번째 세션은 잠금이 살아 있는 동안 차단된다.
+    local p60 = M.addPlayer("LockOwner", 60)
+    eq(DS.Load(p60), false, "lock owner loads")
+    local lock60 = M.lockStore.data["u_60_session"]
+    check(type(lock60) == "table" and lock60.Token ~= nil and lock60.ExpiresAt > M.time, "session lock stores token and lease")
+    local p60b = M.addPlayer("LockDuplicate", 60)
+    local duplicateOk, duplicateError = DS.Load(p60b)
+    eq(duplicateOk, false, "duplicate session is rejected")
+    eq(duplicateError, "SESSION_LOCKED", "duplicate session reports lock conflict")
+    eq(DS.Get(p60b), nil, "duplicate session receives no data")
+    eq(DS.Release(p60), true, "owner saves and releases")
+    eq(M.lockStore.data["u_60_session"].ExpiresAt, 0, "owner release expires lock")
+    eq(DS.Load(p60b), false, "second session can load after release")
+    eq(DS.Release(p60b), true, "second session releases cleanly")
+end
+
+-- 세션 잠금 저장소를 열 수 없으면 데이터 접근을 fail-closed 한다.
+local function testLockStoreUnavailable()
+    M.setup()
+    M.lockStoreFail = true
+    M.loadGameConfig()
+    local DS = M.loadDataService()
+    local P = M.addPlayer("NoLockStore", 61)
+    local loaded, err = DS.Load(P)
+    eq(loaded, false, "missing lock store does not start an unsafe session")
+    eq(err, "LOCK_UNAVAILABLE", "missing lock store returns explicit error")
+    eq(DS.Get(P), nil, "missing lock store does not create player cache")
+    eq(M.store.getCalls, 0, "missing lock store prevents loading player data")
 end
 
 -- 서버 메인 --------------------------------------------------------
@@ -1002,7 +1054,7 @@ local function testMain()
     M.triggerPad("FrostGatePad", D)
     eq(hrpD.Position.Z, -840, "frost gate teleports at rebirth 5")
     contains(M.lastNotify(D), "빙하 광산에 들어왔습니다.", "frost enter toast")
-    contains(M.lastNotify(D), "첫 방문 보상! +12000 코인", "frost first visit bonus toast")
+    contains(M.lastNotify(D), "첫 방문 보상! +2000 코인", "frost first visit bonus toast")
     eq(dD.VisitedMines.Frost, true, "frost visit recorded")
     local frost = M.frostFolder()
     eq(#M.oresIn(frost), 20, "frost mine has 20 ores")
@@ -1014,14 +1066,14 @@ local function testMain()
     hit(D, starBlock)
     eq(dD.Ores.StarStone, 1, "starstone goes to bag")
     eq(dD.Discoveries.StarStone, true, "starstone discovered")
-    eq(dD.Coins, 25720, "magma 1500 + first mine 20 + rebirth 1 200 + rebirth 3 1000 + lava 3000 + frost 12000 + starstone 8000")
+    eq(dD.Coins, 11720, "magma 1500 + first mine 20 + rebirth 1 200 + rebirth 3 1000 + lava 3000 + frost 2000 + starstone 4000")
     eq(dD.Achievements.Rebirth3, true, "rebirth 3 achievement unlocked")
     contains(lavaMsg, "도감 등록! 용암석 (+1500 코인)", "magma discovery toast")
     contains(lavaMsg, "업적 달성! 첫 환생 (+200 코인)", "rebirth 1 achievement toast")
     contains(lavaMsg, "업적 달성! 환생 베테랑 (+1000 코인)", "rebirth 3 achievement toast")
     local starMsg = M.lastNotify(D)
-    contains(starMsg, "도감 등록! 별빛석 (+8000 코인)", "starstone discovery toast")
-    eq(starMsg, "도감 등록! 별빛석 (+8000 코인)", "starstone toast has no duplicate achievements")
+    contains(starMsg, "도감 등록! 별빛석 (+4000 코인)", "starstone discovery toast")
+    eq(starMsg, "도감 등록! 별빛석 (+4000 코인)", "starstone toast has no duplicate achievements")
     local frostExit = frost:FindFirstChild("FrostExitPad")
     check(frostExit ~= nil, "frost exit pad exists")
     frostExit:FindFirstChild("FrostExitPrompt").Triggered:Fire(D)
@@ -1465,7 +1517,7 @@ local function testShutdown()
     eq(M.store.data["u_1"].Coins, 777, "failed save leaves previous data for A")
     eq(M.store.data["u_1"].Ores.Gold, 2, "failed save leaves previous ores for A")
     eq(M.store.data["u_3"], nil, "failed save writes nothing for C")
-    check(M.warnCount() >= 9, "BindToClose save failures are logged")
+    check(M.warnCount() >= 3, "BindToClose save retry failures are logged")
 end
 
 -- 클라이언트 ------------------------------------------------------
@@ -2369,6 +2421,7 @@ end
 -- 실행 ------------------------------------------------------------
 testConfig()
 testDataService()
+testLockStoreUnavailable()
 testMain()
 testTutorial()
 testTreasures()

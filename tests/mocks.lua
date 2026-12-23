@@ -452,37 +452,43 @@ function M.setup()
     M.localPlayer = nil
     M.modules = {}
     M.datastoreCalls = 0
+    M.guidCounter = 0
     M.datastoreFail = false
     M.fontFail = false
     M.lastTween = nil
     M.lastSound = nil
     M.closeCallback = nil
 
-    M.store = {
-        data = {}, getFail = 0, saveFail = 0, getCalls = 0, saveCalls = 0,
-        getByKey = {}, saveByKey = {},
-    }
-    local store = M.store
-    function store:GetAsync(key)
-        self.getCalls = self.getCalls + 1
-        self.getByKey[key] = (self.getByKey[key] or 0) + 1
-        if self.getFail > 0 then
-            self.getFail = self.getFail - 1
-            error("mock GetAsync failure")
+    local function makeMockStore()
+        local store = {
+            data = {}, getFail = 0, saveFail = 0, getCalls = 0, saveCalls = 0,
+            getByKey = {}, saveByKey = {},
+        }
+        function store:GetAsync(key)
+            self.getCalls = self.getCalls + 1
+            self.getByKey[key] = (self.getByKey[key] or 0) + 1
+            if self.getFail > 0 then
+                self.getFail = self.getFail - 1
+                error("mock GetAsync failure")
+            end
+            return M.deepcopy(self.data[key])
         end
-        return M.deepcopy(self.data[key])
-    end
-    function store:UpdateAsync(key, transform)
-        self.saveCalls = self.saveCalls + 1
-        self.saveByKey[key] = (self.saveByKey[key] or 0) + 1
-        if self.saveFail > 0 then
-            self.saveFail = self.saveFail - 1
-            error("mock UpdateAsync failure")
+        function store:UpdateAsync(key, transform)
+            self.saveCalls = self.saveCalls + 1
+            self.saveByKey[key] = (self.saveByKey[key] or 0) + 1
+            if self.saveFail > 0 then
+                self.saveFail = self.saveFail - 1
+                error("mock UpdateAsync failure")
+            end
+            local new = transform(M.deepcopy(self.data[key]))
+            if new ~= nil then self.data[key] = M.deepcopy(new) end
+            return M.deepcopy(new)
         end
-        local new = transform(M.deepcopy(self.data[key]))
-        self.data[key] = M.deepcopy(new)
-        return M.deepcopy(new)
+        return store
     end
+    M.store = makeMockStore()
+    M.lockStore = makeMockStore()
+    M.lockStoreFail = false
 
     local gameObj = newInstance("Game")
     gameObj._services = {}
@@ -539,10 +545,20 @@ function M.setup()
             if inst.Destroy then inst:Destroy() end
         end)
     end
+    local httpService = gameObj:GetService("HttpService")
+    httpService.GenerateGUID = function()
+        M.guidCounter = M.guidCounter + 1
+        return "mock-guid-" .. tostring(M.guidCounter)
+    end
     local dss = gameObj:GetService("DataStoreService")
     dss.GetDataStore = function(_, name)
         if M.datastoreFail then error("mock GetDataStore failure") end
         M.datastoreCalls = M.datastoreCalls + 1
+        if string.sub(name, -13) == "_SessionLocks" then
+            if M.lockStoreFail then error("mock session lock datastore failure") end
+            M.lockDatastoreName = name
+            return M.lockStore
+        end
         M.datastoreName = name
         return M.store
     end

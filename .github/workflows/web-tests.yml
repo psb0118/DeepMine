@@ -27,3 +27,19 @@ jobs:
         run: python3 build.py
       - name: Check the committed .rbxlx is up to date
         run: git diff --exit-code -- DeepMine_PC_Mobile_Ore_Effects.rbxlx
+  luau-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install pinned Luau CLI
+        run: |
+          curl -fsSL https://github.com/luau-lang/luau/releases/download/0.751/luau-ubuntu.zip -o /tmp/luau.zip
+          unzip -q /tmp/luau.zip -d /tmp/luau
+          chmod +x /tmp/luau/luau
+      - name: Generate tests from current Lua sources
+        run: python3 tests/make_run.py
+      - name: Run Roblox Lua logic tests
+        run: /tmp/luau/luau tests/run.lua
