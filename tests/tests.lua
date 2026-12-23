@@ -584,7 +584,7 @@ local function testDataService()
     eq(rejoinError, "SESSION_LOCKED", "pending save blocks a second session")
     eq(DS.Get(p53b), nil, "blocked rejoin has no cached data")
 
-    -- 퇴장한 플레이어의 저장은 잠금을 갱신하며 자동 저장에서 재시도한다.
+    -- 퇴장한 플레이어의 저장은 자동 저장에서 재시도하되, 잠금 임대는 120초로 줄고 갱신하지 않는다.
     local p49 = M.addPlayer("Gone", 49)
     p49.Parent = M.playersService
     eq(DS.Load(p49), false, "gone loads")
@@ -592,16 +592,17 @@ local function testDataService()
     M.store.saveFail = 3
     eq(DS.Release(p49), false, "release fails before autosave")
     check(DS.Get(p49) ~= nil, "cache kept for autosave")
+    eq(M.lockStore.data["u_53_session"].ExpiresAt, M.time + 120, "departed lock lease capped to 120 seconds")
+    eq(M.lockStore.data["u_49_session"].ExpiresAt, M.time + 120, "second departed lock lease capped too")
     p53.Parent = nil
     p49.Parent = nil
     M.store.saveFail = 0
     DS.StartAutosave()
-    local lockExpiryBeforeRenew = M.lockStore.data["u_53_session"].ExpiresAt
+    local departedExpiry = M.lockStore.data["u_53_session"].ExpiresAt
     M.time += 45
     M.advance(45)
-    check(M.lockStore.data["u_53_session"].ExpiresAt > M.time
-        and M.lockStore.data["u_53_session"].ExpiresAt > lockExpiryBeforeRenew,
-        "departed player's retained session lock continues renewing")
+    eq(M.lockStore.data["u_53_session"].ExpiresAt, departedExpiry, "departed lock is not renewed while retry waits")
+    eq(M.lockStore.data["u_49_session"].ExpiresAt, departedExpiry, "second departed lock is not renewed")
     M.time += 15
     M.advance(15)
     eq(DS.Get(p53), nil, "autosave clears departed player after late save")
@@ -637,6 +638,63 @@ local function testDataService()
     eq(M.lockStore.data["u_60_session"].ExpiresAt, 0, "owner release expires lock")
     eq(DS.Load(p60b), false, "second session can load after release")
     eq(DS.Release(p60b), true, "second session releases cleanly")
+end
+
+-- 퇴장한 플레이어의 저장이 계속 실패해도 잠금은 120초 뒤에 풀리고 재시도를 멈춘다. ----
+local function testDepartedLockExpiry()
+    M.setup()
+    M.loadGameConfig()
+    local DS = M.loadDataService()
+    local p = M.addPlayer("GoneFail", 70)
+    p.Parent = M.playersService
+    eq(DS.Load(p), false, "failing departed player loads")
+    DS.Get(p).Coins = 777
+    local token = M.lockStore.data["u_70_session"].Token
+    eq(M.lockStore.data["u_70_session"].ExpiresAt, M.time + 180, "live lock uses the 180 second lease")
+    M.store.saveFail = 30
+    eq(DS.Release(p), false, "release fails while datastore writes keep failing")
+    eq(M.lockStore.data["u_70_session"].ExpiresAt, M.time + 120, "failed release caps lock to 120 seconds")
+    eq(DS.Get(p).Coins, 777, "failed release keeps cache for retry")
+    p.Parent = nil
+    DS.StartAutosave()
+    -- 다음 자동 저장(+60초): 저장은 또 실패하고 잠금 임대는 늘어나지 않는다.
+    M.time += 60
+    M.advance(60)
+    M.advance(4) -- 저장 3회 시도(1+2초 대기)가 끝날 때까지 진행
+    check(DS.Get(p) ~= nil, "departed failing player kept while lock is valid")
+    eq(M.lockStore.data["u_70_session"].ExpiresAt, M.time - 60 + 120, "departed failing save does not renew lock")
+    eq(M.lockStore.data["u_70_session"].Token, token, "departed failing save keeps lock token")
+    eq(M.store.data["u_70"], nil, "departed failing save wrote nothing")
+    -- 120초 기한이 되면 재시도를 멈추고 잠금을 푼다.
+    M.store.saveFail = 0
+    M.time += 60
+    M.advance(60)
+    eq(DS.Get(p), nil, "departed failing player is dropped at the limit")
+    eq(M.lockStore.data["u_70_session"].ExpiresAt, 0, "expired departed lock is freed")
+    eq(M.store.data["u_70"], nil, "expired departed player data is not written")
+    contains(M.lastWarn(), "끝내지 못해 멈춥니다", "departed retry stop is logged")
+    local p2 = M.addPlayer("GoneRejoin", 70)
+    eq(DS.Load(p2), false, "same user can load after departed lock is freed")
+    eq(DS.Get(p2).Coins, 0, "rejoin loads stored data (unsaved coins were dropped)")
+    eq(DS.Release(p2), true, "rejoined player releases normally")
+
+    -- 나간 플레이어의 잠금을 다른 서버가 가져갔으면 옛 서버는 다시 저장하지 않는다.
+    local q = M.addPlayer("GoneStolen", 71)
+    q.Parent = M.playersService
+    eq(DS.Load(q), false, "stolen lock player loads")
+    DS.Get(q).Coins = 444
+    M.store.saveFail = 3
+    eq(DS.Release(q), false, "failed release before lock takeover")
+    eq(M.lockStore.data["u_71_session"].ExpiresAt, M.time + 120, "stolen lock player lease capped")
+    M.store.saveFail = 0
+    q.Parent = nil
+    local takeoverExpiry = M.time + 500
+    M.lockStore.data["u_71_session"] = {Token = "other-server", JobId = "other", ExpiresAt = takeoverExpiry}
+    M.advance(60)
+    eq(DS.Get(q), nil, "old server drops player after lock takeover")
+    eq(M.store.data["u_71"], nil, "old server does not overwrite stored data after takeover")
+    eq(M.lockStore.data["u_71_session"].Token, "other-server", "other server lock token kept")
+    eq(M.lockStore.data["u_71_session"].ExpiresAt, takeoverExpiry, "other server lease kept")
 end
 
 -- 세션 잠금 저장소를 열 수 없으면 데이터 접근을 fail-closed 한다.
@@ -2421,6 +2479,7 @@ end
 -- 실행 ------------------------------------------------------------
 testConfig()
 testDataService()
+testDepartedLockExpiry()
 testLockStoreUnavailable()
 testMain()
 testTutorial()

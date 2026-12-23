@@ -24,9 +24,13 @@ end
 local DataService = {}
 local cache, sessionOnly, saving = {}, {}, {}
 local lockTokens, lockHeartbeat, lockLost = {}, {}, {}
+local leaving = {} -- Release에서 저장이 실패해 자동 저장으로 재시도 중인 나간 플레이어
+local lockLeaveDeadline = {} -- 나간 플레이어의 저장 재시도·잠금 유지 기한
 local RETRY_ATTEMPTS = 3
 local LOCK_LEASE_SECONDS = 180
 local LOCK_RENEW_SECONDS = 45
+-- 나간 플레이어의 저장이 계속 실패해도 잠금은 최대 이 시간 뒤에 풀리고 재시도도 멈춘다.
+local LOCK_LEAVE_SECONDS = 120
 
 local function defaults()
     local d = Config.DEFAULT_DATA
@@ -212,10 +216,12 @@ local function acquireLock(player)
     if not ok then return false, "LOCK_UNAVAILABLE" end
     if not acquired then return false, "SESSION_LOCKED" end
     lockTokens[player], lockLost[player], lockHeartbeat[player] = token, nil, true
+    leaving[player], lockLeaveDeadline[player] = nil, nil
     task.spawn(function()
-        while lockHeartbeat[player] and (player.Parent or cache[player]) do
+        -- 플레이 중일 때만 잠금 임대를 갱신한다. 나간 플레이어의 재시도는 잠금을 붙잡지 않는다.
+        while lockHeartbeat[player] and not leaving[player] do
             task.wait(LOCK_RENEW_SECONDS)
-            if not lockHeartbeat[player] or (not player.Parent and not cache[player]) then break end
+            if not lockHeartbeat[player] or leaving[player] then break end
             local renewed = false
             local renewOk = retry("세션 잠금 갱신 " .. player.Name, function()
                 local now = os.time()
@@ -239,6 +245,7 @@ end
 local function releaseLock(player, releaseNow)
     local token = lockTokens[player]
     lockHeartbeat[player] = nil
+    lockLeaveDeadline[player] = nil
     if not token or not lockStore then lockTokens[player], lockLost[player] = nil, nil; return end
     if not releaseNow then
         -- 저장 실패 시 잠금 TTL을 남겨 오래된 데이터를 다른 서버가 읽지 못하게 한다.
@@ -278,6 +285,37 @@ function DataService.Load(player)
     return true
 end
 
+-- 잠금이 아직 이 서버 것이고 만료되지 않았는지 잠금 저장소에서 확인한다. ok=false는 잠금 저장소 오류다.
+local function confirmLock(player)
+    local token = lockTokens[player]
+    if not token or not lockStore then return false, false end
+    local now = os.time()
+    local held = false
+    local ok = retry("세션 잠금 확인 " .. player.Name, function()
+        local current = lockStore:GetAsync(lockKey(player))
+        held = type(current) == "table" and current.Token == token and (tonumber(current.ExpiresAt) or 0) > now
+    end)
+    return ok, held
+end
+
+-- 나간 플레이어의 저장 재시도 기한을 정하고, 잠금 임대를 LOCK_LEAVE_SECONDS 뒤로 줄인다.
+-- 잠금 저장소에 쓸 수 없으면 기존 임대(최대 LOCK_LEASE_SECONDS)가 남지만, 재시도는 기한 뒤 멈춘다.
+local function holdLockForLeave(player)
+    local token = lockTokens[player]
+    local now = os.time()
+    lockLeaveDeadline[player] = now + LOCK_LEAVE_SECONDS
+    if not token or not lockStore then return end
+    retry("세션 잠금 시간 조정 " .. player.Name, function()
+        lockStore:UpdateAsync(lockKey(player), function(old)
+            if type(old) == "table" and old.Token == token then
+                local expires = tonumber(old.ExpiresAt) or 0
+                return {Token = token, JobId = game.JobId, ExpiresAt = math.min(expires, now + LOCK_LEAVE_SECONDS)}
+            end
+            return nil
+        end)
+    end)
+end
+
 function DataService.Save(player)
     local data = cache[player]
     if not data or sessionOnly[player] or not store or lockLost[player] or not lockTokens[player] then return false end
@@ -285,6 +323,20 @@ function DataService.Save(player)
     if cache[player] ~= data or lockLost[player] or not lockTokens[player] then return false end
     saving[player] = true
     local handled, saved = pcall(function()
+        if leaving[player] then
+            -- 나간 플레이어의 재시도: 기한이 지났거나 잠금이 더 이상 이 서버 것이 아니면 저장하지 않는다.
+            if os.time() >= (lockLeaveDeadline[player] or 0) then
+                warn(("[DeepMine] %s의 퇴장 저장을 %d초 안에 끝내지 못해 멈춥니다."):format(player.Name, LOCK_LEAVE_SECONDS))
+                lockLost[player] = true
+                return false
+            end
+            local checked, held = confirmLock(player)
+            if not checked then return false end -- 잠금 저장소 오류. 다음 자동 저장에서 다시 시도한다.
+            if not held then
+                lockLost[player] = true
+                return false
+            end
+        end
         local snapshot = sanitize(data)
         snapshot.LastSeen = os.time()
         local previous
@@ -356,16 +408,28 @@ function DataService.Release(player)
         cache[player], sessionOnly[player] = nil, nil
         -- Load 도중 저장소 오류로 임시 세션이 된 경우에도 획득한 잠금은 반드시 해제한다.
         releaseLock(player, true)
+        leaving[player] = nil
         return false
     end
     local ok = DataService.Save(player)
     if not ok then
-        -- 플레이어가 나간 직후 저장 서버가 잠시 실패해도 캐시와 잠금을 유지한다.
-        -- StartAutosave가 재시도에 성공하면 데이터를 정리하고 잠금을 해제한다.
+        if lockTokens[player] and not lockLost[player] then
+            -- 플레이어가 나간 직후 저장 서버가 잠시 실패하면 캐시를 유지해 자동 저장이 재시도한다.
+            -- 다만 잠금 갱신은 멈추고, 잠금은 LOCK_LEAVE_SECONDS 뒤에 풀리도록 만료 시각을 줄인다.
+            leaving[player] = true
+            lockHeartbeat[player] = nil
+            holdLockForLeave(player)
+        else
+            -- 잠금이 없거나 이미 잃었으면 재시도하지 않고 정리한다.
+            cache[player], sessionOnly[player] = nil, nil
+            releaseLock(player, true)
+            leaving[player] = nil
+        end
         return false
     end
     cache[player], sessionOnly[player] = nil, nil
     releaseLock(player, true)
+    leaving[player] = nil
     return true
 end
 
@@ -377,9 +441,15 @@ function DataService.StartAutosave()
             for player in pairs(cache) do players[#players + 1] = player end
             for _, player in ipairs(players) do
                 task.spawn(function()
-                    if DataService.Save(player) and player.Parent == nil then
+                    if DataService.Save(player) and (player.Parent == nil or leaving[player]) then
                         cache[player], sessionOnly[player] = nil, nil
                         releaseLock(player, true)
+                        leaving[player] = nil
+                    elseif leaving[player] and (lockLost[player] or not lockTokens[player]) then
+                        -- 재시도 기한이 끝났거나 잠금을 잃었다. 더 시도하지 않고 정리한다.
+                        cache[player], sessionOnly[player] = nil, nil
+                        releaseLock(player, true)
+                        leaving[player] = nil
                     end
                 end)
             end
