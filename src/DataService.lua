@@ -263,16 +263,39 @@ function DataService.Load(player)
     if not locked then return false, lockError end
     local loaded
     local ok = retry("데이터 불러오기 " .. player.Name, function() loaded = store:GetAsync(dataKey(player)) end)
-    if ok and type(loaded) ~= "table" then
+    if not ok then
+        cache[player] = defaults()
+        sessionOnly[player] = true
+        return true
+    end
+    if type(loaded) ~= "table" then
+        local mainWasCorrupt = loaded ~= nil
         local backup
         local backupOk = retry("예비 데이터 불러오기 " .. player.Name, function() backup = store:GetAsync(backupKey(player)) end)
-        if backupOk and type(backup) == "table" then loaded = backup end
+        if not backupOk then
+            -- 본 데이터가 없거나 손상됐을 때 백업 조회까지 실패했다면 새 계정으로 간주하지 않는다.
+            -- 기본값으로 플레이·저장하면 복구 가능한 백업을 덮어쓸 수 있으므로 임시 세션으로 제한한다.
+            cache[player] = defaults()
+            sessionOnly[player] = true
+            return true
+        end
+        if type(backup) == "table" then
+            loaded = backup
+        elseif mainWasCorrupt then
+            -- 본 키가 손상됐고 백업도 없는 경우 역시 자동 초기화로 기존 데이터를 덮어쓰지 않는다.
+            warn(("[DeepMine] %s의 본 데이터가 손상됐고 백업도 없습니다. 임시 세션으로 시작합니다."):format(player.Name))
+            cache[player] = defaults()
+            sessionOnly[player] = true
+            return true
+        end
     end
-    if ok then
-        local cleanOk, clean = pcall(sanitize, loaded)
-        if cleanOk then cache[player] = clean; sessionOnly[player] = nil; return false end
-        warn(("[DeepMine] 데이터 정리 실패 %s: %s"):format(player.Name, tostring(clean)))
+    local cleanOk, clean = pcall(sanitize, loaded)
+    if cleanOk then
+        cache[player] = clean
+        sessionOnly[player] = nil
+        return false
     end
+    warn(("[DeepMine] 데이터 정리 실패 %s: %s"):format(player.Name, tostring(clean)))
     cache[player] = defaults()
     sessionOnly[player] = true
     return true
