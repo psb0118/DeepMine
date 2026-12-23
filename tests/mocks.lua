@@ -483,6 +483,7 @@ function M.setup()
             self.saveByKey[key] = (self.saveByKey[key] or 0) + 1
             if self.saveFail > 0 then
                 self.saveFail = self.saveFail - 1
+                if self.onSaveFailure then self.onSaveFailure(key, self.saveFail) end
                 error("mock UpdateAsync failure")
             end
             local new = transform(M.deepcopy(self.data[key]))

@@ -312,13 +312,35 @@ end
 local function confirmLock(player)
     local token = lockTokens[player]
     if not token or not lockStore then return false, false end
-    local now = os.time()
-    local held = false
+    local current
     local ok = retry("세션 잠금 확인 " .. player.Name, function()
-        local current = lockStore:GetAsync(lockKey(player))
-        held = type(current) == "table" and current.Token == token and (tonumber(current.ExpiresAt) or 0) > now
+        -- GetAsync는 짧은 로컬 캐시를 반환할 수 있으므로 UpdateAsync로 최신 값을 조건부 확인한다.
+        current = lockStore:UpdateAsync(lockKey(player), function(old)
+            if type(old) == "table" and old.Token == token
+                and (tonumber(old.ExpiresAt) or 0) > os.time() then
+                return old
+            end
+            return nil
+        end)
     end)
+    local held = type(current) == "table" and current.Token == token
+        and (tonumber(current.ExpiresAt) or 0) > os.time()
     return ok, held
+end
+
+-- 저장 직전에 잠금 소유권을 확인해, 만료·탈취된 세션이 오래된 데이터를 쓰지 않게 한다.
+local function verifyLockOwnership(player)
+    local checked, held = confirmLock(player)
+    if not checked then return false, "LOCK_UNAVAILABLE" end
+    if not held then
+        lockLost[player] = true
+        warn(("[DeepMine] %s의 세션 잠금 소유권을 잃었습니다. 저장을 중단합니다."):format(player.Name))
+        if player.Parent then
+            player:Kick("세션 연결이 만료되어 데이터 보호를 위해 접속을 종료했습니다. 다시 접속해 주세요.")
+        end
+        return false, "LOCK_LOST"
+    end
+    return true
 end
 
 -- 나간 플레이어의 저장 재시도 기한을 정하고, 잠금 임대를 LOCK_LEAVE_SECONDS 뒤로 줄인다.
@@ -346,26 +368,23 @@ function DataService.Save(player)
     if cache[player] ~= data or lockLost[player] or not lockTokens[player] then return false end
     saving[player] = true
     local handled, saved = pcall(function()
-        if leaving[player] then
-            -- 나간 플레이어의 재시도: 기한이 지났거나 잠금이 더 이상 이 서버 것이 아니면 저장하지 않는다.
-            if os.time() >= (lockLeaveDeadline[player] or 0) then
-                warn(("[DeepMine] %s의 퇴장 저장을 %d초 안에 끝내지 못해 멈춥니다."):format(player.Name, LOCK_LEAVE_SECONDS))
-                lockLost[player] = true
-                return false
-            end
-            local checked, held = confirmLock(player)
-            if not checked then return false end -- 잠금 저장소 오류. 다음 자동 저장에서 다시 시도한다.
-            if not held then
-                lockLost[player] = true
-                return false
-            end
+        if leaving[player] and os.time() >= (lockLeaveDeadline[player] or 0) then
+            warn(("[DeepMine] %s의 퇴장 저장을 %d초 안에 끝내지 못해 멈춥니다."):format(player.Name, LOCK_LEAVE_SECONDS))
+            lockLost[player] = true
+            return false
         end
         local snapshot = sanitize(data)
         snapshot.LastSeen = os.time()
         local previous
         local persisted
         local ok = retry("데이터 저장 " .. player.Name, function()
+            -- 재시도 대기 중 잠금이 넘어갈 수 있으므로 모든 실제 쓰기 시도 직전에 다시 확인한다.
             if lockLost[player] or not lockTokens[player] then error("세션 잠금이 없습니다.") end
+            local ownsLock, lockError = verifyLockOwnership(player)
+            if not ownsLock then
+                if lockError == "LOCK_UNAVAILABLE" then error("세션 잠금 저장소 확인 실패") end
+                error("세션 잠금 소유권 상실")
+            end
             persisted = store:UpdateAsync(dataKey(player), function(old)
                 if lockLost[player] or not lockTokens[player] then return nil end
                 previous = old
@@ -395,6 +414,9 @@ function DataService.ApplyReceipt(player, purchaseId, grant)
     local baseSnapshot = sanitize(cache[player])
     local committed, wasProcessed
     local ok = retry("구매 영수증 저장 " .. player.Name, function()
+        if lockLost[player] then error("세션 잠금 소유권 상실") end
+        local ownsLock, lockError = verifyLockOwnership(player)
+        if not ownsLock then error(lockError == "LOCK_UNAVAILABLE" and "세션 잠금 저장소 확인 실패" or "세션 잠금 소유권 상실") end
         local result = store:UpdateAsync(dataKey(player), function(raw)
             if lockLost[player] or not lockTokens[player] then return nil end
             -- UpdateAsync 콜백은 재호출될 수 있으므로 매번 새 복사본에서 계산한다.

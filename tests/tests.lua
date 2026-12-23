@@ -522,7 +522,7 @@ local function testDataService()
     d52.MineGoals.DeepRuby = 4
     d52.DailyGoalDay = 20000
     d52.DailyGoals.DailyMine = 7
-    M.time = 1800000500
+    M.time = 1800000100
     eq(DS.Save(p52), true, "first save succeeds")
     eq(M.store.data["u_52"].Coins, 100, "main save has new coins")
     eq(M.store.data["u_52"].SoundMuted, true, "main save has sound muted")
@@ -532,14 +532,14 @@ local function testDataService()
     eq(M.store.data["u_52"].MineGoals.DeepRuby, 4, "main save has mine goal progress")
     eq(M.store.data["u_52"].DailyGoalDay, 20000, "main save has daily goal day")
     eq(M.store.data["u_52"].DailyGoals.DailyMine, 7, "main save has daily goal progress")
-    eq(M.store.data["u_52"].LastSeen, 1800000500, "save records last seen time")
+    eq(M.store.data["u_52"].LastSeen, 1800000100, "save records last seen time")
     eq(M.store.data["u_52_backup"].Coins, 50, "backup keeps previous save")
     eq(M.store.data["u_52_backup"].Version, 3, "backup keeps previous save version")
     eq(M.store.data["u_52_backup"].SoundMuted, nil, "backup keeps previous save fields")
     eq(M.store.saveByKey["u_52"], 1, "one main write")
     eq(M.store.saveByKey["u_52_backup"], 1, "one backup write")
     d52.Coins = 200
-    M.time = 1800000600
+    M.time = 1800000110
     eq(DS.Save(p52), true, "second save succeeds")
     eq(M.store.data["u_52"].Coins, 200, "main save has second coins")
     eq(M.store.data["u_52_backup"].Coins, 100, "backup now keeps first save")
@@ -659,6 +659,46 @@ local function testDataService()
     eq(M.lockStore.data["u_60_session"].ExpiresAt, 0, "owner release expires lock")
     eq(DS.Load(p60b), false, "second session can load after release")
     eq(DS.Release(p60b), true, "second session releases cleanly")
+
+    -- 접속 중 잠금이 다른 서버로 넘어가면 일반 저장과 구매 영수증 저장을 모두 차단한다.
+    local p61 = M.addPlayer("ActiveLockStolenSave", 61)
+    M.store.data["u_61"] = {Version = 4, Coins = 100}
+    eq(DS.Load(p61), false, "active stolen-lock save player loads")
+    DS.Get(p61).Coins = 999
+    M.lockStore.data["u_61_session"] = {Token = "other-server", JobId = "other", ExpiresAt = M.time + 500}
+    eq(DS.Save(p61), false, "active player cannot save after lock takeover")
+    eq(M.store.data["u_61"].Coins, 100, "stale active save does not overwrite stored data")
+    eq(DS.Get(p61).Coins, 999, "stale active save leaves cache for safe cleanup")
+
+    local p62 = M.addPlayer("ActiveLockStolenReceipt", 62)
+    M.store.data["u_62"] = {Version = 4, Coins = 200}
+    eq(DS.Load(p62), false, "active stolen-lock receipt player loads")
+    local grantCalled = false
+    M.lockStore.data["u_62_session"] = {Token = "other-server", JobId = "other", ExpiresAt = M.time + 500}
+    local receiptSaved = DS.ApplyReceipt(p62, "purchase-62", function(data)
+        grantCalled = true
+        data.Coins += 50
+    end)
+    eq(receiptSaved, false, "active player cannot apply receipt after lock takeover")
+    eq(grantCalled, false, "stale receipt does not grant in memory")
+    eq(M.store.data["u_62"].Coins, 200, "stale receipt does not overwrite stored data")
+    eq(M.store.data["u_62"].ProcessedReceipts, nil, "stale receipt is not marked processed")
+
+    -- 첫 저장 시도 실패 후 재시도 대기 중 잠금이 다른 서버로 넘어가면 두 번째 쓰기를 차단한다.
+    local p63 = M.addPlayer("LockTakenDuringSaveRetry", 63)
+    M.store.data["u_63"] = {Version = 4, Coins = 300}
+    eq(DS.Load(p63), false, "retry takeover player loads")
+    DS.Get(p63).Coins = 777
+    M.store.saveFail = 1
+    M.store.onSaveFailure = function(key)
+        if key == "u_63" then
+            M.lockStore.data["u_63_session"] = {Token = "retry-takeover", JobId = "other", ExpiresAt = M.time + 500}
+            M.store.onSaveFailure = nil
+        end
+    end
+    eq(DS.Save(p63), false, "save retry stops after lock takeover")
+    eq(M.store.data["u_63"].Coins, 300, "retry after lock takeover does not overwrite newer data")
+    eq(M.store.saveByKey["u_63"], 1, "only the failed stale write attempt was made")
 end
 
 -- 퇴장한 플레이어의 저장이 계속 실패해도 잠금은 120초 뒤에 풀리고 재시도를 멈춘다. ----
@@ -1246,6 +1286,8 @@ local function testMain()
     eq(dA.EffectsReduced, true, "invalid effects setting value ignored")
     dA.VisitedMines.Deep = true
     M.time = 1800100200
+    -- 테스트가 시계를 200초 이동시키므로, 플레이 중 하트비트가 갱신한 임대를 모의한다.
+    M.lockStore.data["u_1_session"].ExpiresAt = M.time + 180
     eq(DS.Save(A), true, "A saves")
     local storedA = M.store.data["u_1"]
     eq(storedA.Version, 4, "saved A version 4")
