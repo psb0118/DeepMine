@@ -1361,6 +1361,54 @@ local function testMain()
     eq(M.lastNotify(H), "가방이 가득 찼습니다. 판매소에서 광물을 판매해 주세요.", "full bag warning toast")
 end
 
+-- StateRequest 제한 ------------------------------------------------
+local function testStateRequestRateLimit()
+    local _, DS = freshMain()
+    local P = M.joinPlayer("StateRate", 90)
+    M.advance(1.05)
+    local d = DS.Get(P)
+    local before = #M.clientMessages("StateUpdate", P)
+
+    -- 최초 동기화와 설정 변경을 포함해 짧은 순간의 정상 UI 요청은 버스트 한도까지 허용한다.
+    for i = 1, 8 do
+        M.remote("StateRequest").OnServerEvent:Fire(P, "Settings", {
+            SoundMuted = i % 2 == 0,
+            EffectsReduced = true,
+        })
+    end
+    eq(#M.clientMessages("StateUpdate", P), before + 8, "StateRequest allows configured burst")
+    eq(d.SoundMuted, true, "accepted settings requests still update values")
+    eq(d.EffectsReduced, true, "accepted settings requests update effects")
+
+    -- 한도를 넘긴 요청은 데이터 변경과 StateUpdate 전송 모두 하지 않는다.
+    M.remote("StateRequest").OnServerEvent:Fire(P, "Settings", {SoundMuted = false})
+    eq(d.SoundMuted, true, "rate-limited settings request does not mutate data")
+    eq(#M.clientMessages("StateUpdate", P), before + 8, "rate-limited request does not send state")
+
+    -- 잘못된 작업명과 payload는 상태 전송을 유발하지 않는다.
+    M.remote("StateRequest").OnServerEvent:Fire(P, "UnknownAction", {})
+    M.remote("StateRequest").OnServerEvent:Fire(P, "Settings", {SoundMuted = "bad"})
+    eq(#M.clientMessages("StateUpdate", P), before + 8, "invalid requests do not send state")
+
+    -- 토큰은 초당 2개씩 회복한다.
+    M.advance(0.5)
+    M.remote("StateRequest").OnServerEvent:Fire(P, "Settings", {SoundMuted = false})
+    eq(d.SoundMuted, false, "token refills after half a second")
+    eq(#M.clientMessages("StateUpdate", P), before + 9, "refilled token allows next request")
+
+    -- 제한은 플레이어별로 분리된다.
+    local Q = M.joinPlayer("StateRateOther", 91)
+    M.advance(1.05)
+    local qBefore = #M.clientMessages("StateUpdate", Q)
+    M.remote("StateRequest").OnServerEvent:Fire(Q)
+    eq(#M.clientMessages("StateUpdate", Q), qBefore + 1, "another player has an independent request bucket")
+
+    -- 정상 튜토리얼 진행도 제한 안에서 계속 동작한다.
+    local tutorialBefore = DS.Get(Q).TutorialStep
+    M.remote("StateRequest").OnServerEvent:Fire(Q, "TutorialAdvance", {})
+    eq(DS.Get(Q).TutorialStep, tutorialBefore + 1, "tutorial advance remains functional")
+end
+
 -- 튜토리얼 --------------------------------------------------------
 local function testTutorial()
     local Config, DS = freshMain()
@@ -2503,6 +2551,7 @@ testDataService()
 testDepartedLockExpiry()
 testLockStoreUnavailable()
 testMain()
+testStateRequestRateLimit()
 testTutorial()
 testTreasures()
 testMineGoals()
