@@ -462,11 +462,16 @@ function M.setup()
     local function makeMockStore()
         local store = {
             data = {}, getFail = 0, saveFail = 0, getCalls = 0, saveCalls = 0,
-            getByKey = {}, saveByKey = {},
+            getByKey = {}, saveByKey = {}, getFailByKey = {},
         }
         function store:GetAsync(key)
             self.getCalls = self.getCalls + 1
             self.getByKey[key] = (self.getByKey[key] or 0) + 1
+            local keyFailures = self.getFailByKey[key] or 0
+            if keyFailures > 0 then
+                self.getFailByKey[key] = keyFailures - 1
+                error("mock GetAsync failure for " .. key)
+            end
             if self.getFail > 0 then
                 self.getFail = self.getFail - 1
                 error("mock GetAsync failure")
