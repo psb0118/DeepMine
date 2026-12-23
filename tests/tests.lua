@@ -1270,6 +1270,8 @@ local function testMain()
     eq(dA.EffectsReduced, true, "invalid effects setting value ignored")
     dA.VisitedMines.Deep = true
     M.time = 1800100200
+    -- 테스트가 시계를 200초 이동시키므로, 플레이 중 하트비트가 갱신한 임대를 모의한다.
+    M.lockStore.data["u_1_session"].ExpiresAt = M.time + 180
     eq(DS.Save(A), true, "A saves")
     local storedA = M.store.data["u_1"]
     eq(storedA.Version, 4, "saved A version 4")
