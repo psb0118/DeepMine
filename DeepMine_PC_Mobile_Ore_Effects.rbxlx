@@ -753,10 +753,12 @@ local function confirmLock(player)
     local current
     local ok = retry("세션 잠금 확인 " .. player.Name, function()
         -- GetAsync는 짧은 로컬 캐시를 반환할 수 있으므로 UpdateAsync로 최신 값을 조건부 확인한다.
+        local now = os.time()
         current = lockStore:UpdateAsync(lockKey(player), function(old)
             if type(old) == "table" and old.Token == token
-                and (tonumber(old.ExpiresAt) or 0) &gt; os.time() then
-                return old
+                and (tonumber(old.ExpiresAt) or 0) &gt; now then
+                -- 저장 직전에 소유권을 확인하면서 임대도 새로 연장해 쓰기 직전 만료 위험을 줄인다.
+                return {Token = token, JobId = game.JobId, ExpiresAt = now + LOCK_LEASE_SECONDS}
             end
             return nil
         end)
