@@ -48,7 +48,7 @@ check(html.includes('property="og:image:width" content="1920"') && html.includes
 check(html.includes('<meta name="twitter:card" content="summary_large_image">'), "index.html has twitter card");
 check(html.includes('<meta name="twitter:image" content="https://psb0118.github.io/DeepMine/release/thumbnail.jpg"'), "twitter card uses release thumbnail");
 check(html.includes('id="world-canvas" aria-label="3D 게임 화면" aria-describedby="world-hint"'), "canvas points to the control hint");
-check(html.includes('id="world-view-btn" type="button" aria-label="시점 전환" aria-keyshortcuts="V"'), "view button declares V shortcut");
+check(html.includes('id="world-view-btn" type="button" aria-label="3인칭 시점으로 전환" aria-keyshortcuts="V"'), "view button declares V shortcut with a meaningful fallback label");
 check(html.includes('id="world-jump-btn" type="button" aria-label="점프" aria-keyshortcuts="Space"'), "jump button declares Space shortcut");
 check(html.includes('id="world-action" type="button" aria-label="상호작용" aria-keyshortcuts="E"'), "action button declares E shortcut");
 

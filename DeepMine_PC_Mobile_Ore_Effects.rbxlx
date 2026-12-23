@@ -4795,6 +4795,9 @@ end
 
 -- 서버 연결 -------------------------------------------------
 
+-- 첫 화면은 서버 상태를 기다리지 않고도 저장 언어/기기 언어에 맞게 그린다.
+applyLanguageUI()
+
 local welcomeShown = false
 local function welcomeText()
     return pick("DEEP MINE에 오신 것을 환영합니다! 빛 기둥을 따라가 광물을 채굴해 보세요.", "Welcome to DEEP MINE! Follow the light beam and mine some ores.")
