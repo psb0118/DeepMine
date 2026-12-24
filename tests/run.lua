@@ -714,6 +714,7 @@ function M.addPlayer(name, userId)
     local humanoid = newInstance("Humanoid")
     humanoid.Name = "Humanoid"
     humanoid.WalkSpeed = 16
+    humanoid.Health = 100
     humanoid.Parent = char
     char.Parent = M.workspace
     local tool = newInstance("Tool")
@@ -7145,6 +7146,19 @@ local function testMain()
     M.time = 1800000000
     local A = M.joinPlayer("A", 1)
     M.advance(1.05)
+
+    -- 맵 경계 보강: 장식 간판은 밟을 수 없고, 투명 경계벽은 충돌한다.
+    local sellBoard = M.lobbyPart("SellBoard")
+    check(sellBoard ~= nil, "sell station board exists")
+    eq(sellBoard.CanCollide, false, "station sign is non-collidable")
+    eq(sellBoard.CanTouch, false, "station sign does not trigger touch")
+    local sideBoundary = M.lobbyPart("WorldBoundarySide1")
+    check(sideBoundary ~= nil, "lobby side boundary exists")
+    eq(sideBoundary.Transparency, 1, "lobby boundary is invisible")
+    eq(sideBoundary.CanCollide, true, "lobby boundary blocks characters")
+    local deepBoundary = M.deepFolder():FindFirstChild("DeepBoundarySideFront")
+    check(deepBoundary ~= nil, "deep mine keeps treasure doorway boundary segments")
+    eq(deepBoundary.CanCollide, true, "deep mine boundary collides")
 
     local state = M.lastState(A)
     check(state ~= nil, "join sends state")
