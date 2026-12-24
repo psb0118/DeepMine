@@ -2923,9 +2923,9 @@ end
 respawnOre = function(ore, position, folder)
     task.spawn(function()
         task.wait(Config.ORE_RESPAWN_SECONDS)
-        local tries = 0
-        -- 플레이어가 광석 자리에 서 있으면 비켜날 때까지 기다린다.
-        while folder and folder.Parent and tries < 20 do
+        -- 플레이어가 자리를 계속 차지하면 밀어내지 않고 비킬 때까지 기다린다.
+        -- 같은 슬롯에 다른 광석이 이미 있으면 중복 생성하지 않는다.
+        while folder and folder.Parent do
             local occupied = false
             for _, p in ipairs(Players:GetPlayers()) do
                 local char = p.Character
@@ -2935,8 +2935,24 @@ respawnOre = function(ore, position, folder)
                     break
                 end
             end
-            if not occupied then break end
-            tries += 1
+
+            local overlappingOre = false
+            local set = oreBlocks[folder]
+            if set then
+                for otherBlock in pairs(set) do
+                    if otherBlock.Parent == folder then
+                        local offset = otherBlock.Position - position
+                        if math.abs(offset.X) < 6
+                            and math.abs(offset.Y) < 6
+                            and math.abs(offset.Z) < 6 then
+                            overlappingOre = true
+                            break
+                        end
+                    end
+                end
+            end
+
+            if not occupied and not overlappingOre then break end
             task.wait(1.5)
         end
         if folder and folder.Parent then
@@ -2948,6 +2964,8 @@ end
 createOre = function(ore, position, folder)
     local parentFolder = folder or mineFolder
     local block = part(parentFolder, ore.Id, Vector3.new(6, 6, 6), CFrame.new(position), ore.Color, ore.Material)
+    -- 광석은 벽처럼 충돌하지만 Touch 이벤트는 사용하지 않으므로 불필요한 접촉 처리를 끈다.
+    block.CanTouch = false
     block:SetAttribute("OreId", ore.Id)
     block:SetAttribute("Health", ore.Health)
     block:SetAttribute("MaxHealth", ore.Health)
@@ -9861,6 +9879,36 @@ local function testOreSearch()
 end
 
 -- 비정상 요청과 서버 검증 ----------------------------------------
+-- 광석 재생성 점유 검사 ------------------------------------------
+local function testOreRespawnOccupancy()
+    local Config, DS = freshMain()
+    local P = M.joinPlayer("OreOccupancy", 95)
+    M.advance(1.05)
+    local target = M.oresIn(M.mineFolder())[1]
+    local position = target.Position
+    target:SetAttribute("Health", 1)
+    M.placeNear(P, position + Vector3.new(0, 0, 4))
+    M.remote("MineRequest").OnServerEvent:Fire(P, target)
+    eq(target.Parent, nil, "occupied-slot test ore is mined")
+
+    -- 플레이어가 30초 넘게 자리를 지켜도 광석이 몸 안에 강제로 생성되면 안 된다.
+    M.advance(Config.ORE_RESPAWN_SECONDS + 32)
+    local respawned = nil
+    for _, block in ipairs(M.oresIn(M.mineFolder())) do
+        if (block.Position - position).Magnitude < 0.01 then respawned = block break end
+    end
+    eq(respawned, nil, "ore does not respawn through a player after extended wait")
+
+    -- 자리를 비우면 다음 점검 주기 안에 원래 슬롯으로 돌아온다.
+    M.placeNear(P, Vector3.new(0, 4, 28))
+    M.advance(2)
+    for _, block in ipairs(M.oresIn(M.mineFolder())) do
+        if (block.Position - position).Magnitude < 0.01 then respawned = block break end
+    end
+    check(respawned ~= nil, "ore respawns after player clears the slot")
+    eq(respawned:GetAttribute("Health"), 3, "respawned ore starts at full health")
+end
+
 local function testRemoteValidation()
     local Config, DS = freshMain()
     M.time = 1800000000
@@ -11022,6 +11070,7 @@ testMineGoals()
 testDailyGoals()
 testDailyStreakLoop()
 testOreSearch()
+testOreRespawnOccupancy()
 testRemoteValidation()
 testMultiPlayer()
 testNoDataStore()
