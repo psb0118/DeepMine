@@ -1582,11 +1582,13 @@ local function testMain()
     eq(dB.Coins, 700, "daily reward once per day")
     eq(M.lastNotify(B), "오늘의 일일 보상은 이미 받았습니다. 내일 다시 받아 주세요.", "daily already claimed toast")
     M.time += 86400
+    M.advance(1.05) -- 날짜가 바뀌는 동안 서버의 단조 시계도 흘렀음을 모의한다.
     M.remote("DailyRequest").OnServerEvent:Fire(B)
     eq(dB.Coins, 950, "daily day 2 gives 150 + 100 = 250")
     eq(dB.DailyStreak, 2, "daily streak increments")
     eq(M.lastNotify(B), "일일 보상! 2일 연속 +250 코인\n내일 다시 오면 3일 연속 +300 코인", "daily day 2 toast")
     M.time += 2 * 86400
+    M.advance(1.05) -- 이틀이 지난 뒤에는 일일 요청 버킷도 정상적으로 회복된다.
     M.remote("DailyRequest").OnServerEvent:Fire(B)
     eq(dB.Coins, 1150, "missed day resets streak reward to 200")
     eq(dB.DailyStreak, 1, "missed day resets streak")
