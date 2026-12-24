@@ -20,8 +20,8 @@
   const THIRD_DIST = 5.4;
   const THIRD_TARGET_Y = 1.48;
   const EYE_HEIGHT = 1.7;
-  const ORE_STEP_X = 2.8;
-  const ORE_STEP_Z = 5.4;
+  const ORE_STEP_X = 2.2;
+  const ORE_STEP_Z = 4.0;
   const ROOM_HEIGHT = 7;
   const ROOM_MAX_Z = 4;
   const FIRST_ORE_BACK = 11;
@@ -395,7 +395,7 @@
           bestD = d;
           best = {
             kind: "ore", key: "ore", index: b.index, oreId: b.oreId,
-            name: ore ? (en ? (ore.NameEn || ore.Name) : ore.Name) : "", action: en ? "Mine" : "캐기", holdMs: 0,
+            name: ore ? (en ? (ore.NameEn || ore.Name) : ore.Name) : "", action: en ? "Swing" : "휘두르기", holdMs: 0,
             color: ore ? ore.Color : "#ffffff",
             x: pos.x, y: 1.05, z: pos.z,
           };
@@ -436,7 +436,7 @@
     if (!target) return "";
     const en = resolveLang(lang) === "en";
     const prefix = coarse ? "" : "E · ";
-    if (target.kind === "ore") return en ? prefix + "Mine " + target.name : prefix + target.name + " 캐기";
+    if (target.kind === "ore") return en ? "Swing pickaxe · " + target.name : target.name + " · 곡괭이 휘두르기";
     if (target.kind === "chest") {
       if (en) return prefix + target.label + (target.found ? " (opened)" : (target.holdMs > 0 ? " · Hold" : ""));
       return prefix + target.label + (target.found ? " (열림)" : (target.holdMs > 0 ? " · 길게 누르기" : ""));
@@ -595,6 +595,24 @@
       return resolveLang(opts.getLanguage ? opts.getLanguage() : "ko");
     }
 
+    // HUD 이동 버튼이 부르는 곳: 로비 발판 바로 앞으로 이동시킨다.
+    function teleportToPad(padKey) {
+      if (!layout || !padKey) return false;
+      const pad = (layout.pads || []).find(function (p) { return p.key === padKey; });
+      if (!pad) return false;
+      player.x = pad.x;
+      player.z = pad.z + 1.7;
+      player.y = 0;
+      player.vy = 0;
+      player.yaw = 0;
+      player.walkPhase = 0;
+      player.moving = false;
+      camYaw = 0;
+      nearest = null;
+      pressEnd();
+      return true;
+    }
+
     function enter(key, info) {
       const prevKey = layout ? layout.key : null;
       layout = buildLayout(config, key, language());
@@ -667,13 +685,14 @@
       press.sources[source] = true;
       if (press.active) return;
       const t = currentNearest();
+      // E 키로는 광물을 캐지 않는다. 광물은 곡괭이 휘두름(화면 탭·동작 버튼)으로만 캔다.
+      if (!t || (source === "key" && t.kind === "ore")) return;
       press.active = true;
       press.startAt = performance.now();
       press.holdFired = false;
       press.kind = t ? t.kind : null;
       press.holdMs = t && t.holdMs > 0 ? t.holdMs : 0;
       press.repeatAt = 0;
-      if (!t) return;
       if (press.holdMs > 0) return;
       fireInteract(t);
       if (t.kind === "ore") {
@@ -1440,9 +1459,13 @@
           ctx.fillStyle = "rgba(10,14,20,0.82)";
           ctx.fill();
           const ratio = clamp(b.health / b.maxHealth, 0, 1);
+          ctx.strokeStyle = "rgba(255,255,255,0.28)";
+          ctx.lineWidth = 1;
+          roundRectPath(x0 - 2, y0 - 2, barW + 4, barH + 4, 4);
+          ctx.stroke();
           if (ratio > 0) {
             roundRectPath(x0, y0, Math.max(2, barW * ratio), barH, 3);
-            ctx.fillStyle = ore ? ore.Color : "#ffffff";
+            ctx.fillStyle = ratio > 0.6 ? "#5ce0a2" : (ratio > 0.3 ? "#ffc656" : "#ff6060");
             ctx.fill();
           }
           if (isNear) {
@@ -1664,6 +1687,7 @@
     return {
       enter: enter,
       sync: sync,
+      teleportToPad: teleportToPad,
       setViewMode: setViewMode,
       toggleView: toggleView,
       getViewMode: function () { return mode; },

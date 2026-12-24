@@ -8,19 +8,19 @@ local player = Players.LocalPlayer
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local Config = require(ReplicatedStorage:WaitForChild("Modules"):WaitForChild("GameConfig"))
 
-local PANEL_BG = Color3.fromRGB(34, 32, 30)
-local PANEL_ROW = Color3.fromRGB(50, 45, 40)
-local DIVIDER_COLOR = Color3.fromRGB(96, 82, 64)
-local STROKE_COLOR = Color3.fromRGB(198, 162, 98)
-local ACCENT = Color3.fromRGB(255, 200, 96)
-local TEXT_COLOR = Color3.fromRGB(244, 238, 228)
-local MUTED = Color3.fromRGB(178, 168, 154)
-local GOLD = Color3.fromRGB(255, 224, 130)
-local VIOLET = Color3.fromRGB(214, 160, 255)
-local GREEN = Color3.fromRGB(110, 230, 160)
-local DISABLED_TOP = Color3.fromRGB(92, 86, 78)
-local DISABLED_BOTTOM = Color3.fromRGB(54, 50, 45)
-local BUTTON_BORDER = Color3.fromRGB(18, 15, 12)
+local PANEL_BG = Color3.fromRGB(20, 26, 38)
+local PANEL_ROW = Color3.fromRGB(36, 45, 61)
+local DIVIDER_COLOR = Color3.fromRGB(72, 90, 114)
+local STROKE_COLOR = Color3.fromRGB(84, 142, 196)
+local ACCENT = Color3.fromRGB(255, 198, 86)
+local TEXT_COLOR = Color3.fromRGB(238, 243, 250)
+local MUTED = Color3.fromRGB(152, 166, 188)
+local GOLD = Color3.fromRGB(255, 214, 102)
+local VIOLET = Color3.fromRGB(188, 146, 255)
+local GREEN = Color3.fromRGB(92, 224, 162)
+local DISABLED_TOP = Color3.fromRGB(76, 84, 100)
+local DISABLED_BOTTOM = Color3.fromRGB(44, 52, 66)
+local BUTTON_BORDER = Color3.fromRGB(10, 14, 22)
 
 local DEFAULTS = Config.DEFAULT_DATA
 local FIRST_QUEST = Config.QUESTS[1]
@@ -281,12 +281,20 @@ local function makePopupPanel(name, width, height)
     p.Position = UDim2.new(0.5, 0, 0.5, 0)
     p.Size = UDim2.fromOffset(width, height)
     p.BackgroundColor3 = PANEL_BG
-    p.BackgroundTransparency = 0.05
+    p.BackgroundTransparency = 0.04
     p.Visible = false
     p.ZIndex = 10
     p.Parent = hudRoot
-    corner(p, 12)
+    corner(p, 16)
     stroke(p)
+    local gradient = Instance.new("UIGradient")
+    gradient.Name = "PanelShade"
+    gradient.Rotation = 90
+    gradient.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(46, 60, 82)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(16, 21, 32)),
+    })
+    gradient.Parent = p
     return p
 end
 
@@ -347,12 +355,29 @@ panel.Name = "Status"
 panel.Position = UDim2.fromOffset(12, 8)
 panel.Size = UDim2.fromOffset(272, 236)
 panel.BackgroundColor3 = PANEL_BG
-panel.BackgroundTransparency = 0.1
+panel.BackgroundTransparency = 0.06
 panel.Parent = hudRoot
-corner(panel, 12)
+corner(panel, 16)
 stroke(panel)
+local panelShade = Instance.new("UIGradient")
+panelShade.Name = "PanelShade"
+panelShade.Rotation = 90
+panelShade.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(44, 58, 80)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(16, 21, 32)),
+})
+panelShade.Parent = panel
 
-label(panel, "Title", "DEEP MINE", UDim2.fromOffset(14, 7), UDim2.fromOffset(140, 18), 14, ACCENT, Enum.Font.SourceSansBold)
+local titleAccent = Instance.new("Frame")
+titleAccent.Name = "TitleAccent"
+titleAccent.Position = UDim2.fromOffset(14, 5)
+titleAccent.Size = UDim2.fromOffset(3, 20)
+titleAccent.BackgroundColor3 = ACCENT
+titleAccent.BorderSizePixel = 0
+titleAccent.Parent = panel
+corner(titleAccent, 2)
+
+label(panel, "Title", "DEEP MINE", UDim2.fromOffset(22, 7), UDim2.fromOffset(132, 18), 14, ACCENT, Enum.Font.SourceSansBold)
 -- 첫 상태가 오기 전까지는 새 플레이어 기준 기본값을 보여 준다.
 local questStepLabel = label(panel, "QuestStep", ("목표 1 / %d"):format(#Config.QUESTS), UDim2.fromOffset(150, 7), UDim2.fromOffset(108, 18), 12, Color3.fromRGB(190, 208, 226), Enum.Font.SourceSans, Enum.TextXAlignment.Right)
 local coinsLabel = label(panel, "Coins", "코인 " .. formatNumber(DEFAULTS.Coins), UDim2.fromOffset(14, 27), UDim2.fromOffset(244, 24), 20, GOLD, Enum.Font.SourceSansBold)
@@ -490,121 +515,36 @@ dailyBtn.Activated:Connect(function()
     remotes:WaitForChild("DailyRequest"):FireServer()
 end)
 
--- 퀵 버튼: 로비 발판을 한 번 이용했거나 첫 목표를 마치면 열린다.
+-- 퀵 버튼: 로비 발판으로 바로 이동하는 버튼. 판매·강화는 발판에서 직접 한다.
 local quickButtons = {
-    Sell = {Button = sellBtn, LockedText = "판매\n발판 이용", LockedTextEn = "Sell\nUse pad",
-        Guide = "로비의 초록색 판매소 발판을 먼저 이용해 주세요.",
-        GuideEn = "Use the green sales pad in the lobby first."},
-    Pickaxe = {Button = upgradeBtn, LockedText = "곡괭이\n발판 이용", LockedTextEn = "Pickaxe\nUse pad",
-        Guide = "로비의 노란색 곡괭이 강화 발판을 먼저 이용해 주세요.",
-        GuideEn = "Use the yellow pickaxe upgrade pad in the lobby first.",
-        Name = "곡괭이", NameEn = "Pickaxe", Upgrades = Config.PICKAXE_UPGRADES, Stat = "Power", Default = DEFAULTS.PickaxePower,
-        MaxText = "곡괭이 MAX", MaxTextEn = "Pickaxe MAX",
-        MaxToast = "곡괭이가 이미 최고 단계입니다.", MaxToastEn = "Your pickaxe is already at max level.",
-        Remote = "UpgradeRequest"},
-    Bag = {Button = bagBtn, LockedText = "가방\n발판 이용", LockedTextEn = "Bag\nUse pad",
-        Guide = "로비의 파란색 가방 강화 발판을 먼저 이용해 주세요.",
-        GuideEn = "Use the blue bag upgrade pad in the lobby first.",
-        Name = "가방", NameEn = "Bag", Upgrades = Config.BAG_UPGRADES, Stat = "Capacity", Default = DEFAULTS.BagCapacity,
-        MaxText = "가방 MAX", MaxTextEn = "Bag MAX",
-        MaxToast = "가방이 이미 최고 단계입니다.", MaxToastEn = "Your bag is already at max level.",
-        Remote = "BagUpgradeRequest"},
+    Sell = {Button = sellBtn,
+        TravelText = "판매소로 이동", TravelTextEn = "Go to Sales Pad"},
+    Pickaxe = {Button = upgradeBtn,
+        TravelText = "곡괭이 강화대로 이동", TravelTextEn = "Go to Pickaxe Pad",
+        Name = "곡괭이", NameEn = "Pickaxe"},
+    Bag = {Button = bagBtn,
+        TravelText = "가방 강화대로 이동", TravelTextEn = "Go to Bag Pad",
+        Name = "가방", NameEn = "Bag"},
 }
 local currentState = nil
 local guideOpen = false
-local quickUnlocked = {}
-
-local function nextUpgradeFor(def, state)
-    local current = math.floor(state[def.Stat] or def.Default)
-    for _, upgrade in ipairs(def.Upgrades) do
-        if upgrade[def.Stat] > current then return upgrade end
-    end
-    return nil
-end
-
-local function updateUpgradeButton(station, state, coins)
-    local def = quickButtons[station]
-    if not quickUnlocked[station] then
-        setShownText(def.Button, defText(def, "LockedText"))
-        setShown(def.Button, "TextSize", 12)
-        showButtonEnabled(def.Button, false)
-        return
-    end
-    local nextUpgrade = nextUpgradeFor(def, state)
-    if not nextUpgrade then
-        setShownText(def.Button, defText(def, "MaxText"))
-        setShown(def.Button, "TextSize", 13)
-        showButtonEnabled(def.Button, false)
-        return
-    end
-    if language == "en" then
-        setShownText(def.Button, ("Upgrade\n%s coins"):format(formatNumber(nextUpgrade.Cost)))
-    else
-        setShownText(def.Button, ("%s 강화\n%s 코인"):format(def.Name, formatNumber(nextUpgrade.Cost)))
-    end
-    setShown(def.Button, "TextSize", 12)
-    showButtonEnabled(def.Button, coins >= nextUpgrade.Cost)
-end
 
 local function updateActionButtons(state)
     currentState = state
-    if not state then
-        for station, def in pairs(quickButtons) do
-            quickUnlocked[station] = false
-            setShownText(def.Button, defText(def, "LockedText"))
-            setShown(def.Button, "TextSize", 12)
-            showButtonEnabled(def.Button, false)
-        end
-        return
+    -- 안내 단계와 관계없이 이동 버튼은 항상 해당 발판으로 즉시 이동한다.
+    for _, def in pairs(quickButtons) do
+        setShownText(def.Button, defText(def, "TravelText"))
+        setShown(def.Button, "TextSize", 11)
+        showButtonEnabled(def.Button, true)
     end
-    local quest = state.Quest
-    -- 첫 안내 목표를 마쳤거나 반복 목표에 들어섰으면 퀵 버튼을 모두 연다.
-    local firstDone = quest == nil or quest.Repeat == true or (quest.Step or 1) > 1
-    local stations = state.Stations or {}
-    for station in pairs(quickButtons) do
-        quickUnlocked[station] = firstDone or stations[station] == true
-    end
-
-    local sell = quickButtons.Sell
-    if language == "en" then
-        setShownText(sell.Button, quickUnlocked.Sell and "Sell" or sell.LockedTextEn)
-    else
-        setShownText(sell.Button, quickUnlocked.Sell and "판매" or sell.LockedText)
-    end
-    setShown(sell.Button, "TextSize", quickUnlocked.Sell and 14 or 12)
-    showButtonEnabled(sell.Button, quickUnlocked.Sell)
-
-    local coins = math.floor(state.Coins or 0)
-    updateUpgradeButton("Pickaxe", state, coins)
-    updateUpgradeButton("Bag", state, coins)
+    if not state then return end
     dailyBadge.Visible = state.DailyAvailable == true
 end
 
 local function handleQuickAction(station)
-    local def = quickButtons[station]
+    -- 판매·강화를 대신하지 않고, 해당 발판으로 플레이어를 바로 이동시킨다.
     playClick()
-    if not quickUnlocked[station] then
-        showToast(defText(def, "Guide"))
-        return
-    end
-    if station == "Sell" then
-        remotes:WaitForChild("SellRequest"):FireServer()
-        return
-    end
-    local state = currentState or {}
-    local coins = math.floor(state.Coins or 0)
-    local nextUpgrade = nextUpgradeFor(def, state)
-    if not nextUpgrade then
-        showToast(defText(def, "MaxToast"))
-    elseif coins < nextUpgrade.Cost then
-        if language == "en" then
-            showToast(("Not enough coins. Need %s / have %s"):format(formatNumber(nextUpgrade.Cost), formatNumber(coins)))
-        else
-            showToast(("코인이 부족합니다. 필요 %s / 보유 %s"):format(formatNumber(nextUpgrade.Cost), formatNumber(coins)))
-        end
-    else
-        remotes:WaitForChild(def.Remote):FireServer()
-    end
+    remotes:WaitForChild("StateRequest"):FireServer("Travel", station)
 end
 
 sellBtn.Activated:Connect(function() handleQuickAction("Sell") end)
@@ -1606,6 +1546,8 @@ local function updateStatus(state)
     updateDailyGoals(state)
     updateCollection(state)
     updateActionButtons(state)
+    local reachLevel = math.max(0, math.floor(tonumber(state.Shop and state.Shop.Reach) or 0))
+    player:SetAttribute("MiningReach", Config.MAX_MINE_DISTANCE + Config.SHOP_REACH_PER_LEVEL * reachLevel)
     applySettingsFromState(state.Settings)
 end
 

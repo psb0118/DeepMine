@@ -40,7 +40,7 @@ function jpegSize(buf) {
 
 // --- web preview page meta and accessibility ------------------------
 const html = read("index.html");
-check(html.includes('<meta name="theme-color" content="#22201e">'), "index.html has theme-color");
+check(html.includes('<meta name="theme-color" content="#0b1220">'), "index.html has theme-color");
 check(html.includes('<meta property="og:title" content="Deep Mine — 웹 미리보기">'), "index.html has og:title");
 check(html.includes('property="og:description"'), "index.html has og:description");
 check(html.includes('property="og:image" content="https://psb0118.github.io/DeepMine/release/thumbnail.jpg"'), "index.html shares the release thumbnail");

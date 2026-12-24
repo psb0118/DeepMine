@@ -65,6 +65,16 @@ local function part(parent, name, size, cf, color, material)
     return p
 end
 
+-- 맵 장식용 부품. 캐릭터·채광 시야·접촉 판정을 막지 않는다.
+local function decor(parent, name, size, cf, color, material)
+    local p = part(parent, name, size, cf, color, material)
+    p.CanCollide = false
+    p.CanTouch = false
+    p.CanQuery = false
+    p.CastShadow = false
+    return p
+end
+
 -- 맵 외곽을 높게 막는 투명 충돌벽. 화면/터치 판정에는 노출하지 않는다.
 local function invisibleBarrier(parent, name, size, cf)
     local wall = part(parent, name, size, cf, Color3.new(1, 1, 1), Enum.Material.SmoothPlastic)
@@ -522,7 +532,7 @@ local function updateTool(player)
         local t = container and container:FindFirstChild("StarterPickaxe")
         if t then
             t:SetAttribute("Power", d.PickaxePower)
-            t.ToolTip = tr(d, "곡괭이 공격력 %d · 광물을 클릭해 채굴하세요", "Pickaxe power %d · Click an ore to mine", d.PickaxePower)
+            t.ToolTip = tr(d, "곡괭이 공격력 %d · 곡괭이를 휘둘러 채굴하세요", "Pickaxe power %d · Swing your pickaxe to mine", d.PickaxePower)
         end
     end
     apply(player:FindFirstChildOfClass("Backpack"))
@@ -839,12 +849,32 @@ end
 local createOre, respawnOre
 
 -- 맞아서 체력이 줄어든 광물 위에 체력 바를 보여 준다. (체력 바는 createOre에서 함께 만든다)
+-- 체력 비율에 맞춰 막대 색을 바꾼다. (초록 → 노랑 → 빨강)
+local function healthBarColor(ratio)
+    local r, g, b
+    if ratio > 0.6 then
+        local t = (1 - ratio) / 0.4
+        r = 110 + (255 - 110) * t
+        g = 230 + (205 - 230) * t
+        b = 160 + (90 - 160) * t
+    else
+        local t = ratio / 0.6
+        r = 255 + (255 - 255) * t
+        g = 96 + (205 - 96) * t
+        b = 96 + (90 - 96) * t
+    end
+    return Color3.fromRGB(math.floor(r + 0.5), math.floor(g + 0.5), math.floor(b + 0.5))
+end
+
 local function updateHealthBar(block, hp, maxHp)
     local bar = block:FindFirstChild("HealthBar")
     if not bar then return end
     bar.Enabled = true
     local bg = bar:FindFirstChild("Background")
-    bg:FindFirstChild("Fill").Size = UDim2.fromScale(math.clamp(hp / maxHp, 0, 1), 1)
+    local ratio = math.clamp(hp / maxHp, 0, 1)
+    local fill = bg:FindFirstChild("Fill")
+    fill.Size = UDim2.fromScale(ratio, 1)
+    fill.BackgroundColor3 = healthBarColor(ratio)
     bg:FindFirstChild("Text").Text = ("%d / %d"):format(math.max(hp, 0), maxHp)
 end
 
@@ -1021,31 +1051,39 @@ createOre = function(ore, position, folder)
     block:SetAttribute("MaxHealth", ore.Health)
     addOreBlock(parentFolder, block)
 
-    -- 광물 위 체력 바: 맞으면 보이고, 다 캐면 광물과 함께 사라진다.
+    -- 광물 위 체력 바: 맞으면 보이고, 체력에 따라 색이 바뀌며, 다 캐면 광물과 함께 사라진다.
     local bar = Instance.new("BillboardGui")
     bar.Name = "HealthBar"
-    bar.Size = UDim2.fromOffset(110, 18)
-    bar.StudsOffset = Vector3.new(0, 4.2, 0)
-    bar.MaxDistance = 70
+    bar.Size = UDim2.fromOffset(96, 16)
+    bar.StudsOffset = Vector3.new(0, 4.3, 0)
+    bar.MaxDistance = 55
     bar.LightInfluence = 0
     bar.Enabled = false
     bar.Parent = block
     local barBg = Instance.new("Frame")
     barBg.Name = "Background"
     barBg.Size = UDim2.fromScale(1, 1)
-    barBg.BackgroundColor3 = Color3.fromRGB(15, 22, 31)
-    barBg.BackgroundTransparency = 0.15
+    barBg.BackgroundColor3 = Color3.fromRGB(12, 16, 24)
+    barBg.BackgroundTransparency = 0.1
+    barBg.BorderSizePixel = 0
     barBg.Parent = bar
     local barCorner = Instance.new("UICorner")
-    barCorner.CornerRadius = UDim.new(0, 6)
+    barCorner.CornerRadius = UDim.new(0, 8)
     barCorner.Parent = barBg
+    local barStroke = Instance.new("UIStroke")
+    barStroke.Name = "Outline"
+    barStroke.Color = Color3.fromRGB(255, 255, 255)
+    barStroke.Transparency = 0.65
+    barStroke.Thickness = 1
+    barStroke.Parent = barBg
     local barFill = Instance.new("Frame")
     barFill.Name = "Fill"
     barFill.Size = UDim2.fromScale(1, 1)
-    barFill.BackgroundColor3 = ore.Color
+    barFill.BackgroundColor3 = Color3.fromRGB(110, 230, 160)
+    barFill.BorderSizePixel = 0
     barFill.Parent = barBg
     local fillCorner = Instance.new("UICorner")
-    fillCorner.CornerRadius = UDim.new(0, 6)
+    fillCorner.CornerRadius = UDim.new(0, 8)
     fillCorner.Parent = barFill
     local barText = Instance.new("TextLabel")
     barText.Name = "Text"
@@ -1053,41 +1091,12 @@ createOre = function(ore, position, folder)
     barText.Size = UDim2.fromScale(1, 1)
     barText.Font = Enum.Font.SourceSansBold
     Config.applyKoreanFont(barText)
-    barText.TextSize = 11
+    barText.TextSize = 10
     barText.TextColor3 = Color3.fromRGB(255, 255, 255)
-    barText.TextStrokeTransparency = 0.35
+    barText.TextStrokeTransparency = 0.4
     barText.Text = ("%d / %d"):format(ore.Health, ore.Health)
     barText.Parent = barBg
 
-    local prompt = Instance.new("ProximityPrompt")
-    prompt.Name = "MinePrompt"
-    prompt.ActionText = "채굴"
-    prompt.ObjectText = ore.Name
-    prompt.HoldDuration = 0.15
-    prompt.MaxActivationDistance = 12
-    prompt.RequiresLineOfSight = false
-    prompt.Parent = block
-    prompt.Triggered:Connect(function(player)
-        if not mineBlock(player, block, ore) or not block.Parent then return end
-        -- TriggerEnded는 손을 떼는 순간에만 온다. (PromptButtonHoldEnded는 홀드가 끝날 때도 온다)
-        local pressing = true
-        local conn = prompt.TriggerEnded:Connect(function(who)
-            if who == player then pressing = false end
-        end)
-        -- 버튼을 누르고 있는 동안 쿨다운마다 계속 캔다. 손을 떼거나 광물이 사라지면 멈춘다.
-        task.spawn(function()
-            while pressing and player.Parent do
-                if not block.Parent then break end
-                local holding = DataService.Get(player)
-                if not holding then break end
-                local cooldown = Config.mineCooldown(holding.RebirthShop and holding.RebirthShop.MiningSpeed or 0)
-                -- 서버 쿨다운 판정보다 살짝 길게 기다려 경계에서 타격이 거절되지 않게 한다.
-                task.wait(cooldown + 0.01)
-                if not pressing or not player.Parent or not block.Parent or not mineBlock(player, block, ore) then break end
-            end
-            conn:Disconnect()
-        end)
-    end)
     return block
 end
 
@@ -1551,6 +1560,35 @@ local function createWorld()
     -- 첫 목표(광물 캐기) 때 빛 기둥이 서는 자리
     part(lobby, "MineBeacon", Vector3.new(7.5, 0.12, 2), CFrame.new(0, 0.06, -15), Color3.fromRGB(80, 200, 240), Enum.Material.Neon)
 
+    -- 로비 바닥 타일·벽기둥·천장등 장식: 덜 휑하고 길을 읽기 쉽게 한다.
+    for i = 0, 5 do
+        local z = -13 + i * 10.5
+        decor(lobby, "LobbyInlay" .. tostring(i), Vector3.new(56, 0.06, 0.5), CFrame.new(0, 0.03, z),
+            Color3.fromRGB(62, 150, 190), Enum.Material.Neon)
+    end
+    for _, side in ipairs({-1, 1}) do
+        for i = 0, 4 do
+            local z = -12 + i * 14
+            decor(lobby, "LobbyPillar" .. tostring(side) .. "_" .. tostring(i), Vector3.new(1.6, 10, 1.6),
+                CFrame.new(side * 43.4, 5, z), Color3.fromRGB(64, 78, 96), Enum.Material.Slate)
+            local glow = decor(lobby, "LobbyPillarGlow" .. tostring(side) .. "_" .. tostring(i), Vector3.new(1.8, 0.4, 1.8),
+                CFrame.new(side * 43.4, 9.4, z), Color3.fromRGB(120, 225, 255), Enum.Material.Neon)
+            local light = Instance.new("PointLight")
+            light.Color = Color3.fromRGB(130, 210, 255)
+            light.Brightness = 1.1
+            light.Range = 26
+            light.Shadows = false
+            light.Parent = glow
+        end
+    end
+    for _, side in ipairs({-1, 1}) do
+        for i = 0, 2 do
+            local z = -6 + i * 13
+            decor(lobby, "LobbyCrystal" .. tostring(side) .. "_" .. tostring(i), Vector3.new(1.2, 3.2 + i * 0.5, 1.2),
+                CFrame.new(side * 40.5, 1.8 + i * 0.2, z), Color3.fromRGB(80, 200, 235), Enum.Material.Neon)
+        end
+    end
+
     -- 스폰
     part(lobby, "SpawnPlatform", Vector3.new(16, 0.4, 16), CFrame.new(0, 0.2, 28), Color3.fromRGB(60, 92, 110), Enum.Material.Metal)
     local spawn = Instance.new("SpawnLocation")
@@ -1627,12 +1665,13 @@ local function createWorld()
     end
 
     -- 광석: 8줄 x 7개, 뒤로 갈수록(깊을수록) 좋은 광석이 나온다.
+    -- 광물을 촘촘히 모아 한 자리에서 여러 개를 캘 수 있게 한다.
     for row = 0, 7 do
         local tier = math.floor(row / 2)
-        local z = -40 - row * 20
+        local z = -36 - row * 12
         for col = -3, 3 do
             local ore = chooseOre(0, tier)
-            createOre(ore, Vector3.new(col * 11, 3, z))
+            createOre(ore, Vector3.new(col * 8, 3, z))
         end
     end
 
@@ -1732,6 +1771,25 @@ local function createWorld()
             Vector3.new(112, 100, 1),
             CFrame.new(0, 40, backEdge - 1)
         )
+        -- 광산 장식: 바닥 가장자리 발광선, 벽기둥, 천장 결정.
+        for _, side in ipairs({-1, 1}) do
+            decor(folder, prefix .. "FloorTrim" .. tostring(side), Vector3.new(0.8, 0.08, area.FloorLength - 8),
+                CFrame.new(side * 32.5, 0.04, area.FloorZ), area.LampColor, Enum.Material.Neon)
+            local pillars = math.max(2, math.floor(area.FloorLength / 24))
+            for i = 0, pillars do
+                local z = backEdge + 10 + i * ((area.FloorLength - 20) / pillars)
+                decor(folder, prefix .. "WallRib" .. tostring(side) .. "_" .. tostring(i), Vector3.new(1.4, 24, 1.4),
+                    CFrame.new(side * 34.2, 12, z), area.WallColor, Enum.Material.Rock)
+                decor(folder, prefix .. "WallRibGlow" .. tostring(side) .. "_" .. tostring(i), Vector3.new(0.5, 9, 0.5),
+                    CFrame.new(side * 33.4, 16, z), area.LampColor, Enum.Material.Neon)
+            end
+        end
+        for i = 0, 5 do
+            local z = backEdge + 16 + i * ((area.FloorLength - 32) / 5)
+            local side = (i % 2 == 0) and -1 or 1
+            decor(folder, prefix .. "CeilCrystal" .. tostring(i), Vector3.new(1.1, 2.6, 1.1),
+                CFrame.new(side * 18, 23.6, z), area.LampColor, Enum.Material.Neon)
+        end
         for i = 0, area.LampCount - 1 do
             local z = area.LampStartZ - i * area.LampStep
             local lamp = part(folder, prefix .. "Lamp", Vector3.new(2.5, 0.5, 8), CFrame.new(0, 23.75, z), area.LampColor, Enum.Material.Neon)
@@ -1759,9 +1817,9 @@ local function createWorld()
         end)
         for row = 0, area.OreRows - 1 do
             local tier = area.TierBase + math.floor(row / area.TierRowDiv)
-            local z = area.OreStartZ - row * area.OreRowStep
+            local z = area.OreStartZ - row * math.min(area.OreRowStep, 12)
             for col = -2, 2 do
-                createOre(chooseOre(area.MinDepth, tier, area.BiasOres), Vector3.new(col * 12, 3, z), folder)
+                createOre(chooseOre(area.MinDepth, tier, area.BiasOres), Vector3.new(col * 8, 3, z), folder)
             end
         end
         mineAreas[#mineAreas + 1] = {Def = area, Folder = folder}
@@ -1971,7 +2029,7 @@ end
 
 Remotes.MineRequest.OnServerEvent:Connect(function(player, block)
     if typeof(block) ~= "Instance" or not block:IsA("BasePart") then return end
-    if not DataService.Get(player) then return end
+    if not player.Parent or not DataService.Get(player) then return end
     local folder = block.Parent
     if folder ~= mineFolder and areaByFolder[folder] == nil then return end
     local ore = Config.oreById(block:GetAttribute("OreId"))
@@ -2041,17 +2099,26 @@ Remotes.StateRequest.OnServerEvent:Connect(function(player, action, payload)
     local setSound = isSettings and type(payload.SoundMuted) == "boolean"
     local setEffects = isSettings and type(payload.EffectsReduced) == "boolean"
     local setLanguage = isSettings and (payload.Language == "ko" or payload.Language == "en")
-    local isTutorialSkip = action == "TutorialSkip"
-    local isTutorialComplete = action == "TutorialComplete" and (d.TutorialStep or 0) >= 0
-    local isTutorialAdvance = action == "TutorialAdvance" and (d.TutorialStep or 0) >= 0
+            local isTutorialSkip = action == "TutorialSkip"
+        local isTutorialComplete = action == "TutorialComplete" and (d.TutorialStep or 0) >= 0
+        local isTutorialAdvance = action == "TutorialAdvance" and (d.TutorialStep or 0) >= 0
+    local travelStations = {
+        Sell = Vector3.new(-27, 4, 15),
+        Pickaxe = Vector3.new(27, 4, 15),
+        Bag = Vector3.new(27, 4, -5),
+    }
+    local isTravel = action == "Travel" and type(payload) == "string" and travelStations[payload] ~= nil
 
     if not (isSync or (isSettings and (setSound or setEffects or setLanguage))
-        or isTutorialSkip or isTutorialComplete or isTutorialAdvance) then
+        or isTutorialSkip or isTutorialComplete or isTutorialAdvance or isTravel) then
         return
     end
     if not allowStateRequest(player) then return end
 
-    if isSettings then
+    if isTravel then
+        -- 화면 버튼은 판매·강화를 대신하지 않고 해당 발판으로만 이동시킨다.
+        teleportTo(player, travelStations[payload])
+    elseif isSettings then
         if setSound then d.SoundMuted = payload.SoundMuted end
         if setEffects then d.EffectsReduced = payload.EffectsReduced end
         if setLanguage then

@@ -577,6 +577,17 @@
       return true;
     }
 
+    // HUD 이동 버튼: 판매·강화를 하지 않고 해당 발판이 있는 로비로 이동한다.
+    function goToStation(stationId) {
+      const pads = { Sell: "sell", Pickaxe: "pickaxe", Bag: "bag" };
+      const padKey = pads[stationId];
+      if (!padKey) return null;
+      runtime.inMine = null;
+      notify(pick("이동했습니다.", "Moved."));
+      sendState();
+      return padKey;
+    }
+
     function enterMine(mineId) {
       const def = config.MINES[mineId];
       if (!def) return false;
@@ -781,6 +792,7 @@
       buyShop,
       claimDaily,
       markStation,
+      goToStation,
       enterMine,
       exitMine,
       openTreasure,

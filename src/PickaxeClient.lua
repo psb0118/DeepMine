@@ -323,14 +323,62 @@ tool.Equipped:Connect(function(currentMouse)
     buildPickaxe()
 end)
 
+-- 곡괭이를 휘두를 때 사거리 안에서 가장 가까운 광물을 고른다.
+-- 마우스로 광물을 정확히 클릭하지 않아도 되고, 사거리 밖 광물에는 소리와 타격이 나지 않는다.
+local function findSwingTarget()
+    local char = player.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    if not hrp then return nil end
+    local reach = tonumber(player:GetAttribute("MiningReach")) or Config.MAX_MINE_DISTANCE
+    local origin = hrp.Position
+    local look = hrp.CFrame and hrp.CFrame.LookVector
+    local best, bestScore = nil, nil
+    for _, inst in ipairs(workspace:GetDescendants()) do
+        if inst:IsA("BasePart") and inst:GetAttribute("OreId") then
+            local offset = inst.Position - origin
+            local dist = offset.Magnitude
+            if dist > 0 and dist <= reach + 0.5 then
+                local dot = 1
+                if look then
+                    dot = (offset.X * look.X + offset.Y * look.Y + offset.Z * look.Z) / dist
+                end
+                local inFront = dot >= 0.15 or dist <= 5
+                if inFront then
+                    local score = dist - dot * 2
+                    if not bestScore or score < bestScore then
+                        best, bestScore = inst, score
+                    end
+                end
+            end
+        end
+    end
+    if best then
+        -- 벽이나 다른 구조물 뒤에 있는 광물은 서버가 거부하므로 클라이언트도 소리를 내지 않는다.
+        local params = RaycastParams.new()
+        params.FilterType = Enum.RaycastFilterType.Exclude
+        local ignored = {}
+        if char then ignored[#ignored + 1] = char end
+        for _, inst in ipairs(workspace:GetDescendants()) do
+            if inst ~= best and inst:IsA("BasePart") and inst:GetAttribute("OreId") then
+                ignored[#ignored + 1] = inst
+            end
+        end
+        params.FilterDescendantsInstances = ignored
+        params.IgnoreWater = true
+        local hit = workspace:Raycast(origin, best.Position - origin, params)
+        if hit and hit.Instance ~= best then return nil end
+    end
+    return best
+end
+
 tool.Activated:Connect(function()
     if busy then return end
-    local target = mouse and mouse.Target
-    if target and target:GetAttribute("OreId") then
+    local target = findSwingTarget()
+    swing()
+    if target then
         impact(target)
         remote:FireServer(target)
     end
-    swing()
 end)
 
 tool.Unequipped:Connect(function()
@@ -340,21 +388,4 @@ tool.Unequipped:Connect(function()
     tool.Grip = originalGrip
 end)
 
--- 모바일/키보드로 광석의 ProximityPrompt("채굴")를 눌렀을 때도 같은 연출을 보여 준다.
--- (서버 판정은 프롬프트가 직접 처리하므로 여기서는 연출만 담당)
-local function hookPrompt(inst)
-    if not inst:IsA("ProximityPrompt") or inst.Name ~= "MinePrompt" then return end
-    inst.Triggered:Connect(function(who)
-        if who ~= player then return end
-        local block = inst.Parent
-        if block and block:IsA("BasePart") then
-            impact(block)
-            swing()
-        end
-    end)
-end
-
-for _, d in ipairs(workspace:GetDescendants()) do
-    hookPrompt(d)
-end
-workspace.DescendantAdded:Connect(hookPrompt)
+-- 광물에는 E 키 프롬프트를 두지 않는다. 채굴은 곡괭이 휘두름으로만 한다.

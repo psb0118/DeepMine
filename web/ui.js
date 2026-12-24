@@ -13,14 +13,14 @@
   const DEFAULTS = Config.defaultData();
 
   const COLORS = {
-    panelBg: "#22201e",
-    panelRow: "rgba(50,45,40,0.65)",
-    accent: "#ffc860",
-    text: "#f4eee4",
-    muted: "#b2a89a",
-    gold: "#ffe082",
-    violet: "#d6a0ff",
-    green: "#6ee6a0",
+    panelBg: "#141a26",
+    panelRow: "rgba(36,45,61,0.65)",
+    accent: "#ffc656",
+    text: "#eef3fa",
+    muted: "#98a6bc",
+    gold: "#ffd666",
+    violet: "#bc92ff",
+    green: "#5ce0a2",
   };
 
   const SHOP_PANEL_HEIGHT = 52 + Config.REBIRTH_SHOP.length * 46 + 10;
@@ -105,29 +105,23 @@
     noneQuest: { step: "Guide", text: "All goals complete!", hint: "Play freely now." },
   };
   const QUICK_TEXTS = {
-    Sell: { LockedText: "판매\n발판 이용", Guide: "로비의 초록색 판매소 발판을 먼저 이용해 주세요." },
+    Sell: { TravelText: "판매소로 이동" },
     Pickaxe: {
-      Name: "곡괭이", LockedText: "곡괭이\n발판 이용",
-      Guide: "로비의 노란색 곡괭이 강화 발판을 먼저 이용해 주세요.",
-      MaxText: "곡괭이 MAX", MaxToast: "곡괭이가 이미 최고 단계입니다.",
+      Name: "곡괭이", TravelText: "곡괭이 강화대로 이동",
     },
     Bag: {
-      Name: "가방", LockedText: "가방\n발판 이용",
-      Guide: "로비의 파란색 가방 강화 발판을 먼저 이용해 주세요.",
-      MaxText: "가방 MAX", MaxToast: "가방이 이미 최고 단계입니다.",
+      Name: "가방", TravelText: "가방 강화대로 이동",
     },
   };
   const QUICK_TEXTS_EN = {
-    Sell: { LockedText: "Sell\nUse pad", Guide: "Use the green sales pad in the lobby first." },
+    Sell: { LockedText: "Sell\nUse pad", TravelText: "Go to Sales Pad", Guide: "Use the green sales pad in the lobby first." },
     Pickaxe: {
-      Name: "Pickaxe", LockedText: "Pickaxe\nUse pad",
+      Name: "Pickaxe", LockedText: "Pickaxe\nUse pad", TravelText: "Go to Pickaxe Pad",
       Guide: "Use the yellow pickaxe upgrade pad in the lobby first.",
-      MaxText: "Pickaxe MAX", MaxToast: "Your pickaxe is already at max level.",
     },
     Bag: {
-      Name: "Bag", LockedText: "Bag\nUse pad",
+      Name: "Bag", LockedText: "Bag\nUse pad", TravelText: "Go to Bag Pad",
       Guide: "Use the blue bag upgrade pad in the lobby first.",
-      MaxText: "Bag MAX", MaxToast: "Your bag is already at max level.",
     },
   };
 
@@ -283,33 +277,12 @@
       return null;
     },
     quickButton: function (station, def, state, unlocked, lang) {
-      const en = langCode(lang) === "en";
-      if (station === "Sell") {
-        const label = en ? "Sell" : "판매";
-        return unlocked ? { text: label, size: 14, disabled: false } : { text: def.LockedText, size: 12, disabled: true };
-      }
-      if (!unlocked) return { text: def.LockedText, size: 12, disabled: true };
-      const nextUpgrade = HudText.nextUpgrade(def, state);
-      if (!nextUpgrade) return { text: def.MaxText, size: 13, disabled: true };
-      const coins = Math.floor(luaOr(state && state.Coins, 0));
-      return {
-        text: en ? "Upgrade\n" + formatNumber(nextUpgrade.Cost) + " coins" : def.Name + " 강화\n" + formatNumber(nextUpgrade.Cost) + " 코인",
-        size: 12,
-        disabled: coins < nextUpgrade.Cost,
-      };
+      // 안내 단계와 관계없이 이동 버튼은 항상 해당 발판으로 이동한다.
+      return { text: def.TravelText, size: 11, disabled: false };
     },
     poorCoins: function (cost, coins, lang) {
       if (langCode(lang) === "en") return "Not enough coins. Need " + formatNumber(cost) + " / have " + formatNumber(coins);
       return "코인이 부족합니다. 필요 " + formatNumber(cost) + " / 보유 " + formatNumber(coins);
-    },
-    quickToast: function (station, def, state, unlocked, lang) {
-      if (!unlocked) return def.Guide;
-      if (station === "Sell") return null;
-      const nextUpgrade = HudText.nextUpgrade(def, state);
-      if (!nextUpgrade) return def.MaxToast;
-      const coins = Math.floor(luaOr(state && state.Coins, 0));
-      if (coins < nextUpgrade.Cost) return HudText.poorCoins(nextUpgrade.Cost, coins, lang);
-      return null;
     },
     bag: {
       count: function (n) { return "×" + n; },
@@ -986,12 +959,6 @@
     };
   }
 
-  function quickUnlocked(station, state) {
-    const quest = state.Quest;
-    const firstDone = quest == null || quest.Repeat === true || (quest.Step || 1) > 1;
-    return firstDone || (state.Stations && state.Stations[station] === true);
-  }
-
   function setHudButton(button, text, size, disabledLook) {
     button.textContent = text;
     button.style.fontSize = size + "px";
@@ -1021,11 +988,11 @@
   function renderButtons(state) {
     const lang = uiLang();
     const defs = quickDefsFor(lang);
-    const sell = HudText.quickButton("Sell", defs.Sell, state, quickUnlocked("Sell", state), lang);
+    const sell = HudText.quickButton("Sell", defs.Sell, state, true, lang);
     setHudButton(el.btnSell, sell.text, sell.size, sell.disabled);
-    const pick = HudText.quickButton("Pickaxe", defs.Pickaxe, state, quickUnlocked("Pickaxe", state), lang);
+    const pick = HudText.quickButton("Pickaxe", defs.Pickaxe, state, true, lang);
     setHudButton(el.btnPickaxe, pick.text, pick.size, pick.disabled);
-    const bag = HudText.quickButton("Bag", defs.Bag, state, quickUnlocked("Bag", state), lang);
+    const bag = HudText.quickButton("Bag", defs.Bag, state, true, lang);
     setHudButton(el.btnBag, bag.text, bag.size, bag.disabled);
     el.btnDaily.classList.toggle("has-badge", state.DailyAvailable === true);
   }
@@ -1255,19 +1222,11 @@
   // ------------------------------------------------------------------
   function handleQuickAction(station) {
     playClick();
-    const lang = uiLang();
-    const state = core.getState();
-    const unlocked = quickUnlocked(station, state);
-    const def = quickDefsFor(lang)[station];
-    const toast = HudText.quickToast(station, def, state, unlocked, lang);
-    if (toast) {
-      showToast(toast);
-      return;
-    }
-    if (station === "Sell") core.sell(false);
-    else if (station === "Pickaxe") core.upgradePickaxe();
-    else core.upgradeBag();
+    // 판매·강화를 대신하지 않고 해당 발판으로 바로 이동한다.
+    const padKey = core.goToStation(station);
+    currentSceneKey = null;
     renderAll();
+    if (world && world.teleportToPad) world.teleportToPad(padKey);
   }
 
   const PANEL_TITLE_KEYS = {

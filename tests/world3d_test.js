@@ -298,7 +298,7 @@ const near0 = P.findNearestTarget(mineRoom, { x: ore0.x + 1.0, z: ore0.z }, mine
 eq(near0.kind, "ore", "near ore target kind");
 eq(near0.index, 0, "nearest ore is the closest block");
 eq(near0.name, Config.oreById("Stone").Name, "ore target name uses config");
-eq(near0.action, "캐기", "ore action label");
+eq(near0.action, "휘두르기", "ore action label");
 eq(near0.holdMs, 0, "ore hold repeats without a hold timer");
 approx(near0.x, ore0.x, "ore target x");
 approx(near0.z, ore0.z, "ore target z");
@@ -306,7 +306,7 @@ const nearBoth = P.findNearestTarget(mineRoom, { x: (ore0.x + ore1.x) / 2, z: or
 eq(nearBoth.kind, "ore", "two nearby ores still give an ore target");
 check(nearBoth.index === 0 || nearBoth.index === 1, "closest of two ores is chosen");
 
-const deadNear = P.findNearestTarget(mineRoom, { x: ore2.x, z: ore2.z }, mineBlocks, Config, { oreReach: P.oreReachFor(0) });
+const deadNear = P.findNearestTarget(mineRoom, { x: ore2.x, z: ore2.z }, mineBlocks, Config, { oreReach: 2.0 });
 eq(deadNear, null, "dead ore is skipped and no other ore is in reach");
 const reachUp = P.findNearestTarget(mineRoom, { x: ore2.x, z: ore2.z }, mineBlocks, Config, { oreReach: P.oreReachFor(2) });
 eq(reachUp && reachUp.kind, "ore", "Reach upgrade finds an ore from farther away");
@@ -335,8 +335,8 @@ eq(chestFound.action, "열림", "found treasure action");
 
 // --- prompts and labels ---------------------------------------------
 eq(P.promptFor(null, false), "", "no target hides the prompt");
-eq(P.promptFor(near0, false), "E · 돌 캐기", "ore prompt on desktop");
-eq(P.promptFor(near0, true), "돌 캐기", "ore prompt on touch");
+eq(P.promptFor(near0, false), "돌 · 곡괭이 휘두르기", "ore prompt on desktop");
+eq(P.promptFor(near0, true), "돌 · 곡괭이 휘두르기", "ore prompt on touch");
 eq(P.promptFor(atRebirth, false), "E · 환생 · 길게 누르기", "rebirth prompt mentions hold");
 eq(P.promptFor(deepLocked, false), "E · 심층 광산 · 환생 1회 필요", "locked gate prompt shows requirement");
 eq(P.promptFor(exitPad, false), "E · 로비로", "exit prompt");
@@ -345,9 +345,9 @@ eq(P.promptFor(chestFound, false), "E · 심층 보물상자 (열림)", "found c
 const nearEn = P.findNearestTarget(mineRoom, { x: ore0.x + 1.0, z: ore0.z }, mineBlocks, Config, { oreReach: P.oreReachFor(0), lang: "en" });
 eq(nearEn.kind, "ore", "English ore target kind");
 eq(nearEn.name, Config.oreById("Stone").NameEn, "English ore target name");
-eq(nearEn.action, "Mine", "English ore action label");
-eq(P.promptFor(nearEn, false, "en"), "E · Mine " + Config.oreById("Stone").NameEn, "English ore prompt on desktop");
-eq(P.promptFor(nearEn, true, "en"), "Mine " + Config.oreById("Stone").NameEn, "English ore prompt on touch");
+eq(nearEn.action, "Swing", "English ore action label");
+eq(P.promptFor(nearEn, false, "en"), "Swing pickaxe · " + Config.oreById("Stone").NameEn, "English ore prompt on desktop");
+eq(P.promptFor(nearEn, true, "en"), "Swing pickaxe · " + Config.oreById("Stone").NameEn, "English ore prompt on touch");
 
 eq(P.guidePadKey("MineBeacon"), "mine", "quest MineBeacon guides to mine pad");
 eq(P.guidePadKey("SellPad"), "sell", "quest SellPad guides to sell pad");

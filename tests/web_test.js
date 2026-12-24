@@ -103,6 +103,12 @@ function ore0(game) {
   const { game, clock, messages, data } = newGame();
   check(game.markStation("Sell"), "pad marks station used");
   check(!game.markStation("Sell"), "station flag stays used");
+  check(game.enterMine("Mine"), "enter mine before travel test");
+  eq(game.goToStation("Sell"), "sell", "travel returns sell pad key");
+  eq(game.getInMine(), null, "travel leaves the mine");
+  eq(game.goToStation("Pickaxe"), "pickaxe", "travel returns pickaxe pad key");
+  eq(game.goToStation("Bag"), "bag", "travel returns bag pad key");
+  eq(game.goToStation("Admin"), null, "unknown travel target is rejected");
 
   // locked deep mine before rebirth
   check(!game.enterMine("Deep"), "deep mine locked at 0 rebirths");

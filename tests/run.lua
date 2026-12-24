@@ -2015,6 +2015,16 @@ local function part(parent, name, size, cf, color, material)
     return p
 end
 
+-- 맵 장식용 부품. 캐릭터·채광 시야·접촉 판정을 막지 않는다.
+local function decor(parent, name, size, cf, color, material)
+    local p = part(parent, name, size, cf, color, material)
+    p.CanCollide = false
+    p.CanTouch = false
+    p.CanQuery = false
+    p.CastShadow = false
+    return p
+end
+
 -- 맵 외곽을 높게 막는 투명 충돌벽. 화면/터치 판정에는 노출하지 않는다.
 local function invisibleBarrier(parent, name, size, cf)
     local wall = part(parent, name, size, cf, Color3.new(1, 1, 1), Enum.Material.SmoothPlastic)
@@ -2472,7 +2482,7 @@ local function updateTool(player)
         local t = container and container:FindFirstChild("StarterPickaxe")
         if t then
             t:SetAttribute("Power", d.PickaxePower)
-            t.ToolTip = tr(d, "곡괭이 공격력 %d · 광물을 클릭해 채굴하세요", "Pickaxe power %d · Click an ore to mine", d.PickaxePower)
+            t.ToolTip = tr(d, "곡괭이 공격력 %d · 곡괭이를 휘둘러 채굴하세요", "Pickaxe power %d · Swing your pickaxe to mine", d.PickaxePower)
         end
     end
     apply(player:FindFirstChildOfClass("Backpack"))
@@ -2789,12 +2799,32 @@ end
 local createOre, respawnOre
 
 -- 맞아서 체력이 줄어든 광물 위에 체력 바를 보여 준다. (체력 바는 createOre에서 함께 만든다)
+-- 체력 비율에 맞춰 막대 색을 바꾼다. (초록 → 노랑 → 빨강)
+local function healthBarColor(ratio)
+    local r, g, b
+    if ratio > 0.6 then
+        local t = (1 - ratio) / 0.4
+        r = 110 + (255 - 110) * t
+        g = 230 + (205 - 230) * t
+        b = 160 + (90 - 160) * t
+    else
+        local t = ratio / 0.6
+        r = 255 + (255 - 255) * t
+        g = 96 + (205 - 96) * t
+        b = 96 + (90 - 96) * t
+    end
+    return Color3.fromRGB(math.floor(r + 0.5), math.floor(g + 0.5), math.floor(b + 0.5))
+end
+
 local function updateHealthBar(block, hp, maxHp)
     local bar = block:FindFirstChild("HealthBar")
     if not bar then return end
     bar.Enabled = true
     local bg = bar:FindFirstChild("Background")
-    bg:FindFirstChild("Fill").Size = UDim2.fromScale(math.clamp(hp / maxHp, 0, 1), 1)
+    local ratio = math.clamp(hp / maxHp, 0, 1)
+    local fill = bg:FindFirstChild("Fill")
+    fill.Size = UDim2.fromScale(ratio, 1)
+    fill.BackgroundColor3 = healthBarColor(ratio)
     bg:FindFirstChild("Text").Text = ("%d / %d"):format(math.max(hp, 0), maxHp)
 end
 
@@ -2971,31 +3001,39 @@ createOre = function(ore, position, folder)
     block:SetAttribute("MaxHealth", ore.Health)
     addOreBlock(parentFolder, block)
 
-    -- 광물 위 체력 바: 맞으면 보이고, 다 캐면 광물과 함께 사라진다.
+    -- 광물 위 체력 바: 맞으면 보이고, 체력에 따라 색이 바뀌며, 다 캐면 광물과 함께 사라진다.
     local bar = Instance.new("BillboardGui")
     bar.Name = "HealthBar"
-    bar.Size = UDim2.fromOffset(110, 18)
-    bar.StudsOffset = Vector3.new(0, 4.2, 0)
-    bar.MaxDistance = 70
+    bar.Size = UDim2.fromOffset(96, 16)
+    bar.StudsOffset = Vector3.new(0, 4.3, 0)
+    bar.MaxDistance = 55
     bar.LightInfluence = 0
     bar.Enabled = false
     bar.Parent = block
     local barBg = Instance.new("Frame")
     barBg.Name = "Background"
     barBg.Size = UDim2.fromScale(1, 1)
-    barBg.BackgroundColor3 = Color3.fromRGB(15, 22, 31)
-    barBg.BackgroundTransparency = 0.15
+    barBg.BackgroundColor3 = Color3.fromRGB(12, 16, 24)
+    barBg.BackgroundTransparency = 0.1
+    barBg.BorderSizePixel = 0
     barBg.Parent = bar
     local barCorner = Instance.new("UICorner")
-    barCorner.CornerRadius = UDim.new(0, 6)
+    barCorner.CornerRadius = UDim.new(0, 8)
     barCorner.Parent = barBg
+    local barStroke = Instance.new("UIStroke")
+    barStroke.Name = "Outline"
+    barStroke.Color = Color3.fromRGB(255, 255, 255)
+    barStroke.Transparency = 0.65
+    barStroke.Thickness = 1
+    barStroke.Parent = barBg
     local barFill = Instance.new("Frame")
     barFill.Name = "Fill"
     barFill.Size = UDim2.fromScale(1, 1)
-    barFill.BackgroundColor3 = ore.Color
+    barFill.BackgroundColor3 = Color3.fromRGB(110, 230, 160)
+    barFill.BorderSizePixel = 0
     barFill.Parent = barBg
     local fillCorner = Instance.new("UICorner")
-    fillCorner.CornerRadius = UDim.new(0, 6)
+    fillCorner.CornerRadius = UDim.new(0, 8)
     fillCorner.Parent = barFill
     local barText = Instance.new("TextLabel")
     barText.Name = "Text"
@@ -3003,41 +3041,12 @@ createOre = function(ore, position, folder)
     barText.Size = UDim2.fromScale(1, 1)
     barText.Font = Enum.Font.SourceSansBold
     Config.applyKoreanFont(barText)
-    barText.TextSize = 11
+    barText.TextSize = 10
     barText.TextColor3 = Color3.fromRGB(255, 255, 255)
-    barText.TextStrokeTransparency = 0.35
+    barText.TextStrokeTransparency = 0.4
     barText.Text = ("%d / %d"):format(ore.Health, ore.Health)
     barText.Parent = barBg
 
-    local prompt = Instance.new("ProximityPrompt")
-    prompt.Name = "MinePrompt"
-    prompt.ActionText = "채굴"
-    prompt.ObjectText = ore.Name
-    prompt.HoldDuration = 0.15
-    prompt.MaxActivationDistance = 12
-    prompt.RequiresLineOfSight = false
-    prompt.Parent = block
-    prompt.Triggered:Connect(function(player)
-        if not mineBlock(player, block, ore) or not block.Parent then return end
-        -- TriggerEnded는 손을 떼는 순간에만 온다. (PromptButtonHoldEnded는 홀드가 끝날 때도 온다)
-        local pressing = true
-        local conn = prompt.TriggerEnded:Connect(function(who)
-            if who == player then pressing = false end
-        end)
-        -- 버튼을 누르고 있는 동안 쿨다운마다 계속 캔다. 손을 떼거나 광물이 사라지면 멈춘다.
-        task.spawn(function()
-            while pressing and player.Parent do
-                if not block.Parent then break end
-                local holding = DataService.Get(player)
-                if not holding then break end
-                local cooldown = Config.mineCooldown(holding.RebirthShop and holding.RebirthShop.MiningSpeed or 0)
-                -- 서버 쿨다운 판정보다 살짝 길게 기다려 경계에서 타격이 거절되지 않게 한다.
-                task.wait(cooldown + 0.01)
-                if not pressing or not player.Parent or not block.Parent or not mineBlock(player, block, ore) then break end
-            end
-            conn:Disconnect()
-        end)
-    end)
     return block
 end
 
@@ -3501,6 +3510,35 @@ local function createWorld()
     -- 첫 목표(광물 캐기) 때 빛 기둥이 서는 자리
     part(lobby, "MineBeacon", Vector3.new(7.5, 0.12, 2), CFrame.new(0, 0.06, -15), Color3.fromRGB(80, 200, 240), Enum.Material.Neon)
 
+    -- 로비 바닥 타일·벽기둥·천장등 장식: 덜 휑하고 길을 읽기 쉽게 한다.
+    for i = 0, 5 do
+        local z = -13 + i * 10.5
+        decor(lobby, "LobbyInlay" .. tostring(i), Vector3.new(56, 0.06, 0.5), CFrame.new(0, 0.03, z),
+            Color3.fromRGB(62, 150, 190), Enum.Material.Neon)
+    end
+    for _, side in ipairs({-1, 1}) do
+        for i = 0, 4 do
+            local z = -12 + i * 14
+            decor(lobby, "LobbyPillar" .. tostring(side) .. "_" .. tostring(i), Vector3.new(1.6, 10, 1.6),
+                CFrame.new(side * 43.4, 5, z), Color3.fromRGB(64, 78, 96), Enum.Material.Slate)
+            local glow = decor(lobby, "LobbyPillarGlow" .. tostring(side) .. "_" .. tostring(i), Vector3.new(1.8, 0.4, 1.8),
+                CFrame.new(side * 43.4, 9.4, z), Color3.fromRGB(120, 225, 255), Enum.Material.Neon)
+            local light = Instance.new("PointLight")
+            light.Color = Color3.fromRGB(130, 210, 255)
+            light.Brightness = 1.1
+            light.Range = 26
+            light.Shadows = false
+            light.Parent = glow
+        end
+    end
+    for _, side in ipairs({-1, 1}) do
+        for i = 0, 2 do
+            local z = -6 + i * 13
+            decor(lobby, "LobbyCrystal" .. tostring(side) .. "_" .. tostring(i), Vector3.new(1.2, 3.2 + i * 0.5, 1.2),
+                CFrame.new(side * 40.5, 1.8 + i * 0.2, z), Color3.fromRGB(80, 200, 235), Enum.Material.Neon)
+        end
+    end
+
     -- 스폰
     part(lobby, "SpawnPlatform", Vector3.new(16, 0.4, 16), CFrame.new(0, 0.2, 28), Color3.fromRGB(60, 92, 110), Enum.Material.Metal)
     local spawn = Instance.new("SpawnLocation")
@@ -3577,12 +3615,13 @@ local function createWorld()
     end
 
     -- 광석: 8줄 x 7개, 뒤로 갈수록(깊을수록) 좋은 광석이 나온다.
+    -- 광물을 촘촘히 모아 한 자리에서 여러 개를 캘 수 있게 한다.
     for row = 0, 7 do
         local tier = math.floor(row / 2)
-        local z = -40 - row * 20
+        local z = -36 - row * 12
         for col = -3, 3 do
             local ore = chooseOre(0, tier)
-            createOre(ore, Vector3.new(col * 11, 3, z))
+            createOre(ore, Vector3.new(col * 8, 3, z))
         end
     end
 
@@ -3682,6 +3721,25 @@ local function createWorld()
             Vector3.new(112, 100, 1),
             CFrame.new(0, 40, backEdge - 1)
         )
+        -- 광산 장식: 바닥 가장자리 발광선, 벽기둥, 천장 결정.
+        for _, side in ipairs({-1, 1}) do
+            decor(folder, prefix .. "FloorTrim" .. tostring(side), Vector3.new(0.8, 0.08, area.FloorLength - 8),
+                CFrame.new(side * 32.5, 0.04, area.FloorZ), area.LampColor, Enum.Material.Neon)
+            local pillars = math.max(2, math.floor(area.FloorLength / 24))
+            for i = 0, pillars do
+                local z = backEdge + 10 + i * ((area.FloorLength - 20) / pillars)
+                decor(folder, prefix .. "WallRib" .. tostring(side) .. "_" .. tostring(i), Vector3.new(1.4, 24, 1.4),
+                    CFrame.new(side * 34.2, 12, z), area.WallColor, Enum.Material.Rock)
+                decor(folder, prefix .. "WallRibGlow" .. tostring(side) .. "_" .. tostring(i), Vector3.new(0.5, 9, 0.5),
+                    CFrame.new(side * 33.4, 16, z), area.LampColor, Enum.Material.Neon)
+            end
+        end
+        for i = 0, 5 do
+            local z = backEdge + 16 + i * ((area.FloorLength - 32) / 5)
+            local side = (i % 2 == 0) and -1 or 1
+            decor(folder, prefix .. "CeilCrystal" .. tostring(i), Vector3.new(1.1, 2.6, 1.1),
+                CFrame.new(side * 18, 23.6, z), area.LampColor, Enum.Material.Neon)
+        end
         for i = 0, area.LampCount - 1 do
             local z = area.LampStartZ - i * area.LampStep
             local lamp = part(folder, prefix .. "Lamp", Vector3.new(2.5, 0.5, 8), CFrame.new(0, 23.75, z), area.LampColor, Enum.Material.Neon)
@@ -3709,9 +3767,9 @@ local function createWorld()
         end)
         for row = 0, area.OreRows - 1 do
             local tier = area.TierBase + math.floor(row / area.TierRowDiv)
-            local z = area.OreStartZ - row * area.OreRowStep
+            local z = area.OreStartZ - row * math.min(area.OreRowStep, 12)
             for col = -2, 2 do
-                createOre(chooseOre(area.MinDepth, tier, area.BiasOres), Vector3.new(col * 12, 3, z), folder)
+                createOre(chooseOre(area.MinDepth, tier, area.BiasOres), Vector3.new(col * 8, 3, z), folder)
             end
         end
         mineAreas[#mineAreas + 1] = {Def = area, Folder = folder}
@@ -3921,7 +3979,7 @@ end
 
 Remotes.MineRequest.OnServerEvent:Connect(function(player, block)
     if typeof(block) ~= "Instance" or not block:IsA("BasePart") then return end
-    if not DataService.Get(player) then return end
+    if not player.Parent or not DataService.Get(player) then return end
     local folder = block.Parent
     if folder ~= mineFolder and areaByFolder[folder] == nil then return end
     local ore = Config.oreById(block:GetAttribute("OreId"))
@@ -3991,17 +4049,26 @@ Remotes.StateRequest.OnServerEvent:Connect(function(player, action, payload)
     local setSound = isSettings and type(payload.SoundMuted) == "boolean"
     local setEffects = isSettings and type(payload.EffectsReduced) == "boolean"
     local setLanguage = isSettings and (payload.Language == "ko" or payload.Language == "en")
-    local isTutorialSkip = action == "TutorialSkip"
-    local isTutorialComplete = action == "TutorialComplete" and (d.TutorialStep or 0) >= 0
-    local isTutorialAdvance = action == "TutorialAdvance" and (d.TutorialStep or 0) >= 0
+            local isTutorialSkip = action == "TutorialSkip"
+        local isTutorialComplete = action == "TutorialComplete" and (d.TutorialStep or 0) >= 0
+        local isTutorialAdvance = action == "TutorialAdvance" and (d.TutorialStep or 0) >= 0
+    local travelStations = {
+        Sell = Vector3.new(-27, 4, 15),
+        Pickaxe = Vector3.new(27, 4, 15),
+        Bag = Vector3.new(27, 4, -5),
+    }
+    local isTravel = action == "Travel" and type(payload) == "string" and travelStations[payload] ~= nil
 
     if not (isSync or (isSettings and (setSound or setEffects or setLanguage))
-        or isTutorialSkip or isTutorialComplete or isTutorialAdvance) then
+        or isTutorialSkip or isTutorialComplete or isTutorialAdvance or isTravel) then
         return
     end
     if not allowStateRequest(player) then return end
 
-    if isSettings then
+    if isTravel then
+        -- 화면 버튼은 판매·강화를 대신하지 않고 해당 발판으로만 이동시킨다.
+        teleportTo(player, travelStations[payload])
+    elseif isSettings then
         if setSound then d.SoundMuted = payload.SoundMuted end
         if setEffects then d.EffectsReduced = payload.EffectsReduced end
         if setLanguage then
@@ -4138,19 +4205,19 @@ local player = Players.LocalPlayer
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local Config = require(ReplicatedStorage:WaitForChild("Modules"):WaitForChild("GameConfig"))
 
-local PANEL_BG = Color3.fromRGB(34, 32, 30)
-local PANEL_ROW = Color3.fromRGB(50, 45, 40)
-local DIVIDER_COLOR = Color3.fromRGB(96, 82, 64)
-local STROKE_COLOR = Color3.fromRGB(198, 162, 98)
-local ACCENT = Color3.fromRGB(255, 200, 96)
-local TEXT_COLOR = Color3.fromRGB(244, 238, 228)
-local MUTED = Color3.fromRGB(178, 168, 154)
-local GOLD = Color3.fromRGB(255, 224, 130)
-local VIOLET = Color3.fromRGB(214, 160, 255)
-local GREEN = Color3.fromRGB(110, 230, 160)
-local DISABLED_TOP = Color3.fromRGB(92, 86, 78)
-local DISABLED_BOTTOM = Color3.fromRGB(54, 50, 45)
-local BUTTON_BORDER = Color3.fromRGB(18, 15, 12)
+local PANEL_BG = Color3.fromRGB(20, 26, 38)
+local PANEL_ROW = Color3.fromRGB(36, 45, 61)
+local DIVIDER_COLOR = Color3.fromRGB(72, 90, 114)
+local STROKE_COLOR = Color3.fromRGB(84, 142, 196)
+local ACCENT = Color3.fromRGB(255, 198, 86)
+local TEXT_COLOR = Color3.fromRGB(238, 243, 250)
+local MUTED = Color3.fromRGB(152, 166, 188)
+local GOLD = Color3.fromRGB(255, 214, 102)
+local VIOLET = Color3.fromRGB(188, 146, 255)
+local GREEN = Color3.fromRGB(92, 224, 162)
+local DISABLED_TOP = Color3.fromRGB(76, 84, 100)
+local DISABLED_BOTTOM = Color3.fromRGB(44, 52, 66)
+local BUTTON_BORDER = Color3.fromRGB(10, 14, 22)
 
 local DEFAULTS = Config.DEFAULT_DATA
 local FIRST_QUEST = Config.QUESTS[1]
@@ -4411,12 +4478,20 @@ local function makePopupPanel(name, width, height)
     p.Position = UDim2.new(0.5, 0, 0.5, 0)
     p.Size = UDim2.fromOffset(width, height)
     p.BackgroundColor3 = PANEL_BG
-    p.BackgroundTransparency = 0.05
+    p.BackgroundTransparency = 0.04
     p.Visible = false
     p.ZIndex = 10
     p.Parent = hudRoot
-    corner(p, 12)
+    corner(p, 16)
     stroke(p)
+    local gradient = Instance.new("UIGradient")
+    gradient.Name = "PanelShade"
+    gradient.Rotation = 90
+    gradient.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(46, 60, 82)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(16, 21, 32)),
+    })
+    gradient.Parent = p
     return p
 end
 
@@ -4477,12 +4552,29 @@ panel.Name = "Status"
 panel.Position = UDim2.fromOffset(12, 8)
 panel.Size = UDim2.fromOffset(272, 236)
 panel.BackgroundColor3 = PANEL_BG
-panel.BackgroundTransparency = 0.1
+panel.BackgroundTransparency = 0.06
 panel.Parent = hudRoot
-corner(panel, 12)
+corner(panel, 16)
 stroke(panel)
+local panelShade = Instance.new("UIGradient")
+panelShade.Name = "PanelShade"
+panelShade.Rotation = 90
+panelShade.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(44, 58, 80)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(16, 21, 32)),
+})
+panelShade.Parent = panel
 
-label(panel, "Title", "DEEP MINE", UDim2.fromOffset(14, 7), UDim2.fromOffset(140, 18), 14, ACCENT, Enum.Font.SourceSansBold)
+local titleAccent = Instance.new("Frame")
+titleAccent.Name = "TitleAccent"
+titleAccent.Position = UDim2.fromOffset(14, 5)
+titleAccent.Size = UDim2.fromOffset(3, 20)
+titleAccent.BackgroundColor3 = ACCENT
+titleAccent.BorderSizePixel = 0
+titleAccent.Parent = panel
+corner(titleAccent, 2)
+
+label(panel, "Title", "DEEP MINE", UDim2.fromOffset(22, 7), UDim2.fromOffset(132, 18), 14, ACCENT, Enum.Font.SourceSansBold)
 -- 첫 상태가 오기 전까지는 새 플레이어 기준 기본값을 보여 준다.
 local questStepLabel = label(panel, "QuestStep", ("목표 1 / %d"):format(#Config.QUESTS), UDim2.fromOffset(150, 7), UDim2.fromOffset(108, 18), 12, Color3.fromRGB(190, 208, 226), Enum.Font.SourceSans, Enum.TextXAlignment.Right)
 local coinsLabel = label(panel, "Coins", "코인 " .. formatNumber(DEFAULTS.Coins), UDim2.fromOffset(14, 27), UDim2.fromOffset(244, 24), 20, GOLD, Enum.Font.SourceSansBold)
@@ -4620,121 +4712,36 @@ dailyBtn.Activated:Connect(function()
     remotes:WaitForChild("DailyRequest"):FireServer()
 end)
 
--- 퀵 버튼: 로비 발판을 한 번 이용했거나 첫 목표를 마치면 열린다.
+-- 퀵 버튼: 로비 발판으로 바로 이동하는 버튼. 판매·강화는 발판에서 직접 한다.
 local quickButtons = {
-    Sell = {Button = sellBtn, LockedText = "판매\n발판 이용", LockedTextEn = "Sell\nUse pad",
-        Guide = "로비의 초록색 판매소 발판을 먼저 이용해 주세요.",
-        GuideEn = "Use the green sales pad in the lobby first."},
-    Pickaxe = {Button = upgradeBtn, LockedText = "곡괭이\n발판 이용", LockedTextEn = "Pickaxe\nUse pad",
-        Guide = "로비의 노란색 곡괭이 강화 발판을 먼저 이용해 주세요.",
-        GuideEn = "Use the yellow pickaxe upgrade pad in the lobby first.",
-        Name = "곡괭이", NameEn = "Pickaxe", Upgrades = Config.PICKAXE_UPGRADES, Stat = "Power", Default = DEFAULTS.PickaxePower,
-        MaxText = "곡괭이 MAX", MaxTextEn = "Pickaxe MAX",
-        MaxToast = "곡괭이가 이미 최고 단계입니다.", MaxToastEn = "Your pickaxe is already at max level.",
-        Remote = "UpgradeRequest"},
-    Bag = {Button = bagBtn, LockedText = "가방\n발판 이용", LockedTextEn = "Bag\nUse pad",
-        Guide = "로비의 파란색 가방 강화 발판을 먼저 이용해 주세요.",
-        GuideEn = "Use the blue bag upgrade pad in the lobby first.",
-        Name = "가방", NameEn = "Bag", Upgrades = Config.BAG_UPGRADES, Stat = "Capacity", Default = DEFAULTS.BagCapacity,
-        MaxText = "가방 MAX", MaxTextEn = "Bag MAX",
-        MaxToast = "가방이 이미 최고 단계입니다.", MaxToastEn = "Your bag is already at max level.",
-        Remote = "BagUpgradeRequest"},
+    Sell = {Button = sellBtn,
+        TravelText = "판매소로 이동", TravelTextEn = "Go to Sales Pad"},
+    Pickaxe = {Button = upgradeBtn,
+        TravelText = "곡괭이 강화대로 이동", TravelTextEn = "Go to Pickaxe Pad",
+        Name = "곡괭이", NameEn = "Pickaxe"},
+    Bag = {Button = bagBtn,
+        TravelText = "가방 강화대로 이동", TravelTextEn = "Go to Bag Pad",
+        Name = "가방", NameEn = "Bag"},
 }
 local currentState = nil
 local guideOpen = false
-local quickUnlocked = {}
-
-local function nextUpgradeFor(def, state)
-    local current = math.floor(state[def.Stat] or def.Default)
-    for _, upgrade in ipairs(def.Upgrades) do
-        if upgrade[def.Stat] > current then return upgrade end
-    end
-    return nil
-end
-
-local function updateUpgradeButton(station, state, coins)
-    local def = quickButtons[station]
-    if not quickUnlocked[station] then
-        setShownText(def.Button, defText(def, "LockedText"))
-        setShown(def.Button, "TextSize", 12)
-        showButtonEnabled(def.Button, false)
-        return
-    end
-    local nextUpgrade = nextUpgradeFor(def, state)
-    if not nextUpgrade then
-        setShownText(def.Button, defText(def, "MaxText"))
-        setShown(def.Button, "TextSize", 13)
-        showButtonEnabled(def.Button, false)
-        return
-    end
-    if language == "en" then
-        setShownText(def.Button, ("Upgrade\n%s coins"):format(formatNumber(nextUpgrade.Cost)))
-    else
-        setShownText(def.Button, ("%s 강화\n%s 코인"):format(def.Name, formatNumber(nextUpgrade.Cost)))
-    end
-    setShown(def.Button, "TextSize", 12)
-    showButtonEnabled(def.Button, coins >= nextUpgrade.Cost)
-end
 
 local function updateActionButtons(state)
     currentState = state
-    if not state then
-        for station, def in pairs(quickButtons) do
-            quickUnlocked[station] = false
-            setShownText(def.Button, defText(def, "LockedText"))
-            setShown(def.Button, "TextSize", 12)
-            showButtonEnabled(def.Button, false)
-        end
-        return
+    -- 안내 단계와 관계없이 이동 버튼은 항상 해당 발판으로 즉시 이동한다.
+    for _, def in pairs(quickButtons) do
+        setShownText(def.Button, defText(def, "TravelText"))
+        setShown(def.Button, "TextSize", 11)
+        showButtonEnabled(def.Button, true)
     end
-    local quest = state.Quest
-    -- 첫 안내 목표를 마쳤거나 반복 목표에 들어섰으면 퀵 버튼을 모두 연다.
-    local firstDone = quest == nil or quest.Repeat == true or (quest.Step or 1) > 1
-    local stations = state.Stations or {}
-    for station in pairs(quickButtons) do
-        quickUnlocked[station] = firstDone or stations[station] == true
-    end
-
-    local sell = quickButtons.Sell
-    if language == "en" then
-        setShownText(sell.Button, quickUnlocked.Sell and "Sell" or sell.LockedTextEn)
-    else
-        setShownText(sell.Button, quickUnlocked.Sell and "판매" or sell.LockedText)
-    end
-    setShown(sell.Button, "TextSize", quickUnlocked.Sell and 14 or 12)
-    showButtonEnabled(sell.Button, quickUnlocked.Sell)
-
-    local coins = math.floor(state.Coins or 0)
-    updateUpgradeButton("Pickaxe", state, coins)
-    updateUpgradeButton("Bag", state, coins)
+    if not state then return end
     dailyBadge.Visible = state.DailyAvailable == true
 end
 
 local function handleQuickAction(station)
-    local def = quickButtons[station]
+    -- 판매·강화를 대신하지 않고, 해당 발판으로 플레이어를 바로 이동시킨다.
     playClick()
-    if not quickUnlocked[station] then
-        showToast(defText(def, "Guide"))
-        return
-    end
-    if station == "Sell" then
-        remotes:WaitForChild("SellRequest"):FireServer()
-        return
-    end
-    local state = currentState or {}
-    local coins = math.floor(state.Coins or 0)
-    local nextUpgrade = nextUpgradeFor(def, state)
-    if not nextUpgrade then
-        showToast(defText(def, "MaxToast"))
-    elseif coins < nextUpgrade.Cost then
-        if language == "en" then
-            showToast(("Not enough coins. Need %s / have %s"):format(formatNumber(nextUpgrade.Cost), formatNumber(coins)))
-        else
-            showToast(("코인이 부족합니다. 필요 %s / 보유 %s"):format(formatNumber(nextUpgrade.Cost), formatNumber(coins)))
-        end
-    else
-        remotes:WaitForChild(def.Remote):FireServer()
-    end
+    remotes:WaitForChild("StateRequest"):FireServer("Travel", station)
 end
 
 sellBtn.Activated:Connect(function() handleQuickAction("Sell") end)
@@ -5736,6 +5743,8 @@ local function updateStatus(state)
     updateDailyGoals(state)
     updateCollection(state)
     updateActionButtons(state)
+    local reachLevel = math.max(0, math.floor(tonumber(state.Shop and state.Shop.Reach) or 0))
+    player:SetAttribute("MiningReach", Config.MAX_MINE_DISTANCE + Config.SHOP_REACH_PER_LEVEL * reachLevel)
     applySettingsFromState(state.Settings)
 end
 
@@ -6477,14 +6486,62 @@ tool.Equipped:Connect(function(currentMouse)
     buildPickaxe()
 end)
 
+-- 곡괭이를 휘두를 때 사거리 안에서 가장 가까운 광물을 고른다.
+-- 마우스로 광물을 정확히 클릭하지 않아도 되고, 사거리 밖 광물에는 소리와 타격이 나지 않는다.
+local function findSwingTarget()
+    local char = player.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    if not hrp then return nil end
+    local reach = tonumber(player:GetAttribute("MiningReach")) or Config.MAX_MINE_DISTANCE
+    local origin = hrp.Position
+    local look = hrp.CFrame and hrp.CFrame.LookVector
+    local best, bestScore = nil, nil
+    for _, inst in ipairs(workspace:GetDescendants()) do
+        if inst:IsA("BasePart") and inst:GetAttribute("OreId") then
+            local offset = inst.Position - origin
+            local dist = offset.Magnitude
+            if dist > 0 and dist <= reach + 0.5 then
+                local dot = 1
+                if look then
+                    dot = (offset.X * look.X + offset.Y * look.Y + offset.Z * look.Z) / dist
+                end
+                local inFront = dot >= 0.15 or dist <= 5
+                if inFront then
+                    local score = dist - dot * 2
+                    if not bestScore or score < bestScore then
+                        best, bestScore = inst, score
+                    end
+                end
+            end
+        end
+    end
+    if best then
+        -- 벽이나 다른 구조물 뒤에 있는 광물은 서버가 거부하므로 클라이언트도 소리를 내지 않는다.
+        local params = RaycastParams.new()
+        params.FilterType = Enum.RaycastFilterType.Exclude
+        local ignored = {}
+        if char then ignored[#ignored + 1] = char end
+        for _, inst in ipairs(workspace:GetDescendants()) do
+            if inst ~= best and inst:IsA("BasePart") and inst:GetAttribute("OreId") then
+                ignored[#ignored + 1] = inst
+            end
+        end
+        params.FilterDescendantsInstances = ignored
+        params.IgnoreWater = true
+        local hit = workspace:Raycast(origin, best.Position - origin, params)
+        if hit and hit.Instance ~= best then return nil end
+    end
+    return best
+end
+
 tool.Activated:Connect(function()
     if busy then return end
-    local target = mouse and mouse.Target
-    if target and target:GetAttribute("OreId") then
+    local target = findSwingTarget()
+    swing()
+    if target then
         impact(target)
         remote:FireServer(target)
     end
-    swing()
 end)
 
 tool.Unequipped:Connect(function()
@@ -6494,24 +6551,7 @@ tool.Unequipped:Connect(function()
     tool.Grip = originalGrip
 end)
 
--- 모바일/키보드로 광석의 ProximityPrompt("채굴")를 눌렀을 때도 같은 연출을 보여 준다.
--- (서버 판정은 프롬프트가 직접 처리하므로 여기서는 연출만 담당)
-local function hookPrompt(inst)
-    if not inst:IsA("ProximityPrompt") or inst.Name ~= "MinePrompt" then return end
-    inst.Triggered:Connect(function(who)
-        if who ~= player then return end
-        local block = inst.Parent
-        if block and block:IsA("BasePart") then
-            impact(block)
-            swing()
-        end
-    end)
-end
-
-for _, d in ipairs(workspace:GetDescendants()) do
-    hookPrompt(d)
-end
-workspace.DescendantAdded:Connect(hookPrompt)]=====],
+-- 광물에는 E 키 프롬프트를 두지 않는다. 채굴은 곡괭이 휘두름으로만 한다.]=====],
 }
 
 -- Deep Mine tests: config, DataService, Main, Client, PickaxeClient.
@@ -8932,20 +8972,28 @@ local function testClient()
     d.QuestProgress = 0
     sendState()
     eq(tutorialLabel.Text, "지금 할 일: 광물 3개 캐기 (0/3)", "pinned task progress returns to zero")
-    eq(buttons:FindFirstChild("Sell").Text, "판매\n발판 이용", "sell button locked initially")
+    eq(buttons:FindFirstChild("Sell").Text, "판매소로 이동", "sell travel button available from the first quest")
+    eq(buttons:FindFirstChild("Upgrade").Text, "곡괭이 강화대로 이동", "pickaxe travel button available from the first quest")
+    eq(buttons:FindFirstChild("Bag").Text, "가방 강화대로 이동", "bag travel button available from the first quest")
+    local startHrp = C.Character:FindFirstChild("HumanoidRootPart")
+    buttons:FindFirstChild("Sell").Activated:Fire()
+    approx(startHrp.Position.X, -27, "first-quest sell button moves to sell pad x")
+    approx(startHrp.Position.Z, 15, "first-quest sell button moves to sell pad z")
+    M.placeNear(C, Vector3.new(0, 4, 28))
+    M.advance(1.05)
     d.QuestStep = 6
     d.RepeatStep = 1
     d.RepeatProgress = 0
     sendState()
     eq(status:FindFirstChild("QuestStep").Text, "반복 목표 1 / 6", "client repeat quest label")
     eq(status:FindFirstChild("QuestText").Text, "광물 10개 캐기", "client repeat quest text")
-    eq(buttons:FindFirstChild("Sell").Text, "판매", "sell button unlocked in repeat quest")
-    eq(buttons:FindFirstChild("Upgrade").Text, "곡괭이 강화\n50 코인", "upgrade button unlocked in repeat quest")
-    eq(buttons:FindFirstChild("Bag").Text, "가방 강화\n100 코인", "bag button unlocked in repeat quest")
+    eq(buttons:FindFirstChild("Sell").Text, "판매소로 이동", "sell button unlocked in repeat quest")
+    eq(buttons:FindFirstChild("Upgrade").Text, "곡괭이 강화대로 이동", "upgrade button unlocked in repeat quest")
+    eq(buttons:FindFirstChild("Bag").Text, "가방 강화대로 이동", "bag button unlocked in repeat quest")
     d.QuestStep = 1
     d.QuestProgress = 0
     sendState()
-    eq(buttons:FindFirstChild("Sell").Text, "판매\n발판 이용", "sell locked again for guide step 1")
+    eq(buttons:FindFirstChild("Sell").Text, "판매소로 이동", "sell button stays available for guide step 1")
     d.TutorialStep = 1
     d.QuestStep = 2
     d.QuestProgress = 0
@@ -8958,12 +9006,12 @@ local function testClient()
     sendState()
     eq(tutorialLabel.Text, "지금 할 일: 광물 3개 캐기 (0/3)", "pinned task returns to the first quest")
     M.triggerPad("SellPad", C)
-    eq(buttons:FindFirstChild("Sell").Text, "판매", "sell unlocks after using sell pad")
-    eq(buttons:FindFirstChild("Upgrade").Text, "곡괭이\n발판 이용", "upgrade stays locked after sell pad")
+    eq(buttons:FindFirstChild("Sell").Text, "판매소로 이동", "sell unlocks after using sell pad")
+    eq(buttons:FindFirstChild("Upgrade").Text, "곡괭이 강화대로 이동", "upgrade button stays available after sell pad")
     eq(M.lastNotify(C), "판매할 광물이 없습니다.", "empty sell toast shown")
     d.QuestStep = 2
     sendState()
-    eq(buttons:FindFirstChild("Upgrade").Text, "곡괭이 강화\n50 코인", "first guide quest done unlocks upgrade")
+    eq(buttons:FindFirstChild("Upgrade").Text, "곡괭이 강화대로 이동", "first guide quest done unlocks upgrade")
 
     -- collection panel with 12 ores in two columns
     d.Discoveries = {Stone = true, Diamond = true, Magma = true}
@@ -9453,6 +9501,7 @@ local function testClient()
     eq(M.soundCount, soundCountBeforePool + 5, "pooled sounds still play each time")
     local hitTarget = M.oresIn(M.mineFolder())[1]
     local lightsBefore = countClass("PointLight")
+    M.placeNear(C, hitTarget.Position + Vector3.new(0, 0, 4))
     pickTool.Equipped:Fire({Target = hitTarget})
     pickTool.Activated:Fire()
     M.advance(0.3)
@@ -10177,14 +10226,14 @@ local function testLanguage()
     local ls = P:FindFirstChild("leaderstats")
     check(ls:FindFirstChild("코인") ~= nil and ls:FindFirstChild("환생") ~= nil, "default leaderstats use Korean names")
     local tool = P.Character:FindFirstChild("StarterPickaxe")
-    eq(tool.ToolTip, "곡괭이 공격력 1 · 광물을 클릭해 채굴하세요", "default tooltip Korean")
+    eq(tool.ToolTip, "곡괭이 공격력 1 · 곡괭이를 휘둘러 채굴하세요", "default tooltip Korean")
 
     M.remote("StateRequest").OnServerEvent:Fire(P, "Settings", {Language = "en"})
     eq(d.Language, "en", "settings language switches to en")
     eq(M.lastState(P).Settings.Language, "en", "state sends language en")
     check(ls:FindFirstChild("Coins") ~= nil and ls:FindFirstChild("Rebirths") ~= nil and ls:FindFirstChild("코인") == nil,
         "leaderstats renamed in English")
-    eq(tool.ToolTip, "Pickaxe power 1 · Click an ore to mine", "English tooltip")
+    eq(tool.ToolTip, "Pickaxe power 1 · Swing your pickaxe to mine", "English tooltip")
     for _, bad in ipairs({"fr", "EN", 123, true, ""}) do
         M.remote("StateRequest").OnServerEvent:Fire(P, "Settings", {Language = bad})
     end
@@ -10201,7 +10250,7 @@ local function testLanguage()
     eq(P:GetAttribute("LanguageReady"), true, "server marks saved language ready before state sync")
     eq(M.lastState(P).Settings.Language, "en", "rejoin state language en")
     check(P:FindFirstChild("leaderstats"):FindFirstChild("Coins") ~= nil, "English leaderstats after rejoin")
-    eq(P.Character:FindFirstChild("StarterPickaxe").ToolTip, "Pickaxe power 1 · Click an ore to mine", "English tooltip after rejoin")
+    eq(P.Character:FindFirstChild("StarterPickaxe").ToolTip, "Pickaxe power 1 · Swing your pickaxe to mine", "English tooltip after rejoin")
 
     -- 알 수 없는 저장 언어는 한국어로 바뀐다.
     M.store.data["u_293"] = {Version = 4, Coins = 0, Language = "fr"}
@@ -10393,9 +10442,9 @@ local function testLanguage()
     eq(status:FindFirstChild("QuestHint").Text, "Follow the light beam and mine ores", "English quest hint label")
     eq(tutorial:FindFirstChild("Text").Text, "To do: Mine 3 ores (0/3)", "English pinned task text")
     eq(tutorial:FindFirstChild("Skip").Text, "Skip", "English tutorial skip button")
-    eq(buttons:FindFirstChild("Sell").Text, "Sell\nUse pad", "English sell locked button")
-    eq(buttons:FindFirstChild("Upgrade").Text, "Pickaxe\nUse pad", "English pickaxe locked button")
-    eq(buttons:FindFirstChild("Bag").Text, "Bag\nUse pad", "English bag locked button")
+    eq(buttons:FindFirstChild("Sell").Text, "Go to Sales Pad", "English sell travel button")
+    eq(buttons:FindFirstChild("Upgrade").Text, "Go to Pickaxe Pad", "English pickaxe travel button")
+    eq(buttons:FindFirstChild("Bag").Text, "Go to Bag Pad", "English bag travel button")
     eq(buttons:FindFirstChild("Daily").Text, "Daily", "English daily button")
     eq(buttons:FindFirstChild("GuideBtn").Text, "Guide", "English guide button")
     eq(buttons:FindFirstChild("GuideBtn").Visible, false, "English guide button hidden during tutorial")
@@ -10470,25 +10519,13 @@ local function testLanguage()
     local exitPrompt = deepFolder:FindFirstChild("DeepExitPad"):FindFirstChild("DeepExitPrompt")
     eq(exitPrompt.ObjectText, "Lobby", "English exit prompt object")
     eq(exitPrompt.ActionText, "Exit", "English exit prompt action")
-    local function countOrePromptProblems(expectedAction, expectedName)
-        local count, bad = 0, 0
-        for _, folder in ipairs({M.mineFolder(), M.deepFolder()}) do
-            for _, oreBlock in ipairs(M.oresIn(folder)) do
-                local ore = Config.oreById(oreBlock:GetAttribute("OreId"))
-                local orePrompt = oreBlock:FindFirstChild("MinePrompt")
-                if ore and orePrompt then
-                    count += 1
-                    if orePrompt.ActionText ~= expectedAction or orePrompt.ObjectText ~= expectedName(ore) then
-                        bad += 1
-                    end
-                end
-            end
+    local orePromptLeft = 0
+    for _, folder in ipairs({M.mineFolder(), M.deepFolder()}) do
+        for _, oreBlock in ipairs(M.oresIn(folder)) do
+            if oreBlock:FindFirstChild("MinePrompt") then orePromptLeft += 1 end
         end
-        return count, bad
     end
-    local orePromptCount, orePromptBad = countOrePromptProblems("Mine", function(ore) return Config.textFor(ore, "Name", "en") end)
-    check(orePromptCount > 0, "ore prompts exist for English check")
-    eq(orePromptBad, 0, "ore prompts use English action and ore names")
+    eq(orePromptLeft, 0, "ores have no E mining prompt")
     eq(Config.textFor(Config.oreById("Stone"), "Name", "en"), "Stone", "English ore name for Stone")
 
     -- 상태가 오면 영어 HUD 값이 채워진다.
@@ -10575,9 +10612,9 @@ local function testLanguage()
     eq(status:FindFirstChild("QuestReward").Text, "보상 60 코인", "Korean quest reward after toggle")
     eq(status:FindFirstChild("QuestHint").Text, "빛 기둥을 따라가 광물을 채굴하세요", "Korean quest hint after toggle")
     eq(tutorial:FindFirstChild("Text").Text, "지금 할 일: 광물 3개 캐기 (0/3)", "Korean pinned task after toggle")
-    eq(buttons:FindFirstChild("Sell").Text, "판매\n발판 이용", "Korean sell locked after toggle")
-    eq(buttons:FindFirstChild("Upgrade").Text, "곡괭이\n발판 이용", "Korean pickaxe locked after toggle")
-    eq(buttons:FindFirstChild("Bag").Text, "가방\n발판 이용", "Korean bag locked after toggle")
+    eq(buttons:FindFirstChild("Sell").Text, "판매소로 이동", "Korean sell travel after toggle")
+    eq(buttons:FindFirstChild("Upgrade").Text, "곡괭이 강화대로 이동", "Korean pickaxe travel after toggle")
+    eq(buttons:FindFirstChild("Bag").Text, "가방 강화대로 이동", "Korean bag travel after toggle")
     eq(buttons:FindFirstChild("Daily").Text, "일일 보상", "Korean daily button after toggle")
     eq(buttons:FindFirstChild("ShopBtn").Text, "상점", "Korean shop button after toggle")
     eq(buttons:FindFirstChild("AchievementsBtn").Text, "업적", "Korean achievements button after toggle")
@@ -10628,9 +10665,6 @@ local function testLanguage()
     eq(treasurePrompt.ActionText, "열기", "Korean treasure action restored")
     eq(exitPrompt.ObjectText, "로비", "Korean exit prompt restored")
     eq(exitPrompt.ActionText, "나가기", "Korean exit action restored")
-    local koPromptCount, koPromptBad = countOrePromptProblems("채굴", function(ore) return ore.Name end)
-    eq(koPromptCount, orePromptCount, "Korean ore prompt count matches")
-    eq(koPromptBad, 0, "ore prompts restored to Korean action and ore names")
 
     -- 다시 영어로
     languageToggle.Activated:Fire()
@@ -10639,16 +10673,13 @@ local function testLanguage()
     eq(C:GetAttribute("Language"), "en", "client language attribute en after toggling back")
     eq(hud:FindFirstChild("Toast").Text, "Language set to English.", "English language switch toast")
     eq(status:FindFirstChild("Coins").Text, "Coins 0", "English coins status after toggling back")
-    eq(buttons:FindFirstChild("Sell").Text, "Sell\nUse pad", "English sell locked after toggling back")
+    eq(buttons:FindFirstChild("Sell").Text, "Go to Sales Pad", "English sell travel after toggling back")
     eq(languageToggle.Text, "Language: English → 한국어", "English language toggle after toggling back")
     eq(autoRow:FindFirstChild("Name").Text, "Auto Mine", "English shop row name after toggling back")
     eq(titleBoard:FindFirstChild("Subtitle").Text, "Mine, sell, and rebirth!", "English lobby board after toggling back")
     eq(deepGateBoard:FindFirstChild("Subtitle").Text, "Unlocks after 1 rebirths", "English deep gate board after toggling back")
     eq(treasurePrompt.ObjectText, "Hidden Treasure", "English treasure prompt after toggling back")
     eq(exitPrompt.ObjectText, "Lobby", "English exit prompt after toggling back")
-    local enAgainCount, enAgainBad = countOrePromptProblems("Mine", function(ore) return Config.textFor(ore, "Name", "en") end)
-    eq(enAgainCount, orePromptCount, "English ore prompt count matches after toggling back")
-    eq(enAgainBad, 0, "ore prompts back to English after toggling back")
 
     -- 반복 목표·완료 표시·퀵 버튼 알림
     dc.QuestStep = #Config.QUESTS + 1
@@ -10659,9 +10690,9 @@ local function testLanguage()
     eq(status:FindFirstChild("QuestText").Text, "Mine 10 ores", "English repeat text")
     eq(status:FindFirstChild("QuestReward").Text, "+120 coins", "English repeat reward")
     eq(status:FindFirstChild("QuestHint").Text, "Follow the light beam and mine ores", "English repeat hint")
-    eq(buttons:FindFirstChild("Sell").Text, "Sell", "English sell quick button unlocked")
-    eq(buttons:FindFirstChild("Upgrade").Text, "Upgrade\n50 coins", "English upgrade quick button")
-    eq(buttons:FindFirstChild("Bag").Text, "Upgrade\n100 coins", "English bag quick button")
+    eq(buttons:FindFirstChild("Sell").Text, "Go to Sales Pad", "English sell quick button unlocked")
+    eq(buttons:FindFirstChild("Upgrade").Text, "Go to Pickaxe Pad", "English upgrade quick button")
+    eq(buttons:FindFirstChild("Bag").Text, "Go to Bag Pad", "English bag quick button")
 
     dc.Rebirths = 1
     dc.RebirthCoins = 30
@@ -10683,8 +10714,11 @@ local function testLanguage()
 
     dc.Coins = 0
     sendState()
+    M.placeNear(C, Vector3.new(0, 4, 28))
     buttons:FindFirstChild("Upgrade").Activated:Fire()
-    eq(hud:FindFirstChild("Toast").Text, "Not enough coins. Need 50 / have 0", "English quick upgrade shortage toast")
+    eq(C.Character:FindFirstChild("HumanoidRootPart").Position.X, 27, "quick pickaxe button moves to pickaxe pad x")
+    eq(C.Character:FindFirstChild("HumanoidRootPart").Position.Z, 15, "quick pickaxe button moves to pickaxe pad z")
+    eq(dc.Coins, 0, "quick pickaxe button does not upgrade by itself")
     buttons:FindFirstChild("Daily").Activated:Fire()
     check(string.find(hud:FindFirstChild("Toast").Text, "Daily reward! 1-day streak +", 1, true) ~= nil, "English daily quick button toast")
 
@@ -10895,7 +10929,7 @@ local function testPickaxeFallback()
     local tool = p.Character:FindFirstChild("StarterPickaxe")
     check(tool ~= nil, "missing pickaxe cloned from StarterPack")
     eq(tool and tool.Parent, p.Character, "cloned pickaxe auto equipped")
-    eq(tool and tool.ToolTip, "곡괭이 공격력 1 · 광물을 클릭해 채굴하세요", "cloned pickaxe gets tooltip")
+    eq(tool and tool.ToolTip, "곡괭이 공격력 1 · 곡괭이를 휘둘러 채굴하세요", "cloned pickaxe gets tooltip")
 
     -- StarterPack 자동 지급이 늦게 도착해 겹쳐도 한 자루만 남긴다.
     local extra = template:Clone()
@@ -11088,20 +11122,89 @@ local function testDailyStreakLoop()
 end
 
 
+local function testMiningFeelAndTravel()
+    local Config, DS = freshMain()
+    local P = M.joinPlayer("Feel", 801)
+    M.advance(1.05)
+    local d = DS.Get(P)
+
+    -- 1) E 채굴 프롬프트 제거: 광물에는 MinePrompt가 없다.
+    local block = M.oresIn(M.mineFolder())[1]
+    eq(block:FindFirstChild("MinePrompt"), nil, "ore has no E prompt")
+
+    -- 2) 광물 체력 바: 맞기 전에는 숨기고, 맞으면 체력 비율과 색을 보여 준다.
+    local bar = block:FindFirstChild("HealthBar")
+    check(bar ~= nil, "ore has health bar")
+    eq(bar.Enabled, false, "health bar hidden before damage")
+    M.placeNear(P, block.Position + Vector3.new(0, 0, 4))
+    M.requestMine(P, block)
+    eq(bar.Enabled, true, "health bar visible after damage")
+    local bg = bar:FindFirstChild("Background")
+    local fill = bg:FindFirstChild("Fill")
+    local maxHp = block:GetAttribute("MaxHealth")
+    local hp = block:GetAttribute("Health")
+    approx(fill.Size.X.Scale, hp / maxHp, "health bar fill follows health ratio")
+    eq(bg:FindFirstChild("Text").Text, ("%d / %d"):format(hp, maxHp), "health bar shows hp / max")
+    check(fill.BackgroundColor3.G > 0.35, "health bar keeps visible color")
+
+    -- 3) 광물 배치를 촘촘히: 일반 광산 같은 줄 이웃 광물 간격이 8스터드다.
+    local ores = M.oresIn(M.mineFolder())
+    local first, neighbor
+    for _, o in ipairs(ores) do
+        if o.Position.Y == 3 then
+            if not first then first = o end
+        end
+    end
+    for _, o in ipairs(ores) do
+        if o ~= first and math.abs(o.Position.Z - first.Position.Z) < 0.01
+            and math.abs(o.Position.X - first.Position.X) > 0.01 then
+            neighbor = o
+            break
+        end
+    end
+    check(neighbor ~= nil, "same-row neighbor ore exists")
+    approx(math.abs(neighbor.Position.X - first.Position.X), 8, "ore column spacing tightened to 8")
+
+    -- 4) 맵 장식: 충돌·시야 판정을 막지 않는 장식 부품이 있다.
+    local inlay = M.lobbyPart("LobbyInlay0")
+    check(inlay ~= nil, "lobby has floor inlay decor")
+    eq(inlay.CanCollide, false, "decor does not collide")
+    eq(inlay.CanQuery, false, "decor does not block mining sight")
+    local deep = M.deepFolder()
+    check(deep:FindFirstChild("DeepFloorTrim-1") ~= nil or deep:FindFirstChild("DeepFloorTrim1") ~= nil, "mine has floor trim decor")
+
+    -- 5) HUD 이동 버튼: 판매·강화를 대신하지 않고 해당 발판으로 이동한다.
+    DS.Get(P).Ores.Stone = 5
+    d.Coins = 0
+    local beforeCoins, beforeOres = d.Coins, d.Ores.Stone
+    M.remote("StateRequest").OnServerEvent:Fire(P, "Travel", "Sell")
+    local hrp = P.Character:FindFirstChild("HumanoidRootPart")
+    approx(hrp.Position.X, -27, "travel sell x")
+    approx(hrp.Position.Z, 15, "travel sell z")
+    eq(d.Coins, beforeCoins, "travel does not sell")
+    eq(d.Ores.Stone, beforeOres, "travel keeps ores")
+    M.remote("StateRequest").OnServerEvent:Fire(P, "Travel", "Bag")
+    approx(hrp.Position.X, 27, "travel bag x")
+    approx(hrp.Position.Z, -5, "travel bag z")
+    M.placeNear(P, Vector3.new(0, 4, 28))
+    M.remote("StateRequest").OnServerEvent:Fire(P, "Travel", "Admin")
+    approx(hrp.Position.Z, 28, "unknown travel target is ignored")
+end
+
 local function testPromptMineStopsAfterPlayerLeaves()
     local Config, DS = freshMain()
     local player = M.joinPlayer("PromptLeave", 701)
     M.advance(1.05)
 
     local block = M.oresIn(M.mineFolder())[1]
-    check(block ~= nil, "prompt leave test has an ore")
+    check(block ~= nil, "ore exists for mining request test")
     if not block then return end
+    eq(block:FindFirstChild("MinePrompt"), nil, "ore has no E mining prompt")
     M.placeNear(player, block.Position + Vector3.new(0, 0, 4))
-    local prompt = block:FindFirstChild("MinePrompt")
     local healthBefore = block:GetAttribute("Health")
-    prompt.Triggered:Fire(player)
+    M.requestMine(player, block)
     local healthAfterFirstHit = block:GetAttribute("Health")
-    check(healthAfterFirstHit < healthBefore, "prompt hold starts mining")
+    check(healthAfterFirstHit < healthBefore, "swing mining request damages ore")
 
     -- 저장 실패로 퇴장한 플레이어의 캐시가 잠시 남는 상황을 재현한다.
     M.store.saveFail = 3
@@ -11109,10 +11212,12 @@ local function testPromptMineStopsAfterPlayerLeaves()
     check(DS.Get(player) ~= nil, "failed leave save keeps data temporarily for retry")
 
     M.advance(Config.mineCooldown(0) + 0.05)
+    M.requestMine(player, block)
     eq(block:GetAttribute("Health"), healthAfterFirstHit,
-        "held prompt stops mining after player leaves")
+        "mining request is rejected after player leaves")
 end
 
+testMiningFeelAndTravel()
 testPromptMineStopsAfterPlayerLeaves()
 testSessionTokenFencing()
 testReceiptLedgerLimit()

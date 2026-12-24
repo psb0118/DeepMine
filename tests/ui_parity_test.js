@@ -340,65 +340,23 @@ luaRule(/setShownBar\(barFill, math\.clamp\(quest\.Progress \/ quest\.Count, 0, 
   eq(Ui.quest(rebirthQuest, { Coins: Config.rebirthCost(0), Power: Config.maxPickaxePower(), Rebirths: 0 }, "en").hint, rebirthQuest.Hint, "English rebirth hint returns to the pad hint when ready");
 }
 
-// --- quick buttons and quick toasts -------------------------------
+// --- quick buttons (travel) ---------------------------------------
 const QT = Ui.quickTexts;
-eq(QT.Sell.LockedText, lit("판매\n발판 이용"), "sell locked label matches Client.lua");
-eq(QT.Sell.Guide, lit("로비의 초록색 판매소 발판을 먼저 이용해 주세요."), "sell guide toast matches Client.lua");
+eq(QT.Sell.TravelText, lit("판매소로 이동"), "sell travel label matches Client.lua");
 eq(QT.Pickaxe.Name, lit("곡괭이"), "pickaxe quick name matches Client.lua");
-eq(QT.Pickaxe.LockedText, lit("곡괭이\n발판 이용"), "pickaxe locked label matches Client.lua");
-eq(QT.Pickaxe.Guide, lit("로비의 노란색 곡괭이 강화 발판을 먼저 이용해 주세요."), "pickaxe guide toast matches Client.lua");
-eq(QT.Pickaxe.MaxText, lit("곡괭이 MAX"), "pickaxe max label matches Client.lua");
-eq(QT.Pickaxe.MaxToast, lit("곡괭이가 이미 최고 단계입니다."), "pickaxe max toast matches Client.lua");
+eq(QT.Pickaxe.TravelText, lit("곡괭이 강화대로 이동"), "pickaxe travel label matches Client.lua");
 eq(QT.Bag.Name, lit("가방"), "bag quick name matches Client.lua");
-eq(QT.Bag.LockedText, lit("가방\n발판 이용"), "bag locked label matches Client.lua");
-eq(QT.Bag.Guide, lit("로비의 파란색 가방 강화 발판을 먼저 이용해 주세요."), "bag guide toast matches Client.lua");
-eq(QT.Bag.MaxText, lit("가방 MAX"), "bag max label matches Client.lua");
-eq(QT.Bag.MaxToast, lit("가방이 이미 최고 단계입니다."), "bag max toast matches Client.lua");
-luaRule(/setShownText\(def\.Button, \("%s 강화\\n%s 코인"\):format\(def\.Name, formatNumber\(nextUpgrade\.Cost\)\)\)/, "upgrade button text line");
-luaRule(/setShownText\(sell\.Button, quickUnlocked\.Sell and "판매" or sell\.LockedText\)/, "sell button text line");
-luaRule(/showToast\(\("코인이 부족합니다\. 필요 %s \/ 보유 %s"\):format\(formatNumber\(nextUpgrade\.Cost\), formatNumber\(coins\)\)\)/, "quick insufficient coins toast line");
+eq(QT.Bag.TravelText, lit("가방 강화대로 이동"), "bag travel label matches Client.lua");
+luaRule(/setShownText\(def\.Button, defText\(def, "TravelText"\)\)/, "quick button travel text line");
+luaRule(/FireServer\("Travel", station\)/, "quick button sends Travel request");
+check(!/quickUnlocked/.test(clientLua), "quick buttons always travel without tutorial lock");
 {
-  eq(Ui.quickButton("Sell", baseDefs.Sell, {}, true), { text: lit("판매"), size: 14, disabled: false }, "sell unlocked button matches Client.lua");
-  eq(Ui.quickButton("Sell", baseDefs.Sell, {}, false), { text: lit("판매\n발판 이용"), size: 12, disabled: true }, "sell locked button matches Client.lua");
-  eq(Ui.quickButton("Pickaxe", baseDefs.Pickaxe, { Power: 1, Coins: 0 }, false), { text: lit("곡괭이\n발판 이용"), size: 12, disabled: true }, "pickaxe locked button matches Client.lua");
-  eq(Ui.quickButton("Bag", baseDefs.Bag, { Capacity: DEFAULTS.BagCapacity, Coins: 0 }, false), { text: lit("가방\n발판 이용"), size: 12, disabled: true }, "bag locked button matches Client.lua");
-
-  const firstUp = Config.PICKAXE_UPGRADES[0];
-  const pickText = fmt(lit("%s 강화\n%s 코인"), [lit("곡괭이"), luaFormatNumber(firstUp.Cost)]);
-  eq(Ui.quickButton("Pickaxe", baseDefs.Pickaxe, { Power: 1, Coins: firstUp.Cost - 1 }, true), { text: pickText, size: 12, disabled: true }, "pickaxe button without enough coins matches Client.lua");
-  eq(Ui.quickButton("Pickaxe", baseDefs.Pickaxe, { Power: 1, Coins: firstUp.Cost }, true), { text: pickText, size: 12, disabled: false }, "pickaxe button with enough coins matches Client.lua");
-  const nextPick = Config.PICKAXE_UPGRADES[1];
-  eq(Ui.quickButton("Pickaxe", baseDefs.Pickaxe, { Power: Config.PICKAXE_UPGRADES[0].Power, Coins: 1234567 }, true), {
-    text: fmt(lit("%s 강화\n%s 코인"), [lit("곡괭이"), luaFormatNumber(nextPick.Cost)]), size: 12, disabled: false,
-  }, "pickaxe next upgrade cost uses formatted number");
-  eq(Ui.quickButton("Pickaxe", baseDefs.Pickaxe, { Power: Config.maxPickaxePower(), Coins: 999999 }, true), { text: lit("곡괭이 MAX"), size: 13, disabled: true }, "pickaxe max button matches Client.lua");
-
-  const firstBag = Config.BAG_UPGRADES[0];
-  const bagText = fmt(lit("%s 강화\n%s 코인"), [lit("가방"), luaFormatNumber(firstBag.Cost)]);
-  eq(Ui.quickButton("Bag", baseDefs.Bag, { Capacity: DEFAULTS.BagCapacity, Coins: firstBag.Cost - 1 }, true), { text: bagText, size: 12, disabled: true }, "bag button without enough coins matches Client.lua");
-  eq(Ui.quickButton("Bag", baseDefs.Bag, { Capacity: DEFAULTS.BagCapacity, Coins: firstBag.Cost }, true), { text: bagText, size: 12, disabled: false }, "bag button with enough coins matches Client.lua");
-  const thirdBag = Config.BAG_UPGRADES[2];
-  eq(Ui.quickButton("Bag", baseDefs.Bag, { Capacity: Config.BAG_UPGRADES[1].Capacity, Coins: 1234567 }, true), {
-    text: fmt(lit("%s 강화\n%s 코인"), [lit("가방"), luaFormatNumber(thirdBag.Cost)]), size: 12, disabled: false,
-  }, "bag next upgrade cost uses formatted number");
-  eq(Ui.quickButton("Bag", baseDefs.Bag, { Capacity: Config.BAG_UPGRADES[Config.BAG_UPGRADES.length - 1].Capacity, Coins: 999999 }, true), { text: lit("가방 MAX"), size: 13, disabled: true }, "bag max button matches Client.lua");
-}
-{
-  const poor = function (cost, coins) {
-    return fmt(lit("코인이 부족합니다. 필요 %s / 보유 %s"), [luaFormatNumber(cost), luaFormatNumber(coins)]);
-  };
-  eq(Ui.quickToast("Sell", baseDefs.Sell, { Coins: 0 }, false), lit("로비의 초록색 판매소 발판을 먼저 이용해 주세요."), "sell locked toast matches Client.lua");
-  eq(Ui.quickToast("Sell", baseDefs.Sell, { Coins: 0 }, true), null, "unlocked sell has no guide toast");
-  const firstPick = Config.PICKAXE_UPGRADES[0];
-  eq(Ui.quickToast("Pickaxe", baseDefs.Pickaxe, { Power: 1, Coins: 999999 }, false), lit("로비의 노란색 곡괭이 강화 발판을 먼저 이용해 주세요."), "pickaxe locked toast matches Client.lua");
-  eq(Ui.quickToast("Pickaxe", baseDefs.Pickaxe, { Power: 1, Coins: firstPick.Cost - 1 }, true), poor(firstPick.Cost, firstPick.Cost - 1), "pickaxe poor toast matches Client.lua");
-  eq(Ui.quickToast("Pickaxe", baseDefs.Pickaxe, { Power: 1, Coins: 1234567 }, true), null, "pickaxe affordable upgrade has no toast");
-  eq(Ui.quickToast("Pickaxe", baseDefs.Pickaxe, { Power: Config.maxPickaxePower(), Coins: 0 }, true), lit("곡괭이가 이미 최고 단계입니다."), "pickaxe max toast matches Client.lua");
-  const firstBag = Config.BAG_UPGRADES[0];
-  eq(Ui.quickToast("Bag", baseDefs.Bag, { Capacity: 30, Coins: 999999 }, false), lit("로비의 파란색 가방 강화 발판을 먼저 이용해 주세요."), "bag locked toast matches Client.lua");
-  eq(Ui.quickToast("Bag", baseDefs.Bag, { Capacity: 30, Coins: firstBag.Cost - 1 }, true), poor(firstBag.Cost, firstBag.Cost - 1), "bag poor toast matches Client.lua");
-  eq(Ui.quickToast("Bag", baseDefs.Bag, { Capacity: 30, Coins: firstBag.Cost }, true), null, "bag affordable upgrade has no toast");
-  eq(Ui.quickToast("Bag", baseDefs.Bag, { Capacity: 200, Coins: 0 }, true), lit("가방이 이미 최고 단계입니다."), "bag max toast matches Client.lua");
+  eq(Ui.quickButton("Sell", baseDefs.Sell, {}, true), { text: lit("판매소로 이동"), size: 11, disabled: false }, "sell unlocked button travels");
+  eq(Ui.quickButton("Sell", baseDefs.Sell, {}, false), { text: lit("판매소로 이동"), size: 11, disabled: false }, "sell button travels even in the first quest");
+  eq(Ui.quickButton("Pickaxe", baseDefs.Pickaxe, { Power: 1, Coins: 0 }, false), { text: lit("곡괭이 강화대로 이동"), size: 11, disabled: false }, "pickaxe button travels even in the first quest");
+  eq(Ui.quickButton("Pickaxe", baseDefs.Pickaxe, { Power: 1, Coins: 0 }, true), { text: lit("곡괭이 강화대로 이동"), size: 11, disabled: false }, "pickaxe unlocked button travels");
+  eq(Ui.quickButton("Bag", baseDefs.Bag, { Capacity: DEFAULTS.BagCapacity, Coins: 0 }, false), { text: lit("가방 강화대로 이동"), size: 11, disabled: false }, "bag button travels even in the first quest");
+  eq(Ui.quickButton("Bag", baseDefs.Bag, { Capacity: DEFAULTS.BagCapacity, Coins: 0 }, true), { text: lit("가방 강화대로 이동"), size: 11, disabled: false }, "bag unlocked button travels");
 }
 
 // --- bag panel ----------------------------------------------------
@@ -682,7 +640,7 @@ for (const key of Object.keys(colorNames)) {
 }
 
 // --- HUD rendering uses the shared text helpers -------------------
-for (const call of ["HudText.initialHud(", "HudText.status(", "HudText.quest(", "HudText.quickButton(", "HudText.quickToast(", "HudText.bag.", "HudText.shop.", "HudText.achievement.", "HudText.mineGoal.", "HudText.dailyGoal.", "HudText.collection.", "HudText.settings.", "HudText.tutorial(", "HudText.feedback(", "HudText.feedbackSnapshot("]) {
+for (const call of ["HudText.initialHud(", "HudText.status(", "HudText.quest(", "HudText.quickButton(", "HudText.bag.", "HudText.shop.", "HudText.achievement.", "HudText.mineGoal.", "HudText.dailyGoal.", "HudText.collection.", "HudText.settings.", "HudText.tutorial(", "HudText.feedback(", "HudText.feedbackSnapshot("]) {
   check(uiSource.includes(call), "web/ui.js uses " + call);
 }
 
@@ -772,30 +730,14 @@ for (const call of ["HudText.initialHud(", "HudText.status(", "HudText.quest(", 
     Pickaxe: Object.assign({ Upgrades: Config.PICKAXE_UPGRADES, Stat: "Power", Default: DEFAULTS.PickaxePower }, QTEN.Pickaxe),
     Bag: Object.assign({ Upgrades: Config.BAG_UPGRADES, Stat: "Capacity", Default: DEFAULTS.BagCapacity }, QTEN.Bag),
   };
-  eq(QTEN.Sell.LockedText, lit("Sell\nUse pad"), "English sell locked label matches Client.lua");
-  eq(QTEN.Sell.Guide, lit("Use the green sales pad in the lobby first."), "English sell guide matches Client.lua");
-  eq(QTEN.Pickaxe.Name, "Pickaxe", "English pickaxe quick name");
-  eq(QTEN.Pickaxe.LockedText, lit("Pickaxe\nUse pad"), "English pickaxe locked label matches Client.lua");
-  eq(QTEN.Pickaxe.Guide, lit("Use the yellow pickaxe upgrade pad in the lobby first."), "English pickaxe guide matches Client.lua");
-  eq(QTEN.Pickaxe.MaxText, lit("Pickaxe MAX"), "English pickaxe max label matches Client.lua");
-  eq(QTEN.Pickaxe.MaxToast, lit("Your pickaxe is already at max level."), "English pickaxe max toast matches Client.lua");
-  eq(QTEN.Bag.LockedText, lit("Bag\nUse pad"), "English bag locked label matches Client.lua");
-  eq(QTEN.Bag.Guide, lit("Use the blue bag upgrade pad in the lobby first."), "English bag guide matches Client.lua");
-  eq(QTEN.Bag.MaxText, lit("Bag MAX"), "English bag max label matches Client.lua");
-  eq(QTEN.Bag.MaxToast, lit("Your bag is already at max level."), "English bag max toast matches Client.lua");
-  lit("Upgrade\n%s coins");
-  lit("Not enough coins. Need %s / have %s");
-  eq(Ui.quickButton("Sell", enDefs.Sell, {}, true, "en"), { text: "Sell", size: 14, disabled: false }, "English sell button matches Client.lua");
-  eq(Ui.quickButton("Sell", enDefs.Sell, {}, false, "en"), { text: "Sell\nUse pad", size: 12, disabled: true }, "English locked sell button matches Client.lua");
-  const firstUp = Config.PICKAXE_UPGRADES[0];
-  eq(Ui.quickButton("Pickaxe", enDefs.Pickaxe, { Power: 1, Coins: 0 }, true, "en"), { text: "Upgrade\n" + firstUp.Cost + " coins", size: 12, disabled: true }, "English pickaxe button matches Client.lua");
-  eq(Ui.quickButton("Pickaxe", enDefs.Pickaxe, { Power: 1, Coins: firstUp.Cost }, true, "en"), { text: "Upgrade\n" + firstUp.Cost + " coins", size: 12, disabled: false }, "English affordable pickaxe button matches Client.lua");
-  eq(Ui.quickButton("Pickaxe", enDefs.Pickaxe, { Power: Config.maxPickaxePower(), Coins: 999999 }, true, "en"), { text: "Pickaxe MAX", size: 13, disabled: true }, "English pickaxe max button matches Client.lua");
-  eq(Ui.quickButton("Bag", enDefs.Bag, { Capacity: 30, Coins: 999999 }, false, "en"), { text: "Bag\nUse pad", size: 12, disabled: true }, "English locked bag button matches Client.lua");
-  eq(Ui.quickToast("Sell", enDefs.Sell, { Coins: 0 }, false, "en"), "Use the green sales pad in the lobby first.", "English sell locked toast matches Client.lua");
-  eq(Ui.quickToast("Pickaxe", enDefs.Pickaxe, { Power: 1, Coins: 0 }, true, "en"), "Not enough coins. Need " + firstUp.Cost + " / have 0", "English poor toast matches Client.lua");
-  eq(Ui.quickToast("Pickaxe", enDefs.Pickaxe, { Power: Config.maxPickaxePower(), Coins: 0 }, true, "en"), "Your pickaxe is already at max level.", "English pickaxe max toast");
-  eq(Ui.quickToast("Bag", enDefs.Bag, { Capacity: 30, Coins: 0 }, true, "en").startsWith("Not enough coins. Need "), true, "English bag poor toast");
+    eq(QTEN.Sell.TravelText, lit("Go to Sales Pad"), "English sell travel label matches Client.lua");
+    eq(QTEN.Pickaxe.Name, "Pickaxe", "English pickaxe quick name");
+    eq(QTEN.Pickaxe.TravelText, lit("Go to Pickaxe Pad"), "English pickaxe travel label matches Client.lua");
+      eq(QTEN.Bag.TravelText, lit("Go to Bag Pad"), "English bag travel label matches Client.lua");
+    eq(Ui.quickButton("Sell", enDefs.Sell, {}, true, "en"), { text: "Go to Sales Pad", size: 11, disabled: false }, "English sell button travels");
+  eq(Ui.quickButton("Sell", enDefs.Sell, {}, false, "en"), { text: "Go to Sales Pad", size: 11, disabled: false }, "English sell button travels in the first quest");
+  eq(Ui.quickButton("Pickaxe", enDefs.Pickaxe, { Power: 1, Coins: 0 }, true, "en"), { text: "Go to Pickaxe Pad", size: 11, disabled: false }, "English pickaxe button travels");
+  eq(Ui.quickButton("Bag", enDefs.Bag, { Capacity: 30, Coins: 999999 }, false, "en"), { text: "Go to Bag Pad", size: 11, disabled: false }, "English bag button travels in the first quest");
 }
 {
   eq(Ui.bag.value(1234, "en"), "1,234 coins", "English bag value matches Client.lua");

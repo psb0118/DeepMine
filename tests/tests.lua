@@ -2416,20 +2416,28 @@ local function testClient()
     d.QuestProgress = 0
     sendState()
     eq(tutorialLabel.Text, "지금 할 일: 광물 3개 캐기 (0/3)", "pinned task progress returns to zero")
-    eq(buttons:FindFirstChild("Sell").Text, "판매\n발판 이용", "sell button locked initially")
+    eq(buttons:FindFirstChild("Sell").Text, "판매소로 이동", "sell travel button available from the first quest")
+    eq(buttons:FindFirstChild("Upgrade").Text, "곡괭이 강화대로 이동", "pickaxe travel button available from the first quest")
+    eq(buttons:FindFirstChild("Bag").Text, "가방 강화대로 이동", "bag travel button available from the first quest")
+    local startHrp = C.Character:FindFirstChild("HumanoidRootPart")
+    buttons:FindFirstChild("Sell").Activated:Fire()
+    approx(startHrp.Position.X, -27, "first-quest sell button moves to sell pad x")
+    approx(startHrp.Position.Z, 15, "first-quest sell button moves to sell pad z")
+    M.placeNear(C, Vector3.new(0, 4, 28))
+    M.advance(1.05)
     d.QuestStep = 6
     d.RepeatStep = 1
     d.RepeatProgress = 0
     sendState()
     eq(status:FindFirstChild("QuestStep").Text, "반복 목표 1 / 6", "client repeat quest label")
     eq(status:FindFirstChild("QuestText").Text, "광물 10개 캐기", "client repeat quest text")
-    eq(buttons:FindFirstChild("Sell").Text, "판매", "sell button unlocked in repeat quest")
-    eq(buttons:FindFirstChild("Upgrade").Text, "곡괭이 강화\n50 코인", "upgrade button unlocked in repeat quest")
-    eq(buttons:FindFirstChild("Bag").Text, "가방 강화\n100 코인", "bag button unlocked in repeat quest")
+    eq(buttons:FindFirstChild("Sell").Text, "판매소로 이동", "sell button unlocked in repeat quest")
+    eq(buttons:FindFirstChild("Upgrade").Text, "곡괭이 강화대로 이동", "upgrade button unlocked in repeat quest")
+    eq(buttons:FindFirstChild("Bag").Text, "가방 강화대로 이동", "bag button unlocked in repeat quest")
     d.QuestStep = 1
     d.QuestProgress = 0
     sendState()
-    eq(buttons:FindFirstChild("Sell").Text, "판매\n발판 이용", "sell locked again for guide step 1")
+    eq(buttons:FindFirstChild("Sell").Text, "판매소로 이동", "sell button stays available for guide step 1")
     d.TutorialStep = 1
     d.QuestStep = 2
     d.QuestProgress = 0
@@ -2442,12 +2450,12 @@ local function testClient()
     sendState()
     eq(tutorialLabel.Text, "지금 할 일: 광물 3개 캐기 (0/3)", "pinned task returns to the first quest")
     M.triggerPad("SellPad", C)
-    eq(buttons:FindFirstChild("Sell").Text, "판매", "sell unlocks after using sell pad")
-    eq(buttons:FindFirstChild("Upgrade").Text, "곡괭이\n발판 이용", "upgrade stays locked after sell pad")
+    eq(buttons:FindFirstChild("Sell").Text, "판매소로 이동", "sell unlocks after using sell pad")
+    eq(buttons:FindFirstChild("Upgrade").Text, "곡괭이 강화대로 이동", "upgrade button stays available after sell pad")
     eq(M.lastNotify(C), "판매할 광물이 없습니다.", "empty sell toast shown")
     d.QuestStep = 2
     sendState()
-    eq(buttons:FindFirstChild("Upgrade").Text, "곡괭이 강화\n50 코인", "first guide quest done unlocks upgrade")
+    eq(buttons:FindFirstChild("Upgrade").Text, "곡괭이 강화대로 이동", "first guide quest done unlocks upgrade")
 
     -- collection panel with 12 ores in two columns
     d.Discoveries = {Stone = true, Diamond = true, Magma = true}
@@ -2937,6 +2945,7 @@ local function testClient()
     eq(M.soundCount, soundCountBeforePool + 5, "pooled sounds still play each time")
     local hitTarget = M.oresIn(M.mineFolder())[1]
     local lightsBefore = countClass("PointLight")
+    M.placeNear(C, hitTarget.Position + Vector3.new(0, 0, 4))
     pickTool.Equipped:Fire({Target = hitTarget})
     pickTool.Activated:Fire()
     M.advance(0.3)
@@ -3661,14 +3670,14 @@ local function testLanguage()
     local ls = P:FindFirstChild("leaderstats")
     check(ls:FindFirstChild("코인") ~= nil and ls:FindFirstChild("환생") ~= nil, "default leaderstats use Korean names")
     local tool = P.Character:FindFirstChild("StarterPickaxe")
-    eq(tool.ToolTip, "곡괭이 공격력 1 · 광물을 클릭해 채굴하세요", "default tooltip Korean")
+    eq(tool.ToolTip, "곡괭이 공격력 1 · 곡괭이를 휘둘러 채굴하세요", "default tooltip Korean")
 
     M.remote("StateRequest").OnServerEvent:Fire(P, "Settings", {Language = "en"})
     eq(d.Language, "en", "settings language switches to en")
     eq(M.lastState(P).Settings.Language, "en", "state sends language en")
     check(ls:FindFirstChild("Coins") ~= nil and ls:FindFirstChild("Rebirths") ~= nil and ls:FindFirstChild("코인") == nil,
         "leaderstats renamed in English")
-    eq(tool.ToolTip, "Pickaxe power 1 · Click an ore to mine", "English tooltip")
+    eq(tool.ToolTip, "Pickaxe power 1 · Swing your pickaxe to mine", "English tooltip")
     for _, bad in ipairs({"fr", "EN", 123, true, ""}) do
         M.remote("StateRequest").OnServerEvent:Fire(P, "Settings", {Language = bad})
     end
@@ -3685,7 +3694,7 @@ local function testLanguage()
     eq(P:GetAttribute("LanguageReady"), true, "server marks saved language ready before state sync")
     eq(M.lastState(P).Settings.Language, "en", "rejoin state language en")
     check(P:FindFirstChild("leaderstats"):FindFirstChild("Coins") ~= nil, "English leaderstats after rejoin")
-    eq(P.Character:FindFirstChild("StarterPickaxe").ToolTip, "Pickaxe power 1 · Click an ore to mine", "English tooltip after rejoin")
+    eq(P.Character:FindFirstChild("StarterPickaxe").ToolTip, "Pickaxe power 1 · Swing your pickaxe to mine", "English tooltip after rejoin")
 
     -- 알 수 없는 저장 언어는 한국어로 바뀐다.
     M.store.data["u_293"] = {Version = 4, Coins = 0, Language = "fr"}
@@ -3877,9 +3886,9 @@ local function testLanguage()
     eq(status:FindFirstChild("QuestHint").Text, "Follow the light beam and mine ores", "English quest hint label")
     eq(tutorial:FindFirstChild("Text").Text, "To do: Mine 3 ores (0/3)", "English pinned task text")
     eq(tutorial:FindFirstChild("Skip").Text, "Skip", "English tutorial skip button")
-    eq(buttons:FindFirstChild("Sell").Text, "Sell\nUse pad", "English sell locked button")
-    eq(buttons:FindFirstChild("Upgrade").Text, "Pickaxe\nUse pad", "English pickaxe locked button")
-    eq(buttons:FindFirstChild("Bag").Text, "Bag\nUse pad", "English bag locked button")
+    eq(buttons:FindFirstChild("Sell").Text, "Go to Sales Pad", "English sell travel button")
+    eq(buttons:FindFirstChild("Upgrade").Text, "Go to Pickaxe Pad", "English pickaxe travel button")
+    eq(buttons:FindFirstChild("Bag").Text, "Go to Bag Pad", "English bag travel button")
     eq(buttons:FindFirstChild("Daily").Text, "Daily", "English daily button")
     eq(buttons:FindFirstChild("GuideBtn").Text, "Guide", "English guide button")
     eq(buttons:FindFirstChild("GuideBtn").Visible, false, "English guide button hidden during tutorial")
@@ -3954,25 +3963,13 @@ local function testLanguage()
     local exitPrompt = deepFolder:FindFirstChild("DeepExitPad"):FindFirstChild("DeepExitPrompt")
     eq(exitPrompt.ObjectText, "Lobby", "English exit prompt object")
     eq(exitPrompt.ActionText, "Exit", "English exit prompt action")
-    local function countOrePromptProblems(expectedAction, expectedName)
-        local count, bad = 0, 0
-        for _, folder in ipairs({M.mineFolder(), M.deepFolder()}) do
-            for _, oreBlock in ipairs(M.oresIn(folder)) do
-                local ore = Config.oreById(oreBlock:GetAttribute("OreId"))
-                local orePrompt = oreBlock:FindFirstChild("MinePrompt")
-                if ore and orePrompt then
-                    count += 1
-                    if orePrompt.ActionText ~= expectedAction or orePrompt.ObjectText ~= expectedName(ore) then
-                        bad += 1
-                    end
-                end
-            end
+    local orePromptLeft = 0
+    for _, folder in ipairs({M.mineFolder(), M.deepFolder()}) do
+        for _, oreBlock in ipairs(M.oresIn(folder)) do
+            if oreBlock:FindFirstChild("MinePrompt") then orePromptLeft += 1 end
         end
-        return count, bad
     end
-    local orePromptCount, orePromptBad = countOrePromptProblems("Mine", function(ore) return Config.textFor(ore, "Name", "en") end)
-    check(orePromptCount > 0, "ore prompts exist for English check")
-    eq(orePromptBad, 0, "ore prompts use English action and ore names")
+    eq(orePromptLeft, 0, "ores have no E mining prompt")
     eq(Config.textFor(Config.oreById("Stone"), "Name", "en"), "Stone", "English ore name for Stone")
 
     -- 상태가 오면 영어 HUD 값이 채워진다.
@@ -4059,9 +4056,9 @@ local function testLanguage()
     eq(status:FindFirstChild("QuestReward").Text, "보상 60 코인", "Korean quest reward after toggle")
     eq(status:FindFirstChild("QuestHint").Text, "빛 기둥을 따라가 광물을 채굴하세요", "Korean quest hint after toggle")
     eq(tutorial:FindFirstChild("Text").Text, "지금 할 일: 광물 3개 캐기 (0/3)", "Korean pinned task after toggle")
-    eq(buttons:FindFirstChild("Sell").Text, "판매\n발판 이용", "Korean sell locked after toggle")
-    eq(buttons:FindFirstChild("Upgrade").Text, "곡괭이\n발판 이용", "Korean pickaxe locked after toggle")
-    eq(buttons:FindFirstChild("Bag").Text, "가방\n발판 이용", "Korean bag locked after toggle")
+    eq(buttons:FindFirstChild("Sell").Text, "판매소로 이동", "Korean sell travel after toggle")
+    eq(buttons:FindFirstChild("Upgrade").Text, "곡괭이 강화대로 이동", "Korean pickaxe travel after toggle")
+    eq(buttons:FindFirstChild("Bag").Text, "가방 강화대로 이동", "Korean bag travel after toggle")
     eq(buttons:FindFirstChild("Daily").Text, "일일 보상", "Korean daily button after toggle")
     eq(buttons:FindFirstChild("ShopBtn").Text, "상점", "Korean shop button after toggle")
     eq(buttons:FindFirstChild("AchievementsBtn").Text, "업적", "Korean achievements button after toggle")
@@ -4112,9 +4109,6 @@ local function testLanguage()
     eq(treasurePrompt.ActionText, "열기", "Korean treasure action restored")
     eq(exitPrompt.ObjectText, "로비", "Korean exit prompt restored")
     eq(exitPrompt.ActionText, "나가기", "Korean exit action restored")
-    local koPromptCount, koPromptBad = countOrePromptProblems("채굴", function(ore) return ore.Name end)
-    eq(koPromptCount, orePromptCount, "Korean ore prompt count matches")
-    eq(koPromptBad, 0, "ore prompts restored to Korean action and ore names")
 
     -- 다시 영어로
     languageToggle.Activated:Fire()
@@ -4123,16 +4117,13 @@ local function testLanguage()
     eq(C:GetAttribute("Language"), "en", "client language attribute en after toggling back")
     eq(hud:FindFirstChild("Toast").Text, "Language set to English.", "English language switch toast")
     eq(status:FindFirstChild("Coins").Text, "Coins 0", "English coins status after toggling back")
-    eq(buttons:FindFirstChild("Sell").Text, "Sell\nUse pad", "English sell locked after toggling back")
+    eq(buttons:FindFirstChild("Sell").Text, "Go to Sales Pad", "English sell travel after toggling back")
     eq(languageToggle.Text, "Language: English → 한국어", "English language toggle after toggling back")
     eq(autoRow:FindFirstChild("Name").Text, "Auto Mine", "English shop row name after toggling back")
     eq(titleBoard:FindFirstChild("Subtitle").Text, "Mine, sell, and rebirth!", "English lobby board after toggling back")
     eq(deepGateBoard:FindFirstChild("Subtitle").Text, "Unlocks after 1 rebirths", "English deep gate board after toggling back")
     eq(treasurePrompt.ObjectText, "Hidden Treasure", "English treasure prompt after toggling back")
     eq(exitPrompt.ObjectText, "Lobby", "English exit prompt after toggling back")
-    local enAgainCount, enAgainBad = countOrePromptProblems("Mine", function(ore) return Config.textFor(ore, "Name", "en") end)
-    eq(enAgainCount, orePromptCount, "English ore prompt count matches after toggling back")
-    eq(enAgainBad, 0, "ore prompts back to English after toggling back")
 
     -- 반복 목표·완료 표시·퀵 버튼 알림
     dc.QuestStep = #Config.QUESTS + 1
@@ -4143,9 +4134,9 @@ local function testLanguage()
     eq(status:FindFirstChild("QuestText").Text, "Mine 10 ores", "English repeat text")
     eq(status:FindFirstChild("QuestReward").Text, "+120 coins", "English repeat reward")
     eq(status:FindFirstChild("QuestHint").Text, "Follow the light beam and mine ores", "English repeat hint")
-    eq(buttons:FindFirstChild("Sell").Text, "Sell", "English sell quick button unlocked")
-    eq(buttons:FindFirstChild("Upgrade").Text, "Upgrade\n50 coins", "English upgrade quick button")
-    eq(buttons:FindFirstChild("Bag").Text, "Upgrade\n100 coins", "English bag quick button")
+    eq(buttons:FindFirstChild("Sell").Text, "Go to Sales Pad", "English sell quick button unlocked")
+    eq(buttons:FindFirstChild("Upgrade").Text, "Go to Pickaxe Pad", "English upgrade quick button")
+    eq(buttons:FindFirstChild("Bag").Text, "Go to Bag Pad", "English bag quick button")
 
     dc.Rebirths = 1
     dc.RebirthCoins = 30
@@ -4167,8 +4158,11 @@ local function testLanguage()
 
     dc.Coins = 0
     sendState()
+    M.placeNear(C, Vector3.new(0, 4, 28))
     buttons:FindFirstChild("Upgrade").Activated:Fire()
-    eq(hud:FindFirstChild("Toast").Text, "Not enough coins. Need 50 / have 0", "English quick upgrade shortage toast")
+    eq(C.Character:FindFirstChild("HumanoidRootPart").Position.X, 27, "quick pickaxe button moves to pickaxe pad x")
+    eq(C.Character:FindFirstChild("HumanoidRootPart").Position.Z, 15, "quick pickaxe button moves to pickaxe pad z")
+    eq(dc.Coins, 0, "quick pickaxe button does not upgrade by itself")
     buttons:FindFirstChild("Daily").Activated:Fire()
     check(string.find(hud:FindFirstChild("Toast").Text, "Daily reward! 1-day streak +", 1, true) ~= nil, "English daily quick button toast")
 
@@ -4379,7 +4373,7 @@ local function testPickaxeFallback()
     local tool = p.Character:FindFirstChild("StarterPickaxe")
     check(tool ~= nil, "missing pickaxe cloned from StarterPack")
     eq(tool and tool.Parent, p.Character, "cloned pickaxe auto equipped")
-    eq(tool and tool.ToolTip, "곡괭이 공격력 1 · 광물을 클릭해 채굴하세요", "cloned pickaxe gets tooltip")
+    eq(tool and tool.ToolTip, "곡괭이 공격력 1 · 곡괭이를 휘둘러 채굴하세요", "cloned pickaxe gets tooltip")
 
     -- StarterPack 자동 지급이 늦게 도착해 겹쳐도 한 자루만 남긴다.
     local extra = template:Clone()
@@ -4572,20 +4566,89 @@ local function testDailyStreakLoop()
 end
 
 
+local function testMiningFeelAndTravel()
+    local Config, DS = freshMain()
+    local P = M.joinPlayer("Feel", 801)
+    M.advance(1.05)
+    local d = DS.Get(P)
+
+    -- 1) E 채굴 프롬프트 제거: 광물에는 MinePrompt가 없다.
+    local block = M.oresIn(M.mineFolder())[1]
+    eq(block:FindFirstChild("MinePrompt"), nil, "ore has no E prompt")
+
+    -- 2) 광물 체력 바: 맞기 전에는 숨기고, 맞으면 체력 비율과 색을 보여 준다.
+    local bar = block:FindFirstChild("HealthBar")
+    check(bar ~= nil, "ore has health bar")
+    eq(bar.Enabled, false, "health bar hidden before damage")
+    M.placeNear(P, block.Position + Vector3.new(0, 0, 4))
+    M.requestMine(P, block)
+    eq(bar.Enabled, true, "health bar visible after damage")
+    local bg = bar:FindFirstChild("Background")
+    local fill = bg:FindFirstChild("Fill")
+    local maxHp = block:GetAttribute("MaxHealth")
+    local hp = block:GetAttribute("Health")
+    approx(fill.Size.X.Scale, hp / maxHp, "health bar fill follows health ratio")
+    eq(bg:FindFirstChild("Text").Text, ("%d / %d"):format(hp, maxHp), "health bar shows hp / max")
+    check(fill.BackgroundColor3.G > 0.35, "health bar keeps visible color")
+
+    -- 3) 광물 배치를 촘촘히: 일반 광산 같은 줄 이웃 광물 간격이 8스터드다.
+    local ores = M.oresIn(M.mineFolder())
+    local first, neighbor
+    for _, o in ipairs(ores) do
+        if o.Position.Y == 3 then
+            if not first then first = o end
+        end
+    end
+    for _, o in ipairs(ores) do
+        if o ~= first and math.abs(o.Position.Z - first.Position.Z) < 0.01
+            and math.abs(o.Position.X - first.Position.X) > 0.01 then
+            neighbor = o
+            break
+        end
+    end
+    check(neighbor ~= nil, "same-row neighbor ore exists")
+    approx(math.abs(neighbor.Position.X - first.Position.X), 8, "ore column spacing tightened to 8")
+
+    -- 4) 맵 장식: 충돌·시야 판정을 막지 않는 장식 부품이 있다.
+    local inlay = M.lobbyPart("LobbyInlay0")
+    check(inlay ~= nil, "lobby has floor inlay decor")
+    eq(inlay.CanCollide, false, "decor does not collide")
+    eq(inlay.CanQuery, false, "decor does not block mining sight")
+    local deep = M.deepFolder()
+    check(deep:FindFirstChild("DeepFloorTrim-1") ~= nil or deep:FindFirstChild("DeepFloorTrim1") ~= nil, "mine has floor trim decor")
+
+    -- 5) HUD 이동 버튼: 판매·강화를 대신하지 않고 해당 발판으로 이동한다.
+    DS.Get(P).Ores.Stone = 5
+    d.Coins = 0
+    local beforeCoins, beforeOres = d.Coins, d.Ores.Stone
+    M.remote("StateRequest").OnServerEvent:Fire(P, "Travel", "Sell")
+    local hrp = P.Character:FindFirstChild("HumanoidRootPart")
+    approx(hrp.Position.X, -27, "travel sell x")
+    approx(hrp.Position.Z, 15, "travel sell z")
+    eq(d.Coins, beforeCoins, "travel does not sell")
+    eq(d.Ores.Stone, beforeOres, "travel keeps ores")
+    M.remote("StateRequest").OnServerEvent:Fire(P, "Travel", "Bag")
+    approx(hrp.Position.X, 27, "travel bag x")
+    approx(hrp.Position.Z, -5, "travel bag z")
+    M.placeNear(P, Vector3.new(0, 4, 28))
+    M.remote("StateRequest").OnServerEvent:Fire(P, "Travel", "Admin")
+    approx(hrp.Position.Z, 28, "unknown travel target is ignored")
+end
+
 local function testPromptMineStopsAfterPlayerLeaves()
     local Config, DS = freshMain()
     local player = M.joinPlayer("PromptLeave", 701)
     M.advance(1.05)
 
     local block = M.oresIn(M.mineFolder())[1]
-    check(block ~= nil, "prompt leave test has an ore")
+    check(block ~= nil, "ore exists for mining request test")
     if not block then return end
+    eq(block:FindFirstChild("MinePrompt"), nil, "ore has no E mining prompt")
     M.placeNear(player, block.Position + Vector3.new(0, 0, 4))
-    local prompt = block:FindFirstChild("MinePrompt")
     local healthBefore = block:GetAttribute("Health")
-    prompt.Triggered:Fire(player)
+    M.requestMine(player, block)
     local healthAfterFirstHit = block:GetAttribute("Health")
-    check(healthAfterFirstHit < healthBefore, "prompt hold starts mining")
+    check(healthAfterFirstHit < healthBefore, "swing mining request damages ore")
 
     -- 저장 실패로 퇴장한 플레이어의 캐시가 잠시 남는 상황을 재현한다.
     M.store.saveFail = 3
@@ -4593,10 +4656,12 @@ local function testPromptMineStopsAfterPlayerLeaves()
     check(DS.Get(player) ~= nil, "failed leave save keeps data temporarily for retry")
 
     M.advance(Config.mineCooldown(0) + 0.05)
+    M.requestMine(player, block)
     eq(block:GetAttribute("Health"), healthAfterFirstHit,
-        "held prompt stops mining after player leaves")
+        "mining request is rejected after player leaves")
 end
 
+testMiningFeelAndTravel()
 testPromptMineStopsAfterPlayerLeaves()
 testSessionTokenFencing()
 testReceiptLedgerLimit()
