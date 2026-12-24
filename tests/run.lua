@@ -272,16 +272,13 @@ function InstanceMethods:GetDescendants()
     return out
 end
 
--- 최소 Raycast 모형: 축에 평행한 Part의 AABB와 선분 교차를 계산한다.
--- 실제 Roblox 물리/회전 충돌을 대체하지 않으며, 서버 시야 검사 회귀 테스트용이다.
+-- 축 정렬 Part를 대상으로 하는 테스트용 선분 레이캐스트.
 function InstanceMethods:Raycast(origin, direction, params)
-    local finish = origin + direction
     local ignored = {}
     for _, inst in ipairs((params and params.FilterDescendantsInstances) or {}) do
         ignored[inst] = true
         for _, descendant in ipairs(inst:GetDescendants()) do ignored[descendant] = true end
     end
-    local bestT, bestPart
     local function isIgnored(part)
         local node = part
         while node do
@@ -290,11 +287,11 @@ function InstanceMethods:Raycast(origin, direction, params)
         end
         return false
     end
+    local bestT, bestPart
     for _, candidate in ipairs(self:GetDescendants()) do
         if candidate:IsA("BasePart") and candidate.CanQuery ~= false and not isIgnored(candidate) then
             local pos, size = candidate.Position, candidate.Size or mockV3(0, 0, 0)
-            local tMin, tMax = 0, 1
-            local hit = true
+            local tMin, tMax, hit = 0, 1, true
             for _, axis in ipairs({"X", "Y", "Z"}) do
                 local o, d = origin[axis], direction[axis]
                 local half = (size[axis] or 0) / 2
@@ -2806,10 +2803,25 @@ end
 -- 플레이어와 광석 사이에 다른 부품이 있으면 채광을 거부한다.
 local function hasMiningLineOfSight(character, hrp, block)
     local direction = block.Position - hrp.Position
-    if direction.Magnitude <= 0 then return true end
+    if direction.Magnitude == 0 then return true end
     local params = RaycastParams.new()
     params.FilterType = Enum.RaycastFilterType.Exclude
-    params.FilterDescendantsInstances = {character}
+    local ignored = {character}
+    -- 다른 플레이어의 캐릭터도 시야 차단물로 취급하지 않는다.
+    for _, otherPlayer in ipairs(Players:GetPlayers()) do
+        if otherPlayer.Character then
+            ignored[#ignored + 1] = otherPlayer.Character
+        end
+    end
+    -- 광석끼리는 채광 시야를 가리지 않게 하되, 벽·지형·장식물은 계속 차단한다.
+    for _, blocks in pairs(oreBlocks) do
+        for otherBlock in pairs(blocks) do
+            if otherBlock ~= block then
+                ignored[#ignored + 1] = otherBlock
+            end
+        end
+    end
+    params.FilterDescendantsInstances = ignored
     params.IgnoreWater = true
     local result = Workspace:Raycast(hrp.Position, direction, params)
     return result ~= nil and result.Instance == block
@@ -8228,7 +8240,7 @@ end
 
 -- 채광 시야 검사 ----------------------------------------------------
 local function testMiningLineOfSight()
-    local Config, DS = freshMain()
+    local _, DS = freshMain()
     local P = M.joinPlayer("SightClear", 901)
     M.advance(1.05)
     local target = M.oresIn(M.mineFolder())[1]
@@ -8239,7 +8251,7 @@ local function testMiningLineOfSight()
     M.requestMine(P, target)
     eq(DS.Get(P).Stats.Mined, 1, "clear line of sight allows mining")
 
-    local Config2, DS2 = freshMain()
+    local _, DS2 = freshMain()
     local Q = M.joinPlayer("SightBlocked", 902)
     M.advance(1.05)
     local blockedTarget = M.oresIn(M.mineFolder())[1]
@@ -8250,11 +8262,15 @@ local function testMiningLineOfSight()
     local blocker = M.newInstance("Part")
     blocker.Name = "MiningSightBlocker"
     blocker.Size = Vector3.new(4, 4, 1)
-    blocker.Position = (hrp.Position + blockedTarget.Position) * 0.5
+    blocker.Position = blockedTarget.Position + (hrp.Position - blockedTarget.Position) * 0.75
     blocker.Anchored = true
     blocker.CanCollide = true
     blocker.CanQuery = true
     blocker.Parent = M.workspace
+    local rayParams = RaycastParams.new()
+    rayParams.FilterDescendantsInstances = {Q.Character}
+    local rayHit = M.workspace:Raycast(hrp.Position, blockedTarget.Position - hrp.Position, rayParams)
+    eq(rayHit and rayHit.Instance and rayHit.Instance.Name, blocker.Name, "mock raycast detects wall between player and ore")
     M.advance(0.31)
     M.requestMine(Q, blockedTarget)
     eq(blockedTarget:GetAttribute("Health"), 1, "wall blocks mining through obstacle")
