@@ -774,7 +774,6 @@ function M.addPlayer(name, userId)
     hrp.Parent = char
     local humanoid = newInstance("Humanoid")
     humanoid.Name = "Humanoid"
-    humanoid.Health = 100
     humanoid.WalkSpeed = 16
     humanoid.Parent = char
     char.Parent = M.workspace
