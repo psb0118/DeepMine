@@ -1970,6 +1970,14 @@ local mineTimeCheckpoint = {} -- 광산 체류 시간 측정 시각
 local mineIdAtPosition
 local stationsUsed = {} -- 접속 중 판매소·곡괭이·가방 발판을 이용했는지 (저장하지 않음)
 local stateRequestBuckets = {} -- 플레이어별 StateRequest 토큰 버킷
+local actionRequestBuckets = {} -- 플레이어별 기능 요청 토큰 버킷
+local ACTION_REQUEST_LIMITS = {
+    Sell = {Burst = 8, RefillPerSecond = 4},
+    PickaxeUpgrade = {Burst = 6, RefillPerSecond = 3},
+    BagUpgrade = {Burst = 6, RefillPerSecond = 3},
+    RebirthShop = {Burst = 8, RefillPerSecond = 4},
+    DailyReward = {Burst = 3, RefillPerSecond = 1},
+}
 local STATE_REQUEST_BURST = 20
 local STATE_REQUEST_REFILL_PER_SECOND = 2
 local LOBBY_SPAWN_POS = Vector3.new(0, 4, 28)
@@ -2049,6 +2057,7 @@ local function clearPlayerRuntime(player)
     mineTimeCheckpoint[player] = nil
     stationsUsed[player] = nil
     stateRequestBuckets[player] = nil
+    actionRequestBuckets[player] = nil
 end
 
 -- 분석 이벤트를 보낸다. 실패해도 게임 진행은 막지 않고, 경고는 서버당 한 번만 남긴다.
@@ -3825,7 +3834,37 @@ Remotes.MineRequest.OnServerEvent:Connect(function(player, block)
         mineBlock(player, block, ore)
     end
 end)
+-- 경제 관련 RemoteEvent는 기능별 독립 토큰 버킷으로 제한한다.
+-- 한 기능의 반복 요청이 다른 기능(예: 판매 후 강화)을 막지 않도록 버킷을 분리한다.
+local function allowActionRequest(player, actionId)
+    local limit = ACTION_REQUEST_LIMITS[actionId]
+    if not limit then return false end
+
+    local playerBuckets = actionRequestBuckets[player]
+    if not playerBuckets then
+        playerBuckets = {}
+        actionRequestBuckets[player] = playerBuckets
+    end
+
+    local now = os.clock()
+    local bucket = playerBuckets[actionId]
+    if not bucket then
+        bucket = {Tokens = limit.Burst, UpdatedAt = now}
+        playerBuckets[actionId] = bucket
+    else
+        local elapsed = math.max(0, now - bucket.UpdatedAt)
+        bucket.Tokens = math.min(limit.Burst,
+            bucket.Tokens + elapsed * limit.RefillPerSecond)
+        bucket.UpdatedAt = now
+    end
+
+    if bucket.Tokens < 1 then return false end
+    bucket.Tokens -= 1
+    return true
+end
+
 Remotes.SellRequest.OnServerEvent:Connect(function(player)
+    if not DataService.Get(player) or not allowActionRequest(player, "Sell") then return end
     -- 자동 판매 여부는 서버 내부 조건으로만 결정한다. 클라이언트 인자를 신뢰하지 않는다.
     sell(player, false)
 end)
@@ -3889,10 +3928,22 @@ Remotes.StateRequest.OnServerEvent:Connect(function(player, action, payload)
     end
     sendState(player)
 end)
-Remotes.UpgradeRequest.OnServerEvent:Connect(upgradePickaxe)
-Remotes.BagUpgradeRequest.OnServerEvent:Connect(upgradeBag)
-Remotes.ShopRequest.OnServerEvent:Connect(buyShopUpgrade)
-Remotes.DailyRequest.OnServerEvent:Connect(claimDaily)
+Remotes.UpgradeRequest.OnServerEvent:Connect(function(player)
+    if not DataService.Get(player) or not allowActionRequest(player, "PickaxeUpgrade") then return end
+    upgradePickaxe(player)
+end)
+Remotes.BagUpgradeRequest.OnServerEvent:Connect(function(player)
+    if not DataService.Get(player) or not allowActionRequest(player, "BagUpgrade") then return end
+    upgradeBag(player)
+end)
+Remotes.ShopRequest.OnServerEvent:Connect(function(player, itemId)
+    if not DataService.Get(player) or not allowActionRequest(player, "RebirthShop") then return end
+    buyShopUpgrade(player, itemId)
+end)
+Remotes.DailyRequest.OnServerEvent:Connect(function(player)
+    if not DataService.Get(player) or not allowActionRequest(player, "DailyReward") then return end
+    claimDaily(player)
+end)
 
 
 -- 개발자 제품 영수증: 보상과 영수증 ID를 한 번의 저장으로 원자 처리한다.
@@ -8331,6 +8382,77 @@ local function testStateRequestRateLimit()
     eq(DS.Get(Q).TutorialStep, tutorialBefore + 1, "tutorial advance remains functional")
 end
 
+-- 경제 RemoteEvent 제한 ------------------------------------------------
+local function testActionRequestRateLimit()
+    local Config, DS = freshMain()
+    local P = M.joinPlayer("ActionRate", 92)
+    M.advance(1.05)
+    local d = DS.Get(P)
+    local function notifyCount()
+        return #M.clientMessages("Notify", P)
+    end
+
+    -- 판매 버스트 한도(8회)를 허용하고, 9번째 요청은 거부한다.
+    local before = notifyCount()
+    for _ = 1, 8 do M.remote("SellRequest").OnServerEvent:Fire(P) end
+    eq(notifyCount(), before + 8, "sell request allows configured burst")
+    M.remote("SellRequest").OnServerEvent:Fire(P)
+    eq(notifyCount(), before + 8, "sell request rejects over-burst request")
+
+    -- 초당 4개 회복: 0.25초 후 판매 요청 하나가 다시 허용된다.
+    M.advance(0.25)
+    M.remote("SellRequest").OnServerEvent:Fire(P)
+    eq(notifyCount(), before + 9, "sell request token refills after quarter second")
+
+    -- 판매 버킷이 소진되어도 곡괭이 강화 버킷은 독립적으로 동작한다.
+    d.Coins = 10000
+    local upgradeBefore = notifyCount()
+    M.remote("UpgradeRequest").OnServerEvent:Fire(P)
+    eq(d.PickaxePower, 2, "pickaxe upgrade works while sell bucket is exhausted")
+    eq(notifyCount(), upgradeBefore + 1, "independent pickaxe request is accepted")
+
+    -- 곡괭이 강화는 6회 버스트, 7번째는 거부한다.
+    before = notifyCount()
+    for _ = 1, 5 do M.remote("UpgradeRequest").OnServerEvent:Fire(P) end
+    eq(notifyCount(), before + 5, "pickaxe upgrade allows remaining burst tokens")
+    M.remote("UpgradeRequest").OnServerEvent:Fire(P)
+    eq(notifyCount(), before + 5, "pickaxe upgrade rejects over-burst request")
+
+    -- 가방 강화는 별도 6회 버스트를 가진다.
+    d.Coins = 10000
+    before = notifyCount()
+    for _ = 1, 6 do M.remote("BagUpgradeRequest").OnServerEvent:Fire(P) end
+    eq(notifyCount(), before + 6, "bag upgrade allows its own burst")
+    M.remote("BagUpgradeRequest").OnServerEvent:Fire(P)
+    eq(notifyCount(), before + 6, "bag upgrade rejects over-burst request")
+
+    -- 환생 상점도 다른 기능과 독립된 8회 버스트를 가진다.
+    d.RebirthCoins = 10000
+    before = notifyCount()
+    for _ = 1, 8 do M.remote("ShopRequest").OnServerEvent:Fire(P, "Speed") end
+    eq(notifyCount(), before + 8, "rebirth shop allows configured burst")
+    M.remote("ShopRequest").OnServerEvent:Fire(P, "Speed")
+    eq(notifyCount(), before + 8, "rebirth shop rejects over-burst request")
+
+    -- 일일 보상 요청은 3회 버스트로 제한되며 보상은 기존 1일 1회 검증을 유지한다.
+    before = notifyCount()
+    local coinsBefore = d.Coins
+    for _ = 1, 3 do M.remote("DailyRequest").OnServerEvent:Fire(P) end
+    eq(notifyCount(), before + 3, "daily request allows small configured burst")
+    M.remote("DailyRequest").OnServerEvent:Fire(P)
+    eq(notifyCount(), before + 3, "daily request rejects over-burst request")
+    eq(d.LastDaily, Config.dayNumber(M.time), "daily reward still records the claim day")
+    check(d.Coins >= coinsBefore, "daily reward balance never decreases")
+
+    -- 플레이어가 나가면 기능별 토큰 버킷도 정리하고, 새 접속은 새 한도로 시작한다.
+    M.leavePlayer(P)
+    local Q = M.joinPlayer("ActionRateReconnect", 93)
+    M.advance(1.05)
+    local qBefore = notifyCountForTest and notifyCountForTest(Q) or #M.clientMessages("Notify", Q)
+    M.remote("SellRequest").OnServerEvent:Fire(Q)
+    eq(#M.clientMessages("Notify", Q), qBefore + 1, "new player session starts with a fresh action bucket")
+end
+
 -- 튜토리얼 --------------------------------------------------------
 local function testTutorial()
     local Config, DS = freshMain()
@@ -10762,6 +10884,7 @@ testAnalyticsFailureIsSafe()
 testMain()
 testMiningLineOfSight()
 testStateRequestRateLimit()
+testActionRequestRateLimit()
 testTutorial()
 testTreasures()
 testMineGoals()
