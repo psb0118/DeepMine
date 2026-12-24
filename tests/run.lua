@@ -2010,7 +2010,8 @@ local function invisibleBarrier(parent, name, size, cf)
     wall.Transparency = 1
     wall.CanCollide = true
     wall.CanTouch = false
-    wall.CanQuery = false
+    -- 투명 경계벽도 채광 시야 검사에는 포함되어야 한다.
+    wall.CanQuery = true
     return wall
 end
 
@@ -2802,6 +2803,18 @@ local function removeOreBlock(folder, block)
     if next(set) == nil then oreBlocks[folder] = nil end
 end
 
+-- 플레이어와 광석 사이에 다른 부품이 있으면 채광을 거부한다.
+local function hasMiningLineOfSight(character, hrp, block)
+    local direction = block.Position - hrp.Position
+    if direction.Magnitude <= 0 then return true end
+    local params = RaycastParams.new()
+    params.FilterType = Enum.RaycastFilterType.Exclude
+    params.FilterDescendantsInstances = {character}
+    params.IgnoreWater = true
+    local result = Workspace:Raycast(hrp.Position, direction, params)
+    return result ~= nil and result.Instance == block
+end
+
 -- 광물을 한 번 친다. 실제로 친 경우 true, 쿨다운·가방 가득 참 등으로 못 친 경우 false를 돌려준다.
 local function mineBlock(player, block, ore)
     local d = DataService.Get(player)
@@ -2815,6 +2828,7 @@ local function mineBlock(player, block, ore)
     local hrp = char and char:FindFirstChild("HumanoidRootPart")
     local maxDistance = miningReach(d)
     if not hrp or (hrp.Position - block.Position).Magnitude > maxDistance then return false end
+    if not hasMiningLineOfSight(char, hrp, block) then return false end
     local tool = char:FindFirstChild("StarterPickaxe")
     if not tool then
         notify(player, tr(d, "곡괭이를 먼저 장착해 주세요.", "Equip your pickaxe first."))
@@ -8212,6 +8226,47 @@ local function testMain()
     eq(M.lastNotify(H), "가방이 가득 찼습니다. 판매소에서 광물을 판매해 주세요.", "full bag warning toast")
 end
 
+-- 채광 시야 검사 ----------------------------------------------------
+local function testMiningLineOfSight()
+    local Config, DS = freshMain()
+    local P = M.joinPlayer("SightClear", 901)
+    M.advance(1.05)
+    local target = M.oresIn(M.mineFolder())[1]
+    target:SetAttribute("Health", 1)
+    target:SetAttribute("MaxHealth", 1)
+    M.placeNear(P, target.Position + Vector3.new(0, 0, 4))
+    M.advance(0.31)
+    M.requestMine(P, target)
+    eq(DS.Get(P).Stats.Mined, 1, "clear line of sight allows mining")
+
+    local Config2, DS2 = freshMain()
+    local Q = M.joinPlayer("SightBlocked", 902)
+    M.advance(1.05)
+    local blockedTarget = M.oresIn(M.mineFolder())[1]
+    blockedTarget:SetAttribute("Health", 1)
+    blockedTarget:SetAttribute("MaxHealth", 1)
+    M.placeNear(Q, blockedTarget.Position + Vector3.new(0, 0, 4))
+    local hrp = Q.Character:FindFirstChild("HumanoidRootPart")
+    local blocker = M.newInstance("Part")
+    blocker.Name = "MiningSightBlocker"
+    blocker.Size = Vector3.new(4, 4, 1)
+    blocker.Position = (hrp.Position + blockedTarget.Position) * 0.5
+    blocker.Anchored = true
+    blocker.CanCollide = true
+    blocker.CanQuery = true
+    blocker.Parent = M.workspace
+    M.advance(0.31)
+    M.requestMine(Q, blockedTarget)
+    eq(blockedTarget:GetAttribute("Health"), 1, "wall blocks mining through obstacle")
+    eq(DS2.Get(Q).Stats.Mined, 0, "blocked mining gives no ore")
+
+    local boundary
+    for _, inst in ipairs(M.workspace:GetDescendants()) do
+        if inst.Name == "WorldBoundarySide1" then boundary = inst break end
+    end
+    check(boundary ~= nil and boundary.CanQuery == true, "invisible boundary participates in raycasts")
+end
+
 -- StateRequest 제한 ------------------------------------------------
 local function testStateRequestRateLimit()
     local _, DS = freshMain()
@@ -10689,6 +10744,7 @@ testReceiptLedgerLimit()
 testFunnelLogging()
 testAnalyticsFailureIsSafe()
 testMain()
+testMiningLineOfSight()
 testStateRequestRateLimit()
 testTutorial()
 testTreasures()
