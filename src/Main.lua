@@ -1681,7 +1681,8 @@ local function onPlayer(player)
                 local hrp = character and character:FindFirstChild("HumanoidRootPart")
                 local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 
-                if hrp and humanoid and humanoid.Health > 0
+                local health = humanoid and humanoid.Health
+                if hrp and humanoid and type(health) == "number" and health > 0
                     and not isPlayablePosition(hrp.Position) then
                     character:PivotTo(CFrame.new(LOBBY_SPAWN_POS))
                     hrp.AssemblyLinearVelocity = Vector3.zero
