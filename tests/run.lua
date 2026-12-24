@@ -3033,7 +3033,7 @@ createOre = function(ore, position, folder)
                 local cooldown = Config.mineCooldown(holding.RebirthShop and holding.RebirthShop.MiningSpeed or 0)
                 -- 서버 쿨다운 판정보다 살짝 길게 기다려 경계에서 타격이 거절되지 않게 한다.
                 task.wait(cooldown + 0.01)
-                if not pressing or not block.Parent or not mineBlock(player, block, ore) then break end
+                if not pressing or not player.Parent or not block.Parent or not mineBlock(player, block, ore) then break end
             end
             conn:Disconnect()
         end)
