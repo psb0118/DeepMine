@@ -1841,10 +1841,6 @@ local function onPlayer(player)
                         -- 네트워크 지연과 물리 보정 여유를 크게 둬 정상 이동을 오인하지 않는다.
                         local allowedDistance = expectedWalkSpeed * elapsed * 2.5 + 12
 
-                        if player.Name == "MovementGuard" then
-                            warn(("[DeepMine][MovementTest] t=%.2f dt=%.2f dx=%.2f allowed=%.2f violations=%d")
-                                :format(now, elapsed, horizontalDistance, allowedDistance, checkpoint.Violations or 0))
-                        end
                         if elapsed > 0 and horizontalDistance > allowedDistance then
                             checkpoint.Violations = (checkpoint.Violations or 0) + 1
                         else
