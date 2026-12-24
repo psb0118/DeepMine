@@ -2006,18 +2006,33 @@ local function removeOreBlock(folder, block)
 end
 
 -- 플레이어와 광석 사이에 다른 부품이 있으면 채광을 거부한다.
--- 광물을 한 번 친다. 실제로 친 경우 true, 쿨다운·가방 가득 참 등으로 못 친 경우 false를 돌려준다.
 local function hasMiningLineOfSight(character, hrp, block)
     local direction = block.Position - hrp.Position
-    if direction.Magnitude &amp;lt;= 0 then return true end
+    if direction.Magnitude == 0 then return true end
     local params = RaycastParams.new()
     params.FilterType = Enum.RaycastFilterType.Exclude
-    params.FilterDescendantsInstances = {character}
+    local ignored = {character}
+    -- 다른 플레이어의 캐릭터도 시야 차단물로 취급하지 않는다.
+    for _, otherPlayer in ipairs(Players:GetPlayers()) do
+        if otherPlayer.Character then
+            ignored[#ignored + 1] = otherPlayer.Character
+        end
+    end
+    -- 광석끼리는 채광 시야를 가리지 않게 하되, 벽·지형·장식물은 계속 차단한다.
+    for _, blocks in pairs(oreBlocks) do
+        for otherBlock in pairs(blocks) do
+            if otherBlock ~= block then
+                ignored[#ignored + 1] = otherBlock
+            end
+        end
+    end
+    params.FilterDescendantsInstances = ignored
     params.IgnoreWater = true
     local result = Workspace:Raycast(hrp.Position, direction, params)
     return result ~= nil and result.Instance == block
 end
 
+-- 광물을 한 번 친다. 실제로 친 경우 true, 쿨다운·가방 가득 참 등으로 못 친 경우 false를 돌려준다.
 local function mineBlock(player, block, ore)
     local d = DataService.Get(player)
     if not d or not block or not block.Parent then return false end
