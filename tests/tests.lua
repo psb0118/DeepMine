@@ -3365,6 +3365,36 @@ local function testOreSearch()
 end
 
 -- 비정상 요청과 서버 검증 ----------------------------------------
+-- 광석 재생성 점유 검사 ------------------------------------------
+local function testOreRespawnOccupancy()
+    local Config, DS = freshMain()
+    local P = M.joinPlayer("OreOccupancy", 95)
+    M.advance(1.05)
+    local target = M.oresIn(M.mineFolder())[1]
+    local position = target.Position
+    target:SetAttribute("Health", 1)
+    M.placeNear(P, position + Vector3.new(0, 0, 4))
+    M.remote("MineRequest").OnServerEvent:Fire(P, target)
+    eq(target.Parent, nil, "occupied-slot test ore is mined")
+
+    -- 플레이어가 30초 넘게 자리를 지켜도 광석이 몸 안에 강제로 생성되면 안 된다.
+    M.advance(Config.ORE_RESPAWN_SECONDS + 32)
+    local respawned = nil
+    for _, block in ipairs(M.oresIn(M.mineFolder())) do
+        if (block.Position - position).Magnitude < 0.01 then respawned = block break end
+    end
+    eq(respawned, nil, "ore does not respawn through a player after extended wait")
+
+    -- 자리를 비우면 다음 점검 주기 안에 원래 슬롯으로 돌아온다.
+    M.placeNear(P, Vector3.new(0, 4, 28))
+    M.advance(2)
+    for _, block in ipairs(M.oresIn(M.mineFolder())) do
+        if (block.Position - position).Magnitude < 0.01 then respawned = block break end
+    end
+    check(respawned ~= nil, "ore respawns after player clears the slot")
+    eq(respawned:GetAttribute("Health"), 3, "respawned ore starts at full health")
+end
+
 local function testRemoteValidation()
     local Config, DS = freshMain()
     M.time = 1800000000
@@ -4526,6 +4556,7 @@ testMineGoals()
 testDailyGoals()
 testDailyStreakLoop()
 testOreSearch()
+testOreRespawnOccupancy()
 testRemoteValidation()
 testMultiPlayer()
 testNoDataStore()
