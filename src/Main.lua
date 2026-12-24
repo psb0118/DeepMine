@@ -25,6 +25,14 @@ local mineTimeCheckpoint = {} -- 광산 체류 시간 측정 시각
 local mineIdAtPosition
 local stationsUsed = {} -- 접속 중 판매소·곡괭이·가방 발판을 이용했는지 (저장하지 않음)
 local stateRequestBuckets = {} -- 플레이어별 StateRequest 토큰 버킷
+local actionRequestBuckets = {} -- 플레이어별 기능 요청 토큰 버킷
+local ACTION_REQUEST_LIMITS = {
+    Sell = {Burst = 8, RefillPerSecond = 4},
+    PickaxeUpgrade = {Burst = 6, RefillPerSecond = 3},
+    BagUpgrade = {Burst = 6, RefillPerSecond = 3},
+    RebirthShop = {Burst = 8, RefillPerSecond = 4},
+    DailyReward = {Burst = 3, RefillPerSecond = 1},
+}
 local STATE_REQUEST_BURST = 20
 local STATE_REQUEST_REFILL_PER_SECOND = 2
 local LOBBY_SPAWN_POS = Vector3.new(0, 4, 28)
@@ -104,6 +112,7 @@ local function clearPlayerRuntime(player)
     mineTimeCheckpoint[player] = nil
     stationsUsed[player] = nil
     stateRequestBuckets[player] = nil
+    actionRequestBuckets[player] = nil
 end
 
 -- 분석 이벤트를 보낸다. 실패해도 게임 진행은 막지 않고, 경고는 서버당 한 번만 남긴다.
@@ -1880,7 +1889,37 @@ Remotes.MineRequest.OnServerEvent:Connect(function(player, block)
         mineBlock(player, block, ore)
     end
 end)
+-- 경제 관련 RemoteEvent는 기능별 독립 토큰 버킷으로 제한한다.
+-- 한 기능의 반복 요청이 다른 기능(예: 판매 후 강화)을 막지 않도록 버킷을 분리한다.
+local function allowActionRequest(player, actionId)
+    local limit = ACTION_REQUEST_LIMITS[actionId]
+    if not limit then return false end
+
+    local playerBuckets = actionRequestBuckets[player]
+    if not playerBuckets then
+        playerBuckets = {}
+        actionRequestBuckets[player] = playerBuckets
+    end
+
+    local now = os.clock()
+    local bucket = playerBuckets[actionId]
+    if not bucket then
+        bucket = {Tokens = limit.Burst, UpdatedAt = now}
+        playerBuckets[actionId] = bucket
+    else
+        local elapsed = math.max(0, now - bucket.UpdatedAt)
+        bucket.Tokens = math.min(limit.Burst,
+            bucket.Tokens + elapsed * limit.RefillPerSecond)
+        bucket.UpdatedAt = now
+    end
+
+    if bucket.Tokens < 1 then return false end
+    bucket.Tokens -= 1
+    return true
+end
+
 Remotes.SellRequest.OnServerEvent:Connect(function(player)
+    if not DataService.Get(player) or not allowActionRequest(player, "Sell") then return end
     -- 자동 판매 여부는 서버 내부 조건으로만 결정한다. 클라이언트 인자를 신뢰하지 않는다.
     sell(player, false)
 end)
@@ -1944,10 +1983,22 @@ Remotes.StateRequest.OnServerEvent:Connect(function(player, action, payload)
     end
     sendState(player)
 end)
-Remotes.UpgradeRequest.OnServerEvent:Connect(upgradePickaxe)
-Remotes.BagUpgradeRequest.OnServerEvent:Connect(upgradeBag)
-Remotes.ShopRequest.OnServerEvent:Connect(buyShopUpgrade)
-Remotes.DailyRequest.OnServerEvent:Connect(claimDaily)
+Remotes.UpgradeRequest.OnServerEvent:Connect(function(player)
+    if not DataService.Get(player) or not allowActionRequest(player, "PickaxeUpgrade") then return end
+    upgradePickaxe(player)
+end)
+Remotes.BagUpgradeRequest.OnServerEvent:Connect(function(player)
+    if not DataService.Get(player) or not allowActionRequest(player, "BagUpgrade") then return end
+    upgradeBag(player)
+end)
+Remotes.ShopRequest.OnServerEvent:Connect(function(player, itemId)
+    if not DataService.Get(player) or not allowActionRequest(player, "RebirthShop") then return end
+    buyShopUpgrade(player, itemId)
+end)
+Remotes.DailyRequest.OnServerEvent:Connect(function(player)
+    if not DataService.Get(player) or not allowActionRequest(player, "DailyReward") then return end
+    claimDaily(player)
+end)
 
 
 -- 개발자 제품 영수증: 보상과 영수증 ID를 한 번의 저장으로 원자 처리한다.
