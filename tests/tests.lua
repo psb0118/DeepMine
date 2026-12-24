@@ -2043,6 +2043,8 @@ local function testMovementSanity()
     local d = DS.Get(P)
     local character = P.Character
     local hrp = character:FindFirstChild("HumanoidRootPart")
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    humanoid.Health = 100 -- 이동 감시 테스트에서만 실제 Humanoid 상태를 모의한다.
     check(hrp ~= nil, "movement guard player has root part")
 
     -- 정상 점프처럼 수직 이동이 커도 수평 속도 제한에 걸리지 않는다.
