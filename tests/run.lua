@@ -1967,6 +1967,7 @@ local sessionStart = {} -- 접속한 시각. 첫 환생 로그에 사용한다.
 local funnelLogged = {} -- 접속 중 이미 기록한 초반 진행 단계
 local progressionCheckpoint = {} -- 플레이 시간 통계를 마지막으로 반영한 os.clock()
 local mineTimeCheckpoint = {} -- 광산 체류 시간 측정 시각
+local movementCheckpoints = {} -- 캐릭터별 이동 검사 기준점
 local mineIdAtPosition
 local stationsUsed = {} -- 접속 중 판매소·곡괭이·가방 발판을 이용했는지 (저장하지 않음)
 local stateRequestBuckets = {} -- 플레이어별 StateRequest 토큰 버킷
@@ -2055,6 +2056,7 @@ local function clearPlayerRuntime(player)
     funnelLogged[player] = nil
     progressionCheckpoint[player] = nil
     mineTimeCheckpoint[player] = nil
+    movementCheckpoints[player] = nil
     stationsUsed[player] = nil
     stateRequestBuckets[player] = nil
     actionRequestBuckets[player] = nil
@@ -3189,6 +3191,13 @@ local function teleportTo(player, position)
     local hrp = char and char:FindFirstChild("HumanoidRootPart")
     if not hrp then return false end
     hrp.CFrame = CFrame.new(position)
+    -- 서버가 의도적으로 이동시킨 위치는 속도 검사 기준점도 함께 갱신한다.
+    movementCheckpoints[player] = {
+        Character = char,
+        Position = hrp.Position,
+        At = os.clock(),
+        Violations = 0,
+    }
     return true
 end
 
@@ -3726,7 +3735,8 @@ local function onPlayer(player)
                 end
             end
         end)
-        -- 서버 권한으로 맵 이탈을 감지해 로비로 복귀시킨다.
+        -- 서버 권한으로 맵 이탈과 명백한 수평 이동 속도 이상을 감지한다.
+        -- 점프/낙하는 수평 속도 검사에서 제외하고, 서버 텔레포트는 기준점을 갱신한다.
         task.spawn(function()
             local lastWarning = 0
             while player.Parent and DataService.Get(player) do
@@ -3735,19 +3745,79 @@ local function onPlayer(player)
                 local character = player.Character
                 local hrp = character and character:FindFirstChild("HumanoidRootPart")
                 local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-
                 local health = humanoid and humanoid.Health
-                if hrp and humanoid and type(health) == "number" and health > 0
-                    and not isPlayablePosition(hrp.Position) then
-                    character:PivotTo(CFrame.new(LOBBY_SPAWN_POS))
-                    hrp.AssemblyLinearVelocity = Vector3.zero
-                    hrp.AssemblyAngularVelocity = Vector3.zero
+                local now = os.clock()
 
-                    local now = os.clock()
-                    if now - lastWarning >= 5 then
-                        lastWarning = now
-                        warn("[DeepMine] Map boundary violation: " .. player.Name)
+                if hrp and humanoid and type(health) == "number" and health > 0 then
+                    local position = hrp.Position
+                    local checkpoint = movementCheckpoints[player]
+                    if not isPlayablePosition(position) then
+                        character:PivotTo(CFrame.new(LOBBY_SPAWN_POS))
+                        hrp.AssemblyLinearVelocity = Vector3.zero
+                        hrp.AssemblyAngularVelocity = Vector3.zero
+                        movementCheckpoints[player] = {
+                            Character = character,
+                            Position = hrp.Position,
+                            At = now,
+                            Violations = 0,
+                        }
+
+                        if now - lastWarning >= 5 then
+                            lastWarning = now
+                            warn("[DeepMine] Map boundary violation: " .. player.Name)
+                        end
+                    elseif not checkpoint or checkpoint.Character ~= character then
+                        -- 첫 관측 또는 리스폰 직후에는 기준점만 설정한다.
+                        movementCheckpoints[player] = {
+                            Character = character,
+                            Position = position,
+                            At = now,
+                            Violations = 0,
+                        }
+                    else
+                        local elapsed = math.max(0, now - checkpoint.At)
+                        local delta = position - checkpoint.Position
+                        local horizontalDistance = Vector3.new(delta.X, 0, delta.Z).Magnitude
+                        local d = DataService.Get(player)
+                        local speedLevel = d and d.RebirthShop and tonumber(d.RebirthShop.Speed) or 0
+                        speedLevel = math.clamp(speedLevel, 0, 5)
+                        local expectedWalkSpeed = Config.BASE_WALK_SPEED
+                            + Config.SHOP_SPEED_PER_LEVEL * speedLevel
+                        -- 네트워크 지연과 물리 보정 여유를 크게 둬 정상 이동을 오인하지 않는다.
+                        local allowedDistance = expectedWalkSpeed * elapsed * 2.5 + 12
+
+                        if elapsed > 0 and horizontalDistance > allowedDistance then
+                            checkpoint.Violations = (checkpoint.Violations or 0) + 1
+                        else
+                            checkpoint.Violations = 0
+                        end
+
+                        if checkpoint.Violations >= 2 then
+                            character:PivotTo(CFrame.new(LOBBY_SPAWN_POS))
+                            hrp.AssemblyLinearVelocity = Vector3.zero
+                            hrp.AssemblyAngularVelocity = Vector3.zero
+                            movementCheckpoints[player] = {
+                                Character = character,
+                                Position = hrp.Position,
+                                At = now,
+                                Violations = 0,
+                            }
+
+                            if now - lastWarning >= 5 then
+                                lastWarning = now
+                                warn("[DeepMine] Movement speed anomaly: " .. player.Name)
+                            end
+                        else
+                            movementCheckpoints[player] = {
+                                Character = character,
+                                Position = position,
+                                At = now,
+                                Violations = checkpoint.Violations,
+                            }
+                        end
                     end
+                else
+                    movementCheckpoints[player] = nil
                 end
             end
         end)
@@ -8455,6 +8525,53 @@ local function testActionRequestRateLimit()
     eq(#M.clientMessages("Notify", Q), qBefore + 1, "new player session starts with a fresh action bucket")
 end
 
+-- 이동 이상 탐지 ----------------------------------------------------
+local function testMovementSanity()
+    local Config, DS = freshMain()
+    local P = M.joinPlayer("MovementGuard", 94)
+    M.advance(1.05)
+
+    local d = DS.Get(P)
+    local character = P.Character
+    local hrp = character:FindFirstChild("HumanoidRootPart")
+    check(hrp ~= nil, "movement guard player has root part")
+
+    -- 정상 점프처럼 수직 이동이 커도 수평 속도 제한에 걸리지 않는다.
+    hrp.Position = Vector3.new(5, 14, 28)
+    M.advance(0.25)
+    eq(hrp.Position.X, 5, "normal jump horizontal position is preserved")
+    eq(hrp.Position.Y, 14, "normal jump vertical position is preserved")
+
+    -- 최고 이동 속도 업그레이드도 정상 허용 범위에 반영한다.
+    d.RebirthShop.Speed = 5
+    hrp.Position = Vector3.new(17, 14, 28)
+    M.advance(0.25)
+    eq(hrp.Position.X, 17, "maximum shop speed movement is not flagged")
+
+    -- 한 번의 큰 위치 변화는 네트워크 순간 보정일 수 있으므로 즉시 처벌하지 않는다.
+    hrp.Position = Vector3.new(40, 14, 28)
+    M.advance(0.25)
+    eq(hrp.Position.X, 40, "single movement spike is tolerated")
+
+    -- 연속된 비정상 수평 이동은 로비로 되돌리고 속도를 초기화한다.
+    hrp.Position = Vector3.new(-40, 14, 28)
+    M.advance(0.25)
+    eq(hrp.Position.X, 0, "repeated horizontal speed anomaly returns player to lobby")
+    eq(hrp.Position.Z, 28, "movement correction uses lobby spawn")
+    eq(hrp.AssemblyLinearVelocity.Magnitude, 0, "movement correction clears linear velocity")
+    eq(hrp.AssemblyAngularVelocity.Magnitude, 0, "movement correction clears angular velocity")
+
+    -- 서버가 실행한 광산 이동은 기준점을 갱신하므로 이상 이동으로 오인하지 않는다.
+    d.Rebirths = 1
+    M.triggerPad("DeepGatePad", P)
+    eq(hrp.Position.Z, -374, "server mine teleport still works")
+    M.advance(0.5)
+    eq(hrp.Position.Z, -374, "server mine teleport does not trigger movement guard")
+
+    -- 플레이어 퇴장 시 이동 검사 상태도 정리된다.
+    M.leavePlayer(P)
+end
+
 -- 튜토리얼 --------------------------------------------------------
 local function testTutorial()
     local Config, DS = freshMain()
@@ -10887,6 +11004,7 @@ testMain()
 testMiningLineOfSight()
 testStateRequestRateLimit()
 testActionRequestRateLimit()
+testMovementSanity()
 testTutorial()
 testTreasures()
 testMineGoals()
