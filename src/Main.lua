@@ -62,7 +62,8 @@ local function invisibleBarrier(parent, name, size, cf)
     wall.Transparency = 1
     wall.CanCollide = true
     wall.CanTouch = false
-    wall.CanQuery = false
+    -- 투명 경계벽도 채광 시야 검사에는 포함되어야 한다.
+    wall.CanQuery = true
     return wall
 end
 
@@ -854,6 +855,18 @@ local function removeOreBlock(folder, block)
     if next(set) == nil then oreBlocks[folder] = nil end
 end
 
+-- 플레이어와 광석 사이에 다른 부품이 있으면 채광을 거부한다.
+local function hasMiningLineOfSight(character, hrp, block)
+    local direction = block.Position - hrp.Position
+    if direction.Magnitude <= 0 then return true end
+    local params = RaycastParams.new()
+    params.FilterType = Enum.RaycastFilterType.Exclude
+    params.FilterDescendantsInstances = {character}
+    params.IgnoreWater = true
+    local result = Workspace:Raycast(hrp.Position, direction, params)
+    return result ~= nil and result.Instance == block
+end
+
 -- 광물을 한 번 친다. 실제로 친 경우 true, 쿨다운·가방 가득 참 등으로 못 친 경우 false를 돌려준다.
 local function mineBlock(player, block, ore)
     local d = DataService.Get(player)
@@ -867,6 +880,7 @@ local function mineBlock(player, block, ore)
     local hrp = char and char:FindFirstChild("HumanoidRootPart")
     local maxDistance = miningReach(d)
     if not hrp or (hrp.Position - block.Position).Magnitude > maxDistance then return false end
+    if not hasMiningLineOfSight(char, hrp, block) then return false end
     local tool = char:FindFirstChild("StarterPickaxe")
     if not tool then
         notify(player, tr(d, "곡괭이를 먼저 장착해 주세요.", "Equip your pickaxe first."))
