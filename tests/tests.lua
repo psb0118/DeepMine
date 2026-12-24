@@ -1892,7 +1892,7 @@ local function testMiningLineOfSight()
     local blocker = M.newInstance("Part")
     blocker.Name = "MiningSightBlocker"
     blocker.Size = Vector3.new(4, 4, 1)
-    blocker.Position = (hrp.Position + blockedTarget.Position) * 0.5
+    blocker.Position = blockedTarget.Position + (hrp.Position - blockedTarget.Position) * 0.75
     blocker.Anchored = true
     blocker.CanCollide = true
     blocker.CanQuery = true
