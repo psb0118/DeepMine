@@ -272,6 +272,10 @@ function InstanceMethods:GetDescendants()
     walk(self)
     return out
 end
+function InstanceMethods:PivotTo(cframe)
+    local root = self:FindFirstChild("HumanoidRootPart")
+    if root then root.CFrame = cframe end
+end
 
 -- 축 정렬 Part를 대상으로 하는 테스트용 선분 레이캐스트.
 function InstanceMethods:Raycast(origin, direction, params)
