@@ -1897,6 +1897,10 @@ local function testMiningLineOfSight()
     blocker.CanCollide = true
     blocker.CanQuery = true
     blocker.Parent = M.workspace
+    local rayParams = RaycastParams.new()
+    rayParams.FilterDescendantsInstances = {Q.Character}
+    local rayHit = M.workspace:Raycast(hrp.Position, blockedTarget.Position - hrp.Position, rayParams)
+    eq(rayHit and rayHit.Instance, blocker, "mock raycast detects wall between player and ore")
     M.advance(0.31)
     M.requestMine(Q, blockedTarget)
     eq(blockedTarget:GetAttribute("Health"), 1, "wall blocks mining through obstacle")
