@@ -43,6 +43,16 @@ local function part(parent, name, size, cf, color, material)
     return p
 end
 
+-- 맵 외곽을 높게 막는 투명 충돌벽. 화면/터치 판정에는 노출하지 않는다.
+local function invisibleBarrier(parent, name, size, cf)
+    local wall = part(parent, name, size, cf, Color3.new(1, 1, 1), Enum.Material.SmoothPlastic)
+    wall.Transparency = 1
+    wall.CanCollide = true
+    wall.CanTouch = false
+    wall.CanQuery = false
+    return wall
+end
+
 local function notify(player, msg)
     Remotes.Notify:FireClient(player, msg)
 end
@@ -1053,6 +1063,10 @@ end
 
 local function makeBoard(parent, name, size, cf, face, bgColor, title, subtitle, accent)
     local board = part(parent, name, size, cf, bgColor, Enum.Material.SmoothPlastic)
+    -- 간판은 장식 전용이다. 밟거나 충돌하는 발판으로 사용할 수 없다.
+    board.CanCollide = false
+    board.CanTouch = false
+    board.CanQuery = false
     local gui = Instance.new("SurfaceGui")
     gui.Name = "BoardGui"
     gui.Face = face
@@ -1194,7 +1208,49 @@ mineIdAtPosition = function(position)
             return area.Id
         end
     end
+
     return nil
+end
+
+-- 서버에서 허용할 실제 플레이 공간. HUD용 mineIdAtPosition과 별도로 검사한다.
+local function isPlayablePosition(position)
+    if position.Y < -8 or position.Y > 18 then
+        return false
+    end
+
+    -- 로비와 일반 광산은 북쪽 입구를 공유한다.
+    if math.abs(position.X) <= 45
+        and position.Z >= -202
+        and position.Z <= 50 then
+        return true
+    end
+
+    for _, area in ipairs(AREA_DEFS) do
+        local half = area.FloorLength / 2
+        local insideZ =
+            position.Z >= area.FloorZ - half - 0.5
+            and position.Z <= area.FloorZ + half + 0.5
+
+        if insideZ then
+            -- 광산 통로
+            if math.abs(position.X) <= 35.5 then
+                return true
+            end
+
+            -- 정상적인 보물방 내부와 입구를 허용한다.
+            local treasure = area.Treasure
+            if treasure then
+                local sideDistance = position.X * treasure.Side
+                if sideDistance >= 34.5
+                    and sideDistance <= 54.5
+                    and math.abs(position.Z - treasure.Z) <= 8.5 then
+                    return true
+                end
+            end
+        end
+    end
+
+    return false
 end
 
 local function enterMineArea(player, area)
@@ -1333,6 +1389,22 @@ local function createWorld()
     part(lobby, "LobbyWallEast", Vector3.new(2, 10, 72), CFrame.new(46, 5, 14), Color3.fromRGB(52, 63, 76), Enum.Material.Rock)
     part(lobby, "LobbyWallSouth", Vector3.new(94, 10, 2), CFrame.new(0, 5, 51), Color3.fromRGB(52, 63, 76), Enum.Material.Rock)
 
+    -- 로비와 일반 광산 좌우 경계를 벽 위까지 연장한다.
+    for _, side in ipairs({-1, 1}) do
+        invisibleBarrier(
+            lobby,
+            "WorldBoundarySide" .. tostring(side),
+            Vector3.new(1, 100, 256),
+            CFrame.new(side * 45.5, 40, -76)
+        )
+    end
+    invisibleBarrier(
+        lobby,
+        "WorldBoundarySouth",
+        Vector3.new(90, 100, 1),
+        CFrame.new(0, 40, 50.5)
+    )
+
     -- 입구로 이어지는 바닥 표시등
     for _, side in ipairs({-1, 1}) do
         part(lobby, "PathLight", Vector3.new(0.5, 0.1, 38), CFrame.new(side * 4, 0.05, -1), Color3.fromRGB(80, 200, 240), Enum.Material.Neon)
@@ -1395,6 +1467,14 @@ local function createWorld()
     part(mineFolder, "MineCeiling", Vector3.new(94, 3, 180), CFrame.new(0, 33.5, -112), Color3.fromRGB(38, 42, 50), Enum.Material.Rock)
     part(mineFolder, "MineBackWall", Vector3.new(94, 34, 2), CFrame.new(0, 15.5, -203), Color3.fromRGB(48, 53, 62), Enum.Material.Rock)
 
+    -- 일반 광산 막다른 끝도 천장/벽 위로 넘어갈 수 없게 보강한다.
+    invisibleBarrier(
+        mineFolder,
+        "WorldBoundaryMainBack",
+        Vector3.new(94, 100, 1),
+        CFrame.new(0, 40, -202.5)
+    )
+
     -- 천장 조명
     for i = 0, 8 do
         local z = -30 - i * 20
@@ -1451,6 +1531,68 @@ local function createWorld()
         part(folder, prefix .. "Ceiling", Vector3.new(74, 3, area.FloorLength), CFrame.new(0, 25.5, area.FloorZ), area.CeilingColor, Enum.Material.Rock)
         part(folder, prefix .. "BackWall", Vector3.new(74, 26, 2), CFrame.new(0, 12, backEdge - 1), area.WallColor, Enum.Material.Rock)
         part(folder, prefix .. "FrontWall", Vector3.new(74, 26, 2), CFrame.new(0, 12, frontEdge - 1), area.WallColor, Enum.Material.Rock)
+
+        -- 통로 양옆 경계를 높게 연장한다. 보물방 입구는 기존 폭을 유지한다.
+        for _, side in ipairs({-1, 1}) do
+            local boundaryX = side * 35.5
+            if treasure and treasure.Side == side then
+                local z0 = treasure.Z
+                local doorHalf = 4.5
+                local frontLen = frontEdge - (z0 + doorHalf)
+                local backLen = (z0 - doorHalf) - backEdge
+                invisibleBarrier(
+                    folder,
+                    prefix .. "BoundarySideFront",
+                    Vector3.new(1, 100, frontLen),
+                    CFrame.new(boundaryX, 40, (frontEdge + z0 + doorHalf) / 2)
+                )
+                invisibleBarrier(
+                    folder,
+                    prefix .. "BoundarySideBack",
+                    Vector3.new(1, 100, backLen),
+                    CFrame.new(boundaryX, 40, (z0 - doorHalf + backEdge) / 2)
+                )
+                -- 보물방 바깥쪽과 앞뒤 벽도 위로 넘어갈 수 없게 한다.
+                invisibleBarrier(
+                    folder,
+                    prefix .. "BoundaryTreasureOuter",
+                    Vector3.new(1, 100, 18),
+                    CFrame.new(side * 55, 40, z0)
+                )
+                invisibleBarrier(
+                    folder,
+                    prefix .. "BoundaryTreasureFront",
+                    Vector3.new(18, 100, 1),
+                    CFrame.new(side * 45, 40, z0 + 9)
+                )
+                invisibleBarrier(
+                    folder,
+                    prefix .. "BoundaryTreasureBack",
+                    Vector3.new(18, 100, 1),
+                    CFrame.new(side * 45, 40, z0 - 9)
+                )
+            else
+                invisibleBarrier(
+                    folder,
+                    prefix .. "BoundarySide" .. tostring(side),
+                    Vector3.new(1, 100, area.FloorLength + 4),
+                    CFrame.new(boundaryX, 40, area.FloorZ)
+                )
+            end
+        end
+        -- 광산의 앞·뒤 벽을 천장 위까지 연장한다.
+        invisibleBarrier(
+            folder,
+            prefix .. "BoundaryFront",
+            Vector3.new(112, 100, 1),
+            CFrame.new(0, 40, frontEdge - 1)
+        )
+        invisibleBarrier(
+            folder,
+            prefix .. "BoundaryBack",
+            Vector3.new(112, 100, 1),
+            CFrame.new(0, 40, backEdge - 1)
+        )
         for i = 0, area.LampCount - 1 do
             local z = area.LampStartZ - i * area.LampStep
             local lamp = part(folder, prefix .. "Lamp", Vector3.new(2.5, 0.5, 8), CFrame.new(0, 23.75, z), area.LampColor, Enum.Material.Neon)
@@ -1526,6 +1668,30 @@ local function onPlayer(player)
                 if player.Parent and DataService.Get(player) then
                     checkpointMineTime(player)
                     refreshShownArea(player)
+                end
+            end
+        end)
+        -- 서버 권한으로 맵 이탈을 감지해 로비로 복귀시킨다.
+        task.spawn(function()
+            local lastWarning = 0
+            while player.Parent and DataService.Get(player) do
+                task.wait(0.25)
+
+                local character = player.Character
+                local hrp = character and character:FindFirstChild("HumanoidRootPart")
+                local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+
+                if hrp and humanoid and humanoid.Health > 0
+                    and not isPlayablePosition(hrp.Position) then
+                    character:PivotTo(CFrame.new(LOBBY_SPAWN_POS))
+                    hrp.AssemblyLinearVelocity = Vector3.zero
+                    hrp.AssemblyAngularVelocity = Vector3.zero
+
+                    local now = os.clock()
+                    if now - lastWarning >= 5 then
+                        lastWarning = now
+                        warn("[DeepMine] Map boundary violation: " .. player.Name)
+                    end
                 end
             end
         end)
