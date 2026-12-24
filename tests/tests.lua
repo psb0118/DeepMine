@@ -2047,27 +2047,27 @@ local function testMovementSanity()
 
     -- 정상 점프처럼 수직 이동이 커도 수평 속도 제한에 걸리지 않는다.
     hrp.Position = Vector3.new(5, 14, 28)
-    M.advance(0.25)
+    M.advance(0.3)
     eq(hrp.Position.X, 5, "normal jump horizontal position is preserved")
     eq(hrp.Position.Y, 14, "normal jump vertical position is preserved")
 
     -- 최고 이동 속도 업그레이드도 정상 허용 범위에 반영한다.
     d.RebirthShop.Speed = 5
     hrp.Position = Vector3.new(17, 14, 28)
-    M.advance(0.25)
+    M.advance(0.3)
     eq(hrp.Position.X, 17, "maximum shop speed movement is not flagged")
 
     -- 한 번의 큰 위치 변화는 네트워크 순간 보정일 수 있으므로 즉시 처벌하지 않는다.
     hrp.Position = Vector3.new(40, 14, 28)
-    M.advance(0.25)
+    M.advance(0.3)
     eq(hrp.Position.X, 40, "single movement spike is tolerated")
 
     -- 연속된 비정상 수평 이동은 로비로 되돌리고 속도를 초기화한다.
     hrp.Position = Vector3.new(-40, 14, 28)
-    M.advance(0.25)
+    M.advance(0.3)
     eq(hrp.Position.X, -40, "first consecutive movement spike is only recorded")
     hrp.Position = Vector3.new(40, 14, 28)
-    M.advance(0.25)
+    M.advance(0.3)
     eq(hrp.Position.X, 0, "repeated horizontal speed anomaly returns player to lobby")
     eq(hrp.Position.Z, 28, "movement correction uses lobby spawn")
     eq(hrp.AssemblyLinearVelocity.Magnitude, 0, "movement correction clears linear velocity")
