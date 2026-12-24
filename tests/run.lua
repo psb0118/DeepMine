@@ -271,6 +271,51 @@ function InstanceMethods:GetDescendants()
     walk(self)
     return out
 end
+
+-- 최소 Raycast 모형: 축에 평행한 Part의 AABB와 선분 교차를 계산한다.
+-- 실제 Roblox 물리/회전 충돌을 대체하지 않으며, 서버 시야 검사 회귀 테스트용이다.
+function InstanceMethods:Raycast(origin, direction, params)
+    local finish = origin + direction
+    local ignored = {}
+    for _, inst in ipairs((params and params.FilterDescendantsInstances) or {}) do
+        ignored[inst] = true
+        for _, descendant in ipairs(inst:GetDescendants()) do ignored[descendant] = true end
+    end
+    local bestT, bestPart
+    local function isIgnored(part)
+        local node = part
+        while node do
+            if ignored[node] then return true end
+            node = node.Parent
+        end
+        return false
+    end
+    for _, candidate in ipairs(self:GetDescendants()) do
+        if candidate:IsA("BasePart") and candidate.CanQuery ~= false and not isIgnored(candidate) then
+            local pos, size = candidate.Position, candidate.Size or mockV3(0, 0, 0)
+            local tMin, tMax = 0, 1
+            local hit = true
+            for _, axis in ipairs({"X", "Y", "Z"}) do
+                local o, d = origin[axis], direction[axis]
+                local half = (size[axis] or 0) / 2
+                local lo, hi = pos[axis] - half, pos[axis] + half
+                if math.abs(d) < 1e-8 then
+                    if o < lo or o > hi then hit = false break end
+                else
+                    local a, b = (lo - o) / d, (hi - o) / d
+                    if a > b then a, b = b, a end
+                    tMin, tMax = math.max(tMin, a), math.min(tMax, b)
+                    if tMin > tMax then hit = false break end
+                end
+            end
+            if hit and tMax >= 0 and tMin <= 1 and (bestT == nil or tMin < bestT) then
+                bestT, bestPart = math.max(0, tMin), candidate
+            end
+        end
+    end
+    if not bestPart then return nil end
+    return {Instance = bestPart, Position = origin + direction * bestT}
+end
 function InstanceMethods:IsA(className)
     local cls = self.ClassName
     if cls == className or className == "Instance" then return true end
@@ -617,6 +662,9 @@ function M.setup()
     end
 
     Instance = MockInstance
+    RaycastParams = {new = function()
+        return {FilterType = nil, FilterDescendantsInstances = {}, IgnoreWater = true}
+    end}
     Vector3 = MockVector3
     Vector2 = MockVector2
     UDim = MockUDim
