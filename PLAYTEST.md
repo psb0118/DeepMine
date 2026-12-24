@@ -29,7 +29,7 @@
 - **비교 방법**: 이전 빌드(튜토리얼 개선 전 `228875바이트` HUD 빌드)와 새 빌드를 같은 조건으로 비교한다. PC/휴대폰 비율과 모집 방식을 맞추고, 각 빌드에 10~20명을 목표로 한다. 표본이 작으면 큰 차이만 해석한다.
 - **기록 방법**: `funnel=join`과 `funnel=leave`의 `seconds`를 읽어 `leave`의 `seconds >= 180`이면 3분 잔존으로 센다. `leave`의 마지막 `tutorial`, `quest` 값으로 어느 단계에서 나갔는지 적는다. `join`만 있고 `first_mine`이 없으면 첫 광물 전 이탈이다.
 - **주의**: 테스터에게 정해진 시간까지 억지로 남으라고 하지 않는다. "안내 목표를 따라 자연스럽게 플레이하고, 그만두고 싶으면 그만둬도 된다"고만 안내한다.
-- **게시 후**: Creator Hub의 리텐션·참여 지표를 보고, 단계별 도달과 3분 생존은 게임 분석 이벤트로 수집하는 방법을 검토한다.
+- **게시 후**: Creator Hub의 리텐션·참여 지표와 아래 "Roblox 분석 이벤트"에서 단계별 도달·3분 생존을 함께 본다.
 
 ## 기록표
 
@@ -56,6 +56,45 @@
 | `leave` | 접속 종료. 마지막 `tutorial`, `quest` 값이 남으므로 어디서 멉췄는지 보인다 |
 
 예: `funnel=join`만 있고 `funnel=first_mine`이 없으면 첫 광물을 캐기 전에 나간 것이다. `funnel=quest_Mine`까지만 있고 `funnel=quest_Sell`이 없으면 판매 전에 멉준 것이다. `leave` 로그의 `seconds`가 짧고 `quest`가 특정 목표에 머물러 있으면 그 구간이 막힌 지점이다. 같은 단계는 한 번의 접속에서 한 번만 기록한다.
+
+## Roblox 분석 이벤트
+
+게시한 게임에서는 서버(`src/Main.lua`)가 같은 진행 단계를 Roblox `AnalyticsService`로도 보낸다. 분석 이벤트는 서버에서만, 게시한 게임에서만 기록된다. Studio에서는 기록되지 않고 Output 로그만 남는다. 분석 전송이 실패해도 게임 진행과 저장은 계속되고, 경고는 서버당 한 번만 남는다.
+
+### 온보딩 퍼널
+
+`AnalyticsService:LogOnboardingFunnelStepEvent`로 아래 7단계를 보낸다. Creator Hub의 Analytics > Funnel에서 단계별 도달과 이탈을 본다. 같은 사용자의 같은 단계는 한 번만 센다.
+
+| 단계 | 이름 | 뜻 |
+| --- | --- | --- |
+| 1 | `Join` | 접속 |
+| 2 | `FirstMine` | 첫 광물 채굴 |
+| 3 | `QuestMine` | 안내 목표 "광물 3개 캐기" 완료 |
+| 4 | `QuestSell` | 안내 목표 "판매소에서 광물 팔기" 완료 |
+| 5 | `QuestPickaxe` | 안내 목표 "곡괭이 강화하기" 완료 |
+| 6 | `QuestBag` | 안내 목표 "가방 강화하기" 완료 |
+| 7 | `QuestRebirth` | 안내 목표 "환생하기" 완료(첫 환생) |
+
+튜토리얼 건너뛰기·완료와 나가기는 퍼널 단계가 아니라 아래 사용자 이벤트로 남긴다. 건너뛴 플레이는 퍼널에서 조기 완료로 보이지 않는다.
+
+### 사용자 이벤트
+
+Creator Hub의 Analytics > Explore에서 본다. 두 이벤트 모두 사용자 필드 `CustomField01`·`CustomField02`·`CustomField03`을 쓴다.
+
+| 이벤트 이름 | 값 | 사용자 필드 | 언제 보내나 |
+| --- | --- | --- | --- |
+| `DeepMineFunnelStage` | 이번 접속에서 흐른 초 | 01=단계(`join`, `first_mine`, `quest_*`, `tutorial_*`, `leave`), 02=튜토리얼 단계 Id, 03=목표 Id | 단계에 처음 닿을 때 접속 중 한 번 |
+| `DeepMineFirstRebirth` | 계정 시작부터 첫 환생까지 누적한 플레이 초 | 없음 | 첫 환생 때 한 번 |
+
+- **단계별 이탈**: `DeepMineFunnelStage`를 `CustomField01`(단계)로 나눠 사용자 수를 본다. `leave`의 사용자 수와 필드 02·03을 보면 어느 튜토리얼 단계·목표에서 나갔는지 알 수 있다.
+- **3분 잔존**: `leave` 이벤트의 값이 180 이상인 사용자 수를 `join` 사용자 수로 나눈다.
+- **첫 환생 시간**: `DeepMineFirstRebirth` 값의 평균·중앙값을 본다. 값은 여러 번 접속해 쌓은 실제 플레이 시간이며, 첫 환생을 여러 번 하지 않아 사용자당 한 번만 들어간다. 이벤트 수는 첫 환생에 성공한 사용자 수다.
+
+### 확인 방법
+
+1. 게임을 게시한 뒤 새 계정으로 접속해 첫 환생까지 진행한다.
+2. Creator Hub의 Analytics에서 Funnel의 `Join`→`QuestRebirth` 단계와 Explore의 두 이벤트를 확인한다. 분석 화면에는 최대 24시간 뒤에 나타날 수 있다.
+3. Studio에서는 Output의 `[DeepMine][Progression]` 로그가 그대로 나오는지, 분석 전송 실패 경고가 게임을 막지 않는지만 본다.
 
 ## 조정 방법
 

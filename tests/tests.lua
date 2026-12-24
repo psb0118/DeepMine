@@ -1073,12 +1073,31 @@ local function testFunnelLogging()
     eq(#M.printsWith("FunnelA | funnel=join"), 1, "funnel logs player join once")
     local joinLine = M.printsWith("FunnelA | funnel=join")[1]
     contains(joinLine, "funnel=join | seconds=0 | total_seconds=0 | tutorial=Mine | quest=Mine | rebirths=0 | coins=0", "funnel join shows starting stage")
+    local joinCustom = M.analyticsCustom(A, "DeepMineFunnelStage")
+    eq(#joinCustom, 1, "analytics logs join stage once")
+    eq(joinCustom[1].Value, 0, "analytics join stage value is session seconds")
+    eq(joinCustom[1].Fields.CustomField01, "join", "analytics join field names stage")
+    eq(joinCustom[1].Fields.CustomField02, "Mine", "analytics join field names tutorial step")
+    eq(joinCustom[1].Fields.CustomField03, "Mine", "analytics join field names quest")
+    local joinFunnel = M.analyticsFunnel(A)
+    eq(#joinFunnel, 1, "analytics logs onboarding join step")
+    eq(joinFunnel[1].Step, 1, "onboarding join step is 1")
+    eq(joinFunnel[1].Name, "Join", "onboarding join step name")
 
     local ores = M.oresIn(M.mineFolder())
     breakOre(A, ores[1])
     eq(#M.printsWith("FunnelA | funnel=first_mine"), 1, "funnel logs first ore mined")
+    local mineStage = M.analyticsCustom(A, "DeepMineFunnelStage")
+    eq(#mineStage, 2, "analytics logs first mine stage once")
+    eq(mineStage[2].Fields.CustomField01, "first_mine", "analytics first mine names stage")
+    eq(mineStage[2].Value, math.floor(M.Scheduler.now), "analytics first mine value is session seconds")
+    eq(#M.analyticsFunnel(A), 2, "analytics logs onboarding first mine step")
+    eq(M.analyticsFunnel(A)[2].Step, 2, "onboarding first mine step is 2")
+    eq(M.analyticsFunnel(A)[2].Name, "FirstMine", "onboarding first mine step name")
     breakOre(A, ores[2])
     eq(#M.printsWith("FunnelA | funnel=first_mine"), 1, "funnel first mine is logged only once")
+    eq(#M.analyticsCustom(A, "DeepMineFunnelStage"), 2, "analytics first mine stage is logged only once")
+    eq(#M.analyticsFunnel(A), 2, "analytics has no repeated first mine step")
     eq(#M.printsWith("FunnelA | funnel=quest_Mine"), 0, "funnel quest Mine waits for completion")
     breakOre(A, ores[3])
     local questMineLines = M.printsWith("FunnelA | funnel=quest_Mine")
@@ -1106,9 +1125,28 @@ local function testFunnelLogging()
     eq(#questRebirthLines, 1, "funnel logs guide quest Rebirth")
     contains(questRebirthLines[1], "tutorial=Done | quest=Done", "funnel last quest log shows completed guide")
     check(M.printsContain("FunnelA 첫 환생:"), "first rebirth log is kept")
+    local firstRebirthEvents = M.analyticsCustom(A, "DeepMineFirstRebirth")
+    eq(#firstRebirthEvents, 1, "analytics logs first rebirth once")
+    eq(firstRebirthEvents[1].Value, d.Progression.RebirthHistory[1].ElapsedSeconds, "first rebirth value is accumulated active seconds")
+    check(firstRebirthEvents[1].Value > 0, "first rebirth value is positive")
 
     M.leavePlayer(A)
     eq(#M.printsWith("FunnelA | funnel=leave"), 1, "funnel logs player leave")
+    local leaveEvents = {}
+    for _, event in ipairs(M.analyticsCustom(A, "DeepMineFunnelStage")) do
+        if event.Fields.CustomField01 == "leave" then leaveEvents[#leaveEvents + 1] = event end
+    end
+    eq(#leaveEvents, 1, "analytics logs leave stage once")
+    eq(leaveEvents[1].Value, math.floor(M.Scheduler.now), "leave stage value is session seconds")
+    eq(leaveEvents[1].Fields.CustomField02, "Done", "leave stage keeps tutorial field")
+    eq(leaveEvents[1].Fields.CustomField03, "Done", "leave stage keeps quest field")
+    local steps = M.analyticsFunnel(A)
+    eq(#steps, 7, "analytics onboarding funnel has seven steps")
+    local stepNames = {"Join", "FirstMine", "QuestMine", "QuestSell", "QuestPickaxe", "QuestBag", "QuestRebirth"}
+    for i, name in ipairs(stepNames) do
+        eq(steps[i].Step, i, "onboarding funnel step number " .. i)
+        eq(steps[i].Name, name, "onboarding funnel step name " .. i)
+    end
 
     local B = M.joinPlayer("FunnelB", 302)
     M.advance(1.05)
@@ -1116,6 +1154,13 @@ local function testFunnelLogging()
     local skipLines = M.printsWith("FunnelB | funnel=tutorial_skip")
     eq(#skipLines, 1, "funnel logs tutorial skip")
     contains(skipLines[1], "tutorial=Mine | quest=Mine", "tutorial skip log shows the skipped step")
+    eq(#M.analyticsFunnel(B), 1, "tutorial skip adds no onboarding step")
+    local skipEvents = {}
+    for _, event in ipairs(M.analyticsCustom(B, "DeepMineFunnelStage")) do
+        if event.Fields.CustomField01 == "tutorial_skip" then skipEvents[#skipEvents + 1] = event end
+    end
+    eq(#skipEvents, 1, "analytics logs tutorial skip stage")
+    eq(skipEvents[1].Fields.CustomField02, "Mine", "tutorial skip analytics keeps skipped step")
 
     local C = M.joinPlayer("FunnelC", 303)
     M.advance(1.05)
@@ -1126,6 +1171,57 @@ local function testFunnelLogging()
     local doneLines = M.printsWith("FunnelC | funnel=tutorial_done")
     eq(#doneLines, 1, "funnel logs tutorial completion")
     contains(doneLines[1], "tutorial=Done", "tutorial completion log shows Done")
+    eq(#M.analyticsFunnel(C), 1, "tutorial completion adds no onboarding step")
+    local doneEvents = {}
+    for _, event in ipairs(M.analyticsCustom(C, "DeepMineFunnelStage")) do
+        if event.Fields.CustomField01 == "tutorial_done" then doneEvents[#doneEvents + 1] = event end
+    end
+    eq(#doneEvents, 1, "analytics logs tutorial done stage")
+    eq(doneEvents[1].Fields.CustomField02, "Done", "tutorial done analytics keeps Done")
+
+    -- 여러 번 접속해 쌓은 플레이 시간이 첫 환생 시간으로 전송되고, 두 번째 환생에는 다시 보내지 않는다.
+    M.store.data["u_304"] = {
+        Version = 4, PickaxePower = Config.maxPickaxePower(), Coins = Config.rebirthCost(0),
+        Rebirths = 0, TutorialStep = -1, QuestStep = #Config.QUESTS + 1,
+        Progression = {CurrentRebirthSeconds = 125, TotalPlaySeconds = 300},
+    }
+    local D = M.joinPlayer("FunnelD", 304)
+    M.advance(1.05)
+    local dD = DS.Get(D)
+    M.placeNear(D, Vector3.new(0, 4, 28))
+    M.triggerPad("RebirthPad", D)
+    eq(dD.Rebirths, 1, "accumulated first rebirth player reborns")
+    local dEvents = M.analyticsCustom(D, "DeepMineFirstRebirth")
+    eq(#dEvents, 1, "analytics logs accumulated first rebirth once")
+    eq(dEvents[1].Value, dD.Progression.RebirthHistory[1].ElapsedSeconds, "accumulated first rebirth value is rebirth timer seconds")
+    eq(dEvents[1].Value, 126, "first rebirth value includes earlier session active time")
+    dD.PickaxePower = Config.maxPickaxePower()
+    dD.Coins = Config.rebirthCost(1)
+    M.triggerPad("RebirthPad", D)
+    eq(dD.Rebirths, 2, "second rebirth completes")
+    eq(#M.analyticsCustom(D, "DeepMineFirstRebirth"), 1, "second rebirth sends no first rebirth event")
+end
+
+-- 분석 서비스가 실패해도 게임 진행과 저장 상태 전달은 계속된다.
+local function testAnalyticsFailureIsSafe()
+    local Config, DS = freshMain()
+    M.analyticsFail = true
+    local p = M.joinPlayer("AnalyticsFail", 305)
+    M.advance(1.05)
+    check(M.lastState(p) ~= nil, "analytics failure still sends initial state")
+    local warnCount = 0
+    for _, line in ipairs(M.logs.warn) do
+        if string.find(line, "AnalyticsService", 1, true) then warnCount += 1 end
+    end
+    eq(warnCount, 1, "analytics failure warns once per server")
+    local ores = M.oresIn(M.mineFolder())
+    breakOre(p, ores[1])
+    eq(DS.Get(p).Stats.Mined, 1, "analytics failure still allows mining")
+    warnCount = 0
+    for _, line in ipairs(M.logs.warn) do
+        if string.find(line, "AnalyticsService", 1, true) then warnCount += 1 end
+    end
+    eq(warnCount, 1, "later analytics failures add no warnings")
 end
 
 -- 서버 메인 --------------------------------------------------------
@@ -4192,6 +4288,7 @@ end
 testSessionTokenFencing()
 testReceiptLedgerLimit()
 testFunnelLogging()
+testAnalyticsFailureIsSafe()
 testMain()
 testStateRequestRateLimit()
 testTutorial()

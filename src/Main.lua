@@ -2,6 +2,8 @@
 local Players = game:GetService("Players")
 local MarketplaceService = game:GetService("MarketplaceService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local AnalyticsService
+pcall(function() AnalyticsService = game:GetService("AnalyticsService") end)
 local Workspace = game:GetService("Workspace")
 local StarterPack = game:GetService("StarterPack")
 
@@ -26,6 +28,17 @@ local stateRequestBuckets = {} -- 플레이어별 StateRequest 토큰 버킷
 local STATE_REQUEST_BURST = 20
 local STATE_REQUEST_REFILL_PER_SECOND = 2
 local LOBBY_SPAWN_POS = Vector3.new(0, 4, 28)
+local analyticsWarned = false -- 분석 이벤트 전송 실패 경고는 서버당 한 번만 남긴다.
+-- Roblox 온보딩 퍼널 단계. 처음 한 번 도달한 단계까지만 퍼널에 남는다.
+local ONBOARDING_FUNNEL_STEPS = {
+    join = {1, "Join"},
+    first_mine = {2, "FirstMine"},
+    quest_Mine = {3, "QuestMine"},
+    quest_Sell = {4, "QuestSell"},
+    quest_Pickaxe = {5, "QuestPickaxe"},
+    quest_Bag = {6, "QuestBag"},
+    quest_Rebirth = {7, "QuestRebirth"},
+}
 
 -- 도우미 ----------------------------------------------------
 
@@ -92,7 +105,32 @@ local function clearPlayerRuntime(player)
     stateRequestBuckets[player] = nil
 end
 
--- 초반 이탈 지점을 찾기 위해 도달한 진행 단계를 서버 로그로 남긴다. 같은 단계는 접속 중 한 번만 기록한다.
+-- 분석 이벤트를 보낸다. 실패해도 게임 진행은 막지 않고, 경고는 서버당 한 번만 남긴다.
+local function sendAnalytics(methodName, ...)
+    if not AnalyticsService then return false end
+    local args = table.pack(...)
+    local ok, err = pcall(function()
+        AnalyticsService[methodName](AnalyticsService, table.unpack(args, 1, args.n))
+    end)
+    if not ok and not analyticsWarned then
+        analyticsWarned = true
+        warn(("[DeepMine] AnalyticsService.%s 실패: %s"):format(methodName, tostring(err)))
+    end
+    return ok
+end
+
+-- 분석 대시보드에서 단계·튜토리얼·목표별로 나눠 볼 수 있는 사용자 필드를 만든다.
+local function analyticsFields(stage, tutorialId, questId)
+    local keys = Enum.AnalyticsCustomFieldKeys
+    if not keys then return nil end
+    return {
+        [keys.CustomField01.Name] = stage,
+        [keys.CustomField02.Name] = tutorialId,
+        [keys.CustomField03.Name] = questId,
+    }
+end
+
+-- 초반 이탈 지점을 찾기 위해 도달한 진행 단계를 서버 로그와 Roblox 분석 이벤트로 남긴다. 같은 단계는 접속 중 한 번만 기록한다.
 local function logFunnel(player, stage)
     local d = DataService.Get(player)
     if not d then return end
@@ -121,6 +159,14 @@ local function logFunnel(player, stage)
     end
     print(("[DeepMine][Progression] %s | funnel=%s | seconds=%d | total_seconds=%d | tutorial=%s | quest=%s | rebirths=%d | coins=%d"):format(
         player.Name, stage, elapsed, totalSeconds, tutorialId, questId, d.Rebirths or 0, d.Coins or 0))
+    -- 단계별 도달·이탈과 머문 시간을 본다. 값은 이번 접속에서 흐른 초,
+    -- 사용자 필드는 단계·마지막 튜토리얼 단계·마지막 목표다.
+    local fields = analyticsFields(stage, tutorialId, questId)
+    sendAnalytics("LogCustomEvent", player, "DeepMineFunnelStage", elapsed, fields)
+    local funnelStep = ONBOARDING_FUNNEL_STEPS[stage]
+    if funnelStep then
+        sendAnalytics("LogOnboardingFunnelStepEvent", player, funnelStep[1], funnelStep[2], fields)
+    end
 end
 
 -- 플레이 시간을 메모리에 누적한다. DataStore에는 자동 저장 주기로 반영한다.
@@ -670,6 +716,7 @@ local function rebirth(player)
     checkpointMineTime(player)
     checkpointProgress(player)
     d.Rebirths += 1
+    local firstRebirthSeconds = nil
     if type(d.Progression) == "table" then
         local progression = d.Progression
         progression.RebirthHistory = progression.RebirthHistory or {}
@@ -681,6 +728,7 @@ local function rebirth(player)
             TimeByMine = progression.CurrentRebirthTimeByMine or {},
         }
         table.insert(progression.RebirthHistory, record)
+        if d.Rebirths == 1 then firstRebirthSeconds = record.ElapsedSeconds end
         local mineStats = progression.MinedByMine or {}
         local mineTimes = progression.TimeByMine or {}
         local intervalTimes = progression.CurrentRebirthTimeByMine or {}
@@ -702,6 +750,9 @@ local function rebirth(player)
         local elapsed = os.clock() - (sessionStart[player] or os.clock())
         print(("[DeepMine] %s 첫 환생: %d분 %d초 (채굴 %d개, 판매 %d개)"):format(
             player.Name, math.floor(elapsed / 60), math.floor(elapsed % 60), d.Stats.Mined, d.Stats.Sold))
+        -- 첫 환생까지 걸린 실제 플레이 시간(환생 회차 타이머)을 값으로 보낸다.
+        -- 접속을 여러 번 나눠 해도 이어서 누적된 초이며, 값의 평균이 첫 환생 평균 시간이 된다.
+        sendAnalytics("LogCustomEvent", player, "DeepMineFirstRebirth", firstRebirthSeconds or math.max(0, math.floor(elapsed)))
     end
     -- 환생 코인은 회차만큼 받고, 상점의 환생 보상 혜택만큼 더 받는다.
     local coinReward = d.Rebirths + Config.SHOP_REBIRTH_BONUS_PER_LEVEL * d.RebirthShop.RebirthGain

@@ -490,6 +490,8 @@ function M.setup()
     M.lastTween = nil
     M.lastSound = nil
     M.closeCallback = nil
+    M.analyticsEvents = {}
+    M.analyticsFail = false
 
     local function makeMockStore()
         local store = {
@@ -587,6 +589,19 @@ function M.setup()
     httpService.GenerateGUID = function()
         M.guidCounter = M.guidCounter + 1
         return "mock-guid-" .. tostring(M.guidCounter)
+    end
+    local analyticsService = gameObj:GetService("AnalyticsService")
+    analyticsService.LogCustomEvent = function(_, player, eventName, value, customFields)
+        if M.analyticsFail then error("mock LogCustomEvent failure") end
+        M.analyticsEvents[#M.analyticsEvents + 1] = {
+            Kind = "Custom", Player = player, Name = eventName, Value = value, Fields = M.deepcopy(customFields),
+        }
+    end
+    analyticsService.LogOnboardingFunnelStepEvent = function(_, player, step, stepName, customFields)
+        if M.analyticsFail then error("mock LogOnboardingFunnelStepEvent failure") end
+        M.analyticsEvents[#M.analyticsEvents + 1] = {
+            Kind = "Onboarding", Player = player, Step = step, Name = stepName, Fields = M.deepcopy(customFields),
+        }
     end
     local dss = gameObj:GetService("DataStoreService")
     dss.GetDataStore = function(_, name)
@@ -762,6 +777,20 @@ end
 function M.lastNotify(player)
     local list = M.clientMessages("Notify", player)
     return list[#list]
+end
+function M.analyticsCustom(player, eventName)
+    local out = {}
+    for _, event in ipairs(M.analyticsEvents) do
+        if event.Kind == "Custom" and event.Player == player and event.Name == eventName then out[#out + 1] = event end
+    end
+    return out
+end
+function M.analyticsFunnel(player)
+    local out = {}
+    for _, event in ipairs(M.analyticsEvents) do
+        if event.Kind == "Onboarding" and event.Player == player then out[#out + 1] = event end
+    end
+    return out
 end
 function M.notifications(player)
     return M.clientMessages("Notify", player)

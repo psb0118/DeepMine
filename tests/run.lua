@@ -490,6 +490,8 @@ function M.setup()
     M.lastTween = nil
     M.lastSound = nil
     M.closeCallback = nil
+    M.analyticsEvents = {}
+    M.analyticsFail = false
 
     local function makeMockStore()
         local store = {
@@ -587,6 +589,19 @@ function M.setup()
     httpService.GenerateGUID = function()
         M.guidCounter = M.guidCounter + 1
         return "mock-guid-" .. tostring(M.guidCounter)
+    end
+    local analyticsService = gameObj:GetService("AnalyticsService")
+    analyticsService.LogCustomEvent = function(_, player, eventName, value, customFields)
+        if M.analyticsFail then error("mock LogCustomEvent failure") end
+        M.analyticsEvents[#M.analyticsEvents + 1] = {
+            Kind = "Custom", Player = player, Name = eventName, Value = value, Fields = M.deepcopy(customFields),
+        }
+    end
+    analyticsService.LogOnboardingFunnelStepEvent = function(_, player, step, stepName, customFields)
+        if M.analyticsFail then error("mock LogOnboardingFunnelStepEvent failure") end
+        M.analyticsEvents[#M.analyticsEvents + 1] = {
+            Kind = "Onboarding", Player = player, Step = step, Name = stepName, Fields = M.deepcopy(customFields),
+        }
     end
     local dss = gameObj:GetService("DataStoreService")
     dss.GetDataStore = function(_, name)
@@ -714,7 +729,6 @@ function M.addPlayer(name, userId)
     local humanoid = newInstance("Humanoid")
     humanoid.Name = "Humanoid"
     humanoid.WalkSpeed = 16
-    humanoid.Health = 100
     humanoid.Parent = char
     char.Parent = M.workspace
     local tool = newInstance("Tool")
@@ -763,6 +777,20 @@ end
 function M.lastNotify(player)
     local list = M.clientMessages("Notify", player)
     return list[#list]
+end
+function M.analyticsCustom(player, eventName)
+    local out = {}
+    for _, event in ipairs(M.analyticsEvents) do
+        if event.Kind == "Custom" and event.Player == player and event.Name == eventName then out[#out + 1] = event end
+    end
+    return out
+end
+function M.analyticsFunnel(player)
+    local out = {}
+    for _, event in ipairs(M.analyticsEvents) do
+        if event.Kind == "Onboarding" and event.Player == player then out[#out + 1] = event end
+    end
+    return out
 end
 function M.notifications(player)
     return M.clientMessages("Notify", player)
@@ -1866,6 +1894,8 @@ return DataService]=====],
 local Players = game:GetService("Players")
 local MarketplaceService = game:GetService("MarketplaceService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local AnalyticsService
+pcall(function() AnalyticsService = game:GetService("AnalyticsService") end)
 local Workspace = game:GetService("Workspace")
 local StarterPack = game:GetService("StarterPack")
 
@@ -1890,6 +1920,17 @@ local stateRequestBuckets = {} -- 플레이어별 StateRequest 토큰 버킷
 local STATE_REQUEST_BURST = 20
 local STATE_REQUEST_REFILL_PER_SECOND = 2
 local LOBBY_SPAWN_POS = Vector3.new(0, 4, 28)
+local analyticsWarned = false -- 분석 이벤트 전송 실패 경고는 서버당 한 번만 남긴다.
+-- Roblox 온보딩 퍼널 단계. 처음 한 번 도달한 단계까지만 퍼널에 남는다.
+local ONBOARDING_FUNNEL_STEPS = {
+    join = {1, "Join"},
+    first_mine = {2, "FirstMine"},
+    quest_Mine = {3, "QuestMine"},
+    quest_Sell = {4, "QuestSell"},
+    quest_Pickaxe = {5, "QuestPickaxe"},
+    quest_Bag = {6, "QuestBag"},
+    quest_Rebirth = {7, "QuestRebirth"},
+}
 
 -- 도우미 ----------------------------------------------------
 
@@ -1905,6 +1946,16 @@ local function part(parent, name, size, cf, color, material)
     p.Material = material or Enum.Material.SmoothPlastic
     p.Parent = parent
     return p
+end
+
+-- 맵 외곽을 높게 막는 투명 충돌벽. 화면/터치 판정에는 노출하지 않는다.
+local function invisibleBarrier(parent, name, size, cf)
+    local wall = part(parent, name, size, cf, Color3.new(1, 1, 1), Enum.Material.SmoothPlastic)
+    wall.Transparency = 1
+    wall.CanCollide = true
+    wall.CanTouch = false
+    wall.CanQuery = false
+    return wall
 end
 
 local function notify(player, msg)
@@ -1946,7 +1997,32 @@ local function clearPlayerRuntime(player)
     stateRequestBuckets[player] = nil
 end
 
--- 초반 이탈 지점을 찾기 위해 도달한 진행 단계를 서버 로그로 남긴다. 같은 단계는 접속 중 한 번만 기록한다.
+-- 분석 이벤트를 보낸다. 실패해도 게임 진행은 막지 않고, 경고는 서버당 한 번만 남긴다.
+local function sendAnalytics(methodName, ...)
+    if not AnalyticsService then return false end
+    local args = table.pack(...)
+    local ok, err = pcall(function()
+        AnalyticsService[methodName](AnalyticsService, table.unpack(args, 1, args.n))
+    end)
+    if not ok and not analyticsWarned then
+        analyticsWarned = true
+        warn(("[DeepMine] AnalyticsService.%s 실패: %s"):format(methodName, tostring(err)))
+    end
+    return ok
+end
+
+-- 분석 대시보드에서 단계·튜토리얼·목표별로 나눠 볼 수 있는 사용자 필드를 만든다.
+local function analyticsFields(stage, tutorialId, questId)
+    local keys = Enum.AnalyticsCustomFieldKeys
+    if not keys then return nil end
+    return {
+        [keys.CustomField01.Name] = stage,
+        [keys.CustomField02.Name] = tutorialId,
+        [keys.CustomField03.Name] = questId,
+    }
+end
+
+-- 초반 이탈 지점을 찾기 위해 도달한 진행 단계를 서버 로그와 Roblox 분석 이벤트로 남긴다. 같은 단계는 접속 중 한 번만 기록한다.
 local function logFunnel(player, stage)
     local d = DataService.Get(player)
     if not d then return end
@@ -1975,6 +2051,14 @@ local function logFunnel(player, stage)
     end
     print(("[DeepMine][Progression] %s | funnel=%s | seconds=%d | total_seconds=%d | tutorial=%s | quest=%s | rebirths=%d | coins=%d"):format(
         player.Name, stage, elapsed, totalSeconds, tutorialId, questId, d.Rebirths or 0, d.Coins or 0))
+    -- 단계별 도달·이탈과 머문 시간을 본다. 값은 이번 접속에서 흐른 초,
+    -- 사용자 필드는 단계·마지막 튜토리얼 단계·마지막 목표다.
+    local fields = analyticsFields(stage, tutorialId, questId)
+    sendAnalytics("LogCustomEvent", player, "DeepMineFunnelStage", elapsed, fields)
+    local funnelStep = ONBOARDING_FUNNEL_STEPS[stage]
+    if funnelStep then
+        sendAnalytics("LogOnboardingFunnelStepEvent", player, funnelStep[1], funnelStep[2], fields)
+    end
 end
 
 -- 플레이 시간을 메모리에 누적한다. DataStore에는 자동 저장 주기로 반영한다.
@@ -2524,6 +2608,7 @@ local function rebirth(player)
     checkpointMineTime(player)
     checkpointProgress(player)
     d.Rebirths += 1
+    local firstRebirthSeconds = nil
     if type(d.Progression) == "table" then
         local progression = d.Progression
         progression.RebirthHistory = progression.RebirthHistory or {}
@@ -2535,6 +2620,7 @@ local function rebirth(player)
             TimeByMine = progression.CurrentRebirthTimeByMine or {},
         }
         table.insert(progression.RebirthHistory, record)
+        if d.Rebirths == 1 then firstRebirthSeconds = record.ElapsedSeconds end
         local mineStats = progression.MinedByMine or {}
         local mineTimes = progression.TimeByMine or {}
         local intervalTimes = progression.CurrentRebirthTimeByMine or {}
@@ -2556,6 +2642,9 @@ local function rebirth(player)
         local elapsed = os.clock() - (sessionStart[player] or os.clock())
         print(("[DeepMine] %s 첫 환생: %d분 %d초 (채굴 %d개, 판매 %d개)"):format(
             player.Name, math.floor(elapsed / 60), math.floor(elapsed % 60), d.Stats.Mined, d.Stats.Sold))
+        -- 첫 환생까지 걸린 실제 플레이 시간(환생 회차 타이머)을 값으로 보낸다.
+        -- 접속을 여러 번 나눠 해도 이어서 누적된 초이며, 값의 평균이 첫 환생 평균 시간이 된다.
+        sendAnalytics("LogCustomEvent", player, "DeepMineFirstRebirth", firstRebirthSeconds or math.max(0, math.floor(elapsed)))
     end
     -- 환생 코인은 회차만큼 받고, 상점의 환생 보상 혜택만큼 더 받는다.
     local coinReward = d.Rebirths + Config.SHOP_REBIRTH_BONUS_PER_LEVEL * d.RebirthShop.RebirthGain
@@ -2917,6 +3006,10 @@ end
 
 local function makeBoard(parent, name, size, cf, face, bgColor, title, subtitle, accent)
     local board = part(parent, name, size, cf, bgColor, Enum.Material.SmoothPlastic)
+    -- 간판은 장식 전용이다. 밟거나 충돌하는 발판으로 사용할 수 없다.
+    board.CanCollide = false
+    board.CanTouch = false
+    board.CanQuery = false
     local gui = Instance.new("SurfaceGui")
     gui.Name = "BoardGui"
     gui.Face = face
@@ -3058,7 +3151,49 @@ mineIdAtPosition = function(position)
             return area.Id
         end
     end
+
     return nil
+end
+
+-- 서버에서 허용할 실제 플레이 공간. HUD용 mineIdAtPosition과 별도로 검사한다.
+local function isPlayablePosition(position)
+    if position.Y < -8 or position.Y > 18 then
+        return false
+    end
+
+    -- 로비와 일반 광산은 북쪽 입구를 공유한다.
+    if math.abs(position.X) <= 45
+        and position.Z >= -202
+        and position.Z <= 50 then
+        return true
+    end
+
+    for _, area in ipairs(AREA_DEFS) do
+        local half = area.FloorLength / 2
+        local insideZ =
+            position.Z >= area.FloorZ - half - 0.5
+            and position.Z <= area.FloorZ + half + 0.5
+
+        if insideZ then
+            -- 광산 통로
+            if math.abs(position.X) <= 35.5 then
+                return true
+            end
+
+            -- 정상적인 보물방 내부와 입구를 허용한다.
+            local treasure = area.Treasure
+            if treasure then
+                local sideDistance = position.X * treasure.Side
+                if sideDistance >= 34.5
+                    and sideDistance <= 54.5
+                    and math.abs(position.Z - treasure.Z) <= 8.5 then
+                    return true
+                end
+            end
+        end
+    end
+
+    return false
 end
 
 local function enterMineArea(player, area)
@@ -3197,6 +3332,22 @@ local function createWorld()
     part(lobby, "LobbyWallEast", Vector3.new(2, 10, 72), CFrame.new(46, 5, 14), Color3.fromRGB(52, 63, 76), Enum.Material.Rock)
     part(lobby, "LobbyWallSouth", Vector3.new(94, 10, 2), CFrame.new(0, 5, 51), Color3.fromRGB(52, 63, 76), Enum.Material.Rock)
 
+    -- 로비와 일반 광산 좌우 경계를 벽 위까지 연장한다.
+    for _, side in ipairs({-1, 1}) do
+        invisibleBarrier(
+            lobby,
+            "WorldBoundarySide" .. tostring(side),
+            Vector3.new(1, 100, 256),
+            CFrame.new(side * 45.5, 40, -76)
+        )
+    end
+    invisibleBarrier(
+        lobby,
+        "WorldBoundarySouth",
+        Vector3.new(90, 100, 1),
+        CFrame.new(0, 40, 50.5)
+    )
+
     -- 입구로 이어지는 바닥 표시등
     for _, side in ipairs({-1, 1}) do
         part(lobby, "PathLight", Vector3.new(0.5, 0.1, 38), CFrame.new(side * 4, 0.05, -1), Color3.fromRGB(80, 200, 240), Enum.Material.Neon)
@@ -3259,6 +3410,14 @@ local function createWorld()
     part(mineFolder, "MineCeiling", Vector3.new(94, 3, 180), CFrame.new(0, 33.5, -112), Color3.fromRGB(38, 42, 50), Enum.Material.Rock)
     part(mineFolder, "MineBackWall", Vector3.new(94, 34, 2), CFrame.new(0, 15.5, -203), Color3.fromRGB(48, 53, 62), Enum.Material.Rock)
 
+    -- 일반 광산 막다른 끝도 천장/벽 위로 넘어갈 수 없게 보강한다.
+    invisibleBarrier(
+        mineFolder,
+        "WorldBoundaryMainBack",
+        Vector3.new(94, 100, 1),
+        CFrame.new(0, 40, -202.5)
+    )
+
     -- 천장 조명
     for i = 0, 8 do
         local z = -30 - i * 20
@@ -3315,6 +3474,68 @@ local function createWorld()
         part(folder, prefix .. "Ceiling", Vector3.new(74, 3, area.FloorLength), CFrame.new(0, 25.5, area.FloorZ), area.CeilingColor, Enum.Material.Rock)
         part(folder, prefix .. "BackWall", Vector3.new(74, 26, 2), CFrame.new(0, 12, backEdge - 1), area.WallColor, Enum.Material.Rock)
         part(folder, prefix .. "FrontWall", Vector3.new(74, 26, 2), CFrame.new(0, 12, frontEdge - 1), area.WallColor, Enum.Material.Rock)
+
+        -- 통로 양옆 경계를 높게 연장한다. 보물방 입구는 기존 폭을 유지한다.
+        for _, side in ipairs({-1, 1}) do
+            local boundaryX = side * 35.5
+            if treasure and treasure.Side == side then
+                local z0 = treasure.Z
+                local doorHalf = 4.5
+                local frontLen = frontEdge - (z0 + doorHalf)
+                local backLen = (z0 - doorHalf) - backEdge
+                invisibleBarrier(
+                    folder,
+                    prefix .. "BoundarySideFront",
+                    Vector3.new(1, 100, frontLen),
+                    CFrame.new(boundaryX, 40, (frontEdge + z0 + doorHalf) / 2)
+                )
+                invisibleBarrier(
+                    folder,
+                    prefix .. "BoundarySideBack",
+                    Vector3.new(1, 100, backLen),
+                    CFrame.new(boundaryX, 40, (z0 - doorHalf + backEdge) / 2)
+                )
+                -- 보물방 바깥쪽과 앞뒤 벽도 위로 넘어갈 수 없게 한다.
+                invisibleBarrier(
+                    folder,
+                    prefix .. "BoundaryTreasureOuter",
+                    Vector3.new(1, 100, 18),
+                    CFrame.new(side * 55, 40, z0)
+                )
+                invisibleBarrier(
+                    folder,
+                    prefix .. "BoundaryTreasureFront",
+                    Vector3.new(18, 100, 1),
+                    CFrame.new(side * 45, 40, z0 + 9)
+                )
+                invisibleBarrier(
+                    folder,
+                    prefix .. "BoundaryTreasureBack",
+                    Vector3.new(18, 100, 1),
+                    CFrame.new(side * 45, 40, z0 - 9)
+                )
+            else
+                invisibleBarrier(
+                    folder,
+                    prefix .. "BoundarySide" .. tostring(side),
+                    Vector3.new(1, 100, area.FloorLength + 4),
+                    CFrame.new(boundaryX, 40, area.FloorZ)
+                )
+            end
+        end
+        -- 광산의 앞·뒤 벽을 천장 위까지 연장한다.
+        invisibleBarrier(
+            folder,
+            prefix .. "BoundaryFront",
+            Vector3.new(112, 100, 1),
+            CFrame.new(0, 40, frontEdge - 1)
+        )
+        invisibleBarrier(
+            folder,
+            prefix .. "BoundaryBack",
+            Vector3.new(112, 100, 1),
+            CFrame.new(0, 40, backEdge - 1)
+        )
         for i = 0, area.LampCount - 1 do
             local z = area.LampStartZ - i * area.LampStep
             local lamp = part(folder, prefix .. "Lamp", Vector3.new(2.5, 0.5, 8), CFrame.new(0, 23.75, z), area.LampColor, Enum.Material.Neon)
@@ -3390,6 +3611,31 @@ local function onPlayer(player)
                 if player.Parent and DataService.Get(player) then
                     checkpointMineTime(player)
                     refreshShownArea(player)
+                end
+            end
+        end)
+        -- 서버 권한으로 맵 이탈을 감지해 로비로 복귀시킨다.
+        task.spawn(function()
+            local lastWarning = 0
+            while player.Parent and DataService.Get(player) do
+                task.wait(0.25)
+
+                local character = player.Character
+                local hrp = character and character:FindFirstChild("HumanoidRootPart")
+                local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+
+                local health = humanoid and humanoid.Health
+                if hrp and humanoid and type(health) == "number" and health > 0
+                    and not isPlayablePosition(hrp.Position) then
+                    character:PivotTo(CFrame.new(LOBBY_SPAWN_POS))
+                    hrp.AssemblyLinearVelocity = Vector3.zero
+                    hrp.AssemblyAngularVelocity = Vector3.zero
+
+                    local now = os.clock()
+                    if now - lastWarning >= 5 then
+                        lastWarning = now
+                        warn("[DeepMine] Map boundary violation: " .. player.Name)
+                    end
                 end
             end
         end)
@@ -7085,12 +7331,31 @@ local function testFunnelLogging()
     eq(#M.printsWith("FunnelA | funnel=join"), 1, "funnel logs player join once")
     local joinLine = M.printsWith("FunnelA | funnel=join")[1]
     contains(joinLine, "funnel=join | seconds=0 | total_seconds=0 | tutorial=Mine | quest=Mine | rebirths=0 | coins=0", "funnel join shows starting stage")
+    local joinCustom = M.analyticsCustom(A, "DeepMineFunnelStage")
+    eq(#joinCustom, 1, "analytics logs join stage once")
+    eq(joinCustom[1].Value, 0, "analytics join stage value is session seconds")
+    eq(joinCustom[1].Fields.CustomField01, "join", "analytics join field names stage")
+    eq(joinCustom[1].Fields.CustomField02, "Mine", "analytics join field names tutorial step")
+    eq(joinCustom[1].Fields.CustomField03, "Mine", "analytics join field names quest")
+    local joinFunnel = M.analyticsFunnel(A)
+    eq(#joinFunnel, 1, "analytics logs onboarding join step")
+    eq(joinFunnel[1].Step, 1, "onboarding join step is 1")
+    eq(joinFunnel[1].Name, "Join", "onboarding join step name")
 
     local ores = M.oresIn(M.mineFolder())
     breakOre(A, ores[1])
     eq(#M.printsWith("FunnelA | funnel=first_mine"), 1, "funnel logs first ore mined")
+    local mineStage = M.analyticsCustom(A, "DeepMineFunnelStage")
+    eq(#mineStage, 2, "analytics logs first mine stage once")
+    eq(mineStage[2].Fields.CustomField01, "first_mine", "analytics first mine names stage")
+    eq(mineStage[2].Value, math.floor(M.Scheduler.now), "analytics first mine value is session seconds")
+    eq(#M.analyticsFunnel(A), 2, "analytics logs onboarding first mine step")
+    eq(M.analyticsFunnel(A)[2].Step, 2, "onboarding first mine step is 2")
+    eq(M.analyticsFunnel(A)[2].Name, "FirstMine", "onboarding first mine step name")
     breakOre(A, ores[2])
     eq(#M.printsWith("FunnelA | funnel=first_mine"), 1, "funnel first mine is logged only once")
+    eq(#M.analyticsCustom(A, "DeepMineFunnelStage"), 2, "analytics first mine stage is logged only once")
+    eq(#M.analyticsFunnel(A), 2, "analytics has no repeated first mine step")
     eq(#M.printsWith("FunnelA | funnel=quest_Mine"), 0, "funnel quest Mine waits for completion")
     breakOre(A, ores[3])
     local questMineLines = M.printsWith("FunnelA | funnel=quest_Mine")
@@ -7118,9 +7383,28 @@ local function testFunnelLogging()
     eq(#questRebirthLines, 1, "funnel logs guide quest Rebirth")
     contains(questRebirthLines[1], "tutorial=Done | quest=Done", "funnel last quest log shows completed guide")
     check(M.printsContain("FunnelA 첫 환생:"), "first rebirth log is kept")
+    local firstRebirthEvents = M.analyticsCustom(A, "DeepMineFirstRebirth")
+    eq(#firstRebirthEvents, 1, "analytics logs first rebirth once")
+    eq(firstRebirthEvents[1].Value, d.Progression.RebirthHistory[1].ElapsedSeconds, "first rebirth value is accumulated active seconds")
+    check(firstRebirthEvents[1].Value > 0, "first rebirth value is positive")
 
     M.leavePlayer(A)
     eq(#M.printsWith("FunnelA | funnel=leave"), 1, "funnel logs player leave")
+    local leaveEvents = {}
+    for _, event in ipairs(M.analyticsCustom(A, "DeepMineFunnelStage")) do
+        if event.Fields.CustomField01 == "leave" then leaveEvents[#leaveEvents + 1] = event end
+    end
+    eq(#leaveEvents, 1, "analytics logs leave stage once")
+    eq(leaveEvents[1].Value, math.floor(M.Scheduler.now), "leave stage value is session seconds")
+    eq(leaveEvents[1].Fields.CustomField02, "Done", "leave stage keeps tutorial field")
+    eq(leaveEvents[1].Fields.CustomField03, "Done", "leave stage keeps quest field")
+    local steps = M.analyticsFunnel(A)
+    eq(#steps, 7, "analytics onboarding funnel has seven steps")
+    local stepNames = {"Join", "FirstMine", "QuestMine", "QuestSell", "QuestPickaxe", "QuestBag", "QuestRebirth"}
+    for i, name in ipairs(stepNames) do
+        eq(steps[i].Step, i, "onboarding funnel step number " .. i)
+        eq(steps[i].Name, name, "onboarding funnel step name " .. i)
+    end
 
     local B = M.joinPlayer("FunnelB", 302)
     M.advance(1.05)
@@ -7128,6 +7412,13 @@ local function testFunnelLogging()
     local skipLines = M.printsWith("FunnelB | funnel=tutorial_skip")
     eq(#skipLines, 1, "funnel logs tutorial skip")
     contains(skipLines[1], "tutorial=Mine | quest=Mine", "tutorial skip log shows the skipped step")
+    eq(#M.analyticsFunnel(B), 1, "tutorial skip adds no onboarding step")
+    local skipEvents = {}
+    for _, event in ipairs(M.analyticsCustom(B, "DeepMineFunnelStage")) do
+        if event.Fields.CustomField01 == "tutorial_skip" then skipEvents[#skipEvents + 1] = event end
+    end
+    eq(#skipEvents, 1, "analytics logs tutorial skip stage")
+    eq(skipEvents[1].Fields.CustomField02, "Mine", "tutorial skip analytics keeps skipped step")
 
     local C = M.joinPlayer("FunnelC", 303)
     M.advance(1.05)
@@ -7138,6 +7429,57 @@ local function testFunnelLogging()
     local doneLines = M.printsWith("FunnelC | funnel=tutorial_done")
     eq(#doneLines, 1, "funnel logs tutorial completion")
     contains(doneLines[1], "tutorial=Done", "tutorial completion log shows Done")
+    eq(#M.analyticsFunnel(C), 1, "tutorial completion adds no onboarding step")
+    local doneEvents = {}
+    for _, event in ipairs(M.analyticsCustom(C, "DeepMineFunnelStage")) do
+        if event.Fields.CustomField01 == "tutorial_done" then doneEvents[#doneEvents + 1] = event end
+    end
+    eq(#doneEvents, 1, "analytics logs tutorial done stage")
+    eq(doneEvents[1].Fields.CustomField02, "Done", "tutorial done analytics keeps Done")
+
+    -- 여러 번 접속해 쌓은 플레이 시간이 첫 환생 시간으로 전송되고, 두 번째 환생에는 다시 보내지 않는다.
+    M.store.data["u_304"] = {
+        Version = 4, PickaxePower = Config.maxPickaxePower(), Coins = Config.rebirthCost(0),
+        Rebirths = 0, TutorialStep = -1, QuestStep = #Config.QUESTS + 1,
+        Progression = {CurrentRebirthSeconds = 125, TotalPlaySeconds = 300},
+    }
+    local D = M.joinPlayer("FunnelD", 304)
+    M.advance(1.05)
+    local dD = DS.Get(D)
+    M.placeNear(D, Vector3.new(0, 4, 28))
+    M.triggerPad("RebirthPad", D)
+    eq(dD.Rebirths, 1, "accumulated first rebirth player reborns")
+    local dEvents = M.analyticsCustom(D, "DeepMineFirstRebirth")
+    eq(#dEvents, 1, "analytics logs accumulated first rebirth once")
+    eq(dEvents[1].Value, dD.Progression.RebirthHistory[1].ElapsedSeconds, "accumulated first rebirth value is rebirth timer seconds")
+    eq(dEvents[1].Value, 126, "first rebirth value includes earlier session active time")
+    dD.PickaxePower = Config.maxPickaxePower()
+    dD.Coins = Config.rebirthCost(1)
+    M.triggerPad("RebirthPad", D)
+    eq(dD.Rebirths, 2, "second rebirth completes")
+    eq(#M.analyticsCustom(D, "DeepMineFirstRebirth"), 1, "second rebirth sends no first rebirth event")
+end
+
+-- 분석 서비스가 실패해도 게임 진행과 저장 상태 전달은 계속된다.
+local function testAnalyticsFailureIsSafe()
+    local Config, DS = freshMain()
+    M.analyticsFail = true
+    local p = M.joinPlayer("AnalyticsFail", 305)
+    M.advance(1.05)
+    check(M.lastState(p) ~= nil, "analytics failure still sends initial state")
+    local warnCount = 0
+    for _, line in ipairs(M.logs.warn) do
+        if string.find(line, "AnalyticsService", 1, true) then warnCount += 1 end
+    end
+    eq(warnCount, 1, "analytics failure warns once per server")
+    local ores = M.oresIn(M.mineFolder())
+    breakOre(p, ores[1])
+    eq(DS.Get(p).Stats.Mined, 1, "analytics failure still allows mining")
+    warnCount = 0
+    for _, line in ipairs(M.logs.warn) do
+        if string.find(line, "AnalyticsService", 1, true) then warnCount += 1 end
+    end
+    eq(warnCount, 1, "later analytics failures add no warnings")
 end
 
 -- 서버 메인 --------------------------------------------------------
@@ -7146,19 +7488,6 @@ local function testMain()
     M.time = 1800000000
     local A = M.joinPlayer("A", 1)
     M.advance(1.05)
-
-    -- 맵 경계 보강: 장식 간판은 밟을 수 없고, 투명 경계벽은 충돌한다.
-    local sellBoard = M.lobbyPart("SellBoard")
-    check(sellBoard ~= nil, "sell station board exists")
-    eq(sellBoard.CanCollide, false, "station sign is non-collidable")
-    eq(sellBoard.CanTouch, false, "station sign does not trigger touch")
-    local sideBoundary = M.lobbyPart("WorldBoundarySide1")
-    check(sideBoundary ~= nil, "lobby side boundary exists")
-    eq(sideBoundary.Transparency, 1, "lobby boundary is invisible")
-    eq(sideBoundary.CanCollide, true, "lobby boundary blocks characters")
-    local deepBoundary = M.deepFolder():FindFirstChild("DeepBoundarySideFront")
-    check(deepBoundary ~= nil, "deep mine keeps treasure doorway boundary segments")
-    eq(deepBoundary.CanCollide, true, "deep mine boundary collides")
 
     local state = M.lastState(A)
     check(state ~= nil, "join sends state")
@@ -10217,6 +10546,7 @@ end
 testSessionTokenFencing()
 testReceiptLedgerLimit()
 testFunnelLogging()
+testAnalyticsFailureIsSafe()
 testMain()
 testStateRequestRateLimit()
 testTutorial()

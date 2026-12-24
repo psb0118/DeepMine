@@ -21,8 +21,8 @@ Roblox 메뉴 이름과 초대 조건은 2026-12-23 기준 문서를 따랐다. 
 | T2 | 계정 B가 광물을 캐고 팔고 강화한다. 계정 A는 가만히 둔다 | 계정 A의 코인·가방·진행은 바뀌지 않는다 (계정별 저장 분리) | QA_RECORD §2 메모 |
 | T3 | 계정 B를 휴대폰에서 60초 이상 두고 나갔다가 다시 접속한다 | 코인·가방·도감·설정·튜토리얼 단계가 유지된다 | QA_RECORD §2 P7, §3 D5 |
 | T4 | 계정 A를 두 기기에서 동시에 접속한다 (가능하면 PC와 다른 기기) | 두 번째 접속이 세션 잠금 안내로 거부되고 첫 접속은 유지된다. 첫 접속을 정상 종료한 뒤 다시 접속하면 바로 들어가지고 마지막 저장 값이 남는다 | QA_RECORD §3 D8, D9 |
-| T5 | 계정 B가 튜토리얼을 건너뛰고 바로 플레이한 경우와, 안내 목표를 끝까지 따라간 경우를 각각 확인한다 | Output에 `[DeepMine][Progression] <이름> | funnel=join`, `first_mine`, `quest_*`, `tutorial_skip` 또는 `tutorial_done`, `leave`가 단계마다 한 번씩 나온다 | PLAYTEST.md |
-| T6 | 계정 B로 안내 목표만 따라 첫 환생을 마친다 | Output에 `[DeepMine] B 첫 환생: N분 N초 ...`가 한 번 나온다. 타이머와 5초 이상 차이 나면 Output 값을 쓴다 | PLAYTEST.md 기록표 |
+| T5 | 계정 B가 튜토리얼을 건너뛰고 바로 플레이한 경우와, 안내 목표를 끝까지 따라간 경우를 각각 확인한다 | Output에 `[DeepMine][Progression] <이름> | funnel=join`, `first_mine`, `quest_*`, `tutorial_skip` 또는 `tutorial_done`, `leave`가 단계마다 한 번씩 나온다. 게시 후에는 Analytics > Explore에서 `DeepMineFunnelStage`의 단계별 이벤트와 `leave` 마지막 튜토리얼·목표 필드를 본다(최대 24시간 지연) | PLAYTEST.md |
+| T6 | 계정 B로 안내 목표만 따라 첫 환생을 마친다 | Output에 `[DeepMine] B 첫 환생: N분 N초 ...`가 한 번 나온다. 타이머와 5초 이상 차이 나면 Output 값을 쓴다. 게시 후에는 Analytics > Funnel의 7단계와 Explore의 `DeepMineFirstRebirth` 값(누적 플레이 초)을 확인한다 | PLAYTEST.md 기록표 |
 | T7 | 계정 B로 비행기 모드를 10초쯤 켰다가 끈다 | 저장 실패 안내가 나오고, 연결이 돌아온 뒤 다시 저장된다. 재접속 시 진행이 유지된다 | QA_RECORD §2 P6 |
 | T8 | 계정 A로 Studio Play를 중지한 뒤 다시 Play한다 | 마지막 진행이 저장되어 있다 | QA_RECORD §1 S5, §3 D6 |
 | T9 | 휴대폰을 세로·가로로 돌리고, 이동·시점·채굴 버튼을 동시에 누른다 | 노치·홈 바에 가리지 않고 버튼이 겹치지 않으며 멀티터치가 각각 동작한다 | QA_RECORD §2 P1~P4 |
