@@ -1076,7 +1076,7 @@ createOre = function(ore, position, folder)
         end)
         -- 버튼을 누르고 있는 동안 쿨다운마다 계속 캔다. 손을 떼거나 광물이 사라지면 멈춘다.
         task.spawn(function()
-            while pressing do
+            while pressing and player.Parent do
                 if not block.Parent then break end
                 local holding = DataService.Get(player)
                 if not holding then break end

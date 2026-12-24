@@ -896,7 +896,33 @@ local function testLockRenewalGrace()
 end
 
 -- 저장 데이터의 세션 토큰으로 다른 세션의 오래된 스냅샷 덮어쓰기를 막는다.
-local function testSessionTokenFencing()
+local function 
+local function testPromptMineStopsAfterPlayerLeaves()
+    local Config, DS = freshMain()
+    local player = M.joinPlayer("PromptLeave", 701)
+    M.advance(1.05)
+
+    local block = M.oresIn(M.mineFolder())[1]
+    check(block ~= nil, "prompt leave test has an ore")
+    if not block then return end
+    M.placeNear(player, block.Position + Vector3.new(0, 0, 4))
+    local prompt = block:FindFirstChild("MinePrompt")
+    local healthBefore = block:GetAttribute("Health")
+    prompt.Triggered:Fire(player)
+    local healthAfterFirstHit = block:GetAttribute("Health")
+    check(healthAfterFirstHit < healthBefore, "prompt hold starts mining")
+
+    -- 저장 실패로 퇴장한 플레이어의 캐시가 잠시 남는 상황을 재현한다.
+    M.store.saveFail = 3
+    M.leavePlayer(player)
+    check(DS.Get(player) ~= nil, "failed leave save keeps data temporarily for retry")
+
+    M.advance(Config.mineCooldown(0) + 0.05)
+    eq(block:GetAttribute("Health"), healthAfterFirstHit,
+        "held prompt stops mining after player leaves")
+end
+
+testSessionTokenFencing()
     M.setup()
     M.loadGameConfig()
     local DS = M.loadDataService()
