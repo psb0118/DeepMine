@@ -861,7 +861,16 @@ local function hasMiningLineOfSight(character, hrp, block)
     if direction.Magnitude <= 0 then return true end
     local params = RaycastParams.new()
     params.FilterType = Enum.RaycastFilterType.Exclude
-    params.FilterDescendantsInstances = {character}
+    local ignored = {character}
+    -- 광석끼리는 채광 시야를 가리지 않게 하되, 벽·지형·장식물은 계속 차단한다.
+    for _, blocks in pairs(oreBlocks) do
+        for otherBlock in pairs(blocks) do
+            if otherBlock ~= block then
+                ignored[#ignored + 1] = otherBlock
+            end
+        end
+    end
+    params.FilterDescendantsInstances = ignored
     params.IgnoreWater = true
     local result = Workspace:Raycast(hrp.Position, direction, params)
     return result ~= nil and result.Instance == block
