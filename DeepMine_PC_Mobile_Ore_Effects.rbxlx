@@ -2563,6 +2563,8 @@ local function makeTreasureRoom(folder, area, prefix, side, z0)
     if not treasure then return end
     local roomX = side * 45
     part(folder, prefix .. "TreasureFloor", Vector3.new(18, 2, 16), CFrame.new(roomX, -1, z0), area.FloorColor, Enum.Material.Basalt)
+    -- 통로 바닥(±35)과 방 바닥(±36) 사이 1스터드 틈을 문 폭만큼 메운다.
+    part(folder, prefix .. "TreasureDoorSill", Vector3.new(1, 2, 8), CFrame.new(side * 35.5, -1, z0), area.FloorColor, Enum.Material.Basalt)
     part(folder, prefix .. "TreasureOuterWall", Vector3.new(2, 26, 16), CFrame.new(side * 55, 12, z0), area.WallColor, Enum.Material.Rock)
     part(folder, prefix .. "TreasureWallFront", Vector3.new(18, 26, 2), CFrame.new(roomX, 12, z0 + 9), area.WallColor, Enum.Material.Rock)
     part(folder, prefix .. "TreasureWallBack", Vector3.new(18, 26, 2), CFrame.new(roomX, 12, z0 - 9), area.WallColor, Enum.Material.Rock)

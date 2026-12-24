@@ -3363,6 +3363,8 @@ local function makeTreasureRoom(folder, area, prefix, side, z0)
     if not treasure then return end
     local roomX = side * 45
     part(folder, prefix .. "TreasureFloor", Vector3.new(18, 2, 16), CFrame.new(roomX, -1, z0), area.FloorColor, Enum.Material.Basalt)
+    -- 통로 바닥(±35)과 방 바닥(±36) 사이 1스터드 틈을 문 폭만큼 메운다.
+    part(folder, prefix .. "TreasureDoorSill", Vector3.new(1, 2, 8), CFrame.new(side * 35.5, -1, z0), area.FloorColor, Enum.Material.Basalt)
     part(folder, prefix .. "TreasureOuterWall", Vector3.new(2, 26, 16), CFrame.new(side * 55, 12, z0), area.WallColor, Enum.Material.Rock)
     part(folder, prefix .. "TreasureWallFront", Vector3.new(18, 26, 2), CFrame.new(roomX, 12, z0 + 9), area.WallColor, Enum.Material.Rock)
     part(folder, prefix .. "TreasureWallBack", Vector3.new(18, 26, 2), CFrame.new(roomX, 12, z0 - 9), area.WallColor, Enum.Material.Rock)
@@ -7753,6 +7755,19 @@ local function testMain()
     local A = M.joinPlayer("A", 1)
     M.advance(1.05)
 
+    -- 맵 경계 보강: 장식 간판은 밟을 수 없고, 투명 경계벽은 충돌한다.
+    local sellBoard = M.lobbyPart("SellBoard")
+    check(sellBoard ~= nil, "sell station board exists")
+    eq(sellBoard.CanCollide, false, "station sign is non-collidable")
+    eq(sellBoard.CanTouch, false, "station sign does not trigger touch")
+    local sideBoundary = M.lobbyPart("WorldBoundarySide1")
+    check(sideBoundary ~= nil, "lobby side boundary exists")
+    eq(sideBoundary.Transparency, 1, "lobby boundary is invisible")
+    eq(sideBoundary.CanCollide, true, "lobby boundary blocks characters")
+    local deepBoundary = M.deepFolder():FindFirstChild("DeepBoundarySideFront")
+    check(deepBoundary ~= nil, "deep mine keeps treasure doorway boundary segments")
+    eq(deepBoundary.CanCollide, true, "deep mine boundary collides")
+
     local state = M.lastState(A)
     check(state ~= nil, "join sends state")
     eq(state.Coins, 0, "initial coins")
@@ -9487,6 +9502,23 @@ local function testTreasures()
     check(frost:FindFirstChild("FrostWallEastFront") and frost:FindFirstChild("FrostWallEastBack"), "frost door is on east wall")
     check(deep:FindFirstChild("DeepTreasurePath") and lava:FindFirstChild("LavaTreasurePath") and frost:FindFirstChild("FrostTreasurePath"),
         "each treasure room has a floor light path")
+    -- 보물방 문 바닥 틈: 통로 바닥(±35)과 방 바닥(±36) 사이 1스터드를 문 폭만큼 메운다.
+    local sillCases = {
+        {folder = deep, prefix = "Deep", z0 = -374},
+        {folder = lava, prefix = "Lava", z0 = -602},
+        {folder = frost, prefix = "Frost", z0 = -846},
+    }
+    for _, c in ipairs(sillCases) do
+        local sill = c.folder:FindFirstChild(c.prefix .. "TreasureDoorSill")
+        check(sill ~= nil, c.prefix .. " treasure doorway has a floor sill")
+        local innerX = math.abs(sill.Position.X) - sill.Size.X / 2
+        local outerX = math.abs(sill.Position.X) + sill.Size.X / 2
+        check(innerX <= 35 + 1e-6 and outerX >= 36 - 1e-6, c.prefix .. " sill spans corridor-to-room gap")
+        local backZ = sill.Position.Z - sill.Size.Z / 2
+        local frontZ = sill.Position.Z + sill.Size.Z / 2
+        check(backZ <= c.z0 - 4 + 1e-6 and frontZ >= c.z0 + 4 - 1e-6, c.prefix .. " sill spans full doorway width")
+        approx(sill.Position.Y + sill.Size.Y / 2, 0, c.prefix .. " sill top is flush with floor")
+    end
     check(#M.oresIn(deep) == 30 and #M.oresIn(lava) == 20 and #M.oresIn(frost) == 20, "treasure chests do not change ore counts")
 
     -- T: locked, near, repeat, distance, all three, explorer achievement
