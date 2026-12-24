@@ -271,6 +271,48 @@ function InstanceMethods:GetDescendants()
     walk(self)
     return out
 end
+
+-- 축 정렬 Part를 대상으로 하는 테스트용 선분 레이캐스트.
+function InstanceMethods:Raycast(origin, direction, params)
+    local ignored = {}
+    for _, inst in ipairs((params and params.FilterDescendantsInstances) or {}) do
+        ignored[inst] = true
+        for _, descendant in ipairs(inst:GetDescendants()) do ignored[descendant] = true end
+    end
+    local function isIgnored(part)
+        local node = part
+        while node do
+            if ignored[node] then return true end
+            node = node.Parent
+        end
+        return false
+    end
+    local bestT, bestPart
+    for _, candidate in ipairs(self:GetDescendants()) do
+        if candidate:IsA("BasePart") and candidate.CanQuery ~= false and not isIgnored(candidate) then
+            local pos, size = candidate.Position, candidate.Size or mockV3(0, 0, 0)
+            local tMin, tMax, hit = 0, 1, true
+            for _, axis in ipairs({"X", "Y", "Z"}) do
+                local o, d = origin[axis], direction[axis]
+                local half = (size[axis] or 0) / 2
+                local lo, hi = pos[axis] - half, pos[axis] + half
+                if math.abs(d) < 1e-8 then
+                    if o < lo or o > hi then hit = false break end
+                else
+                    local a, b = (lo - o) / d, (hi - o) / d
+                    if a > b then a, b = b, a end
+                    tMin, tMax = math.max(tMin, a), math.min(tMax, b)
+                    if tMin > tMax then hit = false break end
+                end
+            end
+            if hit and tMax >= 0 and tMin <= 1 and (bestT == nil or tMin < bestT) then
+                bestT, bestPart = math.max(0, tMin), candidate
+            end
+        end
+    end
+    if not bestPart then return nil end
+    return {Instance = bestPart, Position = origin + direction * bestT}
+end
 function InstanceMethods:IsA(className)
     local cls = self.ClassName
     if cls == className or className == "Instance" then return true end
@@ -617,6 +659,9 @@ function M.setup()
     end
 
     Instance = MockInstance
+    RaycastParams = {new = function()
+        return {FilterType = nil, FilterDescendantsInstances = {}, IgnoreWater = true}
+    end}
     Vector3 = MockVector3
     Vector2 = MockVector2
     UDim = MockUDim
