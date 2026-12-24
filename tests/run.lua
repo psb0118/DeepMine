@@ -112,6 +112,7 @@ function mockV3(x, y, z)
 end
 local MockVector3 = {}
 function MockVector3.new(x, y, z) return mockV3(x, y, z) end
+MockVector3.zero = mockV3(0, 0, 0)
 local MockVector2 = {}
 function MockVector2.new(x, y) return setmetatable({X = x or 0, Y = y or 0}, {__robx = "Vector2"}) end
 local MockUDim = {}
@@ -8555,6 +8556,9 @@ local function testMovementSanity()
 
     -- 연속된 비정상 수평 이동은 로비로 되돌리고 속도를 초기화한다.
     hrp.Position = Vector3.new(-40, 14, 28)
+    M.advance(0.25)
+    eq(hrp.Position.X, -40, "first consecutive movement spike is only recorded")
+    hrp.Position = Vector3.new(40, 14, 28)
     M.advance(0.25)
     eq(hrp.Position.X, 0, "repeated horizontal speed anomaly returns player to lobby")
     eq(hrp.Position.Z, 28, "movement correction uses lobby spawn")
