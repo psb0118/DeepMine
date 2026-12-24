@@ -1240,11 +1240,11 @@ body.view-third #pickaxe { display: none; }
 }
 @media (max-width: 939px) {
   #world-hint { display: none; }
-  #world-touch-hint { bottom: calc(176px + env(safe-area-inset-bottom, 0px)); }
+  #world-touch-hint { bottom: calc(153px + env(safe-area-inset-bottom, 0px)); }
   .toast { bottom: 300px; }
   #world-prompt { bottom: 235px; }
-  .tutorial { top: 336px; }
-  .feedback { top: 388px; }
+  .tutorial { top: 394px; }
+  .feedback { top: 528px; }
 }
 
 
@@ -1396,9 +1396,12 @@ html, body {
   .tutorial { top: 74px; }
   .feedback { top: 126px; }
 }
-@media (max-width: 939px) {
+@media (max-width: 939px) and (min-height: 461px) {
   #world-prompt { bottom: calc(235px + env(safe-area-inset-bottom, 0px)); }
   .toast { bottom: calc(300px + env(safe-area-inset-bottom, 0px)); }
-  .tutorial { top: calc(336px + env(safe-area-inset-top, 0px)); }
-  .feedback { top: calc(388px + env(safe-area-inset-top, 0px)); }
+  .tutorial { top: calc(394px + env(safe-area-inset-top, 0px)); }
+  .feedback { top: calc(528px + env(safe-area-inset-top, 0px)); }
+}
+@media (max-width: 380px) and (min-height: 461px) {
+  .feedback { top: calc(460px + env(safe-area-inset-top, 0px)); }
 }

@@ -10,6 +10,7 @@ const Ui = require("../web/ui.js");
 const ROOT = path.join(__dirname, "..");
 const clientLua = fs.readFileSync(path.join(ROOT, "src/Client.lua"), "utf8");
 const uiSource = fs.readFileSync(path.join(ROOT, "web/ui.js"), "utf8");
+const cssSource = fs.readFileSync(path.join(ROOT, "web/style.css"), "utf8");
 const DEFAULTS = Config.defaultData();
 const clientLiterals = luaLiterals(clientLua);
 
@@ -70,6 +71,99 @@ const baseDefs = {
   Pickaxe: Object.assign({ Upgrades: Config.PICKAXE_UPGRADES, Stat: "Power", Default: DEFAULTS.PickaxePower }, Ui.quickTexts.Pickaxe),
   Bag: Object.assign({ Upgrades: Config.BAG_UPGRADES, Stat: "Capacity", Default: DEFAULTS.BagCapacity }, Ui.quickTexts.Bag),
 };
+
+// --- mobile HUD layout: tutorial avoids the button rows -------------
+{
+  const mobileTutorial = Number((cssSource.match(/@media \(max-width: 939px\) \{[\s\S]*?\.tutorial \{ top: (\d+)px; \}/) || [])[1]);
+  const mobileFeedback = Number((cssSource.match(/@media \(max-width: 939px\) \{[\s\S]*?\.feedback \{ top: (\d+)px; \}/) || [])[1]);
+  const narrowFeedback = Number((cssSource.match(/@media \(max-width: 380px\) and \(min-height: 461px\) \{[\s\S]*?\.feedback \{ top: calc\((\d+)px \+ env\(safe-area-inset-top, 0px\)\); \}/) || [])[1]);
+  const mobileToastBottom = Number((cssSource.match(/@media \(max-width: 939px\) \{[\s\S]*?\.toast \{ bottom: (\d+)px; \}/) || [])[1]);
+  const mobileHintBottom = Number((cssSource.match(/@media \(max-width: 939px\) \{[\s\S]*?#world-touch-hint \{ bottom: calc\((\d+)px \+ env\(safe-area-inset-bottom, 0px\)\); \}/) || [])[1]);
+  const mobilePromptBottom = Number((cssSource.match(/@media \(max-width: 939px\) \{[\s\S]*?#world-prompt \{ bottom: (\d+)px; \}/) || [])[1]);
+  const safeTutorial = Number((cssSource.match(/\.tutorial \{ top: calc\((\d+)px \+ env\(safe-area-inset-top, 0px\)\); \}/) || [])[1]);
+  const safeFeedback = Number((cssSource.match(/\.feedback \{ top: calc\((\d+)px \+ env\(safe-area-inset-top, 0px\)\); \}/) || [])[1]);
+  const landscapeTutorial = Number((cssSource.match(/@media \(max-height: 460px\) and \(orientation: landscape\) \{[\s\S]*?\.tutorial \{ top: (\d+)px; \}/) || [])[1]);
+  const landscapeFeedback = Number((cssSource.match(/@media \(max-height: 460px\) and \(orientation: landscape\) \{[\s\S]*?\.feedback \{ top: (\d+)px; \}/) || [])[1]);
+  eq(mobileTutorial, 394, "mobile tutorial top moves below the button rows");
+  eq(mobileToastBottom, 300, "mobile toast bottom keeps its position");
+  eq(mobileHintBottom, 153, "mobile touch hint moves down to leave room for feedback");
+  eq(mobilePromptBottom, 235, "mobile world prompt bottom keeps its position");
+  eq(mobileFeedback, 528, "mobile feedback top stays below the toast and prompt");
+  eq(narrowFeedback, 460, "narrow portrait feedback sits between the tutorial and the toast");
+  eq(safeTutorial, mobileTutorial, "safe-area tutorial top matches the mobile tutorial top");
+  eq(safeFeedback, mobileFeedback, "safe-area feedback top matches the mobile feedback top");
+  check(cssSource.includes("@media (max-width: 939px) and (min-height: 461px)"), "safe-area mobile rules do not override the short landscape layout");
+  eq(landscapeTutorial, 74, "short landscape keeps its tutorial top");
+  eq(landscapeFeedback, 126, "short landscape keeps its feedback top");
+  eq(Ui.hudScaleFor(432, 659), (432 - 8) / 524, "432x659 HUD scale uses width");
+  eq(Ui.hudScaleFor(1280, 720), 1, "desktop HUD scale is 1");
+  eq(Ui.hudScaleFor(200, 640), 0.58, "small HUD scale floors at 0.58");
+  const BUTTON_X = 12;
+  const BUTTON_Y = 250;
+  const BUTTON_W = 86;
+  const BUTTON_H = 40;
+  const TUTORIAL_W = 420;
+  const TUTORIAL_H = 46;
+  const FEEDBACK_W = 120;
+  const FEEDBACK_H = 36;
+  const TOAST_H = 70;
+  const HINT_H = 46.4;
+  const PROMPT_H = 33;
+  const buttonSlots = [
+    { id: "Sell", x: 0, y: 0 }, { id: "Upgrade", x: 93, y: 0 }, { id: "Bag", x: 186, y: 0 },
+    { id: "ShopBtn", x: 0, y: 48 }, { id: "AchievementsBtn", x: 93, y: 48 }, { id: "Daily", x: 186, y: 48 },
+    { id: "DailyGoalsBtn", x: 0, y: 96 }, { id: "GuideBtn", x: 93, y: 96 }, { id: "MineGoalsBtn", x: 186, y: 96 },
+  ];
+  function overlaps(a, b) {
+    return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+  }
+  for (const [w, h] of [[432, 659], [360, 640], [939, 659], [390, 844]]) {
+    const scale = Ui.hudScaleFor(w, h);
+    const feedbackTop = (w <= 380 && h >= 461) ? narrowFeedback : mobileFeedback;
+    const virtualWidth = w / scale;
+    const tutorialWidth = Math.min(TUTORIAL_W, virtualWidth - 16);
+    const tutorial = {
+      left: (w - tutorialWidth * scale) / 2, right: (w + tutorialWidth * scale) / 2,
+      top: mobileTutorial * scale, bottom: (mobileTutorial + TUTORIAL_H) * scale,
+    };
+    const feedback = {
+      left: (w - FEEDBACK_W * scale) / 2, right: (w + FEEDBACK_W * scale) / 2,
+      top: feedbackTop * scale, bottom: (feedbackTop + FEEDBACK_H) * scale,
+    };
+    const toast = {
+      left: 0, right: w,
+      top: (h / scale - mobileToastBottom - TOAST_H) * scale,
+      bottom: (h / scale - mobileToastBottom) * scale,
+    };
+    const hint = {
+      left: 0, right: w,
+      top: h - mobileHintBottom - HINT_H, bottom: h - mobileHintBottom,
+    };
+    const prompt = {
+      left: (w - 100 * scale) / 2, right: (w + 100 * scale) / 2,
+      top: h - mobilePromptBottom - PROMPT_H, bottom: h - mobilePromptBottom,
+    };
+    check(tutorial.bottom <= feedback.top + 1e-6, "tutorial stays above feedback at " + w + "x" + h);
+    check(!overlaps(tutorial, toast), "tutorial does not cover the toast at " + w + "x" + h);
+    check(!overlaps(feedback, toast), "feedback does not cover the toast at " + w + "x" + h);
+    check(!overlaps(feedback, hint), "feedback does not cover the touch hint at " + w + "x" + h);
+    check(!overlaps(feedback, prompt), "feedback does not cover the world prompt at " + w + "x" + h);
+    for (const slot of buttonSlots) {
+      const button = {
+        left: (BUTTON_X + slot.x) * scale, right: (BUTTON_X + slot.x + BUTTON_W) * scale,
+        top: (BUTTON_Y + slot.y) * scale, bottom: (BUTTON_Y + slot.y + BUTTON_H) * scale,
+      };
+      check(!overlaps(tutorial, button), "tutorial does not cover " + slot.id + " at " + w + "x" + h);
+    }
+  }
+  const scale432 = Ui.hudScaleFor(432, 659);
+  const menuBottom = (BUTTON_Y + 96 + BUTTON_H) * scale432;
+  check(mobileTutorial * scale432 >= menuBottom, "432x659 tutorial starts below the menu button row");
+  check(mobileTutorial >= BUTTON_Y + 96 + BUTTON_H, "tutorial top keeps a vertical gap below the button grid");
+  const landscapeScale = Ui.hudScaleFor(844, 390);
+  check((landscapeTutorial + TUTORIAL_H) * landscapeScale <= BUTTON_Y * landscapeScale, "short landscape tutorial stays above the button grid");
+  check(landscapeFeedback >= landscapeTutorial + TUTORIAL_H, "short landscape feedback stays below the tutorial");
+}
 
 // --- number format ------------------------------------------------
 check(clientLua.includes('text:gsub("^(-?%d+)(%d%d%d)", "%1,%2")'), "Client.lua formatNumber gsub pattern");

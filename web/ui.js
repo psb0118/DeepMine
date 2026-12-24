@@ -41,6 +41,9 @@
   }
 
   function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
+  function hudScaleFor(w, h) {
+    return clamp(Math.min((w - 8) / HUD_REQUIRED_WIDTH, (h - 8) / HUD_REQUIRED_HEIGHT), 0.58, 1);
+  }
   function luaOr(value, fallback) { return value == null || value === false ? fallback : value; }
 
   function langCode(lang) { return lang === "en" ? "en" : "ko"; }
@@ -133,6 +136,7 @@
   // Every helper takes an optional language ("ko" default, or "en").
   const HudText = {
     formatNumber: formatNumber,
+    hudScaleFor: hudScaleFor,
     colors: COLORS,
     welcome: "DEEP MINE에 오신 것을 환영합니다! 빛 기둥을 따라가 광물을 채굴해 보세요.",
     welcomeFor: function (lang) {
@@ -1357,8 +1361,7 @@
   function updateHudScale() {
     const w = window.innerWidth;
     const h = window.innerHeight;
-    let scale = Math.min((w - 8) / HUD_REQUIRED_WIDTH, (h - 8) / HUD_REQUIRED_HEIGHT);
-    scale = clamp(scale, 0.58, 1);
+    const scale = hudScaleFor(w, h);
     const root = $("#hud-root");
     root.style.width = (w / scale) + "px";
     root.style.height = (h / scale) + "px";
