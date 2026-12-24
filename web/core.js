@@ -559,9 +559,13 @@
       if (data.LastDaily === today - 1) data.DailyStreak = (data.DailyStreak || 0) + 1;
       else data.DailyStreak = 1;
       const reward = config.dailyReward(data.DailyStreak, data.Rebirths);
+      const weekBonus = config.dailyWeekBonus(data.DailyStreak);
       data.LastDaily = today;
-      data.Coins += reward;
-      notifyAction(pick("일일 보상! " + data.DailyStreak + "일 연속 +" + reward + " 코인", "Daily reward! " + data.DailyStreak + "-day streak +" + reward + " coins"));
+      data.Coins += reward + weekBonus;
+      const lines = [pick("일일 보상! " + data.DailyStreak + "일 연속 +" + reward + " 코인", "Daily reward! " + data.DailyStreak + "-day streak +" + reward + " coins")];
+      if (weekBonus > 0) lines.push(pick(data.DailyStreak + "일 연속 달성 보너스 +" + weekBonus + " 코인", data.DailyStreak + "-day streak bonus +" + weekBonus + " coins"));
+      lines.push(pick("내일 다시 오면 " + (data.DailyStreak + 1) + "일 연속 +" + config.dailyReward(data.DailyStreak + 1, data.Rebirths) + " 코인", "Come back tomorrow: " + (data.DailyStreak + 1) + "-day streak +" + config.dailyReward(data.DailyStreak + 1, data.Rebirths) + " coins"));
+      notifyAction(lines.join("\n"));
       sendState();
       return true;
     }
@@ -737,6 +741,16 @@
             "Offline reward! +" + result.coins + " coins while away for " + formatDuration(result.seconds, "en"));
           schedule(function () { notify(msg); }, 3400);
         }
+      }
+      // Main.lua onPlayer: remind a player whose daily streak continues today.
+      if ((data.DailyStreak || 0) >= 1 && data.LastDaily === config.dayNumber(Math.floor(nowSec())) - 1) {
+        const streak = data.DailyStreak + 1;
+        const reward = config.dailyReward(streak, data.Rebirths);
+        const weekBonus = config.dailyWeekBonus(streak);
+        const lines = [pick(streak + "일 연속 출석 중! 오늘 일일 보상 +" + reward + " 코인", streak + "-day streak! Claim today's daily reward: +" + reward + " coins")];
+        if (weekBonus > 0) lines.push(pick(streak + "일 연속 달성 보너스 +" + weekBonus + " 코인", streak + "-day streak bonus +" + weekBonus + " coins"));
+        const msg = lines.join("\n");
+        schedule(function () { notify(msg); }, 6200);
       }
     }
 

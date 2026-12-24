@@ -809,9 +809,16 @@ local function claimDaily(player)
         d.DailyStreak = 1
     end
     local reward = Config.dailyReward(d.DailyStreak, d.Rebirths)
+    local weekBonus = Config.dailyWeekBonus(d.DailyStreak)
     d.LastDaily = today
-    d.Coins += reward
-    notifyAction(player, tr(d, "일일 보상! %d일 연속 +%d 코인", "Daily reward! %d-day streak +%d coins", d.DailyStreak, reward))
+    d.Coins += reward + weekBonus
+    local lines = { tr(d, "일일 보상! %d일 연속 +%d 코인", "Daily reward! %d-day streak +%d coins", d.DailyStreak, reward) }
+    if weekBonus > 0 then
+        lines[#lines + 1] = tr(d, "%d일 연속 달성 보너스 +%d 코인", "%d-day streak bonus +%d coins", d.DailyStreak, weekBonus)
+    end
+    lines[#lines + 1] = tr(d, "내일 다시 오면 %d일 연속 +%d 코인", "Come back tomorrow: %d-day streak +%d coins",
+        d.DailyStreak + 1, Config.dailyReward(d.DailyStreak + 1, d.Rebirths))
+    notifyAction(player, table.concat(lines, "\n"))
     sendState(player)
 end
 
@@ -1422,6 +1429,20 @@ local function grantOfflineReward(player, d)
     return ("오프라인 보상! %s 동안 +%d 코인"):format(formatDuration(seconds), coins)
 end
 
+-- 어제 일일 보상을 받은 플레이어에게 오늘 이어지는 연속 보상을 알려 준다.
+local function dailyComebackMessage(d)
+    local today = Config.dayNumber(os.time())
+    if (d.DailyStreak or 0) < 1 or d.LastDaily ~= today - 1 then return nil end
+    local streak = d.DailyStreak + 1
+    local reward = Config.dailyReward(streak, d.Rebirths)
+    local weekBonus = Config.dailyWeekBonus(streak)
+    local lines = { tr(d, "%d일 연속 출석 중! 오늘 일일 보상 +%d 코인", "%d-day streak! Claim today's daily reward: +%d coins", streak, reward) }
+    if weekBonus > 0 then
+        lines[#lines + 1] = tr(d, "%d일 연속 달성 보너스 +%d 코인", "%d-day streak bonus +%d coins", streak, weekBonus)
+    end
+    return table.concat(lines, "\n")
+end
+
 local function createWorld()
     local old = Workspace:FindFirstChild("DeepMineWorld")
     if old then old:Destroy() end
@@ -1766,8 +1787,10 @@ local function onPlayer(player)
         logFunnel(player, "join")
     end
     local offlineMsg = nil
+    local streakMsg = nil
     if d then
         offlineMsg = grantOfflineReward(player, d)
+        streakMsg = dailyComebackMessage(d)
     end
     local ls = Instance.new("Folder")
     ls.Name = "leaderstats"
@@ -1792,6 +1815,13 @@ local function onPlayer(player)
         task.delay(3.4, function()
             if player.Parent then
                 notify(player, offlineMsg)
+            end
+        end)
+    end
+    if streakMsg then
+        task.delay(6.2, function()
+            if player.Parent then
+                notify(player, streakMsg)
             end
         end)
     end

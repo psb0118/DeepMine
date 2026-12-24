@@ -33,8 +33,13 @@ eq(Config.autoMineInterval(3), 1, "auto mine interval 3");
 eq(Config.shopEffectText("AutoMine", 1), "3초마다 주변 광물을 자동으로 캡니다", "auto mine effect text");
 eq(Config.shopEffectText("MiningSpeed", 1), "채굴 간격 0.27초", "mining speed effect text");
 eq(Config.shopEffectText("OfflineGain", 1), "오프라인 보상 +20%", "offline effect text");
-eq(Config.dailyReward(1, 0), 100, "daily reward day 1");
-eq(Config.dailyReward(7, 2), 600, "daily reward cap + rebirth bonus");
+  eq(Config.dailyReward(1, 0), 100, "daily reward day 1");
+  eq(Config.dailyReward(7, 2), 600, "daily reward cap + rebirth bonus");
+  eq(Config.DAILY_WEEK_BONUS, 500, "daily week bonus constant");
+  eq(Config.dailyWeekBonus(6), 0, "no week bonus on day 6");
+  eq(Config.dailyWeekBonus(7), 500, "week bonus on day 7");
+  eq(Config.dailyWeekBonus(14), 500, "week bonus on day 14");
+  eq(Config.dailyWeekBonus(8), 0, "no week bonus on day 8");
 const off = Config.offlineReward(600, 0, 0);
 eq(off.coins, 20, "offline 10 min coins");
 eq(Config.offlineReward(100, 0, 0).coins, 0, "offline below 5 min gives nothing");
@@ -237,6 +242,63 @@ function ore0(game) {
   eq(data.Coins, coinsDaily + 200, "daily reward coins day 1 with 1 rebirth (100 + 100 rebirth bonus)");
   check(!game.claimDaily(), "daily reward once per day");
   eq(messages[messages.length - 1], "오늘의 일일 보상은 이미 받았습니다. 내일 다시 받아 주세요.", "daily already claimed message");
+
+  // daily streak preview, week bonus and join reminder
+  {
+    const todayNow = Config.dayNumber(Math.floor(clock.t));
+    data.LastDaily = todayNow - 1;
+    data.DailyStreak = 1;
+    data.Rebirths = 0;
+    const coinsBefore = data.Coins;
+    check(game.claimDaily(), "claim day 2 daily reward");
+    eq(data.DailyStreak, 2, "day 2 streak");
+    eq(data.Coins, coinsBefore + 150, "day 2 reward coins");
+    eq(messages[messages.length - 1], "일일 보상! 2일 연속 +150 코인\n내일 다시 오면 3일 연속 +200 코인", "day 2 claim toast includes tomorrow preview");
+  }
+  {
+    const todayNow = Config.dayNumber(Math.floor(clock.t));
+    data.LastDaily = todayNow - 1;
+    data.DailyStreak = 6;
+    data.Rebirths = 0;
+    const coinsBefore = data.Coins;
+    check(game.claimDaily(), "claim day 7 daily reward");
+    eq(data.DailyStreak, 7, "week streak reaches day 7");
+    eq(data.Coins, coinsBefore + 400 + 500, "day 7 reward coins include week bonus");
+    eq(messages[messages.length - 1], "일일 보상! 7일 연속 +400 코인\n7일 연속 달성 보너스 +500 코인\n내일 다시 오면 8일 연속 +400 코인", "day 7 claim toast includes week bonus and tomorrow preview");
+  }
+  {
+    const todayNow = Config.dayNumber(Math.floor(clock.t));
+    const clock2 = { t: clock.t };
+    const scheduled2 = [];
+    const messages2 = [];
+    Core.createGame({
+      now: () => clock2.t,
+      rng: seeded(9),
+      schedule: (fn, ms) => scheduled2.push({ fn, ms }),
+      data: { LastSeen: clock2.t - 60, LastDaily: todayNow - 1, DailyStreak: 2 },
+      hooks: { onNotify: (m) => messages2.push(m) },
+    });
+    eq(scheduled2.length, 1, "streak reminder scheduled on join");
+    eq(scheduled2[0].ms, 6200, "streak reminder delay");
+    scheduled2[0].fn();
+    eq(messages2[0], "3일 연속 출석 중! 오늘 일일 보상 +200 코인", "Korean streak reminder text");
+  }
+  {
+    const todayNow = Config.dayNumber(Math.floor(clock.t));
+    const clock2 = { t: clock.t };
+    const scheduled2 = [];
+    const messages2 = [];
+    Core.createGame({
+      now: () => clock2.t,
+      rng: seeded(11),
+      schedule: (fn, ms) => scheduled2.push({ fn, ms }),
+      data: { Language: "en", LastSeen: clock2.t - 60, LastDaily: todayNow - 1, DailyStreak: 6 },
+      hooks: { onNotify: (m) => messages2.push(m) },
+    });
+    eq(scheduled2.length, 1, "English streak reminder scheduled on join");
+    scheduled2[0].fn();
+    eq(messages2[0], "7-day streak! Claim today's daily reward: +400 coins\n7-day streak bonus +500 coins", "English streak reminder includes week bonus");
+  }
 
   // daily goal resets on a new day
   data.DailyGoalDay = Config.dayNumber(Math.floor(clock.t)) - 1;

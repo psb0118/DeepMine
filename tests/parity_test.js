@@ -401,7 +401,7 @@ const TABLE_KEYS = [
 const CONFIG_FUNCTIONS = [
   "defaultRebirthShop", "defaultStats", "oreById", "stackValue", "maxPickaxePower",
   "rebirthCost", "shopItemById", "shopCost", "shopEffectText", "mineCooldown",
-  "luckChance", "autoMineInterval", "offlineReward", "dailyReward", "achievementProgress", "dayNumber",
+  "luckChance", "autoMineInterval", "offlineReward", "dailyReward", "dailyWeekBonus", "achievementProgress", "dayNumber",
   "normalizeLanguage", "textFor",
 ];
 
@@ -894,15 +894,31 @@ luaRule(mainLua, /if d\.LastDaily >= today then\s*\n\s*notify\(player, tr\(d, "�
 luaRule(mainLua, /if d\.LastDaily == today - 1 then\s*\n\s*d\.DailyStreak = \(d\.DailyStreak or 0\) \+ 1/, "daily streak continues");
 const dailyFmt = luaLiteral(mainLua, "일일 보상!");
 const dailyAlready = luaLiteral(mainLua, "오늘의 일일 보상은 이미 받았습니다.");
+const dailyWeekFmt = luaLiteral(mainLua, "일 연속 달성 보너스");
+const dailyTomorrowFmt = luaLiteral(mainLua, "내일 다시 오면");
+luaRule(mainLua, /local weekBonus = Config\.dailyWeekBonus\(d\.DailyStreak\)/, "daily claim reads week bonus from config");
+luaRule(mainLua, /if weekBonus > 0 then\s*\n\s*lines\[#lines \+ 1\] = tr\(d, "%d일 연속 달성 보너스/, "daily claim adds week bonus line");
 {
   const today = Config.dayNumber(1800000000);
   const { game, data, messages } = newGame({ data: { LastDaily: today - 1, DailyStreak: 2, Rebirths: 1 } });
   check(game.claimDaily(), "daily reward claimed");
   eq(data.DailyStreak, 3, "daily streak continues");
-  eq(lastMsg(messages).split("\n")[0], fmt(dailyFmt, [3, Config.dailyReward(3, 1)]), "daily reward message matches Main.lua");
+  const lines = lastMsg(messages).split("\n");
+  eq(lines[0], fmt(dailyFmt, [3, Config.dailyReward(3, 1)]), "daily reward message matches Main.lua");
+  eq(lines[1], fmt(dailyTomorrowFmt, [4, Config.dailyReward(4, 1)]), "daily tomorrow preview matches Main.lua");
   eq(data.LastDaily, today, "LastDaily set to today");
   check(!game.claimDaily(), "daily reward blocked on the same day");
   eq(lastMsg(messages), dailyAlready, "daily already message matches Main.lua");
+}
+{
+  const today = Config.dayNumber(1800000000);
+  const { game, data, messages } = newGame({ data: { LastDaily: today - 1, DailyStreak: 6 } });
+  check(game.claimDaily(), "day 7 daily reward claimed");
+  eq(data.DailyStreak, 7, "week streak reaches day 7");
+  eq(data.Coins, Config.dailyReward(7, 0) + Config.DAILY_WEEK_BONUS, "day 7 week bonus added");
+  const weekLines = lastMsg(messages).split("\n");
+  eq(weekLines[1], fmt(dailyWeekFmt, [7, Config.DAILY_WEEK_BONUS]), "week bonus line matches Main.lua");
+  eq(weekLines[2], fmt(dailyTomorrowFmt, [8, Config.dailyReward(8, 0)]), "day 7 tomorrow preview matches Main.lua");
 }
 
 // --- Offline reward, mine gates, first visit, treasure ---------------

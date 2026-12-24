@@ -139,6 +139,7 @@
   Config.DAILY_STREAK_BONUS = 50;
   Config.DAILY_STREAK_CAP = 7;
   Config.DAILY_REBIRTH_BONUS = 100;
+  Config.DAILY_WEEK_BONUS = 500;
   Config.DAILY_DAY_OFFSET = 9 * 60 * 60;
 
   Config.DAILY_GOALS = [
@@ -383,6 +384,12 @@
   Config.dailyReward = function (streak, rebirths) {
     const days = Math.min(Config.DAILY_STREAK_CAP, Math.max(1, Math.floor(Number(streak) || 1)));
     return Config.DAILY_REWARD + Config.DAILY_STREAK_BONUS * (days - 1) + Config.DAILY_REBIRTH_BONUS * Math.max(0, Math.floor(Number(rebirths) || 0));
+  };
+
+  Config.dailyWeekBonus = function (streak) {
+    const days = Math.floor(Number(streak) || 0);
+    if (days < Config.DAILY_STREAK_CAP || days % Config.DAILY_STREAK_CAP !== 0) return 0;
+    return Config.DAILY_WEEK_BONUS;
   };
 
   Config.achievementProgress = function (d, achievement) {

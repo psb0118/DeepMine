@@ -316,6 +316,14 @@ local function testConfig()
     eq(Config.dailyReward(12, 0), 400, "daily streak cap")
     eq(Config.dailyReward(1, 2), 300, "daily rebirth bonus")
     eq(Config.dailyReward(3, 1), 300, "daily streak plus rebirth bonus")
+    eq(Config.DAILY_WEEK_BONUS, 500, "daily week bonus constant")
+    eq(Config.dailyWeekBonus(0), 0, "daily week bonus day 0")
+    eq(Config.dailyWeekBonus(6), 0, "daily week bonus day 6")
+    eq(Config.dailyWeekBonus(7), 500, "daily week bonus day 7")
+    eq(Config.dailyWeekBonus(8), 0, "daily week bonus day 8")
+    eq(Config.dailyWeekBonus(14), 500, "daily week bonus second week")
+    eq(Config.dailyWeekBonus(nil), 0, "daily week bonus nil")
+    eq(Config.dailyWeekBonus("bad"), 0, "daily week bonus bad value")
 
     eq(Config.DEFAULT_DATA.DailyStreak, 0, "DEFAULT_DATA daily streak")
     eq(Config.DEFAULT_DATA.LastSeen, 0, "DEFAULT_DATA last seen")
@@ -1569,7 +1577,7 @@ local function testMain()
     eq(dB.Coins, 700, "daily day 1 with 1 rebirth gives 200")
     eq(dB.LastDaily, today, "daily day recorded")
     eq(dB.DailyStreak, 1, "daily streak starts at 1")
-    eq(M.lastNotify(B), "일일 보상! 1일 연속 +200 코인", "daily toast")
+    eq(M.lastNotify(B), "일일 보상! 1일 연속 +200 코인\n내일 다시 오면 2일 연속 +250 코인", "daily toast")
     M.remote("DailyRequest").OnServerEvent:Fire(B)
     eq(dB.Coins, 700, "daily reward once per day")
     eq(M.lastNotify(B), "오늘의 일일 보상은 이미 받았습니다. 내일 다시 받아 주세요.", "daily already claimed toast")
@@ -1577,12 +1585,12 @@ local function testMain()
     M.remote("DailyRequest").OnServerEvent:Fire(B)
     eq(dB.Coins, 950, "daily day 2 gives 150 + 100 = 250")
     eq(dB.DailyStreak, 2, "daily streak increments")
-    eq(M.lastNotify(B), "일일 보상! 2일 연속 +250 코인", "daily day 2 toast")
+    eq(M.lastNotify(B), "일일 보상! 2일 연속 +250 코인\n내일 다시 오면 3일 연속 +300 코인", "daily day 2 toast")
     M.time += 2 * 86400
     M.remote("DailyRequest").OnServerEvent:Fire(B)
     eq(dB.Coins, 1150, "missed day resets streak reward to 200")
     eq(dB.DailyStreak, 1, "missed day resets streak")
-    eq(M.lastNotify(B), "일일 보상! 1일 연속 +200 코인", "daily reset toast")
+    eq(M.lastNotify(B), "일일 보상! 1일 연속 +200 코인\n내일 다시 오면 2일 연속 +250 코인", "daily reset toast")
 
     -- D: lava and frost mines
     local D = M.joinPlayer("D", 4)
@@ -4285,6 +4293,53 @@ local function testActionFeedbackEnglish()
     eq(feedbackLabel.Text, "First rebirth!", "English first rebirth feedback text")
 end
 
+local function testDailyStreakLoop()
+    local Config, DS = freshMain()
+    M.time = 1800000000
+    local today = Config.dayNumber(M.time)
+    M.store.data["u_301"] = {LastSeen = M.time - 60, LastDaily = today - 1, DailyStreak = 1}
+    local A = M.joinPlayer("StreakA", 301)
+    M.advance(1.05)
+    eq(DS.Get(A).LastSeen, M.time, "join updates last seen")
+    M.advance(6.2)
+    eq(M.lastNotify(A), "2일 연속 출석 중! 오늘 일일 보상 +150 코인", "second day join reminder")
+    local coinsBefore = DS.Get(A).Coins
+    M.remote("DailyRequest").OnServerEvent:Fire(A)
+    eq(DS.Get(A).DailyStreak, 2, "reminder day claim keeps streak")
+    eq(DS.Get(A).Coins, coinsBefore + 150, "reminder day claim gives day 2 reward")
+    eq(M.lastNotify(A), "일일 보상! 2일 연속 +150 코인\n내일 다시 오면 3일 연속 +200 코인", "reminder day claim toast")
+
+    -- 7일 연속째에는 완주 보너스가 붙고, 다음 날에는 다시 기본 연속 보상만 준다.
+    M.store.data["u_302"] = {LastSeen = M.time - 60, LastDaily = today - 1, DailyStreak = 6}
+    local B = M.joinPlayer("StreakB", 302)
+    M.advance(1.05)
+    local dB = DS.Get(B)
+    local beforeWeek = dB.Coins
+    M.remote("DailyRequest").OnServerEvent:Fire(B)
+    eq(dB.DailyStreak, 7, "week streak reaches day 7")
+    eq(dB.Coins, beforeWeek + 400 + 500, "day 7 gives streak reward plus week bonus")
+    eq(M.lastNotify(B), "일일 보상! 7일 연속 +400 코인\n7일 연속 달성 보너스 +500 코인\n내일 다시 오면 8일 연속 +400 코인", "day 7 week bonus toast")
+    M.time += 86400
+    local beforeNext = dB.Coins
+    M.remote("DailyRequest").OnServerEvent:Fire(B)
+    eq(dB.DailyStreak, 8, "week streak continues to day 8")
+    eq(dB.Coins, beforeNext + 400, "day 8 gives no week bonus")
+    eq(M.lastNotify(B), "일일 보상! 8일 연속 +400 코인\n내일 다시 오면 9일 연속 +400 코인", "day 8 toast without week bonus")
+
+    -- 영어 저장 계정도 같은 안내를 영어로 받는다.
+    M.time = 1800000000
+    local todayEn = Config.dayNumber(M.time)
+    M.store.data["u_303"] = {Language = "en", LastSeen = M.time - 60, LastDaily = todayEn - 1, DailyStreak = 2}
+    local C = M.joinPlayer("StreakC", 303)
+    M.advance(1.05)
+    M.advance(6.2)
+    eq(M.lastNotify(C), "3-day streak! Claim today's daily reward: +200 coins", "English streak reminder")
+    local beforeEn = DS.Get(C).Coins
+    M.remote("DailyRequest").OnServerEvent:Fire(C)
+    eq(DS.Get(C).Coins, beforeEn + 200, "English reminder claim gives day 3 reward")
+    eq(M.lastNotify(C), "Daily reward! 3-day streak +200 coins\nCome back tomorrow: 4-day streak +250 coins", "English claim toast with tomorrow preview")
+end
+
 testSessionTokenFencing()
 testReceiptLedgerLimit()
 testFunnelLogging()
@@ -4295,6 +4350,7 @@ testTutorial()
 testTreasures()
 testMineGoals()
 testDailyGoals()
+testDailyStreakLoop()
 testOreSearch()
 testRemoteValidation()
 testMultiPlayer()

@@ -150,6 +150,7 @@ Config.DAILY_REWARD = 100
 Config.DAILY_STREAK_BONUS = 50
 Config.DAILY_STREAK_CAP = 7
 Config.DAILY_REBIRTH_BONUS = 100
+Config.DAILY_WEEK_BONUS = 500
 Config.DAILY_DAY_OFFSET = 9 * 60 * 60
 
 -- 일일 목표: 한국 시간 자정이 지나면 새로 시작한다. 세 목표를 이루면 각각 작은 보상을 준다.
@@ -334,6 +335,13 @@ end
 function Config.dailyReward(streak, rebirths)
     local days = math.clamp(math.floor(tonumber(streak) or 1), 1, Config.DAILY_STREAK_CAP)
     return Config.DAILY_REWARD + Config.DAILY_STREAK_BONUS * (days - 1) + Config.DAILY_REBIRTH_BONUS * math.max(0, math.floor(rebirths or 0))
+end
+
+-- 연속 출석이 7일마다 돌아올 때 주는 완주 보너스.
+function Config.dailyWeekBonus(streak)
+    local days = math.floor(tonumber(streak) or 0)
+    if days < Config.DAILY_STREAK_CAP or days % Config.DAILY_STREAK_CAP ~= 0 then return 0 end
+    return Config.DAILY_WEEK_BONUS
 end
 
 -- 업적 진행도: 지금 데이터에서 센 값
