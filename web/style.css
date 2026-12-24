@@ -1200,6 +1200,7 @@ body.view-third #pickaxe { display: none; }
   box-shadow: 0 4px 14px rgba(0, 0, 0, .35);
 }
 #world-prompt[hidden] { display: none; }
+#world-prompt:not([hidden]) ~ #world-touch-hint { display: none !important; }
 #world-hint {
   position: absolute;
   left: 50%;
@@ -1242,7 +1243,7 @@ body.view-third #pickaxe { display: none; }
   #world-hint { display: none; }
   #world-touch-hint { bottom: calc(153px + env(safe-area-inset-bottom, 0px)); }
   .toast { bottom: 300px; }
-  #world-prompt { bottom: 235px; }
+  #world-prompt { bottom: 160px; }
   .tutorial { top: 394px; }
   .feedback { top: 528px; }
 }
@@ -1397,7 +1398,7 @@ html, body {
   .feedback { top: 126px; }
 }
 @media (max-width: 939px) and (min-height: 461px) {
-  #world-prompt { bottom: calc(235px + env(safe-area-inset-bottom, 0px)); }
+  #world-prompt { bottom: calc(160px + env(safe-area-inset-bottom, 0px)); }
   .toast { bottom: calc(300px + env(safe-area-inset-bottom, 0px)); }
   .tutorial { top: calc(394px + env(safe-area-inset-top, 0px)); }
   .feedback { top: calc(528px + env(safe-area-inset-top, 0px)); }

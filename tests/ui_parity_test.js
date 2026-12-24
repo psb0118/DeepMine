@@ -87,7 +87,10 @@ const baseDefs = {
   eq(mobileTutorial, 394, "mobile tutorial top moves below the button rows");
   eq(mobileToastBottom, 300, "mobile toast bottom keeps its position");
   eq(mobileHintBottom, 153, "mobile touch hint moves down to leave room for feedback");
-  eq(mobilePromptBottom, 235, "mobile world prompt bottom keeps its position");
+  eq(mobilePromptBottom, 160, "mobile world prompt moves above the touch controls");
+  const promptCalcs = Array.from(cssSource.matchAll(/#world-prompt \{ bottom: calc\((\d+)px \+ env\(safe-area-inset-bottom, 0px\)\); \}/g)).map(function (m) { return Number(m[1]); });
+  check(promptCalcs.indexOf(160) !== -1, "safe-area world prompt bottom matches the mobile prompt bottom");
+  check(cssSource.includes("#world-prompt:not([hidden]) ~ #world-touch-hint { display: none !important; }"), "world prompt hides the first-touch hint while visible");
   eq(mobileFeedback, 528, "mobile feedback top stays below the toast and prompt");
   eq(narrowFeedback, 460, "narrow portrait feedback sits between the tutorial and the toast");
   eq(safeTutorial, mobileTutorial, "safe-area tutorial top matches the mobile tutorial top");
@@ -148,6 +151,8 @@ const baseDefs = {
     check(!overlaps(feedback, toast), "feedback does not cover the toast at " + w + "x" + h);
     check(!overlaps(feedback, hint), "feedback does not cover the touch hint at " + w + "x" + h);
     check(!overlaps(feedback, prompt), "feedback does not cover the world prompt at " + w + "x" + h);
+    check(!overlaps(toast, prompt), "toast does not cover the world prompt at " + w + "x" + h);
+    check(!overlaps(tutorial, prompt), "tutorial does not cover the world prompt at " + w + "x" + h);
     for (const slot of buttonSlots) {
       const button = {
         left: (BUTTON_X + slot.x) * scale, right: (BUTTON_X + slot.x + BUTTON_W) * scale,
