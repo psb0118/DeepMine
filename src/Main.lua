@@ -858,10 +858,16 @@ end
 -- 플레이어와 광석 사이에 다른 부품이 있으면 채광을 거부한다.
 local function hasMiningLineOfSight(character, hrp, block)
     local direction = block.Position - hrp.Position
-    if direction.Magnitude <= 0 then return true end
+    if direction.Magnitude == 0 then return true end
     local params = RaycastParams.new()
     params.FilterType = Enum.RaycastFilterType.Exclude
     local ignored = {character}
+    -- 다른 플레이어의 캐릭터도 시야 차단물로 취급하지 않는다.
+    for _, otherPlayer in ipairs(Players:GetPlayers()) do
+        if otherPlayer.Character then
+            ignored[#ignored + 1] = otherPlayer.Character
+        end
+    end
     -- 광석끼리는 채광 시야를 가리지 않게 하되, 벽·지형·장식물은 계속 차단한다.
     for _, blocks in pairs(oreBlocks) do
         for otherBlock in pairs(blocks) do
