@@ -2005,11 +2005,11 @@ local function removeOreBlock(folder, block)
     if next(set) == nil then oreBlocks[folder] = nil end
 end
 
--- 광물을 한 번 친다. 실제로 친 경우 true, 쿨다운·가방 가득 참 등으로 못 친 경우 false를 돌려준다.
 -- 플레이어와 광석 사이에 다른 부품이 있으면 채광을 거부한다.
+-- 광물을 한 번 친다. 실제로 친 경우 true, 쿨다운·가방 가득 참 등으로 못 친 경우 false를 돌려준다.
 local function hasMiningLineOfSight(character, hrp, block)
     local direction = block.Position - hrp.Position
-    if direction.Magnitude <= 0 then return true end
+    if direction.Magnitude &amp;lt;= 0 then return true end
     local params = RaycastParams.new()
     params.FilterType = Enum.RaycastFilterType.Exclude
     params.FilterDescendantsInstances = {character}
