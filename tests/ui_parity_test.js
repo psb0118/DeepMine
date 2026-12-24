@@ -91,6 +91,7 @@ const baseDefs = {
   const promptCalcs = Array.from(cssSource.matchAll(/#world-prompt \{ bottom: calc\((\d+)px \+ env\(safe-area-inset-bottom, 0px\)\); \}/g)).map(function (m) { return Number(m[1]); });
   check(promptCalcs.indexOf(160) !== -1, "safe-area world prompt bottom matches the mobile prompt bottom");
   check(cssSource.includes("#world-prompt:not([hidden]) ~ #world-touch-hint { display: none !important; }"), "world prompt hides the first-touch hint while visible");
+  check(cssSource.includes("#world-touch-hint {\n  display: none;") && cssSource.includes("width: max-content;\n  max-width: min(86vw, 360px);"), "first-touch hint sizes to its text instead of half the screen");
   eq(mobileFeedback, 528, "mobile feedback top stays below the toast and prompt");
   eq(narrowFeedback, 460, "narrow portrait feedback sits between the tutorial and the toast");
   eq(safeTutorial, mobileTutorial, "safe-area tutorial top matches the mobile tutorial top");
@@ -110,7 +111,7 @@ const baseDefs = {
   const FEEDBACK_W = 120;
   const FEEDBACK_H = 36;
   const TOAST_H = 70;
-  const HINT_H = 46.4;
+  const HINT_H = 44.4;
   const PROMPT_H = 33;
   const buttonSlots = [
     { id: "Sell", x: 0, y: 0 }, { id: "Upgrade", x: 93, y: 0 }, { id: "Bag", x: 186, y: 0 },
@@ -146,8 +147,11 @@ const baseDefs = {
       left: (w - 100 * scale) / 2, right: (w + 100 * scale) / 2,
       top: h - mobilePromptBottom - PROMPT_H, bottom: h - mobilePromptBottom,
     };
+    const joy = { left: 18, right: 146, top: h - 150, bottom: h - 22 };
     check(tutorial.bottom <= feedback.top + 1e-6, "tutorial stays above feedback at " + w + "x" + h);
     check(!overlaps(tutorial, toast), "tutorial does not cover the toast at " + w + "x" + h);
+    check(!overlaps(toast, hint), "toast does not cover the first-touch hint at " + w + "x" + h);
+    check(!overlaps(hint, joy), "first-touch hint stays above the joystick at " + w + "x" + h);
     check(!overlaps(feedback, toast), "feedback does not cover the toast at " + w + "x" + h);
     check(!overlaps(feedback, hint), "feedback does not cover the touch hint at " + w + "x" + h);
     check(!overlaps(feedback, prompt), "feedback does not cover the world prompt at " + w + "x" + h);
