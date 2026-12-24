@@ -2034,6 +2034,53 @@ local function testActionRequestRateLimit()
     eq(#M.clientMessages("Notify", Q), qBefore + 1, "new player session starts with a fresh action bucket")
 end
 
+-- 이동 이상 탐지 ----------------------------------------------------
+local function testMovementSanity()
+    local Config, DS = freshMain()
+    local P = M.joinPlayer("MovementGuard", 94)
+    M.advance(1.05)
+
+    local d = DS.Get(P)
+    local character = P.Character
+    local hrp = character:FindFirstChild("HumanoidRootPart")
+    check(hrp ~= nil, "movement guard player has root part")
+
+    -- 정상 점프처럼 수직 이동이 커도 수평 속도 제한에 걸리지 않는다.
+    hrp.Position = Vector3.new(5, 14, 28)
+    M.advance(0.25)
+    eq(hrp.Position.X, 5, "normal jump horizontal position is preserved")
+    eq(hrp.Position.Y, 14, "normal jump vertical position is preserved")
+
+    -- 최고 이동 속도 업그레이드도 정상 허용 범위에 반영한다.
+    d.RebirthShop.Speed = 5
+    hrp.Position = Vector3.new(17, 14, 28)
+    M.advance(0.25)
+    eq(hrp.Position.X, 17, "maximum shop speed movement is not flagged")
+
+    -- 한 번의 큰 위치 변화는 네트워크 순간 보정일 수 있으므로 즉시 처벌하지 않는다.
+    hrp.Position = Vector3.new(40, 14, 28)
+    M.advance(0.25)
+    eq(hrp.Position.X, 40, "single movement spike is tolerated")
+
+    -- 연속된 비정상 수평 이동은 로비로 되돌리고 속도를 초기화한다.
+    hrp.Position = Vector3.new(-40, 14, 28)
+    M.advance(0.25)
+    eq(hrp.Position.X, 0, "repeated horizontal speed anomaly returns player to lobby")
+    eq(hrp.Position.Z, 28, "movement correction uses lobby spawn")
+    eq(hrp.AssemblyLinearVelocity.Magnitude, 0, "movement correction clears linear velocity")
+    eq(hrp.AssemblyAngularVelocity.Magnitude, 0, "movement correction clears angular velocity")
+
+    -- 서버가 실행한 광산 이동은 기준점을 갱신하므로 이상 이동으로 오인하지 않는다.
+    d.Rebirths = 1
+    M.triggerPad("DeepGatePad", P)
+    eq(hrp.Position.Z, -374, "server mine teleport still works")
+    M.advance(0.5)
+    eq(hrp.Position.Z, -374, "server mine teleport does not trigger movement guard")
+
+    -- 플레이어 퇴장 시 이동 검사 상태도 정리된다.
+    M.leavePlayer(P)
+end
+
 -- 튜토리얼 --------------------------------------------------------
 local function testTutorial()
     local Config, DS = freshMain()
@@ -4466,6 +4513,7 @@ testMain()
 testMiningLineOfSight()
 testStateRequestRateLimit()
 testActionRequestRateLimit()
+testMovementSanity()
 testTutorial()
 testTreasures()
 testMineGoals()
