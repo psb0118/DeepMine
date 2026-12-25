@@ -27,7 +27,10 @@
   const ACHIEVEMENTS_PANEL_HEIGHT = 40 + Config.ACHIEVEMENTS.length * 46 + 6;
   const COLLECTION_PANEL_WIDTH = 420;
   const COLLECTION_PANEL_HEIGHT = 52 + Math.ceil(Config.ORES.length / 2) * 44 + 10;
-  const MINE_GOALS_PANEL_HEIGHT = 40 + Config.MINE_GOAL_AREAS.length * 70 + 10;
+  let MINE_GOAL_TOTAL = 0;
+  for (const info of Config.MINE_GOAL_AREAS) MINE_GOAL_TOTAL += (Config.MINE_GOALS[info.Id] || []).length;
+  const MINE_GOAL_ROW_HEIGHT = 60;
+  const MINE_GOALS_PANEL_HEIGHT = 40 + MINE_GOAL_TOTAL * MINE_GOAL_ROW_HEIGHT + 10;
   const DAILY_GOALS_PANEL_HEIGHT = 40 + Config.DAILY_GOALS.length * 58 + 10;
   const HUD_REQUIRED_WIDTH = 524;
   const HUD_REQUIRED_HEIGHT = 16 + Math.max(SHOP_PANEL_HEIGHT, ACHIEVEMENTS_PANEL_HEIGHT, COLLECTION_PANEL_HEIGHT, MINE_GOALS_PANEL_HEIGHT, DAILY_GOALS_PANEL_HEIGHT);
@@ -166,7 +169,7 @@
         bagTotal: HudText.bag.total(0, lang),
         counts: {
           achievements: HudText.count(0, Config.ACHIEVEMENTS.length),
-          mineGoals: HudText.count(0, Config.MINE_GOAL_AREAS.length),
+          mineGoals: HudText.count(0, MINE_GOAL_TOTAL),
           dailyGoals: HudText.count(0, Config.DAILY_GOALS.length),
           collection: HudText.count(0, Config.ORES.length),
         },
@@ -341,12 +344,19 @@
       },
     },
     mineGoal: {
-      row: function (info, goal, saved, rebirths, lang) {
+      name: function (info, stage, lang) {
+        const title = entryText(info, "Title", lang);
+        return langCode(lang) === "en" ? title + " · Stage " + stage : title + " · " + stage + "단계";
+      },
+      row: function (info, goal, saved, rebirths, lang, previousDone) {
         const en = langCode(lang) === "en";
         const progress = clamp(Math.floor(Number(luaOr(saved, 0)) || 0), 0, goal.Count);
         const result = { done: progress >= goal.Count, fill: 0, text: "", state: "progress" };
         if (rebirths < info.Required) {
           result.text = en ? "Rebirth " + info.Required + "+" : "환생 " + info.Required + "회 후";
+          result.state = "locked";
+        } else if (previousDone === false) {
+          result.text = en ? "After stage 1" : "1단계 완료 후";
           result.state = "locked";
         } else if (result.done) {
           result.text = en ? "Done" : "완료";
@@ -375,6 +385,9 @@
       },
       status: function (found, lang) {
         return langCode(lang) === "en" ? (found ? "Found" : "Not found") : (found ? "발견" : "미발견");
+      },
+      record: function (area, lang) {
+        return area ? entryText(area, "Title", lang) : "";
       },
     },
     settings: {
@@ -541,15 +554,19 @@
       </div>`;
     }).join("");
 
-    const mineGoalRowsHtml = Config.MINE_GOAL_AREAS.map(function (info, i) {
-      const goal = Config.MINE_GOALS[info.Id] && Config.MINE_GOALS[info.Id][0];
-      return `<div class="mg-row popup-row" data-area="${info.Id}" style="top:${40 + i * 70}px">
-        <span class="r-name">${entryText(info, "Title", lang)}</span>
-        <span class="r-reward">${goal ? HudText.achievement.reward(goal.Reward, lang) : ""}</span>
-        <span class="r-text">${goal ? entryText(goal, "Text", lang) : ""}</span>
-        <span class="r-progress" data-field="progress"></span>
-        <div class="bar-bg"><div class="bar-fill" data-field="fill"></div></div>
-      </div>`;
+    let mineGoalIndex = 0;
+    const mineGoalRowsHtml = Config.MINE_GOAL_AREAS.map(function (info) {
+      return (Config.MINE_GOALS[info.Id] || []).map(function (goal, stageIndex) {
+        const top = 40 + mineGoalIndex * 60;
+        mineGoalIndex += 1;
+        return `<div class="mg-row popup-row" data-mine-goal="${goal.Id}" style="top:${top}px">
+          <span class="r-name">${HudText.mineGoal.name(info, stageIndex + 1, lang)}</span>
+          <span class="r-reward">${HudText.achievement.reward(goal.Reward, lang)}</span>
+          <span class="r-text">${entryText(goal, "Text", lang)}</span>
+          <span class="r-progress" data-field="progress"></span>
+          <div class="bar-bg"><div class="bar-fill" data-field="fill"></div></div>
+        </div>`;
+      }).join("");
     }).join("");
 
     const dailyGoalRowsHtml = Config.DAILY_GOALS.map(function (goal, i) {
@@ -568,6 +585,7 @@
         <span class="dot" style="background:${ore.Color}"></span>
         <span class="r-name">${entryText(ore, "Name", lang)}</span>
         <span class="r-reward">${HudText.collection.reward(ore.DiscoverReward, lang)}</span>
+        <span class="r-record" data-field="record"></span>
         <span class="r-status" data-field="status"></span>
       </div>`;
     }).join("");
@@ -760,7 +778,7 @@
     el.achRows = {};
     $all("[data-ach]", hud).forEach(function (row) { el.achRows[row.dataset.ach] = row; });
     el.mineGoalRows = {};
-    $all("[data-area]", hud).forEach(function (row) { el.mineGoalRows[row.dataset.area] = row; });
+    $all("[data-mine-goal]", hud).forEach(function (row) { el.mineGoalRows[row.dataset.mineGoal] = row; });
     el.dailyGoalRows = {};
     $all("[data-goal]", hud).forEach(function (row) { el.dailyGoalRows[row.dataset.goal] = row; });
     el.collectionRows = {};
@@ -903,7 +921,8 @@
     swingPickaxe(swingMs);
     if (info.broke) {
       playBreak();
-      spawnBurst(x, y, info.ore.Color, 22, true);
+      const comboBonus = Math.max(0, Math.floor(Number(info.combo) || 1) - 1);
+      spawnBurst(x, y, info.ore.Color, 22 + comboBonus * 8, true);
       spawnFlash(x, y, info.ore.Color);
       spawnFloatText(x, y - 8, "+" + info.gained + " " + entryText(info.ore, "Name", uiLang()), info.ore.Color);
     } else {
@@ -1075,33 +1094,42 @@
     const savedGoals = state.MineGoals || {};
     const rebirths = Math.floor(luaOr(state.Rebirths, 0));
     let goalDone = 0;
+    let goalTotal = 0;
     for (const info of Config.MINE_GOAL_AREAS) {
-      const row = el.mineGoalRows[info.Id];
-      const goal = Config.MINE_GOALS[info.Id] && Config.MINE_GOALS[info.Id][0];
-      if (!goal) continue;
-      const progressEl = $('[data-field="progress"]', row);
-      const fillEl = $('[data-field="fill"]', row);
-      $(".r-name", row).textContent = entryText(info, "Title", lang);
-      $(".r-text", row).textContent = entryText(goal, "Text", lang);
-      $(".r-reward", row).textContent = HudText.achievement.reward(goal.Reward, lang);
-      const res = HudText.mineGoal.row(info, goal, savedGoals[goal.Id], rebirths, lang);
-      if (res.done) goalDone += 1;
-      progressEl.textContent = res.text;
-      const color = res.state === "locked" ? COLORS.muted : (res.state === "done" ? COLORS.green : COLORS.accent);
-      progressEl.style.color = color;
-      fillEl.style.width = (res.fill * 100) + "%";
-      fillEl.style.background = color;
+      let previousDone = true;
+      const goals = Config.MINE_GOALS[info.Id] || [];
+      for (let stageIndex = 0; stageIndex < goals.length; stageIndex++) {
+        const goal = goals[stageIndex];
+        const row = el.mineGoalRows[goal.Id];
+        if (!row) continue;
+        goalTotal += 1;
+        const progressEl = $('[data-field="progress"]', row);
+        const fillEl = $('[data-field="fill"]', row);
+        $(".r-name", row).textContent = HudText.mineGoal.name(info, stageIndex + 1, lang);
+        $(".r-text", row).textContent = entryText(goal, "Text", lang);
+        $(".r-reward", row).textContent = HudText.achievement.reward(goal.Reward, lang);
+        const res = HudText.mineGoal.row(info, goal, savedGoals[goal.Id], rebirths, lang, previousDone);
+        if (res.done) goalDone += 1;
+        progressEl.textContent = res.text;
+        const color = res.state === "locked" ? COLORS.muted : (res.state === "done" ? COLORS.green : COLORS.accent);
+        progressEl.style.color = color;
+        fillEl.style.width = (res.fill * 100) + "%";
+        fillEl.style.background = color;
+        const progress = clamp(Math.floor(Number(luaOr(savedGoals[goal.Id], 0)) || 0), 0, goal.Count);
+        previousDone = previousDone && progress >= goal.Count;
+      }
     }
-    el.mineGoalsCount.textContent = HudText.count(goalDone, Config.MINE_GOAL_AREAS.length);
+    el.mineGoalsCount.textContent = HudText.count(goalDone, goalTotal);
 
     // daily goals
     const savedDaily = state.DailyGoals || {};
+    const dailyDay = Math.floor(Number(state.DailyGoalDay) || 0) || Config.dayNumber(Math.floor(Date.now() / 1000));
     let dailyDone = 0;
     for (const goal of Config.DAILY_GOALS) {
       const row = el.dailyGoalRows[goal.Id];
       const progressEl = $('[data-field="progress"]', row);
       const fillEl = $('[data-field="fill"]', row);
-      $(".r-name", row).textContent = entryText(goal, "Text", lang);
+      $(".r-name", row).textContent = Config.dailyGoalText(goal, dailyDay, lang);
       $(".r-reward", row).textContent = HudText.achievement.reward(goal.Reward, lang);
       const res = HudText.dailyGoal.row(goal, savedDaily[goal.Id], lang);
       if (res.done) dailyDone += 1;
@@ -1115,16 +1143,24 @@
 
     // collection
     const discovered = state.Discoveries || {};
+    const records = state.DiscoveryRecords || {};
     let colCount = 0;
     for (const ore of Config.ORES) {
       const colRow = el.collectionRows[ore.Id];
       const statusEl = $('[data-field="status"]', colRow);
+      const recordEl = $('[data-field="record"]', colRow);
       $(".r-name", colRow).textContent = entryText(ore, "Name", lang);
       $(".r-reward", colRow).textContent = HudText.collection.reward(ore.DiscoverReward, lang);
       const found = !!discovered[ore.Id];
       if (found) colCount += 1;
       statusEl.textContent = HudText.collection.status(found, lang);
       statusEl.style.color = found ? COLORS.green : COLORS.muted;
+      const rec = found ? records[ore.Id] : null;
+      const area = rec && rec.Area ? Config.mineAreaById(rec.Area) : null;
+      if (recordEl) {
+        recordEl.textContent = HudText.collection.record(area, lang);
+        recordEl.style.color = COLORS.accent;
+      }
     }
     el.collectionCount.textContent = HudText.count(colCount, Config.ORES.length);
 

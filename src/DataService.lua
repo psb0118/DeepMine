@@ -54,7 +54,7 @@ local function defaults()
             CurrentRebirthTimeByMine = {Main = 0, Deep = 0, Lava = 0, Frost = 0},
             RebirthHistory = {},
         },
-        Achievements = {}, Discoveries = {}, LastDaily = 0, DailyStreak = 0,
+        Achievements = {}, Discoveries = {}, DiscoveryRecords = {}, LastDaily = 0, DailyStreak = 0,
         QuestStep = d.QuestStep, QuestProgress = d.QuestProgress,
         RepeatStep = d.RepeatStep, RepeatProgress = d.RepeatProgress, LastSeen = 0,
         SoundMuted = d.SoundMuted == true, EffectsReduced = d.EffectsReduced == true,
@@ -177,6 +177,18 @@ local function sanitize(raw)
     if type(raw.Discoveries) == "table" then
         for _, ore in ipairs(Config.ORES) do if raw.Discoveries[ore.Id] then d.Discoveries[ore.Id] = true end end
     end
+    -- 도감 기록: 처음 발견한 광산과 시각. 발견한 광물의 기록만 남긴다.
+    if type(raw.DiscoveryRecords) == "table" then
+        for _, ore in ipairs(Config.ORES) do
+            local rec = raw.DiscoveryRecords[ore.Id]
+            if d.Discoveries[ore.Id] and type(rec) == "table" then
+                local area = type(rec.Area) == "string" and Config.mineAreaById(rec.Area) and rec.Area or nil
+                local at = math.floor(tonumber(rec.At) or 0)
+                if at ~= at or at < 0 then at = 0 end
+                if area then d.DiscoveryRecords[ore.Id] = {Area = area, At = at} end
+            end
+        end
+    end
     d.LastDaily = math.max(0, math.floor(tonumber(raw.LastDaily) or 0))
     d.DailyStreak = math.clamp(math.floor(tonumber(raw.DailyStreak) or 0), 0, 1000000)
     d.LastSeen = math.max(0, math.floor(tonumber(raw.LastSeen) or 0))
@@ -192,11 +204,16 @@ local function sanitize(raw)
     end
     if type(raw.MineGoals) == "table" then
         for _, goals in pairs(Config.MINE_GOALS) do
+            local previousDone = true
             for _, goal in ipairs(goals) do
-                local n = math.floor(tonumber(raw.MineGoals[goal.Id]) or 0)
-                if n ~= n then n = 0 end
-                n = math.clamp(n, 0, goal.Count)
-                if n > 0 then d.MineGoals[goal.Id] = n end
+                local n = 0
+                if previousDone then
+                    n = math.floor(tonumber(raw.MineGoals[goal.Id]) or 0)
+                    if n ~= n then n = 0 end
+                    n = math.clamp(n, 0, goal.Count)
+                    if n > 0 then d.MineGoals[goal.Id] = n end
+                end
+                previousDone = previousDone and n >= goal.Count
             end
         end
     end

@@ -47,6 +47,17 @@
         if (raw.Discoveries[ore.Id]) d.Discoveries[ore.Id] = true;
       }
     }
+    if (raw.DiscoveryRecords && typeof raw.DiscoveryRecords === "object") {
+      for (const ore of config.ORES) {
+        const rec = raw.DiscoveryRecords[ore.Id];
+        if (d.Discoveries[ore.Id] && rec && typeof rec === "object") {
+          const area = typeof rec.Area === "string" && config.mineAreaById(rec.Area) ? rec.Area : null;
+          let at = Math.floor(num(rec.At, 0));
+          if (at < 0) at = 0;
+          if (area) d.DiscoveryRecords[ore.Id] = { Area: area, At: at };
+        }
+      }
+    }
     d.LastDaily = Math.max(0, Math.floor(num(raw.LastDaily, 0)));
     d.DailyStreak = clamp(Math.floor(num(raw.DailyStreak, 0)), 0, 1000000);
     d.LastSeen = Math.max(0, Math.floor(num(raw.LastSeen, 0)));
@@ -66,10 +77,15 @@
     }
     if (raw.MineGoals && typeof raw.MineGoals === "object") {
       for (const areaId of Object.keys(config.MINE_GOALS)) {
+        let previousDone = true;
         for (const goal of config.MINE_GOALS[areaId]) {
-          let n = Math.floor(num(raw.MineGoals[goal.Id], 0));
-          n = clamp(n, 0, goal.Count);
-          if (n > 0) d.MineGoals[goal.Id] = n;
+          let n = 0;
+          if (previousDone) {
+            n = Math.floor(num(raw.MineGoals[goal.Id], 0));
+            n = clamp(n, 0, goal.Count);
+            if (n > 0) d.MineGoals[goal.Id] = n;
+          }
+          previousDone = previousDone && n >= goal.Count;
         }
       }
     }
@@ -187,6 +203,8 @@
       lastMine: -Infinity,
       stationUsed: { Sell: false, Pickaxe: false, Bag: false },
       autoTimer: 3,
+      bossCharge: 0,
+      boss: null,
     };
 
     function notify(msg) {
@@ -241,6 +259,15 @@
 
     function miningReach() {
       return config.MAX_MINE_DISTANCE + config.SHOP_REACH_PER_LEVEL * data.RebirthShop.Reach;
+    }
+
+    function normalizeAreaId(areaId) {
+      return areaId == null || areaId === "Main" ? "Mine" : areaId;
+    }
+
+    function areaTitle(areaId) {
+      const info = config.mineAreaById(normalizeAreaId(areaId));
+      return info ? textOf(info, "Title") : normalizeAreaId(areaId);
     }
 
     function refreshDailyGoals() {
@@ -302,6 +329,7 @@
         Stats: data.Stats,
         Achievements: data.Achievements,
         Discoveries: data.Discoveries,
+        DiscoveryRecords: data.DiscoveryRecords || {},
         Stations: {
           Sell: runtime.stationUsed.Sell === true,
           Pickaxe: runtime.stationUsed.Pickaxe === true,
@@ -320,6 +348,14 @@
         MineGoals: data.MineGoals || {},
         DailyGoalDay: data.DailyGoalDay || 0,
         DailyGoals: data.DailyGoals || {},
+        DailyMineArea: config.dailyMineAreaId(data.DailyGoalDay || config.dayNumber(Math.floor(nowSec()))),
+        Boss: runtime.boss ? {
+          Active: true,
+          Area: runtime.boss.mineId,
+          EndsAt: runtime.boss.expiresAt,
+          Health: runtime.boss.block.health,
+          MaxHealth: runtime.boss.maxHealth,
+        } : null,
         DailyAvailable: data.LastDaily < config.dayNumber(Math.floor(nowSec())),
       };
     }
@@ -361,13 +397,19 @@
       return pick("반복 목표 완료! ", "Repeat quest complete! ") + textOf(repeatQuest, "Text") + " (+" + repeatQuest.Reward + pick(" 코인)", " coins)");
     }
 
-    function advanceDailyGoals(actionId, amount) {
+    function advanceDailyGoals(actionId, amount, areaId) {
       if (!actionId) return null;
       refreshDailyGoals();
       const step = Math.max(1, Math.floor(amount || 1));
       let messages = null;
+      const minedArea = normalizeAreaId(areaId);
       for (const goal of config.DAILY_GOALS) {
-        const matches = goal.Action === actionId || (goal.AlsoIds != null && goal.AlsoIds[actionId] === true);
+        let matches;
+        if (goal.AreaGoal) {
+          matches = actionId === "Mine" && minedArea === config.dailyMineAreaId(data.DailyGoalDay);
+        } else {
+          matches = goal.Action === actionId || (goal.AlsoIds != null && goal.AlsoIds[actionId] === true);
+        }
         if (matches) {
           let progress = clamp(Math.floor(num(data.DailyGoals[goal.Id], 0)), 0, goal.Count);
           if (progress < goal.Count) {
@@ -376,7 +418,7 @@
             if (progress >= goal.Count) {
               data.Coins += goal.Reward;
               if (!messages) messages = [];
-              messages.push(pick("일일 목표 완료! ", "Daily goal complete! ") + textOf(goal, "Text") + " (+" + goal.Reward + pick(" 코인)", " coins)"));
+              messages.push(pick("일일 목표 완료! ", "Daily goal complete! ") + config.dailyGoalText(goal, data.DailyGoalDay, language()) + " (+" + goal.Reward + pick(" 코인)", " coins)"));
             }
           }
         }
@@ -388,22 +430,27 @@
       const goals = config.MINE_GOALS[areaId];
       if (!goals) return null;
       const step = Math.max(1, Math.floor(amount || 1));
-      for (const goal of goals) {
-        if (goal.OreId === oreId) {
-          let progress = clamp(Math.floor(num(data.MineGoals[goal.Id], 0)), 0, goal.Count);
-          if (progress < goal.Count) {
-            progress = Math.min(goal.Count, progress + step);
-            data.MineGoals[goal.Id] = progress;
-            if (progress >= goal.Count) {
-              data.Coins += goal.Reward;
-              const info = config.MINE_GOAL_AREAS.find(function (a) { return a.Id === areaId; });
-              const title = info ? textOf(info, "Title") : areaId;
-              return pick("광산 목표 완료! ", "Mine goal complete! ") + title + ": " + textOf(goal, "Text") + " (+" + goal.Reward + pick(" 코인)", " coins)");
-            }
-          }
-        }
+      let activeIndex = -1;
+      for (let i = 0; i < goals.length; i++) {
+        const p = clamp(Math.floor(num(data.MineGoals[goals[i].Id], 0)), 0, goals[i].Count);
+        if (p < goals[i].Count) { activeIndex = i; break; }
       }
-      return null;
+      if (activeIndex < 0) return null;
+      const goal = goals[activeIndex];
+      if (goal.OreId !== oreId) return null;
+      let progress = clamp(Math.floor(num(data.MineGoals[goal.Id], 0)), 0, goal.Count);
+      progress = Math.min(goal.Count, progress + step);
+      data.MineGoals[goal.Id] = progress;
+      if (progress < goal.Count) return null;
+      data.Coins += goal.Reward;
+      const info = config.MINE_GOAL_AREAS.find(function (a) { return a.Id === areaId; });
+      const title = info ? textOf(info, "Title") : areaId;
+      let msg = pick("광산 목표 완료! ", "Mine goal complete! ") + title + ": " + textOf(goal, "Text") + " (+" + goal.Reward + pick(" 코인)", " coins)");
+      const nextGoal = goals[activeIndex + 1];
+      if (nextGoal) {
+        msg += "\n" + pick("광산 목표 " + (activeIndex + 2) + "단계 열림: ", "Mine goal stage " + (activeIndex + 2) + " open: ") + textOf(nextGoal, "Text");
+      }
+      return msg;
     }
 
     function checkAchievements() {
@@ -418,12 +465,12 @@
       return messages;
     }
 
-    function notifyAction(actionMsg, questId, amount) {
+    function notifyAction(actionMsg, questId, amount, areaId) {
       const lines = [];
       if (actionMsg) lines.push(actionMsg);
       const doneMsg = advanceQuest(questId, amount);
       if (doneMsg) lines.push(doneMsg);
-      const dailyMsgs = advanceDailyGoals(questId, amount);
+      const dailyMsgs = advanceDailyGoals(questId, amount, areaId);
       if (dailyMsgs) for (const msg of dailyMsgs) lines.push(msg);
       for (const msg of checkAchievements()) lines.push(msg);
       if (lines.length > 0) notify(lines.join("\n"));
@@ -635,6 +682,98 @@
       sendState();
     }
 
+    function breakNormalBlock(block, mineId, combo) {
+      const ore = config.oreById(block.oreId);
+      const now = nowSec();
+      block.health = 0;
+      block.alive = false;
+      block.damaged = false;
+      block.respawnAt = now + config.ORE_RESPAWN_SECONDS;
+      let gained = 1;
+      if ((data.RebirthShop.Luck || 0) > 0 &&
+          countOres() + 1 < data.BagCapacity &&
+          rng() < config.luckChance(data.RebirthShop.Luck)) {
+        gained = 2;
+      }
+      data.Ores[ore.Id] = (data.Ores[ore.Id] || 0) + gained;
+      data.Stats.Mined += gained;
+      let discoveryMsg = null;
+      if (!data.Discoveries[ore.Id]) {
+        data.Discoveries[ore.Id] = true;
+        if (!data.DiscoveryRecords || typeof data.DiscoveryRecords !== "object") data.DiscoveryRecords = {};
+        data.DiscoveryRecords[ore.Id] = { Area: normalizeAreaId(mineId), At: Math.floor(now) };
+        const reward = ore.DiscoverReward || 0;
+        data.Coins += reward;
+        discoveryMsg = pick("도감 등록! ", "Collection entry! ") + textOf(ore, "Name") + " (+" + reward + pick(" 코인)", " coins)");
+        if (config.isRareOre(ore)) {
+          const rareLine = isEnglish()
+            ? "Rare first discovery! " + textOf(ore, "Name") + " - recorded in the " + areaTitle(mineId) + " collection"
+            : "희귀 광물 첫 발견! " + textOf(ore, "Name") + " — " + areaTitle(mineId) + " 도감에 기록";
+          discoveryMsg += "\n" + rareLine;
+        }
+      }
+      const goalMsg = advanceMineGoal(normalizeAreaId(mineId), ore.Id, gained);
+      let actionMsg = discoveryMsg;
+      if (goalMsg) actionMsg = discoveryMsg ? discoveryMsg + "\n" + goalMsg : goalMsg;
+      if (hooks.onHit) hooks.onHit({ mineId, index: block.index, block, ore, broke: true, gained, combo: combo || 1 });
+      return { gained, actionMsg };
+    }
+
+    function spawnBoss(block, mineId) {
+      if (runtime.boss) return null;
+      const def = config.BOSS_ORE;
+      const maxHp = def.HealthBase + def.HealthPerRebirth * Math.max(0, Math.floor(data.Rebirths || 0));
+      const now = nowSec();
+      block.originalOreId = block.oreId;
+      block.oreId = def.Id;
+      block.alive = true;
+      block.health = maxHp;
+      block.maxHealth = maxHp;
+      block.damaged = false;
+      block.boss = true;
+      block.respawnAt = 0;
+      runtime.boss = { block, mineId, expiresAt: now + def.Duration, maxHealth: maxHp };
+      const title = areaTitle(mineId);
+      const name = textOf(def, "Name");
+      if (isEnglish()) notify("Boss ore appeared! " + title + ": " + name + ". Time limit: " + def.Duration + " seconds");
+      else notify("보스 광물 출현! " + title + "에 " + name + "이(가) 나타났습니다. 제한 시간 " + def.Duration + "초");
+      sendState();
+      return block;
+    }
+
+    function endBoss(expired) {
+      if (!runtime.boss) return false;
+      const boss = runtime.boss;
+      runtime.boss = null;
+      const block = boss.block;
+      const original = block.originalOreId || "Stone";
+      const originalOre = config.oreById(original);
+      block.boss = false;
+      block.alive = false;
+      block.oreId = original;
+      block.health = 0;
+      block.maxHealth = originalOre ? originalOre.Health : 3;
+      block.damaged = false;
+      block.respawnAt = nowSec() + config.ORE_RESPAWN_SECONDS;
+      if (expired) {
+        const title = areaTitle(boss.mineId);
+        if (isEnglish()) notify("The boss ore in " + title + " disappeared.");
+        else notify(title + "의 보스 광물이 사라졌습니다.");
+        sendState();
+      }
+      return true;
+    }
+
+    function defeatBoss(block, mineId) {
+      const def = config.BOSS_ORE;
+      const reward = def.Reward;
+      data.Coins += reward;
+      if (hooks.onHit) hooks.onHit({ mineId, index: block.index, block, ore: def, broke: true, gained: 1, combo: 1, boss: true });
+      endBoss(false);
+      notify(pick("보스 광물 격파! ", "Boss ore defeated! ") + textOf(def, "Name") + " (+" + reward + pick(" 코인)", " coins)"));
+      sendState();
+    }
+
     function mineBlockInternal(block, mineId) {
       const def = config.MINES[mineId];
       if (!block || !block.alive || !def) return false;
@@ -650,38 +789,59 @@
       if (!ore) return false;
       runtime.lastMine = now;
       const hp = block.health - data.PickaxePower;
-      if (hp <= 0) {
-        block.health = 0;
-        block.alive = false;
-        block.damaged = false;
-        block.respawnAt = now + config.ORE_RESPAWN_SECONDS;
-        let gained = 1;
-        if ((data.RebirthShop.Luck || 0) > 0 &&
-            countOres() + 1 < data.BagCapacity &&
-            rng() < config.luckChance(data.RebirthShop.Luck)) {
-          gained = 2;
-        }
-        data.Ores[ore.Id] = (data.Ores[ore.Id] || 0) + gained;
-        data.Stats.Mined += gained;
-        let discoveryMsg = null;
-        if (!data.Discoveries[ore.Id]) {
-          data.Discoveries[ore.Id] = true;
-          const reward = ore.DiscoverReward || 0;
-          data.Coins += reward;
-          discoveryMsg = pick("도감 등록! ", "Collection entry! ") + textOf(ore, "Name") + " (+" + reward + pick(" 코인)", " coins)");
-        }
-        const area = mineId !== "Mine" ? def : null;
-        const goalMsg = area ? advanceMineGoal(area.Id, ore.Id, gained) : null;
-        let actionMsg = discoveryMsg;
-        if (goalMsg) actionMsg = discoveryMsg ? discoveryMsg + "\n" + goalMsg : goalMsg;
-        if (hooks.onHit) hooks.onHit({ mineId, index: block.index, block, ore, broke: true, gained });
-        notifyAction(actionMsg, "Mine", gained);
-        autoSellIfFull();
+      if (hp > 0) {
+        block.health = hp;
+        block.damaged = true;
+        if (hooks.onHit) hooks.onHit({ mineId, index: block.index, block, ore, broke: false, gained: 0 });
         return true;
       }
-      block.health = hp;
-      block.damaged = true;
-      if (hooks.onHit) hooks.onHit({ mineId, index: block.index, block, ore, broke: false, gained: 0 });
+      if (ore.Id === config.BOSS_ORE.Id) {
+        defeatBoss(block, mineId);
+        return true;
+      }
+      let extrasLimit = config.multiBreakExtra(data.PickaxePower);
+      if (extrasLimit > 0) {
+        extrasLimit = Math.min(extrasLimit, Math.max(0, data.BagCapacity - countOres() - 1));
+      }
+      const extras = [];
+      if (extrasLimit > 0) {
+        const blocks = world[mineId] || [];
+        const candidates = [];
+        for (const b of blocks) {
+          if (b === block || !b.alive || b.boss) continue;
+          const dr = b.row - block.row, dc = b.col - block.col;
+          if (Math.abs(dr) + Math.abs(dc) === 1) {
+            candidates.push({ block: b, dist: Math.hypot(dr, dc) });
+          }
+        }
+        candidates.sort(function (a, b) { return a.dist - b.dist || a.block.index - b.block.index; });
+        for (const c of candidates) {
+          if (extras.length >= extrasLimit) break;
+          extras.push(c.block);
+        }
+      }
+      const combo = 1 + extras.length;
+      let totalGained = 0;
+      const messages = [];
+      const primary = breakNormalBlock(block, mineId, combo);
+      totalGained += primary.gained;
+      if (primary.actionMsg) messages.push(primary.actionMsg);
+      for (const extra of extras) {
+        if (autoSellIfFull()) break;
+        if (countOres() >= data.BagCapacity) break;
+        const res = breakNormalBlock(extra, mineId, combo);
+        totalGained += res.gained;
+        if (res.actionMsg) messages.push(res.actionMsg);
+      }
+      const areaId = normalizeAreaId(mineId);
+      runtime.bossCharge = (runtime.bossCharge || 0) + totalGained;
+      if (runtime.bossCharge >= config.BOSS_ORE.SpawnEvery && !runtime.boss) {
+        runtime.bossCharge -= config.BOSS_ORE.SpawnEvery;
+        spawnBoss(block, mineId);
+      }
+      notifyAction(messages.length ? messages.join("\n") : null, "Mine", totalGained, areaId);
+      autoSellIfFull();
+      sendState();
       return true;
     }
 
@@ -711,6 +871,9 @@
       const dt = Math.max(0, Number(dtSeconds) || 0);
       let changed = false;
       const now = nowSec();
+      if (runtime.boss && now >= runtime.boss.expiresAt) {
+        if (endBoss(true)) changed = true;
+      }
       for (const mineId of Object.keys(world)) {
         for (const block of world[mineId]) {
           if (!block.alive && block.respawnAt > 0 && now >= block.respawnAt) {

@@ -327,8 +327,7 @@ local CLASS_PROPS = {
     WeldConstraint = propList({ "Part0", "Part1", "Enabled" }),
     Workspace = propList({ "CurrentCamera", "Gravity" }),
     Camera = propList({ "ViewportSize", "CFrame", "FieldOfView", "CameraType", "CameraSubject" }),
-    Game = propList({ "Workspace", "Players", "JobId" }),
-    MarketplaceService = propList({ "ProcessReceipt" }),
+    Game = propList({ "Workspace", "JobId" }),
 }
 -- 인스턴스 메서드 중 특정 클래스에만 있는 것. 여기 없는 메서드는 모든 인스턴스의 공통 메서드다.
 local CLASS_METHODS = {
@@ -346,6 +345,7 @@ local CLASS_METHODS = {
     Debris = { AddItem = true },
     HttpService = { GenerateGUID = true },
     DataStoreService = { GetDataStore = true },
+    MarketplaceService = { ProcessReceipt = true },
     AnalyticsService = { LogCustomEvent = true, LogOnboardingFunnelStepEvent = true },
 }
 local CLASS_SIGNAL_NAMES = {}

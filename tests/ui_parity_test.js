@@ -12,6 +12,7 @@ const clientLua = fs.readFileSync(path.join(ROOT, "src/Client.lua"), "utf8");
 const uiSource = fs.readFileSync(path.join(ROOT, "web/ui.js"), "utf8");
 const cssSource = fs.readFileSync(path.join(ROOT, "web/style.css"), "utf8");
 const DEFAULTS = Config.defaultData();
+const MINE_GOAL_TOTAL = Config.MINE_GOAL_AREAS.reduce((n, info) => n + (Config.MINE_GOALS[info.Id] || []).length, 0);
 const clientLiterals = luaLiterals(clientLua);
 
 let passed = 0;
@@ -234,7 +235,7 @@ eq(L.noneQuest.hint, lit("이제 자유롭게 플레이하세요."), "no-quest h
   eq(init.effects, lit("효과: 보통"), "initial effects toggle matches Client.lua");
   eq(init.bagTotal, lit("0 코인"), "initial bag total matches Client.lua");
   eq(init.counts.achievements, fmt(lit("%d / %d"), [0, Config.ACHIEVEMENTS.length]), "initial achievements count matches Client.lua");
-  eq(init.counts.mineGoals, fmt(lit("%d / %d"), [0, Config.MINE_GOAL_AREAS.length]), "initial mine goals count matches Client.lua");
+  eq(init.counts.mineGoals, fmt(lit("%d / %d"), [0, MINE_GOAL_TOTAL]), "initial mine goals count matches Client.lua");
   eq(init.counts.dailyGoals, fmt(lit("%d / %d"), [0, Config.DAILY_GOALS.length]), "initial daily goals count matches Client.lua");
   eq(init.counts.collection, fmt(lit("%d / %d"), [0, Config.ORES.length]), "initial collection count matches Client.lua");
   eq(Ui.count(3, 11), fmt(lit("%d / %d"), [3, 11]), "panel count format matches Client.lua");
@@ -461,41 +462,57 @@ luaRule(/setShownText\(achievementCountLabel, \("%d \/ %d"\):format\(doneCount, 
 // --- mine goals panel ---------------------------------------------
 luaRule(/if progress >= goal\.Count then doneCount \+= 1 end/, "mine goal done count before lock check");
 luaRule(/setShownText\(row\.Progress, \("환생 %d회 후"\):format\(info\.Required\)\)/, "mine goal locked line");
+luaRule(/setShownText\(row\.Progress, pick\("1단계 완료 후", "After stage 1"\)\)/, "mine goal stage 2 locked line");
 luaRule(/setShownText\(row\.Progress, \("%d \/ %d"\):format\(progress, goal\.Count\)\)/, "mine goal progress line");
-luaRule(/setShownText\(mineGoalsCountLabel, \("%d \/ %d"\):format\(doneCount, #Config\.MINE_GOAL_AREAS\)\)/, "mine goals count line");
+luaRule(/setShownText\(mineGoalsCountLabel, \("%d \/ %d"\):format\(doneCount, totalCount\)\)/, "mine goals count line");
 for (const info of Config.MINE_GOAL_AREAS) {
-  const goal = Config.MINE_GOALS[info.Id][0];
-  eq(Ui.mineGoal.row(info, goal, 0, 0), {
-    done: false, fill: 0, text: fmt(lit("환생 %d회 후"), [info.Required]), state: "locked",
-  }, info.Id + " locked row matches Client.lua");
-  eq(Ui.mineGoal.row(info, goal, goal.Count, 0), {
-    done: true, fill: 0, text: fmt(lit("환생 %d회 후"), [info.Required]), state: "locked",
-  }, info.Id + " completed but locked row still counts done, like Client.lua");
-  eq(Ui.mineGoal.row(info, goal, 1, info.Required), {
-    done: false, fill: 1 / goal.Count, text: fmt(lit("%d / %d"), [1, goal.Count]), state: "progress",
-  }, info.Id + " partial row matches Client.lua");
-  const doneRow = { done: true, fill: 1, text: lit("완료"), state: "done" };
-  eq(Ui.mineGoal.row(info, goal, goal.Count, info.Required), doneRow, info.Id + " complete row matches Client.lua");
-  eq(Ui.mineGoal.row(info, goal, goal.Count + 10, info.Required), doneRow, info.Id + " progress above Count counts as complete");
-  eq(Ui.mineGoal.row(info, goal, -5, info.Required).text, fmt(lit("%d / %d"), [0, goal.Count]), info.Id + " negative progress clamps at 0");
+  const goals = Config.MINE_GOALS[info.Id];
+  for (let i = 0; i < goals.length; i++) {
+    const goal = goals[i];
+    const label = info.Id + " stage " + (i + 1);
+    eq(Ui.mineGoal.row(info, goal, 0, 0, "ko", true), {
+      done: false, fill: 0, text: fmt(lit("환생 %d회 후"), [info.Required]), state: "locked",
+    }, label + " locked row matches Client.lua");
+    eq(Ui.mineGoal.row(info, goal, goal.Count, 0, "ko", true), {
+      done: true, fill: 0, text: fmt(lit("환생 %d회 후"), [info.Required]), state: "locked",
+    }, label + " completed but locked row still counts done, like Client.lua");
+    if (i > 0) {
+      eq(Ui.mineGoal.row(info, goal, 0, info.Required, "ko", false), {
+        done: false, fill: 0, text: lit("1단계 완료 후"), state: "locked",
+      }, label + " waits for stage 1 like Client.lua");
+      eq(Ui.mineGoal.row(info, goal, 0, info.Required, "en", false), {
+        done: false, fill: 0, text: fmt("After stage 1"), state: "locked",
+      }, label + " stage 2 lock in English");
+    }
+    eq(Ui.mineGoal.row(info, goal, 1, info.Required, "ko", true), {
+      done: false, fill: 1 / goal.Count, text: fmt(lit("%d / %d"), [1, goal.Count]), state: "progress",
+    }, label + " partial row matches Client.lua");
+    const doneRow = { done: true, fill: 1, text: lit("완료"), state: "done" };
+    eq(Ui.mineGoal.row(info, goal, goal.Count, info.Required, "ko", true), doneRow, label + " complete row matches Client.lua");
+    eq(Ui.mineGoal.row(info, goal, goal.Count + 10, info.Required, "ko", true), doneRow, label + " progress above Count counts as complete");
+    eq(Ui.mineGoal.row(info, goal, -5, info.Required, "ko", true).text, fmt(lit("%d / %d"), [0, goal.Count]), label + " negative progress clamps at 0");
+    eq(Ui.mineGoal.name(info, i + 1, "ko"), info.Title + " · " + (i + 1) + "단계", label + " row name matches Client.lua");
+    eq(Ui.mineGoal.name(info, i + 1, "en"), info.TitleEn + " · Stage " + (i + 1), label + " English row name matches Client.lua");
+  }
 }
 {
   const saved = {};
   for (const info of Config.MINE_GOAL_AREAS) {
-    const goal = Config.MINE_GOALS[info.Id][0];
-    saved[goal.Id] = goal.Count;
+    for (const goal of Config.MINE_GOALS[info.Id]) saved[goal.Id] = goal.Count;
   }
   saved[Config.MINE_GOALS[Config.MINE_GOAL_AREAS[0].Id][0].Id] = 0;
   let doneCount = 0;
   for (const info of Config.MINE_GOAL_AREAS) {
-    const goal = Config.MINE_GOALS[info.Id][0];
-    if (Ui.mineGoal.row(info, goal, saved[goal.Id], 0).done) doneCount += 1;
+    for (const goal of Config.MINE_GOALS[info.Id]) {
+      if (Ui.mineGoal.row(info, goal, saved[goal.Id], 0, "ko", true).done) doneCount += 1;
+    }
   }
-  eq(doneCount, Config.MINE_GOAL_AREAS.length - 1, "mine goal count includes completed goals even when locked");
-  eq(Ui.count(doneCount, Config.MINE_GOAL_AREAS.length), fmt(lit("%d / %d"), [doneCount, Config.MINE_GOAL_AREAS.length]), "mine goals count label matches Client.lua");
+  eq(doneCount, MINE_GOAL_TOTAL - 1, "mine goal count includes completed stages even when locked");
+  eq(Ui.count(doneCount, MINE_GOAL_TOTAL), fmt(lit("%d / %d"), [doneCount, MINE_GOAL_TOTAL]), "mine goals count label matches Client.lua");
 }
 
 // --- daily goals panel --------------------------------------------
+luaRule(/setShownText\(row\.Text, Config\.dailyGoalText\(goal, day, language\)\)/, "daily goal dynamic text line");
 luaRule(/setShownText\(row\.Progress, \("진행 %d \/ %d"\):format\(progress, goal\.Count\)\)/, "daily goal progress line");
 luaRule(/setShownText\(row\.Progress, pick\("완료", "Done"\)\)/, "daily goal complete line");
 luaRule(/setShownText\(dailyGoalsCountLabel, \("%d \/ %d"\):format\(doneCount, #Config\.DAILY_GOALS\)\)/, "daily goals count line");
@@ -517,8 +534,11 @@ for (const goal of Config.DAILY_GOALS) {
 
 // --- collection panel ---------------------------------------------
 luaRule(/local rewardLabel = label\(row, "Reward", \("첫 발견 \+%d 코인"\):format\(ore\.DiscoverReward or 0\)/, "collection reward label");
-luaRule(/setShownText\(statusLabel, pick\("발견", "Found"\)\)/, "collection found line");
-luaRule(/setShownText\(statusLabel, pick\("미발견", "Not found"\)\)/, "collection not found line");
+luaRule(/local recordLabel = label\(row, "Record", ""/, "collection record label");
+luaRule(/setShownText\(row\.Status, pick\("발견", "Found"\)\)/, "collection found line");
+luaRule(/setShownText\(row\.Status, pick\("미발견", "Not found"\)\)/, "collection not found line");
+luaRule(/setShownText\(row\.Record, area and Config\.textFor\(area, "Title", language\) or ""\)/, "collection record area line");
+luaRule(/setShownText\(row\.Record, ""\)/, "collection clears the record line");
 luaRule(/setShownText\(collectionCountLabel, \("%d \/ %d"\):format\(count, #Config\.ORES\)\)/, "collection count line");
 for (const ore of Config.ORES) {
   eq(Ui.collection.reward(ore.DiscoverReward), fmt(lit("첫 발견 +%d 코인"), [luaOr(ore.DiscoverReward, 0)]), ore.Id + " collection reward matches Client.lua");
@@ -526,6 +546,11 @@ for (const ore of Config.ORES) {
 eq(Ui.collection.reward(undefined), fmt(lit("첫 발견 +%d 코인"), [0]), "collection reward defaults to 0 like Client.lua");
 eq(Ui.collection.status(true), lit("발견"), "collection found status matches Client.lua");
 eq(Ui.collection.status(false), lit("미발견"), "collection not found status matches Client.lua");
+for (const info of Config.MINE_AREAS) {
+  eq(Ui.collection.record(info, "ko"), info.Title, info.Id + " discovery record shows the area title in Korean");
+  eq(Ui.collection.record(info, "en"), info.TitleEn, info.Id + " discovery record shows the area title in English");
+}
+eq(Ui.collection.record(null, "ko"), "", "missing discovery record shows empty text");
 
 // --- settings panel -----------------------------------------------
 luaRule(/setShownText\(soundToggle, soundMuted and "소리: 꺼짐" or "소리: 켜짐"\)/, "sound toggle label line");

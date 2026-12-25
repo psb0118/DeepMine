@@ -61,9 +61,32 @@ Config.MINE_GOAL_AREAS = {
     {Id = "Frost", Title = "빙하 광산", TitleEn = "Frost Mine", Required = 5},
 }
 Config.MINE_GOALS = {
-    Deep  = {{Id = "DeepRuby",  Text = "루비 5개 캐기",    TextEn = "Mine 5 Rubies",     OreId = "Ruby",     Count = 5, Reward = 3000}},
-    Lava  = {{Id = "LavaPrism", Text = "프리즘 3개 캐기", TextEn = "Mine 3 Prisms",    OreId = "Prism",    Count = 3, Reward = 10000}},
-    Frost = {{Id = "FrostStar", Text = "별빛석 2개 캐기", TextEn = "Mine 2 Star Stones", OreId = "StarStone", Count = 2, Reward = 30000}},
+    Deep  = {
+        {Id = "DeepRuby",    Text = "루비 5개 캐기",       TextEn = "Mine 5 Rubies",       OreId = "Ruby",     Count = 5, Reward = 3000},
+        {Id = "DeepDiamond", Text = "다이아 2개 캐기",     TextEn = "Mine 2 Diamonds",     OreId = "Diamond",  Count = 2, Reward = 7000},
+    },
+    Lava  = {
+        {Id = "LavaPrism",   Text = "프리즘 3개 캐기",     TextEn = "Mine 3 Prisms",       OreId = "Prism",    Count = 3, Reward = 10000},
+        {Id = "LavaMagma",   Text = "용암석 8개 캐기",     TextEn = "Mine 8 Magma",        OreId = "Magma",    Count = 8, Reward = 16000},
+    },
+    Frost = {
+        {Id = "FrostStar",   Text = "별빛석 2개 캐기",     TextEn = "Mine 2 Star Stones",  OreId = "StarStone", Count = 2, Reward = 30000},
+        {Id = "FrostSapphire", Text = "사파이어 4개 캐기", TextEn = "Mine 4 Sapphires",    OreId = "Sapphire", Count = 4, Reward = 45000},
+    },
+}
+
+-- 희귀 광물: 첫 발견 보상이 이 값 이상인 광물이다. 처음 발견하면 도감 기록과 알림을 남긴다.
+Config.RARE_DISCOVER_REWARD = 600
+
+-- 고단계 곡괭이는 한 번 휘둘러 가까운 광물을 함께 부순다. (기존 판정·서버 검증은 광물마다 그대로 적용)
+Config.MULTI_BREAK_RADIUS = 8
+
+-- 보스 광물: 플레이어가 광물을 SpawnEvery개 캘 때마다 잠깐 나타난다. 제한 시간이 지나면 사라진다.
+Config.BOSS_ORE = {
+    Id = "BossCore", Name = "고대 핵", NameEn = "Ancient Core",
+    Reward = 5000, HealthBase = 120, HealthPerRebirth = 40,
+    SpawnEvery = 20, Duration = 60,
+    Color = Color3.fromRGB(190, 90, 255), Material = Enum.Material.Neon,
 }
 
 -- HUD의 현재 위치·광물 안내에 쓰는 광산 목록. MinDepth~MaxDepth 광물이 나온다.
@@ -154,10 +177,13 @@ Config.DAILY_WEEK_BONUS = 500
 Config.DAILY_DAY_OFFSET = 9 * 60 * 60
 
 -- 일일 목표: 한국 시간 자정이 지나면 새로 시작한다. 세 목표를 이루면 각각 작은 보상을 준다.
+-- 마지막 목표는 날짜에 따라 목표 광산이 바뀌어 여러 광산을 방문하게 한다.
+Config.DAILY_MINE_ROTATION = {"Mine", "Deep", "Lava", "Frost"}
 Config.DAILY_GOALS = {
     {Id = "DailyMine",    Action = "Mine",    Text = "광물 15개 캐기",             TextEn = "Mine 15 ores",                 Count = 15, Reward = 200},
     {Id = "DailySell",    Action = "Sell",    Text = "광물 10개 판매하기",          TextEn = "Sell 10 ores",                 Count = 10, Reward = 200},
     {Id = "DailyUpgrade", Action = "Pickaxe", AlsoIds = {Bag = true}, Text = "곡괭이 또는 가방 1회 강화", TextEn = "Upgrade pickaxe or bag once", Count = 1, Reward = 100},
+    {Id = "DailyArea",    Action = "MineArea", AreaGoal = true, Text = "오늘의 목표 광산에서 광물 8개 캐기", TextEn = "Mine 8 ores in today's goal mine", Count = 8, Reward = 300},
 }
 
 function Config.defaultRebirthShop()
@@ -176,7 +202,7 @@ Config.DEFAULT_DATA = {
     Version = Config.DATA_VERSION,
     Coins = 0, PickaxePower = 1, BagCapacity = 30, Ores = {}, Rebirths = 0,
     RebirthCoins = 0, RebirthShop = Config.defaultRebirthShop(),
-    Stats = Config.defaultStats(), Achievements = {}, Discoveries = {}, LastDaily = 0, DailyStreak = 0,
+    Stats = Config.defaultStats(), Achievements = {}, Discoveries = {}, DiscoveryRecords = {}, LastDaily = 0, DailyStreak = 0,
     QuestStep = 1, QuestProgress = 0, RepeatStep = 1, RepeatProgress = 0, LastSeen = 0,
     SoundMuted = false, EffectsReduced = false, Language = Config.DEFAULT_LANGUAGE, VisitedMines = {}, TutorialStep = 0,
     FoundTreasures = {}, MineGoals = {}, DailyGoalDay = 0, DailyGoals = {}, ProcessedReceipts = {},
@@ -211,7 +237,52 @@ function Config.oreById(id)
             return ore
         end
     end
+    if id == Config.BOSS_ORE.Id then
+        return Config.BOSS_ORE
+    end
     return nil
+end
+
+-- 희귀 광물인지 본다. 첫 발견 보상이 기준 이상이면 희귀 광물이다.
+function Config.isRareOre(ore)
+    return ore ~= nil and (ore.DiscoverReward or 0) >= Config.RARE_DISCOVER_REWARD
+end
+
+-- 곡괭이 공격력에 따라 한 번에 함께 부술 수 있는 추가 광물 수
+function Config.multiBreakExtra(power)
+    power = tonumber(power) or 1
+    if power >= 8 then return 2 end
+    if power >= 5 then return 1 end
+    return 0
+end
+
+-- 한국 시간 날짜 번호에 따른 오늘의 목표 광산 Id. 날짜마다 다음 광산으로 넘어간다.
+function Config.dailyMineAreaId(day)
+    local rotation = Config.DAILY_MINE_ROTATION
+    if #rotation == 0 then return "Mine" end
+    local d = math.floor(tonumber(day) or 0)
+    return rotation[((d - 1) % #rotation) + 1]
+end
+
+function Config.mineAreaById(id)
+    for _, info in ipairs(Config.MINE_AREAS) do
+        if info.Id == id then return info end
+    end
+    return nil
+end
+
+-- 일일 목표 표시 문구. 목표 광산이 날짜에 따라 바뀌는 목표는 그날의 광산 이름을 넣는다.
+function Config.dailyGoalText(goal, day, lang)
+    if type(goal) ~= "table" then return "" end
+    if goal.AreaGoal then
+        local area = Config.mineAreaById(Config.dailyMineAreaId(day))
+        local title = area and Config.textFor(area, "Title", lang) or Config.dailyMineAreaId(day)
+        if Config.normalizeLanguage(lang) == "en" then
+            return ("Today's goal: Mine %d ores in %s"):format(goal.Count, title)
+        end
+        return ("오늘의 목표 광산: %s에서 광물 %d개 캐기"):format(title, goal.Count)
+    end
+    return Config.textFor(goal, "Text", lang)
 end
 
 -- 광물 count개를 팔 때 받는 코인 (반올림). 서버의 판매 금액과 화면의 가방 목록이 같은 계산을 쓴다.

@@ -18,7 +18,7 @@ eq(Config.ORES.length, 12, "12 ores");
 eq(Config.ACHIEVEMENTS.length, 11, "11 achievements");
 eq(Config.REBIRTH_SHOP.length, 9, "9 shop items");
 eq(Config.MINE_GOAL_AREAS.length, 3, "3 mine goal areas");
-eq(Config.DAILY_GOALS.length, 3, "3 daily goals");
+eq(Config.DAILY_GOALS.length, 4, "4 daily goals");
 eq(Config.defaultData().BagCapacity, 30, "default bag capacity");
 eq(Config.defaultData().PickaxePower, 1, "default power");
 eq(Config.stackValue(Config.oreById("Gold"), 2, 1), 110, "gold stack value");
@@ -521,6 +521,371 @@ function ore0(game) {
   data.Rebirths = 3;
   check(game.enterMine("Lava"), "enter lava mine for area state");
   eq(game.getState().Area, "Lava", "state area is lava mine");
+}
+
+// --- new feature helpers ---------------------------------------------
+function isolateWebGame(game, data, clock, keepDaily) {
+  data.TutorialStep = -1;
+  data.QuestStep = Config.QUESTS.length + 1;
+  data.RepeatStep = 2;
+  data.RepeatProgress = 0;
+  for (const a of Config.ACHIEVEMENTS) data.Achievements[a.Id] = true;
+  for (const o of Config.ORES) data.Discoveries[o.Id] = true;
+  if (!keepDaily) {
+    data.DailyGoalDay = Config.dayNumber(clock.t);
+    data.DailyGoals = {};
+    for (const g of Config.DAILY_GOALS) data.DailyGoals[g.Id] = g.Count;
+  }
+  data.Coins = 0;
+  data.Ores = {};
+}
+function prepWebBlocks(blocks, indices, oreId) {
+  for (const i of indices) {
+    blocks[i].oreId = oreId || "Stone";
+    blocks[i].health = 1;
+    blocks[i].maxHealth = 1;
+  }
+}
+
+// --- new config behavior ---------------------------------------------
+{
+  eq(Config.RARE_DISCOVER_REWARD, 600, "rare discovery reward constant");
+  eq(Config.MULTI_BREAK_RADIUS, 8, "multi break radius constant");
+  eq(Config.MINE_GOALS.Deep.length, 2, "deep mine has two goal stages");
+  eq(Config.MINE_GOALS.Lava.length, 2, "lava mine has two goal stages");
+  eq(Config.MINE_GOALS.Frost.length, 2, "frost mine has two goal stages");
+  eq(Config.dailyMineAreaId(1), "Mine", "web rotation day 1");
+  eq(Config.dailyMineAreaId(2), "Deep", "web rotation day 2");
+  eq(Config.dailyMineAreaId(3), "Lava", "web rotation day 3");
+  eq(Config.dailyMineAreaId(4), "Frost", "web rotation day 4");
+  eq(Config.dailyMineAreaId(5), "Mine", "web rotation repeats");
+  eq(Config.dailyMineAreaId(-7), Config.dailyMineAreaId(-3), "web rotation repeats for negative days");
+  eq(Config.mineAreaById("Deep").Title, "심층 광산", "web mineAreaById finds the deep mine");
+  eq(Config.mineAreaById("Nope"), null, "web mineAreaById rejects unknown ids");
+  const dailyArea = Config.DAILY_GOALS[3];
+  eq(Config.dailyGoalText(dailyArea, 1, "ko"), "오늘의 목표 광산: 일반 광산에서 광물 8개 캐기", "web daily area Korean text");
+  eq(Config.dailyGoalText(dailyArea, 2, "ko"), "오늘의 목표 광산: 심층 광산에서 광물 8개 캐기", "web daily area Korean text follows the day");
+  eq(Config.dailyGoalText(dailyArea, 3, "en"), "Today's goal: Mine 8 ores in Lava Mine", "web daily area English text follows the day");
+  eq(Config.dailyGoalText(Config.DAILY_GOALS[0], 2, "ko"), Config.DAILY_GOALS[0].Text, "web normal daily goal keeps fixed text");
+  eq(Config.isRareOre(Config.oreById("Diamond")), true, "web diamond is rare");
+  eq(Config.isRareOre(Config.oreById("Stone")), false, "web stone is not rare");
+  eq(Config.multiBreakExtra(1), 0, "web wooden pickaxe extra break");
+  eq(Config.multiBreakExtra(3), 0, "web iron pickaxe extra break");
+  eq(Config.multiBreakExtra(5), 1, "web golden pickaxe extra break");
+  eq(Config.multiBreakExtra(8), 2, "web diamond pickaxe extra break");
+  eq(Config.oreById("BossCore"), Config.BOSS_ORE, "web oreById finds the boss ore");
+  eq(Config.BOSS_ORE.Reward, 5000, "web boss reward");
+  eq(Config.BOSS_ORE.HealthBase, 120, "web boss base health");
+  eq(Config.BOSS_ORE.SpawnEvery, 20, "web boss spawn interval");
+  eq(Config.BOSS_ORE.Duration, 60, "web boss time limit");
+}
+
+// --- web sanitize for records and stage locks -------------------------
+{
+  const clean = Core.sanitize({
+    Discoveries: { Stone: true, Diamond: true },
+    DiscoveryRecords: {
+      Stone: { Area: "Deep", At: 123 },
+      Diamond: { Area: "Fake", At: 5 },
+      Copper: { Area: "Lava", At: 9 },
+    },
+    MineGoals: { DeepRuby: 3, DeepDiamond: 1, LavaPrism: 3, LavaMagma: 4, FrostStar: 0, FrostSapphire: 2 },
+    DailyGoalDay: -7,
+    DailyGoals: { DailyArea: 20, DailyMine: 3 },
+  });
+  eq(clean.DiscoveryRecords.Stone.Area, "Deep", "web sanitize keeps a valid discovery record");
+  eq(clean.DiscoveryRecords.Stone.At, 123, "web sanitize keeps the discovery time");
+  eq(clean.DiscoveryRecords.Diamond, undefined, "web sanitize drops a record with an unknown mine");
+  eq(clean.DiscoveryRecords.Copper, undefined, "web sanitize drops a record without a discovery");
+  eq(clean.MineGoals.DeepRuby, 3, "web sanitize keeps stage 1 progress");
+  eq(clean.MineGoals.DeepDiamond, undefined, "web sanitize drops stage 2 behind an incomplete stage 1");
+  eq(clean.MineGoals.LavaPrism, 3, "web sanitize clamps stage 1 progress");
+  eq(clean.MineGoals.LavaMagma, 4, "web sanitize keeps stage 2 after a complete stage 1");
+  eq(clean.MineGoals.FrostSapphire, undefined, "web sanitize drops stage 2 without stage 1");
+  eq(clean.DailyGoals.DailyArea, 8, "web sanitize clamps the daily area goal");
+  eq(clean.DailyGoals.DailyMine, 3, "web sanitize keeps daily mine progress");
+  eq(clean.DailyGoalDay, 0, "web sanitize clamps the daily goal day");
+}
+
+// --- web discovery records and rare toast -----------------------------
+{
+  const { game, clock, messages, data } = newGame();
+  isolateWebGame(game, data, clock, false);
+  data.Discoveries = {};
+  for (const ore of Config.ORES) {
+    if (ore.Id !== "Ruby" && ore.Id !== "Copper") data.Discoveries[ore.Id] = true;
+  }
+  check(game.enterMine("Mine"), "web enter main mine for discovery test");
+  const blocks = game.getMineBlocks("Mine");
+  prepWebBlocks(blocks, [0], "Ruby");
+  clock.t += 1;
+  check(game.mineBlockAt("Mine", 0), "web mine first ruby");
+  eq(data.Ores.Ruby, 1, "web ruby added");
+  eq(data.Discoveries.Ruby, true, "web ruby discovered");
+  check(!!data.DiscoveryRecords.Ruby, "web rare discovery record created");
+  eq(data.DiscoveryRecords.Ruby.Area, "Mine", "web rare discovery records the mine");
+  const firstAt = data.DiscoveryRecords.Ruby.At;
+  check(typeof firstAt === "number" && firstAt > 0, "web rare discovery records the time");
+  eq(data.Coins, 600, "web rare first discovery pays only the collection reward");
+  eq(messages[messages.length - 1], "도감 등록! 루비 (+600 코인)\n희귀 광물 첫 발견! 루비 — 일반 광산 도감에 기록", "web rare discovery toast adds the first discovery line");
+  const notesBefore = messages.length;
+  prepWebBlocks(blocks, [1], "Ruby");
+  clock.t += 1;
+  check(game.mineBlockAt("Mine", 1), "web mine second ruby");
+  eq(data.Coins, 600, "web second ruby pays no discovery reward");
+  eq(data.DiscoveryRecords.Ruby.At, firstAt, "web second ruby keeps the first discovery record");
+  eq(messages.length, notesBefore, "web second ruby sends no discovery toast");
+  prepWebBlocks(blocks, [2], "Copper");
+  clock.t += 1;
+  check(game.mineBlockAt("Mine", 2), "web mine first copper");
+  eq(data.Coins, 625, "web copper pays the collection reward once");
+  eq(data.DiscoveryRecords.Copper.Area, "Mine", "web common discovery records the mine");
+  eq(messages[messages.length - 1], "도감 등록! 구리 (+25 코인)", "web common discovery keeps the normal toast");
+}
+{
+  const { game, clock, messages, data } = newGame();
+  isolateWebGame(game, data, clock, false);
+  game.setLanguage("en");
+  data.Discoveries = {};
+  for (const ore of Config.ORES) {
+    if (ore.Id !== "Diamond") data.Discoveries[ore.Id] = true;
+  }
+  check(game.enterMine("Mine"), "web enter main mine for English rare test");
+  const blocks = game.getMineBlocks("Mine");
+  prepWebBlocks(blocks, [0], "Diamond");
+  clock.t += 1;
+  check(game.mineBlockAt("Mine", 0), "web mine first diamond in English");
+  eq(data.DiscoveryRecords.Diamond.Area, "Mine", "web English discovery records the mine");
+  eq(messages[messages.length - 1], "Collection entry! Diamond (+1500 coins)\nRare first discovery! Diamond - recorded in the Main Mine collection", "web English rare discovery toast");
+}
+
+// --- web multi-break combos -------------------------------------------
+for (const scenario of [
+  { power: 3, removed: 1, gained: 1, bag: 30 },
+  { power: 5, removed: 2, gained: 2, bag: 30 },
+  { power: 8, removed: 3, gained: 3, bag: 30 },
+  { power: 8, removed: 2, gained: 2, bag: 2 },
+]) {
+  const { game, clock, data } = newGame();
+  isolateWebGame(game, data, clock, false);
+  check(game.enterMine("Mine"), "web enter main mine for multi break power " + scenario.power);
+  const blocks = game.getMineBlocks("Mine");
+  const primary = blocks[9];
+  prepWebBlocks(blocks, blocks.map((_, i) => i), "Stone");
+  const aliveBefore = blocks.filter((b) => b.alive).length;
+  data.PickaxePower = scenario.power;
+  data.BagCapacity = scenario.bag;
+  clock.t += 1;
+  check(game.mineBlockAt("Mine", 9), "web multi break mines the primary ore at power " + scenario.power);
+  eq(primary.alive, false, "web primary ore broken at power " + scenario.power);
+  eq(aliveBefore - blocks.filter((b) => b.alive).length, scenario.removed, "web power " + scenario.power + " removes " + scenario.removed + " blocks with bag " + scenario.bag);
+  eq(data.Ores.Stone, scenario.gained, "web power " + scenario.power + " gives " + scenario.gained + " ores with bag " + scenario.bag);
+}
+
+// --- web mine goal stages ---------------------------------------------
+{
+  const { game, clock, messages, data } = newGame();
+  isolateWebGame(game, data, clock, false);
+  data.Rebirths = 1;
+  data.VisitedMines.Deep = true;
+  check(game.enterMine("Deep"), "web enter deep mine for goal stages");
+  const blocks = game.getMineBlocks("Deep");
+  prepWebBlocks(blocks, [0, 1, 2, 3, 4, 5], "Ruby");
+  prepWebBlocks(blocks, [6, 7, 8], "Diamond");
+  eq(data.Coins, 0, "web deep entry gives no coins when visited");
+  for (let i = 0; i < 5; i++) { clock.t += 1; check(game.mineBlockAt("Deep", i), "web deep ruby " + i); }
+  eq(data.MineGoals.DeepRuby, 5, "web deep stage 1 complete");
+  eq(data.MineGoals.DeepDiamond, undefined, "web deep stage 2 has no progress yet");
+  eq(data.Coins, 3000, "web deep stage 1 pays 3000 coins");
+  const openMsg = messages[messages.length - 1];
+  check(openMsg.includes("광산 목표 완료! 심층 광산: 루비 5개 캐기 (+3000 코인)"), "web deep stage 1 toast");
+  check(openMsg.includes("광산 목표 2단계 열림: 다이아 2개 캐기"), "web deep stage 2 open toast");
+  let notes = messages.length;
+  clock.t += 1;
+  check(game.mineBlockAt("Deep", 5), "web extra ruby after stage 1");
+  eq(data.MineGoals.DeepDiamond, undefined, "web rubies do not advance the diamond stage");
+  eq(messages.length, notes, "web extra ruby sends no toast");
+  eq(data.Coins, 3000, "web extra ruby pays no goal reward");
+  clock.t += 1;
+  check(game.mineBlockAt("Deep", 6), "web first stage 2 diamond");
+  eq(data.MineGoals.DeepDiamond, 1, "web diamond advances deep stage 2");
+  eq(data.Coins, 3000, "web stage 2 pays only at its count");
+  clock.t += 1;
+  check(game.mineBlockAt("Deep", 7), "web second stage 2 diamond");
+  eq(data.MineGoals.DeepDiamond, 2, "web deep stage 2 complete");
+  eq(data.Coins, 10000, "web deep stage 2 pays 7000 coins");
+  const doneMsg = messages[messages.length - 1];
+  check(doneMsg.includes("광산 목표 완료! 심층 광산: 다이아 2개 캐기 (+7000 코인)"), "web deep stage 2 toast");
+  check(!doneMsg.includes("열림"), "web last stage has no next stage toast");
+  notes = messages.length;
+  clock.t += 1;
+  check(game.mineBlockAt("Deep", 8), "web extra diamond after stage 2");
+  eq(data.Coins, 10000, "web completed deep goals pay only once");
+  eq(messages.length, notes, "web completed deep goals send no more toasts");
+  eq(game.getState().MineGoals.DeepDiamond, 2, "web state includes stage 2 progress");
+}
+
+// --- web daily goal mine rotation -------------------------------------
+{
+  const { game, clock, messages, data } = newGame();
+  isolateWebGame(game, data, clock, true);
+  const today = Config.dayNumber(clock.t);
+  data.DailyGoalDay = today;
+  data.DailyGoals = {};
+  data.Coins = 0;
+  data.Ores = {};
+  data.Rebirths = 1;
+  data.VisitedMines.Deep = true;
+  check(game.enterMine("Mine"), "web enter main mine for daily area rotation");
+  eq(game.getState().DailyMineArea, "Mine", "web state shows today's goal mine");
+  const mineBlocks = game.getMineBlocks("Mine");
+  prepWebBlocks(mineBlocks, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], "Stone");
+  for (let i = 0; i < 7; i++) { clock.t += 1; check(game.mineBlockAt("Mine", i), "web main mine stone " + i); }
+  eq(data.DailyGoals.DailyArea, 7, "web goal mine progress counts in the main mine");
+  eq(data.DailyGoals.DailyMine, 7, "web daily mine goal counts together");
+  eq(data.Coins, 0, "web no area reward before eight");
+  clock.t += 1;
+  check(game.mineBlockAt("Mine", 7), "web eighth main mine stone");
+  eq(data.DailyGoals.DailyArea, 8, "web today's goal mine completes at eight");
+  eq(data.DailyGoals.DailyMine, 8, "web daily mine goal progress eight");
+  eq(data.Coins, 300, "web today's goal mine pays 300 coins");
+  eq(messages[messages.length - 1], "일일 목표 완료! 오늘의 목표 광산: 일반 광산에서 광물 8개 캐기 (+300 코인)", "web today's goal mine toast");
+  const notesBefore = messages.length;
+  clock.t += 1;
+  check(game.mineBlockAt("Mine", 8), "web ninth main mine stone");
+  eq(data.DailyGoals.DailyArea, 8, "web goal mine progress stays at count");
+  eq(data.Coins, 300, "web no extra area reward after completion");
+  eq(messages.length, notesBefore, "web no extra area toast after completion");
+
+  clock.t += 86400;
+  const tomorrow = Config.dayNumber(clock.t);
+  eq(Config.dailyMineAreaId(tomorrow), "Deep", "web next day's goal mine is the deep mine");
+  let state = game.getState();
+  eq(state.DailyGoalDay, tomorrow, "web state moves to the next day");
+  eq(state.DailyMineArea, "Deep", "web state shows the rotated goal mine");
+  eq(Object.keys(state.DailyGoals).length, 0, "web state clears yesterday's daily goals");
+  clock.t += 1;
+  check(game.mineBlockAt("Mine", 9), "web main mine stone on the next day");
+  eq(data.DailyGoals.DailyArea, undefined, "web main mine does not count when the deep mine is the goal");
+  eq(data.DailyGoals.DailyMine, 1, "web daily mine goal counts on the new day");
+  eq(data.Coins, 300, "web no area reward outside the goal mine");
+  check(game.enterMine("Deep"), "web enter deep mine on the next day");
+  const deepBlocks = game.getMineBlocks("Deep");
+  prepWebBlocks(deepBlocks, [0, 1, 2, 3, 4, 5, 6, 7], "Stone");
+  for (let i = 0; i < 7; i++) { clock.t += 1; check(game.mineBlockAt("Deep", i), "web deep mine stone " + i); }
+  eq(data.DailyGoals.DailyArea, 7, "web deep mine counts for the new goal");
+  eq(data.Coins, 300, "web no deep area reward before eight");
+  clock.t += 1;
+  check(game.mineBlockAt("Deep", 7), "web eighth deep mine stone");
+  eq(data.DailyGoals.DailyArea, 8, "web deep goal mine completes at eight");
+  eq(data.Coins, 600, "web deep goal mine pays 300 coins");
+  check(messages[messages.length - 1].includes("오늘의 목표 광산: 심층 광산에서 광물 8개 캐기 (+300 코인)"), "web rotated goal mine toast");
+  state = game.getState();
+  eq(state.DailyMineArea, "Deep", "web state keeps the rotated goal mine");
+  eq(state.DailyGoalDay, tomorrow, "web daily goal day advanced");
+}
+{
+  const { game, clock, data } = newGame();
+  isolateWebGame(game, data, clock, true);
+  const today = Config.dayNumber(clock.t);
+  data.DailyGoalDay = today;
+  data.DailyGoals = {};
+  data.Coins = 0;
+  data.Ores = {};
+  data.Rebirths = 1;
+  data.VisitedMines.Deep = true;
+  check(game.enterMine("Deep"), "web enter deep mine for other-mine test");
+  const deepBlocks = game.getMineBlocks("Deep");
+  prepWebBlocks(deepBlocks, [0], "Stone");
+  clock.t += 1;
+  check(game.mineBlockAt("Deep", 0), "web deep stone while main mine is the goal");
+  eq(data.DailyGoals.DailyArea, undefined, "web mining in another mine does not count");
+  eq(data.DailyGoals.DailyMine, 1, "web daily mine goal counts in another mine");
+  eq(data.Coins, 0, "web other mine gives no area reward");
+  check(game.enterMine("Mine"), "web enter main mine after the deep mine");
+  const mineBlocks = game.getMineBlocks("Mine");
+  prepWebBlocks(mineBlocks, [0], "Stone");
+  clock.t += 1;
+  check(game.mineBlockAt("Mine", 0), "web main mine stone for the goal");
+  eq(data.DailyGoals.DailyArea, 1, "web main mine counts for today's main mine goal");
+}
+
+// --- web boss ore ------------------------------------------------------
+{
+  const { game, clock, messages, data } = newGame();
+  isolateWebGame(game, data, clock, false);
+  check(game.enterMine("Mine"), "web enter main mine for boss test");
+  const blocks = game.getMineBlocks("Mine");
+  prepWebBlocks(blocks, Array.from({ length: 20 }, (_, i) => i), "Stone");
+  for (let i = 0; i < 19; i++) { clock.t += 1; check(game.mineBlockAt("Mine", i), "web boss charge stone " + i); }
+  eq(game.getState().Boss, null, "web state has no boss before twenty mined ores");
+  check(!messages.some((m) => m.includes("보스 광물 출현")), "web no boss toast before twenty mined ores");
+  clock.t += 1;
+  check(game.mineBlockAt("Mine", 19), "web twentieth stone spawns the boss");
+  const boss = blocks[19];
+  eq(boss.alive, true, "web boss block is alive");
+  eq(boss.oreId, "BossCore", "web boss ore id");
+  eq(boss.boss, true, "web boss flag set");
+  eq(boss.health, 120, "web boss base health");
+  eq(boss.maxHealth, 120, "web boss max health");
+  let state = game.getState();
+  check(!!state.Boss, "web state includes the boss");
+  eq(state.Boss.Active, true, "web state boss active");
+  eq(state.Boss.Area, "Mine", "web state boss area");
+  eq(state.Boss.Health, 120, "web state boss health");
+  eq(state.Boss.MaxHealth, 120, "web state boss max health");
+  eq(messages[messages.length - 1], "보스 광물 출현! 일반 광산에 고대 핵이(가) 나타났습니다. 제한 시간 60초", "web boss spawn toast");
+  eq(data.Ores.Stone, 20, "web twenty stones stored");
+  eq(data.Coins, 0, "web no coins before boss defeat");
+  prepWebBlocks(blocks, [25, 26, 27, 33], "Stone");
+  data.PickaxePower = 8;
+  clock.t += 1;
+  check(game.mineBlockAt("Mine", 26), "web normal ore beside the boss breaks");
+  eq(boss.alive, true, "web boss survives a normal multi-break");
+  eq(boss.health, 120, "web boss health unchanged by multi-break");
+  eq(data.Ores.Stone, 23, "web multi-break gives normal ores and skips the boss");
+  data.PickaxePower = 50;
+  clock.t += 1;
+  check(game.mineBlockAt("Mine", 19), "web first boss hit");
+  eq(boss.health, 70, "web boss loses health per hit");
+  clock.t += 1;
+  check(game.mineBlockAt("Mine", 19), "web second boss hit");
+  eq(boss.health, 20, "web boss loses health on the second hit");
+  clock.t += 1;
+  check(game.mineBlockAt("Mine", 19), "web final boss hit");
+  eq(boss.alive, false, "web boss is destroyed by the last hit");
+  eq(boss.boss, false, "web boss flag cleared after defeat");
+  eq(boss.oreId, "Stone", "web boss block restores the original ore");
+  eq(data.Coins, 5000, "web defeating the boss pays 5000 coins");
+  eq(data.Ores.Stone, 23, "web defeating the boss adds no normal ore");
+  eq(game.getState().Boss, null, "web state clears the boss after defeat");
+  eq(messages[messages.length - 1], "보스 광물 격파! 고대 핵 (+5000 코인)", "web boss defeat toast");
+}
+{
+  const { game, clock, messages, data } = newGame();
+  isolateWebGame(game, data, clock, false);
+  game.setLanguage("en");
+  data.Rebirths = 2;
+  check(game.enterMine("Mine"), "web enter main mine for boss timer test");
+  const blocks = game.getMineBlocks("Mine");
+  prepWebBlocks(blocks, Array.from({ length: 20 }, (_, i) => i), "Stone");
+  for (let i = 0; i < 20; i++) { clock.t += 1; check(game.mineBlockAt("Mine", i), "web timer stone " + i); }
+  const boss = blocks[19];
+  eq(boss.maxHealth, 200, "web boss health scales with rebirths");
+  eq(boss.health, 200, "web boss starts at scaled health");
+  let state = game.getState();
+  check(!!state.Boss && state.Boss.MaxHealth === 200, "web state boss max health scales with rebirths");
+  eq(messages[messages.length - 1], "Boss ore appeared! Main Mine: Ancient Core. Time limit: 60 seconds", "web English boss spawn toast");
+  clock.t += 59;
+  game.tick(0);
+  check(!!game.getState().Boss, "web boss stays until the time limit");
+  clock.t += 2;
+  eq(game.tick(0), true, "web tick ends the expired boss");
+  eq(game.getState().Boss, null, "web state clears the expired boss");
+  eq(boss.alive, false, "web expired boss block is removed");
+  eq(boss.boss, false, "web expired boss flag cleared");
+  eq(boss.oreId, "Stone", "web expired boss restores the original ore");
+  eq(messages[messages.length - 1], "The boss ore in Main Mine disappeared.", "web English boss expiry toast");
 }
 
 console.log("WEB TESTS PASSED: " + passed);

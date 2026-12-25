@@ -928,7 +928,7 @@ body.effects-reduced .feedback.pop { animation: none; }
   border-radius: 8px;
   overflow: hidden;
 }
-.r-name, .r-reward, .r-text, .r-progress, .r-level, .r-effect, .r-status {
+.r-name, .r-reward, .r-text, .r-progress, .r-level, .r-effect, .r-status, .r-record {
   position: absolute;
   display: block;
 }
@@ -967,12 +967,12 @@ body.effects-reduced .feedback.pop { animation: none; }
 .ach-row .r-progress { left: 200px; top: 21px; width: 82px; height: 16px; font-size: 11px; text-align: right; line-height: 16px; color: #ffc860; }
 
 /* mine goal row */
-.mg-row { height: 62px; }
-.mg-row .r-name { left: 10px; top: 4px; width: 130px; height: 18px; font-size: 13px; font-weight: 700; line-height: 18px; color: #f4eee4; }
-.mg-row .r-reward { left: 160px; top: 4px; width: 122px; height: 18px; font-size: 11px; color: #ffe082; text-align: right; line-height: 18px; }
+.mg-row { height: 54px; }
+.mg-row .r-name { left: 10px; top: 4px; width: 140px; height: 18px; font-size: 13px; font-weight: 700; line-height: 18px; color: #f4eee4; white-space: nowrap; overflow: hidden; }
+.mg-row .r-reward { left: 150px; top: 4px; width: 132px; height: 18px; font-size: 11px; color: #ffe082; text-align: right; line-height: 18px; }
 .mg-row .r-text { left: 10px; top: 23px; width: 190px; height: 16px; font-size: 11px; color: #b2a89a; line-height: 16px; }
 .mg-row .r-progress { left: 190px; top: 23px; width: 92px; height: 16px; font-size: 11px; font-weight: 700; text-align: right; line-height: 16px; color: #ffc860; }
-.mg-row .bar-bg { left: 10px; top: 46px; width: 272px; height: 7px; }
+.mg-row .bar-bg { left: 10px; top: 42px; width: 272px; height: 6px; }
 .mg-row .bar-fill { height: 100%; width: 0%; border-radius: 4px; }
 
 /* daily goal row */
@@ -987,7 +987,8 @@ body.effects-reduced .feedback.pop { animation: none; }
 .col-row { width: 192px; height: 40px; }
 .col-row .dot { left: 10px; top: 14px; width: 10px; height: 10px; }
 .col-row .r-name { left: 26px; top: 3px; width: 94px; height: 18px; font-size: 13px; font-weight: 700; line-height: 18px; color: #f4eee4; }
-.col-row .r-reward { left: 26px; top: 21px; width: 120px; height: 16px; font-size: 10px; color: #b2a89a; line-height: 16px; white-space: nowrap; }
+.col-row .r-reward { left: 26px; top: 21px; width: 84px; height: 16px; font-size: 10px; color: #b2a89a; line-height: 16px; white-space: nowrap; }
+.col-row .r-record { left: 110px; top: 21px; width: 74px; height: 16px; font-size: 9px; color: #ffc860; text-align: right; line-height: 16px; white-space: nowrap; overflow: hidden; }
 .col-row .r-status { left: 120px; top: 4px; width: 64px; height: 18px; font-size: 10px; font-weight: 700; text-align: right; line-height: 18px; color: #b2a89a; }
 
 /* settings */

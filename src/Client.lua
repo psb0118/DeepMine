@@ -134,7 +134,12 @@ local ACHIEVEMENTS_PANEL_HEIGHT = 40 + #Config.ACHIEVEMENTS * 46 + 6
 local COLLECTION_COLUMNS = 2
 local COLLECTION_PANEL_WIDTH = 420
 local COLLECTION_PANEL_HEIGHT = 52 + math.ceil(#Config.ORES / COLLECTION_COLUMNS) * 44 + 10
-local MINE_GOALS_PANEL_HEIGHT = 40 + #Config.MINE_GOAL_AREAS * 70 + 10
+local mineGoalTotal = 0
+for _, info in ipairs(Config.MINE_GOAL_AREAS) do
+    mineGoalTotal += #(Config.MINE_GOALS[info.Id] or {})
+end
+local MINE_GOAL_ROW_HEIGHT = 60
+local MINE_GOALS_PANEL_HEIGHT = 40 + mineGoalTotal * MINE_GOAL_ROW_HEIGHT + 10
 local DAILY_GOALS_PANEL_HEIGHT = 40 + #Config.DAILY_GOALS * 58 + 10
 local HUD_REQUIRED_HEIGHT = 16 + math.max(SHOP_PANEL_HEIGHT, ACHIEVEMENTS_PANEL_HEIGHT, COLLECTION_PANEL_HEIGHT, MINE_GOALS_PANEL_HEIGHT, DAILY_GOALS_PANEL_HEIGHT)
 local function updateHudScale()
@@ -867,45 +872,48 @@ updateAchievements({})
 mineGoalsPanel = makePopupPanel("MineGoalsPanel", 320, MINE_GOALS_PANEL_HEIGHT)
 
 local mineGoalsTitleLabel = label(mineGoalsPanel, "Title", "광산 목표", UDim2.fromOffset(14, 8), UDim2.fromOffset(120, 20), 15, ACCENT, Enum.Font.SourceSansBold)
-local mineGoalsCountLabel = label(mineGoalsPanel, "Count", ("0 / %d"):format(#Config.MINE_GOAL_AREAS), UDim2.fromOffset(140, 10), UDim2.fromOffset(112, 18), 12, MUTED, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
+local mineGoalsCountLabel = label(mineGoalsPanel, "Count", ("0 / %d"):format(mineGoalTotal), UDim2.fromOffset(140, 10), UDim2.fromOffset(112, 18), 12, MUTED, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
 
 makeCloseButton(mineGoalsPanel, 262)
 
 local mineGoalRows = {}
-for i, info in ipairs(Config.MINE_GOAL_AREAS) do
-    local row = Instance.new("Frame")
-    row.Name = info.Id
-    row.BackgroundColor3 = PANEL_ROW
-    row.BackgroundTransparency = 0.35
-    row.Position = UDim2.fromOffset(14, 40 + (i - 1) * 70)
-    row.Size = UDim2.fromOffset(292, 62)
-    row.Parent = mineGoalsPanel
-    corner(row, 8)
+local mineGoalIndex = 0
+for _, info in ipairs(Config.MINE_GOAL_AREAS) do
+    for stage, goal in ipairs(Config.MINE_GOALS[info.Id] or {}) do
+        mineGoalIndex += 1
+        local row = Instance.new("Frame")
+        row.Name = goal.Id
+        row.BackgroundColor3 = PANEL_ROW
+        row.BackgroundTransparency = 0.35
+        row.Position = UDim2.fromOffset(14, 40 + (mineGoalIndex - 1) * MINE_GOAL_ROW_HEIGHT)
+        row.Size = UDim2.fromOffset(292, 54)
+        row.Parent = mineGoalsPanel
+        corner(row, 8)
 
-    local goal = Config.MINE_GOALS[info.Id] and Config.MINE_GOALS[info.Id][1]
-    local nameLabel = label(row, "Name", info.Title, UDim2.fromOffset(10, 4), UDim2.fromOffset(130, 18), 13, TEXT_COLOR, Enum.Font.SourceSansBold)
-    local rewardLabel = label(row, "Reward", goal and ("+%d 코인"):format(goal.Reward) or "", UDim2.fromOffset(160, 4), UDim2.fromOffset(122, 18), 11, GOLD, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
-    local goalLabel = label(row, "Goal", goal and goal.Text or "", UDim2.fromOffset(10, 23), UDim2.fromOffset(190, 16), 11, MUTED, Enum.Font.SourceSans)
-    local progress = label(row, "Progress", "", UDim2.fromOffset(190, 23), UDim2.fromOffset(92, 16), 11, ACCENT, Enum.Font.SourceSansBold, Enum.TextXAlignment.Right)
+        local nameLabel = label(row, "Name", info.Title, UDim2.fromOffset(10, 4), UDim2.fromOffset(130, 18), 13, TEXT_COLOR, Enum.Font.SourceSansBold)
+        local rewardLabel = label(row, "Reward", ("+%d 코인"):format(goal.Reward), UDim2.fromOffset(150, 4), UDim2.fromOffset(132, 18), 11, GOLD, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
+        local goalLabel = label(row, "Goal", goal.Text, UDim2.fromOffset(10, 23), UDim2.fromOffset(190, 16), 11, MUTED, Enum.Font.SourceSans)
+        local progress = label(row, "Progress", "", UDim2.fromOffset(190, 23), UDim2.fromOffset(92, 16), 11, ACCENT, Enum.Font.SourceSansBold, Enum.TextXAlignment.Right)
 
-    local barBg = Instance.new("Frame")
-    barBg.Name = "BarBg"
-    barBg.Position = UDim2.fromOffset(10, 46)
-    barBg.Size = UDim2.fromOffset(272, 7)
-    barBg.BackgroundColor3 = Color3.fromRGB(54, 48, 42)
-    barBg.BorderSizePixel = 0
-    barBg.Parent = row
-    corner(barBg, 4)
+        local barBg = Instance.new("Frame")
+        barBg.Name = "BarBg"
+        barBg.Position = UDim2.fromOffset(10, 42)
+        barBg.Size = UDim2.fromOffset(272, 6)
+        barBg.BackgroundColor3 = Color3.fromRGB(54, 48, 42)
+        barBg.BorderSizePixel = 0
+        barBg.Parent = row
+        corner(barBg, 4)
 
-    local barFill = Instance.new("Frame")
-    barFill.Name = "BarFill"
-    barFill.Size = UDim2.fromScale(0, 1)
-    barFill.BackgroundColor3 = ACCENT
-    barFill.BorderSizePixel = 0
-    barFill.Parent = barBg
-    corner(barFill, 4)
+        local barFill = Instance.new("Frame")
+        barFill.Name = "BarFill"
+        barFill.Size = UDim2.fromScale(0, 1)
+        barFill.BackgroundColor3 = ACCENT
+        barFill.BorderSizePixel = 0
+        barFill.Parent = barBg
+        corner(barFill, 4)
 
-    mineGoalRows[info.Id] = { Name = nameLabel, Reward = rewardLabel, GoalText = goalLabel, Progress = progress, BarFill = barFill, Goal = goal }
+        mineGoalRows[goal.Id] = { Name = nameLabel, Reward = rewardLabel, GoalText = goalLabel, Progress = progress, BarFill = barFill, Goal = goal, Info = info, Stage = stage }
+    end
 end
 
 local mineGoalsKey = nil
@@ -915,8 +923,7 @@ local function updateMineGoals(state)
     -- 화면에 실제로 보여 줄 값(환생 횟수·목표 진행도)으로 서명을 만든다.
     local parts = { tostring(rebirths) }
     for _, info in ipairs(Config.MINE_GOAL_AREAS) do
-        local goal = Config.MINE_GOALS[info.Id] and Config.MINE_GOALS[info.Id][1]
-        if goal then
+        for _, goal in ipairs(Config.MINE_GOALS[info.Id] or {}) do
             local progress = math.clamp(math.floor(tonumber(saved[goal.Id]) or 0), 0, goal.Count)
             parts[#parts + 1] = tostring(progress)
         end
@@ -924,11 +931,12 @@ local function updateMineGoals(state)
     local key = table.concat(parts, ",")
     if key == mineGoalsKey then return end
     mineGoalsKey = key
-    local doneCount = 0
+    local doneCount, totalCount = 0, 0
     for _, info in ipairs(Config.MINE_GOAL_AREAS) do
-        local row = mineGoalRows[info.Id]
-        local goal = row.Goal
-        if goal then
+        local previousDone = true
+        for _, goal in ipairs(Config.MINE_GOALS[info.Id] or {}) do
+            totalCount += 1
+            local row = mineGoalRows[goal.Id]
             local progress = math.clamp(math.floor(tonumber(saved[goal.Id]) or 0), 0, goal.Count)
             if progress >= goal.Count then doneCount += 1 end
             if rebirths < info.Required then
@@ -937,6 +945,11 @@ local function updateMineGoals(state)
                 else
                     setShownText(row.Progress, ("환생 %d회 후"):format(info.Required))
                 end
+                setShown(row.Progress, "TextColor3", MUTED)
+                setShownBar(row.BarFill, 0)
+                setShown(row.BarFill, "BackgroundColor3", MUTED)
+            elseif not previousDone then
+                setShownText(row.Progress, pick("1단계 완료 후", "After stage 1"))
                 setShown(row.Progress, "TextColor3", MUTED)
                 setShownBar(row.BarFill, 0)
                 setShown(row.BarFill, "BackgroundColor3", MUTED)
@@ -951,9 +964,10 @@ local function updateMineGoals(state)
                 setShownBar(row.BarFill, math.clamp(progress / goal.Count, 0, 1))
                 setShown(row.BarFill, "BackgroundColor3", ACCENT)
             end
+            previousDone = previousDone and progress >= goal.Count
         end
     end
-    setShownText(mineGoalsCountLabel, ("%d / %d"):format(doneCount, #Config.MINE_GOAL_AREAS))
+    setShownText(mineGoalsCountLabel, ("%d / %d"):format(doneCount, totalCount))
 end
 
 updateMineGoals({})
@@ -1003,10 +1017,16 @@ for i, goal in ipairs(Config.DAILY_GOALS) do
 end
 
 local dailyGoalsKey = nil
+local function dailyGoalDayOf(state)
+    local day = math.floor(tonumber(state and state.DailyGoalDay) or 0)
+    if day <= 0 then day = Config.dayNumber(os.time()) end
+    return day
+end
 local function updateDailyGoals(state)
     local saved = (state and state.DailyGoals) or {}
-    -- 화면에 실제로 보여 줄 진행도만 모아 서명을 만든다. 그대로면 다시 계산하지 않는다.
-    local parts = {}
+    local day = dailyGoalDayOf(state)
+    -- 화면에 실제로 보여 줄 진행도·날짜·언어만 모아 서명을 만든다. 그대로면 다시 계산하지 않는다.
+    local parts = { tostring(day), language }
     for _, goal in ipairs(Config.DAILY_GOALS) do
         local progress = math.clamp(math.floor(tonumber(saved[goal.Id]) or 0), 0, goal.Count)
         parts[#parts + 1] = tostring(progress)
@@ -1018,6 +1038,7 @@ local function updateDailyGoals(state)
     for _, goal in ipairs(Config.DAILY_GOALS) do
         local row = dailyGoalRows[goal.Id]
         local progress = math.clamp(math.floor(tonumber(saved[goal.Id]) or 0), 0, goal.Count)
+        setShownText(row.Text, Config.dailyGoalText(goal, day, language))
         if progress >= goal.Count then
             doneCount += 1
             setShownText(row.Progress, pick("완료", "Done"))
@@ -1071,31 +1092,38 @@ for i, ore in ipairs(Config.ORES) do
     corner(dot, 5)
 
     local nameLabel = label(row, "Name", ore.Name, UDim2.fromOffset(26, 3), UDim2.fromOffset(94, 18), 13, TEXT_COLOR, Enum.Font.SourceSansBold)
-    local rewardLabel = label(row, "Reward", ("첫 발견 +%d 코인"):format(ore.DiscoverReward or 0), UDim2.fromOffset(26, 21), UDim2.fromOffset(120, 16), 10, MUTED, Enum.Font.SourceSans)
+    local rewardLabel = label(row, "Reward", ("첫 발견 +%d 코인"):format(ore.DiscoverReward or 0), UDim2.fromOffset(26, 21), UDim2.fromOffset(94, 16), 10, MUTED, Enum.Font.SourceSans)
+    local recordLabel = label(row, "Record", "", UDim2.fromOffset(118, 21), UDim2.fromOffset(64, 16), 9, ACCENT, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
     local statusLabel = label(row, "Status", "미발견", UDim2.fromOffset(120, 4), UDim2.fromOffset(64, 18), 10, MUTED, Enum.Font.SourceSansBold, Enum.TextXAlignment.Right)
-    collectionRows[ore.Id] = { Name = nameLabel, Reward = rewardLabel, Status = statusLabel }
+    collectionRows[ore.Id] = { Name = nameLabel, Reward = rewardLabel, Record = recordLabel, Status = statusLabel }
 end
 
 local collectionKey = nil
 local function updateCollection(state)
     local discovered = state.Discoveries or {}
+    local records = state.DiscoveryRecords or {}
     local parts = {}
     for _, ore in ipairs(Config.ORES) do
-        parts[#parts + 1] = discovered[ore.Id] and "1" or "0"
+        local rec = discovered[ore.Id] and records[ore.Id]
+        parts[#parts + 1] = discovered[ore.Id] and ("1:" .. tostring(rec and rec.Area or "")) or "0"
     end
-    local key = table.concat(parts)
+    local key = table.concat(parts, ",")
     if key == collectionKey then return end
     collectionKey = key
     local count = 0
     for _, ore in ipairs(Config.ORES) do
-        local statusLabel = collectionRows[ore.Id].Status
+        local row = collectionRows[ore.Id]
         if discovered[ore.Id] then
             count += 1
-            setShownText(statusLabel, pick("발견", "Found"))
-            setShown(statusLabel, "TextColor3", GREEN)
+            setShownText(row.Status, pick("발견", "Found"))
+            setShown(row.Status, "TextColor3", GREEN)
+            local rec = records[ore.Id]
+            local area = rec and rec.Area and Config.mineAreaById(rec.Area)
+            setShownText(row.Record, area and Config.textFor(area, "Title", language) or "")
         else
-            setShownText(statusLabel, pick("미발견", "Not found"))
-            setShown(statusLabel, "TextColor3", MUTED)
+            setShownText(row.Status, pick("미발견", "Not found"))
+            setShown(row.Status, "TextColor3", MUTED)
+            setShownText(row.Record, "")
         end
     end
     setShownText(collectionCountLabel, ("%d / %d"):format(count, #Config.ORES))
@@ -1600,17 +1628,20 @@ applyLanguageUI = function()
         setShownText(row.Text, Config.textFor(achievement, "Text", language))
     end
     for _, info in ipairs(Config.MINE_GOAL_AREAS) do
-        local row = mineGoalRows[info.Id]
-        local goal = row.Goal
-        setShownText(row.Name, Config.textFor(info, "Title", language))
-        if goal then
+        for stage, goal in ipairs(Config.MINE_GOALS[info.Id] or {}) do
+            local row = mineGoalRows[goal.Id]
+            if language == "en" then
+                setShownText(row.Name, ("%s · Stage %d"):format(Config.textFor(info, "Title", language), stage))
+            else
+                setShownText(row.Name, ("%s · %d단계"):format(Config.textFor(info, "Title", language), stage))
+            end
             setShownText(row.Reward, pick(("+%d 코인"):format(goal.Reward), ("+%d coins"):format(goal.Reward)))
             setShownText(row.GoalText, Config.textFor(goal, "Text", language))
         end
     end
     for _, goal in ipairs(Config.DAILY_GOALS) do
         local row = dailyGoalRows[goal.Id]
-        setShownText(row.Text, Config.textFor(goal, "Text", language))
+        setShownText(row.Text, Config.dailyGoalText(goal, Config.dayNumber(os.time()), language))
         setShownText(row.Reward, pick(("+%d 코인"):format(goal.Reward), ("+%d coins"):format(goal.Reward)))
     end
     for _, ore in ipairs(Config.ORES) do

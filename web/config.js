@@ -57,9 +57,26 @@
     { Id: "Frost", Title: "빙하 광산", TitleEn: "Frost Mine", Required: 5 },
   ];
   Config.MINE_GOALS = {
-    Deep: [{ Id: "DeepRuby", Text: "루비 5개 캐기", TextEn: "Mine 5 Rubies", OreId: "Ruby", Count: 5, Reward: 3000 }],
-    Lava: [{ Id: "LavaPrism", Text: "프리즘 3개 캐기", TextEn: "Mine 3 Prisms", OreId: "Prism", Count: 3, Reward: 10000 }],
-    Frost: [{ Id: "FrostStar", Text: "별빛석 2개 캐기", TextEn: "Mine 2 Star Stones", OreId: "StarStone", Count: 2, Reward: 30000 }],
+    Deep: [
+      { Id: "DeepRuby", Text: "루비 5개 캐기", TextEn: "Mine 5 Rubies", OreId: "Ruby", Count: 5, Reward: 3000 },
+      { Id: "DeepDiamond", Text: "다이아 2개 캐기", TextEn: "Mine 2 Diamonds", OreId: "Diamond", Count: 2, Reward: 7000 },
+    ],
+    Lava: [
+      { Id: "LavaPrism", Text: "프리즘 3개 캐기", TextEn: "Mine 3 Prisms", OreId: "Prism", Count: 3, Reward: 10000 },
+      { Id: "LavaMagma", Text: "용암석 8개 캐기", TextEn: "Mine 8 Magma", OreId: "Magma", Count: 8, Reward: 16000 },
+    ],
+    Frost: [
+      { Id: "FrostStar", Text: "별빛석 2개 캐기", TextEn: "Mine 2 Star Stones", OreId: "StarStone", Count: 2, Reward: 30000 },
+      { Id: "FrostSapphire", Text: "사파이어 4개 캐기", TextEn: "Mine 4 Sapphires", OreId: "Sapphire", Count: 4, Reward: 45000 },
+    ],
+  };
+  Config.RARE_DISCOVER_REWARD = 600;
+  Config.MULTI_BREAK_RADIUS = 8;
+  Config.BOSS_ORE = {
+    Id: "BossCore", Name: "고대 핵", NameEn: "Ancient Core",
+    Reward: 5000, HealthBase: 120, HealthPerRebirth: 40,
+    SpawnEvery: 20, Duration: 60,
+    Color: "#be5aff", Material: "Neon",
   };
 
   Config.MINE_AREAS = [
@@ -142,10 +159,12 @@
   Config.DAILY_WEEK_BONUS = 500;
   Config.DAILY_DAY_OFFSET = 9 * 60 * 60;
 
+  Config.DAILY_MINE_ROTATION = ["Mine", "Deep", "Lava", "Frost"];
   Config.DAILY_GOALS = [
     { Id: "DailyMine", Action: "Mine", TextEn: "Mine 15 ores", Text: "광물 15개 캐기", Count: 15, Reward: 200 },
     { Id: "DailySell", Action: "Sell", TextEn: "Sell 10 ores", Text: "광물 10개 판매하기", Count: 10, Reward: 200 },
     { Id: "DailyUpgrade", Action: "Pickaxe", AlsoIds: { Bag: true }, TextEn: "Upgrade pickaxe or bag once", Text: "곡괭이 또는 가방 1회 강화", Count: 1, Reward: 100 },
+    { Id: "DailyArea", Action: "MineArea", AreaGoal: true, TextEn: "Mine 8 ores in today's goal mine", Text: "오늘의 목표 광산에서 광물 8개 캐기", Count: 8, Reward: 300 },
   ];
 
   Config.PICKAXE_UPGRADES = [
@@ -276,6 +295,7 @@
       Stats: Config.defaultStats(),
       Achievements: {},
       Discoveries: {},
+      DiscoveryRecords: {},
       LastDaily: 0,
       DailyStreak: 0,
       QuestStep: 1,
@@ -297,7 +317,43 @@
 
   Config.oreById = function (id) {
     for (const ore of Config.ORES) if (ore.Id === id) return ore;
+    if (id === Config.BOSS_ORE.Id) return Config.BOSS_ORE;
     return null;
+  };
+
+  Config.isRareOre = function (ore) {
+    return !!ore && (ore.DiscoverReward || 0) >= Config.RARE_DISCOVER_REWARD;
+  };
+
+  Config.multiBreakExtra = function (power) {
+    power = Number(power) || 1;
+    if (power >= 8) return 2;
+    if (power >= 5) return 1;
+    return 0;
+  };
+
+  Config.dailyMineAreaId = function (day) {
+    const rotation = Config.DAILY_MINE_ROTATION;
+    if (!rotation || rotation.length === 0) return "Mine";
+    const d = Math.floor(Number(day) || 0);
+    return rotation[((d - 1) % rotation.length + rotation.length) % rotation.length];
+  };
+
+  Config.mineAreaById = function (id) {
+    for (const info of Config.MINE_AREAS) if (info.Id === id) return info;
+    return null;
+  };
+
+  Config.dailyGoalText = function (goal, day, lang) {
+    if (!goal || typeof goal !== "object") return "";
+    if (goal.AreaGoal) {
+      const areaId = Config.dailyMineAreaId(day);
+      const area = Config.mineAreaById(areaId);
+      const title = area ? Config.textFor(area, "Title", lang) : areaId;
+      if (Config.normalizeLanguage(lang) === "en") return "Today's goal: Mine " + goal.Count + " ores in " + title;
+      return "오늘의 목표 광산: " + title + "에서 광물 " + goal.Count + "개 캐기";
+    }
+    return Config.textFor(goal, "Text", lang);
   };
 
   Config.stackValue = function (ore, count, mult) {

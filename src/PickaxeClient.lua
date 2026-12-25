@@ -242,9 +242,10 @@ local function floatText(parent, text, color)
     Debris:AddItem(gui, 1.0)
 end
 
-local function breakEffect(oreId, position, count)
+local function breakEffect(oreId, position, count, combo)
     if typeof(position) ~= "Vector3" then return end
     count = math.max(1, math.floor(tonumber(count) or 1))
+    combo = math.max(1, math.floor(tonumber(combo) or 1))
 
     -- 각 클라이언트에서만 보이는 임시 효과 지점
     local anchor = Instance.new("Part")
@@ -260,12 +261,14 @@ local function breakEffect(oreId, position, count)
 
     local color = oreColor(oreId)
     local ore = Config.oreById(oreId)
-    local rare = ore and (ore.DiscoverReward or 0) >= 600
-    playSound(position, "rbxasset://sounds/electronicpingshort.wav", rare and 0.7 or 0.55, oreId == "Crystal" and 0.7 or (rare and 0.6 or 0.9))
+    local rare = ore and (Config.isRareOre(ore) or ore.Id == Config.BOSS_ORE.Id)
+    local comboBonus = combo - 1
+    playSound(position, "rbxasset://sounds/electronicpingshort.wav", rare and 0.7 or 0.55, oreId == "Crystal" and 0.7 or (rare and 0.6 or 0.9) + comboBonus * 0.05)
     local oreName = ore and Config.textFor(ore, "Name", Config.normalizeLanguage(player:GetAttribute("Language"))) or oreId
     floatText(anchor, ("+%d %s"):format(count, oreName), color)
     if not effectsReduced() then
         local burstCount = rare and 40 or (oreId == "Crystal" and 34 or 24)
+        burstCount += comboBonus * 10
         makeBurst(position, color, burstCount, rare and 0.9 or 0.7, rare and 16 or 13, rare and 0.55 or 0.42, 0.03)
 
         local sphere = Instance.new("Part")
@@ -282,7 +285,7 @@ local function breakEffect(oreId, position, count)
         sphere.CanQuery = false
         sphere.Parent = workspace
 
-        local flashSize = rare and 10 or 7
+        local flashSize = (rare and 10 or 7) + comboBonus * 3
         local tween = TweenService:Create(
             sphere,
             TweenInfo.new(rare and 0.35 or 0.24, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),

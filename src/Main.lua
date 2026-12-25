@@ -17,6 +17,9 @@ local mineAreas = {} -- 환생 횟수로 열리는 광산들: {Def = ..., Folder
 local areaByFolder = {}
 local oreBlocks = {} -- 폴더별로 살아 있는 광물 블록만 모아 둔다 (자동 채굴 탐색용)
 local lastMine = {}
+local bossState = nil -- 지금 살아 있는 보스 광물 (이름, 체력, 만료 시각)
+local bossToken = 0
+local bossCharge = {} -- 플레이어별로 보스 광물이 나타나기까지 캔 광물 수
 local shownArea = {} -- HUD에 마지막으로 보낸 현재 위치 Id
 local sessionStart = {} -- 접속한 시각. 첫 환생 로그에 사용한다.
 local funnelLogged = {} -- 접속 중 이미 기록한 초반 진행 단계
@@ -123,6 +126,7 @@ local function clearPlayerRuntime(player)
     mineTimeCheckpoint[player] = nil
     movementCheckpoints[player] = nil
     stationsUsed[player] = nil
+    bossCharge[player] = nil
     stateRequestBuckets[player] = nil
     actionRequestBuckets[player] = nil
 end
@@ -359,15 +363,27 @@ local function refreshDailyGoals(d)
     return false
 end
 
+-- 광산 Id를 목표·진행도에서 쓰는 이름으로 맞춘다. 일반 광산은 진행도 기록에 "Main"으로 쓰인다.
+local function normalizeMineAreaId(areaId)
+    if areaId == nil or areaId == "Main" then return "Mine" end
+    return areaId
+end
+
 -- 동작 이름과 양을 받아 오늘의 일일 목표 진행도를 올린다. 새로 보상을 받은 목표의 알림 문구를 돌려준다.
-local function advanceDailyGoals(player, actionId, amount)
+local function advanceDailyGoals(player, actionId, amount, areaId)
     local d = DataService.Get(player)
     if not d or not actionId then return nil end
     refreshDailyGoals(d)
     local step = math.max(1, math.floor(amount or 1))
     local messages = nil
+    local minedArea = normalizeMineAreaId(areaId)
     for _, goal in ipairs(Config.DAILY_GOALS) do
-        local matches = goal.Action == actionId or (goal.AlsoIds ~= nil and goal.AlsoIds[actionId] == true)
+        local matches
+        if goal.AreaGoal then
+            matches = actionId == "Mine" and minedArea == Config.dailyMineAreaId(d.DailyGoalDay)
+        else
+            matches = goal.Action == actionId or (goal.AlsoIds ~= nil and goal.AlsoIds[actionId] == true)
+        end
         if matches then
             local progress = math.clamp(math.floor(tonumber(d.DailyGoals[goal.Id]) or 0), 0, goal.Count)
             if progress < goal.Count then
@@ -376,7 +392,7 @@ local function advanceDailyGoals(player, actionId, amount)
                 if progress >= goal.Count then
                     d.Coins += goal.Reward
                     messages = messages or {}
-                    messages[#messages + 1] = tr(d, "일일 목표 완료! %s (+%d 코인)", "Daily goal complete! %s (+%d coins)", textOf(goal, "Text", d), goal.Reward)
+                    messages[#messages + 1] = tr(d, "일일 목표 완료! %s (+%d 코인)", "Daily goal complete! %s (+%d coins)", Config.dailyGoalText(goal, d.DailyGoalDay, playerLanguage(d)), goal.Reward)
                 end
             end
         end
@@ -384,7 +400,7 @@ local function advanceDailyGoals(player, actionId, amount)
     return messages
 end
 
--- 광산 목표: 그 광산에서 지정한 광물을 캔 만큼 진행도가 오른다. 다 채우면 보상을 한 번만 준다.
+-- 광산 목표: 1단계를 끝내야 2단계가 열린다. 그 광산에서 지정한 광물을 캔 만큼 진행도가 오르고, 다 채우면 보상을 한 번만 준다.
 local function advanceMineGoal(player, areaId, oreId, amount)
     local d = DataService.Get(player)
     if not d or type(areaId) ~= "string" then return nil end
@@ -392,25 +408,33 @@ local function advanceMineGoal(player, areaId, oreId, amount)
     if not goals then return nil end
     if type(d.MineGoals) ~= "table" then d.MineGoals = {} end
     local step = math.max(1, math.floor(amount or 1))
-    for _, goal in ipairs(goals) do
-        if goal.OreId == oreId then
-            local progress = math.clamp(math.floor(tonumber(d.MineGoals[goal.Id]) or 0), 0, goal.Count)
-            if progress < goal.Count then
-                progress = math.min(goal.Count, progress + step)
-                d.MineGoals[goal.Id] = progress
-                if progress >= goal.Count then
-                    d.Coins += goal.Reward
-                    local areaInfo
-                    for _, info in ipairs(Config.MINE_GOAL_AREAS) do
-                        if info.Id == areaId then areaInfo = info break end
-                    end
-                    local title = areaInfo and textOf(areaInfo, "Title", d) or areaId
-                    return tr(d, "광산 목표 완료! %s: %s (+%d 코인)", "Mine goal complete! %s: %s (+%d coins)", title, textOf(goal, "Text", d), goal.Reward)
-                end
-            end
+    local activeIndex = nil
+    for index, goal in ipairs(goals) do
+        local progress = math.clamp(math.floor(tonumber(d.MineGoals[goal.Id]) or 0), 0, goal.Count)
+        if progress < goal.Count then
+            activeIndex = index
+            break
         end
     end
-    return nil
+    if not activeIndex then return nil end
+    local goal = goals[activeIndex]
+    if goal.OreId ~= oreId then return nil end
+    local progress = math.clamp(math.floor(tonumber(d.MineGoals[goal.Id]) or 0), 0, goal.Count)
+    progress = math.min(goal.Count, progress + step)
+    d.MineGoals[goal.Id] = progress
+    if progress < goal.Count then return nil end
+    d.Coins += goal.Reward
+    local areaInfo
+    for _, info in ipairs(Config.MINE_GOAL_AREAS) do
+        if info.Id == areaId then areaInfo = info break end
+    end
+    local title = areaInfo and textOf(areaInfo, "Title", d) or areaId
+    local doneMsg = tr(d, "광산 목표 완료! %s: %s (+%d 코인)", "Mine goal complete! %s: %s (+%d coins)", title, textOf(goal, "Text", d), goal.Reward)
+    local nextGoal = goals[activeIndex + 1]
+    if nextGoal then
+        doneMsg = doneMsg .. "\n" .. tr(d, "광산 목표 %d단계 열림: %s", "Mine goal stage %d open: %s", activeIndex + 1, textOf(nextGoal, "Text", d))
+    end
+    return doneMsg
 end
 
 -- 조건을 채운 업적에 보상을 준다. 새로 받은 업적의 알림 문구를 돌려준다.
@@ -428,13 +452,13 @@ local function checkAchievements(d)
 end
 
 -- 동작, 목표 완료, 업적 달성 알림을 한 번에 보낸다. 여러 개면 줄을 나눠 보여 준다.
-local function notifyAction(player, actionMsg, questId, amount)
+local function notifyAction(player, actionMsg, questId, amount, areaId)
     local d = DataService.Get(player)
     local lines = {}
     if actionMsg then lines[#lines + 1] = actionMsg end
     local doneMsg = advanceQuest(player, questId, amount)
     if doneMsg then lines[#lines + 1] = doneMsg end
-    local dailyMsgs = advanceDailyGoals(player, questId, amount)
+    local dailyMsgs = advanceDailyGoals(player, questId, amount, areaId)
     if dailyMsgs then
         for _, msg in ipairs(dailyMsgs) do
             lines[#lines + 1] = msg
@@ -496,9 +520,18 @@ local function sendState(player)
         },
         TutorialStep = d.TutorialStep or 0,
         FoundTreasures = d.FoundTreasures or {},
+        DiscoveryRecords = d.DiscoveryRecords or {},
         MineGoals = d.MineGoals or {},
         DailyGoalDay = d.DailyGoalDay or 0,
         DailyGoals = d.DailyGoals or {},
+        DailyMineArea = Config.dailyMineAreaId(d.DailyGoalDay or Config.dayNumber(os.time())),
+        Boss = (bossState and bossState.Block and bossState.Block.Parent) and {
+            Active = true,
+            Area = bossState.Area,
+            EndsAt = bossState.ExpiresAt,
+            Health = bossState.Block:GetAttribute("Health") or 0,
+            MaxHealth = bossState.MaxHealth or 0,
+        } or nil,
         DailyAvailable = (d.LastDaily or 0) < Config.dayNumber(os.time()),
     })
     local ls = player:FindFirstChild("leaderstats")
@@ -896,6 +929,146 @@ local function removeOreBlock(folder, block)
     if next(set) == nil then oreBlocks[folder] = nil end
 end
 
+-- 광물 위 체력 바를 만든다. visible가 true면 처음부터 보인다. (보스 광물용)
+local function addHealthBar(block, maxHp, visible)
+    local bar = Instance.new("BillboardGui")
+    bar.Name = "HealthBar"
+    bar.Size = UDim2.fromOffset(96, 16)
+    bar.StudsOffset = Vector3.new(0, visible and 6.3 or 4.3, 0)
+    bar.MaxDistance = 55
+    bar.LightInfluence = 0
+    bar.Enabled = visible == true
+    bar.Parent = block
+    local barBg = Instance.new("Frame")
+    barBg.Name = "Background"
+    barBg.Size = UDim2.fromScale(1, 1)
+    barBg.BackgroundColor3 = Color3.fromRGB(12, 16, 24)
+    barBg.BackgroundTransparency = 0.1
+    barBg.BorderSizePixel = 0
+    barBg.Parent = bar
+    local barCorner = Instance.new("UICorner")
+    barCorner.CornerRadius = UDim.new(0, 8)
+    barCorner.Parent = barBg
+    local barStroke = Instance.new("UIStroke")
+    barStroke.Name = "Outline"
+    barStroke.Color = Color3.fromRGB(255, 255, 255)
+    barStroke.Transparency = 0.65
+    barStroke.Thickness = 1
+    barStroke.Parent = barBg
+    local barFill = Instance.new("Frame")
+    barFill.Name = "Fill"
+    barFill.Size = UDim2.fromScale(1, 1)
+    barFill.BackgroundColor3 = Color3.fromRGB(110, 230, 160)
+    barFill.BorderSizePixel = 0
+    barFill.Parent = barBg
+    local fillCorner = Instance.new("UICorner")
+    fillCorner.CornerRadius = UDim.new(0, 8)
+    fillCorner.Parent = barFill
+    local barText = Instance.new("TextLabel")
+    barText.Name = "Text"
+    barText.BackgroundTransparency = 1
+    barText.Size = UDim2.fromScale(1, 1)
+    barText.Font = Enum.Font.SourceSansBold
+    Config.applyKoreanFont(barText)
+    barText.TextSize = 10
+    barText.TextColor3 = Color3.fromRGB(255, 255, 255)
+    barText.TextStrokeTransparency = 0.4
+    barText.Text = ("%d / %d"):format(maxHp, maxHp)
+    barText.Parent = barBg
+    return bar
+end
+
+local function mineAreaTitle(d, areaId)
+    local info = Config.mineAreaById(normalizeMineAreaId(areaId))
+    return info and textOf(info, "Title", d) or normalizeMineAreaId(areaId)
+end
+
+-- 각 플레이어의 언어로 알림 문구를 만든다. build(data, lang) 함수를 부른다.
+local function notifyAreaPlayers(build)
+    for _, p in ipairs(Players:GetPlayers()) do
+        local data = DataService.Get(p)
+        if data and p.Parent then
+            notify(p, build(data, playerLanguage(data)))
+        end
+    end
+end
+
+local function sendStateAll()
+    for _, p in ipairs(Players:GetPlayers()) do
+        if DataService.Get(p) then sendState(p) end
+    end
+end
+
+-- 보스 광물: 일정 수를 캐면 그 자리에 제한 시간 동안 나타난다.
+local function spawnBoss(player, d, areaId, position, folder)
+    if bossState then return nil end
+    if not folder or not folder.Parent then return nil end
+    local def = Config.BOSS_ORE
+    local maxHp = def.HealthBase + def.HealthPerRebirth * math.max(0, math.floor(d.Rebirths or 0))
+    local block = part(folder, def.Id, Vector3.new(8, 8, 8), CFrame.new(position), def.Color, def.Material)
+    block.CanTouch = false
+    block:SetAttribute("OreId", def.Id)
+    block:SetAttribute("Boss", true)
+    block:SetAttribute("Health", maxHp)
+    block:SetAttribute("MaxHealth", maxHp)
+    block.Parent = folder
+    addOreBlock(folder, block)
+    addHealthBar(block, maxHp, true)
+    bossToken += 1
+    local token = bossToken
+    bossState = {Block = block, Area = normalizeMineAreaId(areaId), ExpiresAt = os.time() + def.Duration, MaxHealth = maxHp, Token = token}
+    notifyAreaPlayers(function(data, lang)
+        local name = Config.textFor(def, "Name", lang)
+        local title = mineAreaTitle(data, bossState.Area)
+        if lang == "en" then
+            return ("Boss ore appeared! %s: %s. Time limit: %d seconds"):format(title, name, def.Duration)
+        end
+        return ("보스 광물 출현! %s에 %s이(가) 나타났습니다. 제한 시간 %d초"):format(title, name, def.Duration)
+    end)
+    task.delay(def.Duration, function()
+        if not bossState or bossState.Token ~= token then return end
+        local expired = bossState
+        local areaTitleId = expired.Area
+        bossState = nil
+        if expired.Block and expired.Block.Parent then
+            removeOreBlock(expired.Block.Parent, expired.Block)
+            expired.Block:Destroy()
+        end
+        notifyAreaPlayers(function(data, lang)
+            local title = mineAreaTitle(data, areaTitleId)
+            if lang == "en" then
+                return ("The boss ore in %s disappeared."):format(title)
+            end
+            return ("%s의 보스 광물이 사라졌습니다."):format(title)
+        end)
+        sendStateAll()
+    end)
+    sendStateAll()
+    return block
+end
+
+local function defeatBoss(player, d, block, ore)
+    local pos = block.Position
+    local folder = block.Parent
+    local def = Config.BOSS_ORE
+    local reward = def.Reward
+    d.Coins += reward
+    if bossState and bossState.Block == block then bossState = nil end
+    if folder then removeOreBlock(folder, block) end
+    block:Destroy()
+    Remotes.OreBroken:FireAllClients(ore.Id, pos, 1, 1)
+    notify(player, tr(d, "보스 광물 격파! %s (+%d 코인)", "Boss ore defeated! %s (+%d coins)", textOf(def, "Name", d), reward))
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= player and p.Parent then
+            local pd = DataService.Get(p)
+            if pd then
+                notify(p, tr(pd, "보스 광물 격파! %s님이 %s를 부쉈습니다 (+%d 코인)", "Boss ore defeated! %s broke %s (+%d coins)", player.Name, textOf(def, "Name", pd), reward))
+            end
+        end
+    end
+    sendStateAll()
+end
+
 -- 플레이어와 광석 사이에 다른 부품이 있으면 채광을 거부한다.
 local function hasMiningLineOfSight(character, hrp, block)
     local direction = block.Position - hrp.Position
@@ -921,6 +1094,53 @@ local function hasMiningLineOfSight(character, hrp, block)
     params.IgnoreWater = true
     local result = Workspace:Raycast(hrp.Position, direction, params)
     return result ~= nil and result.Instance == block
+end
+
+-- 일반 광물 하나를 부순다. 도감 기록·광산 목표·파괴 연출을 처리하고 받은 개수와 알림 문구를 돌려준다.
+local function breakNormalOre(player, d, block, ore, area, combo)
+    local pos = block.Position
+    local oreFolder = block.Parent
+    local areaId = normalizeMineAreaId(area and area.Id)
+    -- 행운: 가방에 자리가 있으면 확률로 광물을 하나 더 받는다.
+    local gained = 1
+    if d.RebirthShop.Luck > 0
+        and countOres(d) + 1 < d.BagCapacity
+        and rng:NextNumber(0, 1) < Config.luckChance(d.RebirthShop.Luck) then
+        gained = 2
+    end
+    local firstMine = d.Stats.Mined == 0
+    d.Ores[ore.Id] = (d.Ores[ore.Id] or 0) + gained
+    d.Stats.Mined += gained
+    if firstMine then logFunnel(player, "first_mine") end
+    if type(d.Progression) == "table" then
+        d.Progression.CurrentRebirthMined = (d.Progression.CurrentRebirthMined or 0) + gained
+        local mineId = area and area.Id or "Main"
+        d.Progression.MinedByMine = d.Progression.MinedByMine or {}
+        d.Progression.MinedByMine[mineId] = (d.Progression.MinedByMine[mineId] or 0) + gained
+    end
+    -- 도감: 그 광물을 처음 캐면 한 번만 보상을 주고, 처음 발견한 광산과 시각을 기록한다.
+    local discoveryMsg = nil
+    if not d.Discoveries[ore.Id] then
+        d.Discoveries[ore.Id] = true
+        if type(d.DiscoveryRecords) ~= "table" then d.DiscoveryRecords = {} end
+        d.DiscoveryRecords[ore.Id] = {Area = areaId, At = os.time()}
+        local reward = ore.DiscoverReward or 0
+        d.Coins += reward
+        discoveryMsg = tr(d, "도감 등록! %s (+%d 코인)", "Collection entry! %s (+%d coins)", textOf(ore, "Name", d), reward)
+        if Config.isRareOre(ore) then
+            discoveryMsg = discoveryMsg .. "\n" .. tr(d, "희귀 광물 첫 발견! %s — %s 도감에 기록", "Rare first discovery! %s - recorded in the %s collection", textOf(ore, "Name", d), mineAreaTitle(d, areaId))
+        end
+    end
+    local goalMsg = advanceMineGoal(player, areaId, ore.Id, gained)
+    local actionMsg = discoveryMsg
+    if goalMsg then
+        actionMsg = discoveryMsg and (discoveryMsg .. "\n" .. goalMsg) or goalMsg
+    end
+    -- 서버가 파괴를 확정한 뒤에만 모든 클라이언트에 연출을 보낸다.
+    Remotes.OreBroken:FireAllClients(ore.Id, pos, gained, combo or 1)
+    removeOreBlock(oreFolder, block)
+    block:Destroy()
+    return gained, actionMsg, pos, oreFolder
 end
 
 -- 광물을 한 번 친다. 실제로 친 경우 true, 쿨다운·가방 가득 참 등으로 못 친 경우 false를 돌려준다.
@@ -958,47 +1178,80 @@ local function mineBlock(player, block, ore, swingResult)
         Remotes.MineResult:FireClient(player, ore.Id, block.Position)
     end
     if hp <= 0 then
+        if ore.Id == Config.BOSS_ORE.Id then
+            defeatBoss(player, d, block, ore)
+            return true
+        end
         local pos = block.Position
         local oreFolder = block.Parent
-        -- 행운: 가방에 자리가 있으면 확률로 광물을 하나 더 받는다.
-        local gained = 1
-        if d.RebirthShop.Luck > 0
-            and countOres(d) + 1 < d.BagCapacity
-            and rng:NextNumber(0, 1) < Config.luckChance(d.RebirthShop.Luck) then
-            gained = 2
+        -- 고단계 곡괭이: 같은 광산 폭 안의 가까운 광물을 함께 부순다. 광물마다 같은 사거리·시야 검사를 거친다.
+        local extrasLimit = Config.multiBreakExtra(d.PickaxePower)
+        local extraList = {}
+        if extrasLimit > 0 then
+            local slotsLeft = d.BagCapacity - countOres(d) - 1
+            if slotsLeft < 0 then slotsLeft = 0 end
+            extrasLimit = math.min(extrasLimit, slotsLeft)
         end
-        local firstMine = d.Stats.Mined == 0
-        d.Ores[ore.Id] = (d.Ores[ore.Id] or 0) + gained
-        d.Stats.Mined += gained
-        if firstMine then logFunnel(player, "first_mine") end
-        if type(d.Progression) == "table" then
-            d.Progression.CurrentRebirthMined = (d.Progression.CurrentRebirthMined or 0) + gained
-            local mineId = area and area.Id or "Main"
-            d.Progression.MinedByMine = d.Progression.MinedByMine or {}
-            d.Progression.MinedByMine[mineId] = (d.Progression.MinedByMine[mineId] or 0) + gained
+        if extrasLimit > 0 then
+            local candidates = {}
+            local set = oreBlocks[oreFolder]
+            if set then
+                for other in pairs(set) do
+                    if other ~= block and other.Parent == oreFolder then
+                        local otherOre = Config.oreById(other:GetAttribute("OreId"))
+                        local otherPos = other.Position
+                        if otherOre and otherOre.Id ~= Config.BOSS_ORE.Id
+                            and (hrp.Position - otherPos).Magnitude <= maxDistance
+                            and (otherPos - pos).Magnitude <= Config.MULTI_BREAK_RADIUS
+                            and hasMiningLineOfSight(char, hrp, other) then
+                            candidates[#candidates + 1] = {Block = other, Ore = otherOre, Distance = (otherPos - pos).Magnitude}
+                        end
+                    end
+                end
+            end
+            table.sort(candidates, function(a, b)
+                if a.Distance ~= b.Distance then return a.Distance < b.Distance end
+                local pa, pb = a.Block.Position, b.Block.Position
+                if pa.X ~= pb.X then return pa.X < pb.X end
+                if pa.Y ~= pb.Y then return pa.Y < pb.Y end
+                if pa.Z ~= pb.Z then return pa.Z < pb.Z end
+                return a.Ore.Id < b.Ore.Id
+            end)
+            for _, entry in ipairs(candidates) do
+                if #extraList >= extrasLimit then break end
+                extraList[#extraList + 1] = entry
+            end
         end
-        -- 도감: 그 광물을 처음 캐면 한 번만 보상을 준다.
-        local discoveryMsg = nil
-        if not d.Discoveries[ore.Id] then
-            d.Discoveries[ore.Id] = true
-            local reward = ore.DiscoverReward or 0
-            d.Coins += reward
-            discoveryMsg = tr(d, "도감 등록! %s (+%d 코인)", "Collection entry! %s (+%d coins)", textOf(ore, "Name", d), reward)
+        local combo = 1 + #extraList
+        local totalGained = 0
+        local messages = {}
+        local gained, actionMsg, primaryPos, primaryFolder = breakNormalOre(player, d, block, ore, area, combo)
+        totalGained += gained
+        if actionMsg then messages[#messages + 1] = actionMsg end
+        local respawns = {{Ore = ore, Pos = primaryPos, Folder = primaryFolder}}
+        for _, entry in ipairs(extraList) do
+            if autoSellIfFull(player, d) then break end
+            if countOres(d) >= d.BagCapacity then break end
+            local eg, emsg, epos, efolder = breakNormalOre(player, d, entry.Block, entry.Ore, area, combo)
+            totalGained += eg
+            if emsg then messages[#messages + 1] = emsg end
+            respawns[#respawns + 1] = {Ore = entry.Ore, Pos = epos, Folder = efolder}
         end
-        -- 서버가 파괴를 확정한 뒤에만 모든 클라이언트에 연출을 보낸다.
-        local goalMsg = area and advanceMineGoal(player, area.Id, ore.Id, gained) or nil
-        local actionMsg = discoveryMsg
-        if goalMsg then
-            actionMsg = discoveryMsg and (discoveryMsg .. "\n" .. goalMsg) or goalMsg
+        local areaId = normalizeMineAreaId(area and area.Id)
+        local combined = #messages > 0 and table.concat(messages, "\n") or nil
+        -- 일정 수를 캐면 보스 광물이 제한 시간 동안 나타난다.
+        bossCharge[player] = (bossCharge[player] or 0) + totalGained
+        if bossCharge[player] >= Config.BOSS_ORE.SpawnEvery and not bossState then
+            bossCharge[player] -= Config.BOSS_ORE.SpawnEvery
+            spawnBoss(player, d, areaId, primaryPos, primaryFolder)
         end
-        Remotes.OreBroken:FireAllClients(ore.Id, pos, gained)
-        removeOreBlock(oreFolder, block)
-        block:Destroy()
-        notifyAction(player, actionMsg, "Mine", gained)
+        notifyAction(player, combined, "Mine", totalGained, areaId)
         if not autoSellIfFull(player, d) then
             sendState(player)
         end
-        respawnOre(ore, pos, oreFolder)
+        for _, r in ipairs(respawns) do
+            respawnOre(r.Ore, r.Pos, r.Folder)
+        end
     else
         updateHealthBar(block, hp, maxHp)
     end
@@ -1059,50 +1312,7 @@ createOre = function(ore, position, folder)
     addOreBlock(parentFolder, block)
 
     -- 광물 위 체력 바: 맞으면 보이고, 체력에 따라 색이 바뀌며, 다 캐면 광물과 함께 사라진다.
-    local bar = Instance.new("BillboardGui")
-    bar.Name = "HealthBar"
-    bar.Size = UDim2.fromOffset(96, 16)
-    bar.StudsOffset = Vector3.new(0, 4.3, 0)
-    bar.MaxDistance = 55
-    bar.LightInfluence = 0
-    bar.Enabled = false
-    bar.Parent = block
-    local barBg = Instance.new("Frame")
-    barBg.Name = "Background"
-    barBg.Size = UDim2.fromScale(1, 1)
-    barBg.BackgroundColor3 = Color3.fromRGB(12, 16, 24)
-    barBg.BackgroundTransparency = 0.1
-    barBg.BorderSizePixel = 0
-    barBg.Parent = bar
-    local barCorner = Instance.new("UICorner")
-    barCorner.CornerRadius = UDim.new(0, 8)
-    barCorner.Parent = barBg
-    local barStroke = Instance.new("UIStroke")
-    barStroke.Name = "Outline"
-    barStroke.Color = Color3.fromRGB(255, 255, 255)
-    barStroke.Transparency = 0.65
-    barStroke.Thickness = 1
-    barStroke.Parent = barBg
-    local barFill = Instance.new("Frame")
-    barFill.Name = "Fill"
-    barFill.Size = UDim2.fromScale(1, 1)
-    barFill.BackgroundColor3 = Color3.fromRGB(110, 230, 160)
-    barFill.BorderSizePixel = 0
-    barFill.Parent = barBg
-    local fillCorner = Instance.new("UICorner")
-    fillCorner.CornerRadius = UDim.new(0, 8)
-    fillCorner.Parent = barFill
-    local barText = Instance.new("TextLabel")
-    barText.Name = "Text"
-    barText.BackgroundTransparency = 1
-    barText.Size = UDim2.fromScale(1, 1)
-    barText.Font = Enum.Font.SourceSansBold
-    Config.applyKoreanFont(barText)
-    barText.TextSize = 10
-    barText.TextColor3 = Color3.fromRGB(255, 255, 255)
-    barText.TextStrokeTransparency = 0.4
-    barText.Text = ("%d / %d"):format(ore.Health, ore.Health)
-    barText.Parent = barBg
+    addHealthBar(block, ore.Health, false)
 
     return block
 end
