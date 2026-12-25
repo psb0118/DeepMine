@@ -155,13 +155,56 @@ function MockCFrame.new(a, b, c)
     return setmetatable({Position = pos}, MockCFrameMT)
 end
 function MockCFrame.Angles() return MockCFrame.new(mockV3(0, 0, 0)) end
+-- 실제 Roblox에 있는 Enum과 항목만 허용한다. 잘못된 이름을 쓰면 테스트가 실패한다.
+local VALID_ENUMS = {
+    AnalyticsCustomFieldKeys = { CustomField01 = true, CustomField02 = true, CustomField03 = true },
+    AutomaticSize = { Y = true },
+    EasingDirection = { In = true, Out = true },
+    EasingStyle = { Quad = true },
+    Font = { SourceSans = true, SourceSansBold = true },
+    FontStyle = { Normal = true },
+    FontWeight = { Bold = true, Regular = true },
+    HighlightDepthMode = { AlwaysOnTop = true },
+    Material = { Basalt = true, Metal = true, Neon = true, Rock = true, Slate = true, SmoothPlastic = true, Wood = true },
+    NormalId = { Back = true },
+    PartType = { Ball = true },
+    ProductPurchaseDecision = { NotProcessedYet = true, PurchaseGranted = true },
+    RaycastFilterType = { Exclude = true },
+    ScreenInsets = { CoreUISafeInsets = true },
+    SurfaceGuiSizingMode = { PixelsPerStud = true },
+    SurfaceType = { Smooth = true },
+    TextTruncate = { AtEnd = true },
+    TextXAlignment = { Center = true, Left = true, Right = true },
+    TextYAlignment = { Center = true },
+    ZIndexBehavior = { Sibling = true },
+}
+local enumTypeCache = {}
+local enumItemCache = {}
 local MockEnum = setmetatable({}, {
     __index = function(_, enumName)
-        return setmetatable({}, {
-            __index = function(_, itemName)
-                return {Enum = enumName, Name = itemName}
-            end,
-        })
+        local items = VALID_ENUMS[enumName]
+        if not items then
+            error("Enum." .. tostring(enumName) .. " is not a valid Roblox enum", 2)
+        end
+        local enumType = enumTypeCache[enumName]
+        if not enumType then
+            enumType = setmetatable({}, {
+                __index = function(_, itemName)
+                    if not items[itemName] then
+                        error("Enum." .. enumName .. "." .. tostring(itemName) .. " is not a valid Roblox enum item", 2)
+                    end
+                    local key = enumName .. "." .. itemName
+                    local item = enumItemCache[key]
+                    if not item then
+                        item = {Enum = enumName, Name = itemName}
+                        enumItemCache[key] = item
+                    end
+                    return item
+                end,
+            })
+            enumTypeCache[enumName] = enumType
+        end
+        return enumType
     end,
 })
 local MockColorSequence = {}
@@ -191,11 +234,154 @@ function MockFont.new(family, weight, style)
 end
 
 -- Instances -------------------------------------------------------
-local SignalProps = {
-    Triggered = true, TriggerEnded = true, Activated = true, OnServerEvent = true, OnClientEvent = true,
-    Changed = true, CharacterAdded = true, PlayerAdded = true, PlayerRemoving = true,
-    DescendantAdded = true, DescendantRemoving = true, Equipped = true, Unequipped = true, Completed = true,
+-- 테스트 목이 실제 Roblox에 없는 클래스·서비스·신호·속성·메서드 이름을 받아 주면
+-- 코드의 잘못된 이름을 자동 테스트가 놓친다. (예: workspace.DescendantRemoved)
+-- 아래 목록은 실제 Roblox API에 있는 이름만 담는다. 새 API를 쓰면 여기에도 추가한다.
+local VALID_CLASSES = {
+    Attachment = true, BillboardGui = true, Folder = true, Frame = true, Highlight = true,
+    IntValue = true, Part = true, ParticleEmitter = true, PointLight = true, ProximityPrompt = true,
+    ScreenGui = true, Sound = true, SpawnLocation = true, SurfaceGui = true, TextButton = true,
+    TextLabel = true, UICorner = true, UIGradient = true, UIPadding = true, UIScale = true,
+    UISizeConstraint = true, UIStroke = true, WedgePart = true, WeldConstraint = true,
 }
+local VALID_SERVICES = {
+    AnalyticsService = true, DataStoreService = true, Debris = true, HttpService = true,
+    MarketplaceService = true, Players = true, ReplicatedStorage = true, ServerScriptService = true,
+    SoundService = true, StarterPack = true, TweenService = true, Workspace = true,
+}
+-- 모든 인스턴스에 있는 신호와 클래스별 신호
+local INSTANCE_SIGNALS = { Changed = true, DescendantAdded = true, DescendantRemoving = true }
+local CLASS_SIGNALS = {
+    Tool = { Activated = true, Equipped = true, Unequipped = true },
+    RemoteEvent = { OnServerEvent = true, OnClientEvent = true },
+    ProximityPrompt = { Triggered = true, TriggerEnded = true },
+    Player = { CharacterAdded = true },
+    Players = { PlayerAdded = true, PlayerRemoving = true },
+    -- GuiButton(TextButton/ImageButton)의 실제 신호
+    TextButton = { Activated = true, MouseButton1Click = true, MouseButton1Down = true, MouseButton1Up = true, MouseEnter = true, MouseLeave = true },
+}
+
+local function propList(names)
+    local out = {}
+    for _, name in ipairs(names) do out[name] = true end
+    return out
+end
+local function extendProps(base, names)
+    local out = {}
+    for k in pairs(base) do out[k] = true end
+    for _, name in ipairs(names or {}) do out[name] = true end
+    return out
+end
+local BASE_PROPS = { Name = true, Parent = true, ClassName = true, Archivable = true }
+local BASEPART_PROPS = propList({
+    "Anchored", "CanCollide", "CanTouch", "CanQuery", "CastShadow", "CFrame", "Position", "Size",
+    "Color", "Material", "Transparency", "TopSurface", "BottomSurface", "Massless",
+    "AssemblyLinearVelocity", "AssemblyAngularVelocity",
+})
+local GUI_PROPS = propList({
+    "Position", "Size", "AnchorPoint", "BackgroundColor3", "BackgroundTransparency", "BorderSizePixel",
+    "Visible", "ZIndex", "AutomaticSize", "Rotation", "LayoutOrder", "ClipsDescendants",
+})
+local TEXT_PROPS = extendProps(GUI_PROPS, {
+    "Text", "Font", "FontFace", "TextColor3", "TextSize", "TextScaled", "TextWrapped",
+    "TextStrokeColor3", "TextStrokeTransparency", "TextTransparency",
+    "TextXAlignment", "TextYAlignment", "TextTruncate", "RichText",
+})
+local CLASS_PROPS = {
+    Part = extendProps(BASEPART_PROPS, { "Shape" }),
+    WedgePart = extendProps(BASEPART_PROPS),
+    SpawnLocation = extendProps(BASEPART_PROPS, { "Neutral", "Duration", "Enabled" }),
+    Model = propList({ "PrimaryPart" }),
+    Humanoid = propList({ "WalkSpeed", "JumpPower", "JumpHeight", "UseJumpPower", "Health", "MaxHealth" }),
+    Player = propList({ "Character", "UserId", "LocaleId", "DisplayName", "Team" }),
+    Players = propList({ "LocalPlayer", "MaxPlayers" }),
+    Backpack = propList({}),
+    Tool = propList({ "Grip", "ToolTip", "Enabled", "TextureId", "CanBeDropped" }),
+    Folder = propList({}),
+    RemoteEvent = propList({}),
+    Highlight = propList({ "Adornee", "FillColor", "FillTransparency", "OutlineColor", "OutlineTransparency", "DepthMode", "Enabled" }),
+    BillboardGui = propList({ "Size", "StudsOffset", "LightInfluence", "MaxDistance", "Enabled", "Adornee", "AlwaysOnTop" }),
+    SurfaceGui = propList({ "SizingMode", "PixelsPerStud", "Face", "AlwaysOnTop", "LightInfluence", "Enabled", "Adornee" }),
+    ScreenGui = propList({ "ResetOnSpawn", "ZIndexBehavior", "ScreenInsets", "IgnoreGuiInset", "Enabled", "DisplayOrder" }),
+    Frame = GUI_PROPS,
+    TextLabel = TEXT_PROPS,
+    TextButton = extendProps(TEXT_PROPS, { "AutoButtonColor" }),
+    UICorner = propList({ "CornerRadius" }),
+    UIGradient = propList({ "Color", "Transparency", "Rotation", "Offset", "Enabled" }),
+    UIPadding = propList({ "PaddingTop", "PaddingBottom", "PaddingLeft", "PaddingRight" }),
+    UIScale = propList({ "Scale" }),
+    UISizeConstraint = propList({ "MinSize", "MaxSize" }),
+    UIStroke = propList({ "Color", "Transparency", "Thickness", "Enabled" }),
+    IntValue = propList({ "Value" }),
+    Sound = propList({ "SoundId", "Volume", "PlaybackSpeed", "TimePosition", "Looped", "Playing", "IsPlaying", "PlayOnRemove" }),
+    Attachment = propList({ "Position", "Orientation", "WorldPosition", "WorldOrientation", "CFrame" }),
+    PointLight = propList({ "Range", "Color", "Brightness", "Enabled", "Shadows" }),
+    ParticleEmitter = propList({
+        "Texture", "Rate", "Lifetime", "Speed", "SpreadAngle", "Size", "Transparency", "Color",
+        "LightEmission", "Enabled", "LightInfluence",
+    }),
+    ProximityPrompt = propList({
+        "ActionText", "ObjectText", "HoldDuration", "MaxActivationDistance", "RequiresLineOfSight",
+        "Enabled", "KeyboardKeyCode", "GamepadKeyCode", "ClickablePrompt",
+    }),
+    WeldConstraint = propList({ "Part0", "Part1", "Enabled" }),
+    Workspace = propList({ "CurrentCamera", "Gravity" }),
+    Camera = propList({ "ViewportSize", "CFrame", "FieldOfView", "CameraType", "CameraSubject" }),
+    Game = propList({ "Workspace", "Players", "JobId" }),
+    MarketplaceService = propList({ "ProcessReceipt" }),
+}
+-- 인스턴스 메서드 중 특정 클래스에만 있는 것. 여기 없는 메서드는 모든 인스턴스의 공통 메서드다.
+local CLASS_METHODS = {
+    Game = { GetService = true, BindToClose = true },
+    Workspace = { Raycast = true },
+    RemoteEvent = { FireClient = true, FireAllClients = true, FireServer = true },
+    Sound = { Play = true, Stop = true },
+    ParticleEmitter = { Emit = true },
+    Player = { Kick = true },
+    Model = { PivotTo = true },
+    Humanoid = { EquipTool = true },
+    Players = { GetPlayers = true, GetPlayerByUserId = true },
+    SoundService = { PlayLocalSound = true },
+    TweenService = { Create = true },
+    Debris = { AddItem = true },
+    HttpService = { GenerateGUID = true },
+    DataStoreService = { GetDataStore = true },
+    AnalyticsService = { LogCustomEvent = true, LogOnboardingFunnelStepEvent = true },
+}
+local CLASS_SIGNAL_NAMES = {}
+for _, list in pairs(CLASS_SIGNALS) do
+    for name in pairs(list) do CLASS_SIGNAL_NAMES[name] = true end
+end
+
+local function classDisplayName(self)
+    return tostring(rawget(self, "ClassName")) .. ' "' .. tostring(rawget(self, "_props").Name) .. '"'
+end
+local function propAllowed(className, key)
+    if BASE_PROPS[key] then return true end
+    local list = CLASS_PROPS[className]
+    return list ~= nil and list[key] == true
+end
+local function signalAllowed(className, key)
+    if INSTANCE_SIGNALS[key] then return true end
+    local list = CLASS_SIGNALS[className]
+    return list ~= nil and list[key] == true
+end
+local METHOD_OWNERS = {}
+for ownerClass, methods in pairs(CLASS_METHODS) do
+    for name in pairs(methods) do
+        local owners = METHOD_OWNERS[name]
+        if not owners then
+            owners = {}
+            METHOD_OWNERS[name] = owners
+        end
+        owners[ownerClass] = true
+    end
+end
+local function classMethodAllowed(className, key)
+    local owners = METHOD_OWNERS[key]
+    return owners == nil or owners[className] == true
+end
+
 local InstanceMethods = {}
 local InstanceMT = {__robx = "Instance"}
 
@@ -208,13 +394,11 @@ end
 
 InstanceMT.__index = function(self, key)
     if key == "Parent" then return rawget(self, "_parent") end
-    local method = InstanceMethods[key]
-    if method then return method end
-    if key == "Position" then
-        local cf = rawget(self, "_props").CFrame
-        return cf and cf.Position or MockVector3.new(0, 0, 0)
-    end
-    if SignalProps[key] then
+    local className = rawget(self, "ClassName")
+    if INSTANCE_SIGNALS[key] or CLASS_SIGNAL_NAMES[key] then
+        if not signalAllowed(className, key) then
+            error("'" .. tostring(key) .. "' is not a valid signal of " .. classDisplayName(self), 2)
+        end
         local signals = rawget(self, "_signals")
         local s = signals[key]
         if not s then
@@ -223,12 +407,31 @@ InstanceMT.__index = function(self, key)
         end
         return s
     end
-    local v = rawget(self, "_props")[key]
+    local method = InstanceMethods[key]
+    if method then
+        if not classMethodAllowed(className, key) then
+            error("'" .. tostring(key) .. "' is not a valid member of " .. classDisplayName(self), 2)
+        end
+        return method
+    end
+    if key == "Position" then
+        if not propAllowed(className, key) then
+            error("'Position' is not a valid member of " .. classDisplayName(self), 2)
+        end
+        local cf = rawget(self, "_props").CFrame
+        return cf and cf.Position or MockVector3.new(0, 0, 0)
+    end
+    local props = rawget(self, "_props")
+    local v = props[key]
     if v ~= nil then return v end
-    return self:FindFirstChild(key)
+    if propAllowed(className, key) then return nil end
+    local child = self:FindFirstChild(key)
+    if child ~= nil then return child end
+    error("'" .. tostring(key) .. "' is not a valid member of " .. classDisplayName(self), 2)
 end
 
 InstanceMT.__newindex = function(self, key, value)
+    local className = rawget(self, "ClassName")
     if key == "Parent" then
         local old = rawget(self, "_parent")
         if old then
@@ -244,9 +447,17 @@ InstanceMT.__newindex = function(self, key, value)
             fireAncestorSignal(value, "DescendantAdded", self)
         end
     elseif key == "Position" then
+        if not propAllowed(className, key) then
+            error("'Position' is not a valid property of " .. classDisplayName(self), 2)
+        end
         rawget(self, "_props").CFrame = MockCFrame.new(value)
         rawset(self, "_writeCount", (rawget(self, "_writeCount") or 0) + 1)
     else
+        -- 서비스 목의 메서드 덮어쓰기(예: TweenService.Create)는 속성이 아니어도 허용한다.
+        local owners = METHOD_OWNERS[key]
+        if not propAllowed(className, key) and not (owners and owners[className]) then
+            error("'" .. tostring(key) .. "' is not a valid property of " .. classDisplayName(self), 2)
+        end
         rawget(self, "_props")[key] = value
         rawset(self, "_writeCount", (rawget(self, "_writeCount") or 0) + 1)
     end
@@ -452,6 +663,9 @@ function InstanceMethods:GetPlayers()
     return out
 end
 function InstanceMethods:GetService(name)
+    if not VALID_SERVICES[name] then
+        error("GetService: '" .. tostring(name) .. "' is not a valid Roblox service", 2)
+    end
     local services = self._props._services
     if not services then
         services = {}
@@ -476,7 +690,12 @@ function InstanceMethods:Kick(message) rawset(self, "_kickMessage", message) end
 function InstanceMethods:BindToClose(fn) M.closeCallback = fn end
 
 local MockInstance = {}
-function MockInstance.new(className) return newInstance(className) end
+function MockInstance.new(className)
+    if not VALID_CLASSES[className] then
+        error("Instance.new: '" .. tostring(className) .. "' is not a valid Roblox class", 2)
+    end
+    return newInstance(className)
+end
 M.newInstance = newInstance
 
 local function mockTypeof(value)
@@ -595,7 +814,7 @@ function M.setup()
     M.lockStoreFail = false
 
     local gameObj = newInstance("Game")
-    gameObj._services = {}
+    rawset(gameObj, "_services", {})
     game = gameObj
 
     local ws = gameObj:GetService("Workspace")
@@ -11694,11 +11913,33 @@ local function testOreSearchCacheTracksOreChanges()
     eq(respawned:GetAttribute("Health"), hpBefore - 1, "cached search finds the respawned ore")
 end
 
+-- 테스트 목이 실제 Roblox API와 다른 이름을 받아 주면 코드 오류를 자동 테스트가 놓친다.
+-- 목 자체가 실제 API에 없는 이름을 거부하는지 확인한다.
+local function testMockRejectsUnknownRobloxNames()
+    local function fails(fn)
+        local ok = pcall(fn)
+        return not ok
+    end
+    check(fails(function() return workspace.DescendantRemoved end), "mock rejects the missing DescendantRemoved signal")
+    check(not fails(function() return workspace.DescendantRemoving end), "mock accepts the real DescendantRemoving signal")
+    check(fails(function() Instance.new("NotAClass") end), "mock rejects unknown Instance.new classes")
+    check(fails(function() game:GetService("NotAService") end), "mock rejects unknown services")
+    check(fails(function() return Enum.NotAnEnum.Value end), "mock rejects unknown enums")
+    check(fails(function() return Enum.Material.NotAMaterial end), "mock rejects unknown enum items")
+    local part = Instance.new("Part")
+    check(fails(function() part.Anchord = true end), "mock rejects unknown property writes")
+    check(fails(function() return part.Nmae end), "mock rejects unknown property reads")
+    check(fails(function() return part.Activated end), "mock rejects signals that belong to another class")
+    check(fails(function() return part.FireServer end), "mock rejects methods that belong to another class")
+    eq(part.Anchored, nil, "mock keeps known properties readable")
+end
+
 testSwingLockFollowsCooldown()
 testSwingIgnoresOtherPlayersInWay()
 testSwingSpeedFollowsUpgrade()
 testHitEffectsWaitForServerResult()
 testOreSearchCacheTracksOreChanges()
+testMockRejectsUnknownRobloxNames()
 testSessionTokenFencing()
 testReceiptLedgerLimit()
 testFunnelLogging()

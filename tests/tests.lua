@@ -4997,11 +4997,33 @@ local function testOreSearchCacheTracksOreChanges()
     eq(respawned:GetAttribute("Health"), hpBefore - 1, "cached search finds the respawned ore")
 end
 
+-- 테스트 목이 실제 Roblox API와 다른 이름을 받아 주면 코드 오류를 자동 테스트가 놓친다.
+-- 목 자체가 실제 API에 없는 이름을 거부하는지 확인한다.
+local function testMockRejectsUnknownRobloxNames()
+    local function fails(fn)
+        local ok = pcall(fn)
+        return not ok
+    end
+    check(fails(function() return workspace.DescendantRemoved end), "mock rejects the missing DescendantRemoved signal")
+    check(not fails(function() return workspace.DescendantRemoving end), "mock accepts the real DescendantRemoving signal")
+    check(fails(function() Instance.new("NotAClass") end), "mock rejects unknown Instance.new classes")
+    check(fails(function() game:GetService("NotAService") end), "mock rejects unknown services")
+    check(fails(function() return Enum.NotAnEnum.Value end), "mock rejects unknown enums")
+    check(fails(function() return Enum.Material.NotAMaterial end), "mock rejects unknown enum items")
+    local part = Instance.new("Part")
+    check(fails(function() part.Anchord = true end), "mock rejects unknown property writes")
+    check(fails(function() return part.Nmae end), "mock rejects unknown property reads")
+    check(fails(function() return part.Activated end), "mock rejects signals that belong to another class")
+    check(fails(function() return part.FireServer end), "mock rejects methods that belong to another class")
+    eq(part.Anchored, nil, "mock keeps known properties readable")
+end
+
 testSwingLockFollowsCooldown()
 testSwingIgnoresOtherPlayersInWay()
 testSwingSpeedFollowsUpgrade()
 testHitEffectsWaitForServerResult()
 testOreSearchCacheTracksOreChanges()
+testMockRejectsUnknownRobloxNames()
 testSessionTokenFencing()
 testReceiptLedgerLimit()
 testFunnelLogging()
