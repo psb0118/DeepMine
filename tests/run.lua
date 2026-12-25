@@ -82,6 +82,17 @@ function Signal:Fire(...)
 end
 M.Signal = Signal
 
+-- 인스턴스가 부모에 붙거나 떨어질 때, 연결된 조상의 DescendantAdded/DescendantRemoved 신호만 보낸다.
+local function fireAncestorSignal(start, signalName, child)
+    local node = start
+    while node do
+        local signals = rawget(node, "_signals")
+        local s = signals and signals[signalName]
+        if s then s:Fire(child) end
+        node = rawget(node, "_parent")
+    end
+end
+
 -- Value types -----------------------------------------------------
 local function plainType(name, value) return setmetatable(value, {__robx = name}) end
 
@@ -182,7 +193,7 @@ end
 local SignalProps = {
     Triggered = true, TriggerEnded = true, Activated = true, OnServerEvent = true, OnClientEvent = true,
     Changed = true, CharacterAdded = true, PlayerAdded = true, PlayerRemoving = true,
-    DescendantAdded = true, Equipped = true, Unequipped = true, Completed = true,
+    DescendantAdded = true, DescendantRemoved = true, Equipped = true, Unequipped = true, Completed = true,
 }
 local InstanceMethods = {}
 local InstanceMT = {__robx = "Instance"}
@@ -225,9 +236,11 @@ InstanceMT.__newindex = function(self, key, value)
             if i then table.remove(children, i) end
         end
         rawset(self, "_parent", value)
+        if old then fireAncestorSignal(old, "DescendantRemoved", self) end
         if value then
             local children = rawget(value, "_children")
             children[#children + 1] = self
+            fireAncestorSignal(value, "DescendantAdded", self)
         end
     elseif key == "Position" then
         rawget(self, "_props").CFrame = MockCFrame.new(value)
@@ -261,16 +274,17 @@ function InstanceMethods:GetChildren()
     for i, c in ipairs(self._children) do out[i] = c end
     return out
 end
-function InstanceMethods:GetDescendants()
-    local out = {}
-    local function walk(node)
-        for _, c in ipairs(node._children) do
-            out[#out + 1] = c
-            walk(c)
-        end
+local function collectDescendants(node, out)
+    for _, c in ipairs(node._children) do
+        out[#out + 1] = c
+        collectDescendants(c, out)
     end
-    walk(self)
     return out
+end
+-- workspace 전체를 훑는 비용을 재기 위한 횟수. 테스트에서 직접 호출한 경우만 센다.
+function InstanceMethods:GetDescendants()
+    if self == M.workspace then M.workspaceScans = (M.workspaceScans or 0) + 1 end
+    return collectDescendants(self, {})
 end
 function InstanceMethods:PivotTo(cframe)
     local root = self:FindFirstChild("HumanoidRootPart")
@@ -282,7 +296,7 @@ function InstanceMethods:Raycast(origin, direction, params)
     local ignored = {}
     for _, inst in ipairs((params and params.FilterDescendantsInstances) or {}) do
         ignored[inst] = true
-        for _, descendant in ipairs(inst:GetDescendants()) do ignored[descendant] = true end
+        for _, descendant in ipairs(collectDescendants(inst, {})) do ignored[descendant] = true end
     end
     local function isIgnored(part)
         local node = part
@@ -293,7 +307,7 @@ function InstanceMethods:Raycast(origin, direction, params)
         return false
     end
     local bestT, bestPart
-    for _, candidate in ipairs(self:GetDescendants()) do
+    for _, candidate in ipairs(collectDescendants(self, {})) do
         if candidate:IsA("BasePart") and candidate.CanQuery ~= false and not isIgnored(candidate) then
             local pos, size = candidate.Position, candidate.Size or mockV3(0, 0, 0)
             local tMin, tMax, hit = 0, 1, true
@@ -353,6 +367,7 @@ function InstanceMethods:Destroy()
         local i = table.find(children, self)
         if i then table.remove(children, i) end
         rawset(self, "_parent", nil)
+        fireAncestorSignal(p, "DescendantRemoved", self)
     end
     local children = self:GetChildren()
     rawset(self, "_children", {})
@@ -601,7 +616,7 @@ function M.setup()
     remotes.Parent = replicated
     M.remotes = remotes
     for _, name in ipairs({"StateUpdate", "Notify", "StateRequest", "MineRequest", "SellRequest",
-        "UpgradeRequest", "BagUpgradeRequest", "ShopRequest", "DailyRequest", "OreBroken"}) do
+        "UpgradeRequest", "BagUpgradeRequest", "ShopRequest", "DailyRequest", "OreBroken", "MineResult"}) do
         local r = newInstance("RemoteEvent")
         r.Name = name
         r.Parent = remotes
@@ -702,6 +717,7 @@ function M.setup()
         return value
     end
     M.soundCount = 0
+    M.workspaceScans = 0
     M.resetRandom()
 end
 
@@ -2878,7 +2894,8 @@ local function hasMiningLineOfSight(character, hrp, block)
 end
 
 -- 광물을 한 번 친다. 실제로 친 경우 true, 쿨다운·가방 가득 참 등으로 못 친 경우 false를 돌려준다.
-local function mineBlock(player, block, ore)
+-- swingResult가 true이면(플레이어가 직접 휘두른 경우) 서버가 타격을 확정했을 때만 공격자에게 결과를 보낸다.
+local function mineBlock(player, block, ore, swingResult)
     local d = DataService.Get(player)
     if not d or not block or not block.Parent then return false end
     -- 환생 횟수가 모자란 광산의 광물은 캐지 못한다. (요청·프롬프트·자동 채굴 모두 이 검사를 거친다)
@@ -2906,6 +2923,10 @@ local function mineBlock(player, block, ore)
     lastMine[player] = now
     hp -= d.PickaxePower
     block:SetAttribute("Health", hp)
+    if swingResult then
+        -- 서버가 타격을 확정한 뒤에만 공격자 클라이언트에 결과를 보낸다. 거절된 휘두름에는 효과가 나지 않는다.
+        Remotes.MineResult:FireClient(player, ore.Id, block.Position)
+    end
     if hp <= 0 then
         local pos = block.Position
         local oreFolder = block.Parent
@@ -2997,12 +3018,14 @@ end
 
 createOre = function(ore, position, folder)
     local parentFolder = folder or mineFolder
-    local block = part(parentFolder, ore.Id, Vector3.new(6, 6, 6), CFrame.new(position), ore.Color, ore.Material)
+    -- OreId를 먼저 붙인 뒤 폴더에 넣는다. 클라이언트 탐색 캐시가 추가 신호만으로 광물을 알아보게 하기 위해서다.
+    local block = part(nil, ore.Id, Vector3.new(6, 6, 6), CFrame.new(position), ore.Color, ore.Material)
     -- 광석은 벽처럼 충돌하지만 Touch 이벤트는 사용하지 않으므로 불필요한 접촉 처리를 끈다.
     block.CanTouch = false
     block:SetAttribute("OreId", ore.Id)
     block:SetAttribute("Health", ore.Health)
     block:SetAttribute("MaxHealth", ore.Health)
+    block.Parent = parentFolder
     addOreBlock(parentFolder, block)
 
     -- 광물 위 체력 바: 맞으면 보이고, 체력에 따라 색이 바뀌며, 다 캐면 광물과 함께 사라진다.
@@ -4007,7 +4030,7 @@ Remotes.MineRequest.OnServerEvent:Connect(function(player, block)
     if folder ~= mineFolder and areaByFolder[folder] == nil then return end
     local ore = Config.oreById(block:GetAttribute("OreId"))
     if ore then
-        mineBlock(player, block, ore)
+        mineBlock(player, block, ore, true)
     end
 end)
 -- 경제 관련 RemoteEvent는 기능별 독립 토큰 버킷으로 제한한다.
@@ -6205,6 +6228,7 @@ local Config = require(ReplicatedStorage:WaitForChild("Modules"):WaitForChild("G
 local player = Players.LocalPlayer
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local remote = remotes:WaitForChild("MineRequest")
+local mineResult = remotes:WaitForChild("MineResult")
 local oreBroken = remotes:WaitForChild("OreBroken")
 
 -- 설정 패널에서 바꾸는 값. 플레이어 속성으로 두어 이 스크립트와 HUD가 함께 읽는다.
@@ -6399,16 +6423,19 @@ local function flashImpactLight(position, color)
     impactTween:Play()
 end
 
-local function impact(target)
-    if not target or not target:IsA("BasePart") then return end
-    local oreId = target:GetAttribute("OreId")
-    local pos = target.Position
-    playSound(pos, "rbxasset://sounds/snap.mp3", 0.4, 0.85 + math.random() * 0.25)
+-- 타격 소리·파편·조명은 클라이언트가 먼저 내지 않고, 서버가 채굴을 확정했을 때(MineResult)만 그 위치에 재생한다.
+local function impactAt(oreId, position)
+    if typeof(position) ~= "Vector3" then return end
+    playSound(position, "rbxasset://sounds/snap.mp3", 0.4, 0.85 + math.random() * 0.25)
     if effectsReduced() then return end
     local color = oreColor(oreId)
-    makeBurst(pos, color, 9, 0.28, 6, 0.22, 0.04)
-    flashImpactLight(pos, color)
+    makeBurst(position, color, 9, 0.28, 6, 0.22, 0.04)
+    flashImpactLight(position, color)
 end
+
+mineResult.OnClientEvent:Connect(function(oreId, position)
+    impactAt(oreId, position)
+end)
 
 -- 광물을 캤을 때 위로 떠오르며 사라지는 "+1 돌" 글자
 local function floatText(parent, text, color)
@@ -6533,6 +6560,55 @@ tool.Equipped:Connect(function(currentMouse)
     buildPickaxe()
 end)
 
+-- 광물 탐색 캐시: 매 휘두름마다 workspace 전체를 훑지 않는다.
+-- 처음 한 번만 훑어 캐시를 만들고, 그 뒤에는 서버가 광물을 만들고 없애면 오는 추가·삭제 신호로 목록을 갱신한다.
+local oreCache = {}
+local oreCached = {}
+local oreCacheReady = false
+local oreCacheStale = false
+
+local function isOreBlock(inst)
+    return inst:IsA("BasePart") and inst:GetAttribute("OreId") ~= nil
+end
+
+local function cacheOre(inst)
+    if oreCached[inst] or not isOreBlock(inst) then return end
+    oreCached[inst] = true
+    oreCache[#oreCache + 1] = inst
+end
+
+local function dropOre(inst)
+    if oreCached[inst] then
+        oreCached[inst] = nil
+        oreCacheStale = true
+    end
+end
+
+local function refreshOreCache()
+    if not oreCacheReady then
+        oreCacheReady = true
+        for _, inst in ipairs(workspace:GetDescendants()) do
+            cacheOre(inst)
+        end
+        return
+    end
+    if oreCacheStale then
+        local kept = {}
+        for _, inst in ipairs(oreCache) do
+            if oreCached[inst] then kept[#kept + 1] = inst end
+        end
+        oreCache = kept
+        oreCacheStale = false
+    end
+end
+
+workspace.DescendantAdded:Connect(function(inst)
+    if oreCacheReady then cacheOre(inst) end
+end)
+workspace.DescendantRemoved:Connect(function(inst)
+    if oreCacheReady then dropOre(inst) end
+end)
+
 -- 곡괭이를 휘두를 때 사거리 안에서 가장 가까운 광물을 고른다.
 -- 마우스로 광물을 정확히 클릭하지 않아도 되고, 사거리 밖 광물에는 소리와 타격이 나지 않는다.
 local function findSwingTarget()
@@ -6543,21 +6619,20 @@ local function findSwingTarget()
     local origin = hrp.Position
     local look = hrp.CFrame and hrp.CFrame.LookVector
     local best, bestScore = nil, nil
-    for _, inst in ipairs(workspace:GetDescendants()) do
-        if inst:IsA("BasePart") and inst:GetAttribute("OreId") then
-            local offset = inst.Position - origin
-            local dist = offset.Magnitude
-            if dist > 0 and dist <= reach + 0.5 then
-                local dot = 1
-                if look then
-                    dot = (offset.X * look.X + offset.Y * look.Y + offset.Z * look.Z) / dist
-                end
-                local inFront = dot >= 0.15 or dist <= 5
-                if inFront then
-                    local score = dist - dot * 2
-                    if not bestScore or score < bestScore then
-                        best, bestScore = inst, score
-                    end
+    refreshOreCache()
+    for _, inst in ipairs(oreCache) do
+        local offset = inst.Position - origin
+        local dist = offset.Magnitude
+        if dist > 0 and dist <= reach + 0.5 then
+            local dot = 1
+            if look then
+                dot = (offset.X * look.X + offset.Y * look.Y + offset.Z * look.Z) / dist
+            end
+            local inFront = dot >= 0.15 or dist <= 5
+            if inFront then
+                local score = dist - dot * 2
+                if not bestScore or score < bestScore then
+                    best, bestScore = inst, score
                 end
             end
         end
@@ -6574,8 +6649,8 @@ local function findSwingTarget()
                 ignored[#ignored + 1] = other.Character
             end
         end
-        for _, inst in ipairs(workspace:GetDescendants()) do
-            if inst ~= best and inst:IsA("BasePart") and inst:GetAttribute("OreId") then
+        for _, inst in ipairs(oreCache) do
+            if inst ~= best then
                 ignored[#ignored + 1] = inst
             end
         end
@@ -6600,8 +6675,8 @@ tool.Activated:Connect(function()
     if target then
         -- 서버 채굴 간격보다 빠른 다음 휘두름은 소리만 나고 데미지가 없는 일이 없게 잠근다.
         -- 동작이 끝날 시간이 남으면 그만큼도 기다린 뒤 잠금을 푼다.
+        -- 타격 효과는 요청을 보낸 뒤 서버가 성공을 확정했을 때(MineResult) 재생한다.
         swing(outTime, resetTime, math.max(outTime + resetTime, cooldown + HIT_SYNC_MARGIN))
-        impact(target)
         remote:FireServer(target)
     else
         swing(outTime, resetTime)
@@ -11506,9 +11581,117 @@ local function testSwingSpeedFollowsUpgrade()
     eq(block:GetAttribute("Health"), hp5 - 3, "level 5 repeated swing keeps landing at faster cadence")
 end
 
+-- 타격 효과는 클라이언트가 먼저 내지 않고, 서버가 채굴을 확정했을 때(MineResult)만 재생한다.
+local function testHitEffectsWaitForServerResult()
+    local Config, DS = freshMain()
+    local P = M.joinPlayer("HitResult", 815)
+    M.advance(1.05)
+    M.localPlayer = P
+    M.playersService.LocalPlayer = P
+    M.loadClient()
+    local d = DS.Get(P)
+    M.remote("StateRequest").OnServerEvent:Fire(P)
+    local block, bestZ
+    for _, o in ipairs(M.oresIn(M.mineFolder())) do
+        if o:GetAttribute("Health") >= 3 then
+            local z = o.Position.Z
+            if bestZ == nil or z > bestZ then
+                block, bestZ = o, z
+            end
+        end
+    end
+    check(block ~= nil, "front-row ore exists for hit result test")
+    if not block then return end
+    M.placeNear(P, block.Position + Vector3.new(0, 0, 4))
+    local pickTool = P.Character:FindFirstChild("StarterPickaxe")
+    M.loadPickaxeClient(pickTool)
+    pickTool.Equipped:Fire({})
+
+    -- 가방이 가득 차고 자동 판매가 없으면 서버는 채굴 요청을 거부한다.
+    d.RebirthShop.AutoSell = 0
+    for id in pairs(d.Ores) do d.Ores[id] = nil end
+    d.Ores.Stone = d.BagCapacity
+    local hp0, sounds0 = block:GetAttribute("Health"), M.soundCount
+    local results0 = #M.clientMessages("MineResult", P)
+    M.tweenPlays = {}
+    pickTool.Activated:Fire()
+    local swung = false
+    for _, play in ipairs(M.tweenPlays) do
+        if play.inst == pickTool and play.goals and play.goals.Grip ~= nil then swung = true end
+    end
+    check(swung, "swing animation plays even when the server rejects the hit")
+    eq(block:GetAttribute("Health"), hp0, "rejected hit does not damage ore")
+    eq(M.soundCount, sounds0, "rejected hit plays no impact sound")
+    eq(#M.clientMessages("MineResult", P), results0, "server sends no hit result for a rejected swing")
+    check(M.notifyContains(P, "가방이 가득 찼습니다"), "server tells the player the bag is full")
+
+    -- 가방을 비우면 서버가 타격을 확정하고, 그 결과를 받은 클라이언트가 타격 효과를 낸다.
+    d.Ores.Stone = 0
+    M.advance(Config.mineCooldown(0) + 0.05)
+    pickTool.Activated:Fire()
+    eq(block:GetAttribute("Health"), hp0 - 1, "accepted hit damages ore")
+    eq(#M.clientMessages("MineResult", P), results0 + 1, "server sends one hit result for an accepted swing")
+    check(M.soundCount > sounds0, "accepted hit plays impact sound")
+end
+
+-- 광물 탐색 캐시: 매 휘두름마다 월드 전체를 훑지 않고, 새로 생기거나 사라진 광물만 반영한다.
+local function testOreSearchCacheTracksOreChanges()
+    local Config, DS = freshMain()
+    local P = M.joinPlayer("OreCache", 816)
+    M.advance(1.05)
+    M.localPlayer = P
+    M.playersService.LocalPlayer = P
+    M.loadClient()
+    local d = DS.Get(P)
+    M.remote("StateRequest").OnServerEvent:Fire(P)
+    local block, bestZ
+    for _, o in ipairs(M.oresIn(M.mineFolder())) do
+        local z = o.Position.Z
+        if bestZ == nil or z > bestZ then
+            block, bestZ = o, z
+        end
+    end
+    check(block ~= nil, "front-row ore exists for ore cache test")
+    if not block then return end
+    -- 한 번에 부서지도록 체력을 1로 맞춘다.
+    block:SetAttribute("Health", 1)
+    block:SetAttribute("MaxHealth", 1)
+    local respawnPos = block.Position
+    M.placeNear(P, respawnPos + Vector3.new(0, 0, 4))
+    local pickTool = P.Character:FindFirstChild("StarterPickaxe")
+    M.loadPickaxeClient(pickTool)
+    pickTool.Equipped:Fire({})
+
+    -- 첫 휘두름: 처음 한 번 월드를 훑어 캐시를 만들고 광물을 부순다.
+    pickTool.Activated:Fire()
+    eq(block.Parent, nil, "first cached swing breaks the ore")
+    local scansAfterWarmup = M.workspaceScans
+    M.advance(Config.mineCooldown(0) + 0.05)
+    -- 두 번째 휘두름: 가까운 다른 광물을 칠 때 월드 전체를 다시 훑지 않는다.
+    pickTool.Activated:Fire()
+    eq(M.workspaceScans, scansAfterWarmup, "later swings reuse the ore cache without a full scan")
+
+    -- 부순 광물이 8초 뒤 같은 자리에 다시 생기면 캐시가 새 광물을 알아본다.
+    M.placeNear(P, respawnPos + Vector3.new(0, 0, 36))
+    M.advance(Config.ORE_RESPAWN_SECONDS + 0.05)
+    local respawned
+    for _, o in ipairs(M.oresIn(M.mineFolder())) do
+        if (o.Position - respawnPos).Magnitude < 0.01 then respawned = o end
+    end
+    check(respawned ~= nil, "broken ore respawns in the same spot")
+    if not respawned then return end
+    M.placeNear(P, respawnPos + Vector3.new(0, 0, 4))
+    M.advance(Config.mineCooldown(0) + 0.05)
+    local hpBefore = respawned:GetAttribute("Health")
+    pickTool.Activated:Fire()
+    eq(respawned:GetAttribute("Health"), hpBefore - 1, "cached search finds the respawned ore")
+end
+
 testSwingLockFollowsCooldown()
 testSwingIgnoresOtherPlayersInWay()
 testSwingSpeedFollowsUpgrade()
+testHitEffectsWaitForServerResult()
+testOreSearchCacheTracksOreChanges()
 testSessionTokenFencing()
 testReceiptLedgerLimit()
 testFunnelLogging()

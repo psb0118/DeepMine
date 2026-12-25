@@ -82,6 +82,17 @@ function Signal:Fire(...)
 end
 M.Signal = Signal
 
+-- 인스턴스가 부모에 붙거나 떨어질 때, 연결된 조상의 DescendantAdded/DescendantRemoved 신호만 보낸다.
+local function fireAncestorSignal(start, signalName, child)
+    local node = start
+    while node do
+        local signals = rawget(node, "_signals")
+        local s = signals and signals[signalName]
+        if s then s:Fire(child) end
+        node = rawget(node, "_parent")
+    end
+end
+
 -- Value types -----------------------------------------------------
 local function plainType(name, value) return setmetatable(value, {__robx = name}) end
 
@@ -182,7 +193,7 @@ end
 local SignalProps = {
     Triggered = true, TriggerEnded = true, Activated = true, OnServerEvent = true, OnClientEvent = true,
     Changed = true, CharacterAdded = true, PlayerAdded = true, PlayerRemoving = true,
-    DescendantAdded = true, Equipped = true, Unequipped = true, Completed = true,
+    DescendantAdded = true, DescendantRemoved = true, Equipped = true, Unequipped = true, Completed = true,
 }
 local InstanceMethods = {}
 local InstanceMT = {__robx = "Instance"}
@@ -225,9 +236,11 @@ InstanceMT.__newindex = function(self, key, value)
             if i then table.remove(children, i) end
         end
         rawset(self, "_parent", value)
+        if old then fireAncestorSignal(old, "DescendantRemoved", self) end
         if value then
             local children = rawget(value, "_children")
             children[#children + 1] = self
+            fireAncestorSignal(value, "DescendantAdded", self)
         end
     elseif key == "Position" then
         rawget(self, "_props").CFrame = MockCFrame.new(value)
@@ -261,16 +274,17 @@ function InstanceMethods:GetChildren()
     for i, c in ipairs(self._children) do out[i] = c end
     return out
 end
-function InstanceMethods:GetDescendants()
-    local out = {}
-    local function walk(node)
-        for _, c in ipairs(node._children) do
-            out[#out + 1] = c
-            walk(c)
-        end
+local function collectDescendants(node, out)
+    for _, c in ipairs(node._children) do
+        out[#out + 1] = c
+        collectDescendants(c, out)
     end
-    walk(self)
     return out
+end
+-- workspace 전체를 훑는 비용을 재기 위한 횟수. 테스트에서 직접 호출한 경우만 센다.
+function InstanceMethods:GetDescendants()
+    if self == M.workspace then M.workspaceScans = (M.workspaceScans or 0) + 1 end
+    return collectDescendants(self, {})
 end
 function InstanceMethods:PivotTo(cframe)
     local root = self:FindFirstChild("HumanoidRootPart")
@@ -282,7 +296,7 @@ function InstanceMethods:Raycast(origin, direction, params)
     local ignored = {}
     for _, inst in ipairs((params and params.FilterDescendantsInstances) or {}) do
         ignored[inst] = true
-        for _, descendant in ipairs(inst:GetDescendants()) do ignored[descendant] = true end
+        for _, descendant in ipairs(collectDescendants(inst, {})) do ignored[descendant] = true end
     end
     local function isIgnored(part)
         local node = part
@@ -293,7 +307,7 @@ function InstanceMethods:Raycast(origin, direction, params)
         return false
     end
     local bestT, bestPart
-    for _, candidate in ipairs(self:GetDescendants()) do
+    for _, candidate in ipairs(collectDescendants(self, {})) do
         if candidate:IsA("BasePart") and candidate.CanQuery ~= false and not isIgnored(candidate) then
             local pos, size = candidate.Position, candidate.Size or mockV3(0, 0, 0)
             local tMin, tMax, hit = 0, 1, true
@@ -353,6 +367,7 @@ function InstanceMethods:Destroy()
         local i = table.find(children, self)
         if i then table.remove(children, i) end
         rawset(self, "_parent", nil)
+        fireAncestorSignal(p, "DescendantRemoved", self)
     end
     local children = self:GetChildren()
     rawset(self, "_children", {})
@@ -601,7 +616,7 @@ function M.setup()
     remotes.Parent = replicated
     M.remotes = remotes
     for _, name in ipairs({"StateUpdate", "Notify", "StateRequest", "MineRequest", "SellRequest",
-        "UpgradeRequest", "BagUpgradeRequest", "ShopRequest", "DailyRequest", "OreBroken"}) do
+        "UpgradeRequest", "BagUpgradeRequest", "ShopRequest", "DailyRequest", "OreBroken", "MineResult"}) do
         local r = newInstance("RemoteEvent")
         r.Name = name
         r.Parent = remotes
@@ -702,6 +717,7 @@ function M.setup()
         return value
     end
     M.soundCount = 0
+    M.workspaceScans = 0
     M.resetRandom()
 end
 

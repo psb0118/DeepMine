@@ -4885,9 +4885,117 @@ local function testSwingSpeedFollowsUpgrade()
     eq(block:GetAttribute("Health"), hp5 - 3, "level 5 repeated swing keeps landing at faster cadence")
 end
 
+-- 타격 효과는 클라이언트가 먼저 내지 않고, 서버가 채굴을 확정했을 때(MineResult)만 재생한다.
+local function testHitEffectsWaitForServerResult()
+    local Config, DS = freshMain()
+    local P = M.joinPlayer("HitResult", 815)
+    M.advance(1.05)
+    M.localPlayer = P
+    M.playersService.LocalPlayer = P
+    M.loadClient()
+    local d = DS.Get(P)
+    M.remote("StateRequest").OnServerEvent:Fire(P)
+    local block, bestZ
+    for _, o in ipairs(M.oresIn(M.mineFolder())) do
+        if o:GetAttribute("Health") >= 3 then
+            local z = o.Position.Z
+            if bestZ == nil or z > bestZ then
+                block, bestZ = o, z
+            end
+        end
+    end
+    check(block ~= nil, "front-row ore exists for hit result test")
+    if not block then return end
+    M.placeNear(P, block.Position + Vector3.new(0, 0, 4))
+    local pickTool = P.Character:FindFirstChild("StarterPickaxe")
+    M.loadPickaxeClient(pickTool)
+    pickTool.Equipped:Fire({})
+
+    -- 가방이 가득 차고 자동 판매가 없으면 서버는 채굴 요청을 거부한다.
+    d.RebirthShop.AutoSell = 0
+    for id in pairs(d.Ores) do d.Ores[id] = nil end
+    d.Ores.Stone = d.BagCapacity
+    local hp0, sounds0 = block:GetAttribute("Health"), M.soundCount
+    local results0 = #M.clientMessages("MineResult", P)
+    M.tweenPlays = {}
+    pickTool.Activated:Fire()
+    local swung = false
+    for _, play in ipairs(M.tweenPlays) do
+        if play.inst == pickTool and play.goals and play.goals.Grip ~= nil then swung = true end
+    end
+    check(swung, "swing animation plays even when the server rejects the hit")
+    eq(block:GetAttribute("Health"), hp0, "rejected hit does not damage ore")
+    eq(M.soundCount, sounds0, "rejected hit plays no impact sound")
+    eq(#M.clientMessages("MineResult", P), results0, "server sends no hit result for a rejected swing")
+    check(M.notifyContains(P, "가방이 가득 찼습니다"), "server tells the player the bag is full")
+
+    -- 가방을 비우면 서버가 타격을 확정하고, 그 결과를 받은 클라이언트가 타격 효과를 낸다.
+    d.Ores.Stone = 0
+    M.advance(Config.mineCooldown(0) + 0.05)
+    pickTool.Activated:Fire()
+    eq(block:GetAttribute("Health"), hp0 - 1, "accepted hit damages ore")
+    eq(#M.clientMessages("MineResult", P), results0 + 1, "server sends one hit result for an accepted swing")
+    check(M.soundCount > sounds0, "accepted hit plays impact sound")
+end
+
+-- 광물 탐색 캐시: 매 휘두름마다 월드 전체를 훑지 않고, 새로 생기거나 사라진 광물만 반영한다.
+local function testOreSearchCacheTracksOreChanges()
+    local Config, DS = freshMain()
+    local P = M.joinPlayer("OreCache", 816)
+    M.advance(1.05)
+    M.localPlayer = P
+    M.playersService.LocalPlayer = P
+    M.loadClient()
+    local d = DS.Get(P)
+    M.remote("StateRequest").OnServerEvent:Fire(P)
+    local block, bestZ
+    for _, o in ipairs(M.oresIn(M.mineFolder())) do
+        local z = o.Position.Z
+        if bestZ == nil or z > bestZ then
+            block, bestZ = o, z
+        end
+    end
+    check(block ~= nil, "front-row ore exists for ore cache test")
+    if not block then return end
+    -- 한 번에 부서지도록 체력을 1로 맞춘다.
+    block:SetAttribute("Health", 1)
+    block:SetAttribute("MaxHealth", 1)
+    local respawnPos = block.Position
+    M.placeNear(P, respawnPos + Vector3.new(0, 0, 4))
+    local pickTool = P.Character:FindFirstChild("StarterPickaxe")
+    M.loadPickaxeClient(pickTool)
+    pickTool.Equipped:Fire({})
+
+    -- 첫 휘두름: 처음 한 번 월드를 훑어 캐시를 만들고 광물을 부순다.
+    pickTool.Activated:Fire()
+    eq(block.Parent, nil, "first cached swing breaks the ore")
+    local scansAfterWarmup = M.workspaceScans
+    M.advance(Config.mineCooldown(0) + 0.05)
+    -- 두 번째 휘두름: 가까운 다른 광물을 칠 때 월드 전체를 다시 훑지 않는다.
+    pickTool.Activated:Fire()
+    eq(M.workspaceScans, scansAfterWarmup, "later swings reuse the ore cache without a full scan")
+
+    -- 부순 광물이 8초 뒤 같은 자리에 다시 생기면 캐시가 새 광물을 알아본다.
+    M.placeNear(P, respawnPos + Vector3.new(0, 0, 36))
+    M.advance(Config.ORE_RESPAWN_SECONDS + 0.05)
+    local respawned
+    for _, o in ipairs(M.oresIn(M.mineFolder())) do
+        if (o.Position - respawnPos).Magnitude < 0.01 then respawned = o end
+    end
+    check(respawned ~= nil, "broken ore respawns in the same spot")
+    if not respawned then return end
+    M.placeNear(P, respawnPos + Vector3.new(0, 0, 4))
+    M.advance(Config.mineCooldown(0) + 0.05)
+    local hpBefore = respawned:GetAttribute("Health")
+    pickTool.Activated:Fire()
+    eq(respawned:GetAttribute("Health"), hpBefore - 1, "cached search finds the respawned ore")
+end
+
 testSwingLockFollowsCooldown()
 testSwingIgnoresOtherPlayersInWay()
 testSwingSpeedFollowsUpgrade()
+testHitEffectsWaitForServerResult()
+testOreSearchCacheTracksOreChanges()
 testSessionTokenFencing()
 testReceiptLedgerLimit()
 testFunnelLogging()

@@ -22,7 +22,7 @@ SCRIPTS = {
 }
 REMOTES = [
     "MineRequest", "SellRequest", "UpgradeRequest", "BagUpgradeRequest", "ShopRequest",
-    "DailyRequest", "StateUpdate", "Notify", "OreBroken", "StateRequest",
+    "DailyRequest", "StateUpdate", "Notify", "OreBroken", "MineResult", "StateRequest",
 ]
 
 

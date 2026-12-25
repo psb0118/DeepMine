@@ -924,7 +924,8 @@ local function hasMiningLineOfSight(character, hrp, block)
 end
 
 -- 광물을 한 번 친다. 실제로 친 경우 true, 쿨다운·가방 가득 참 등으로 못 친 경우 false를 돌려준다.
-local function mineBlock(player, block, ore)
+-- swingResult가 true이면(플레이어가 직접 휘두른 경우) 서버가 타격을 확정했을 때만 공격자에게 결과를 보낸다.
+local function mineBlock(player, block, ore, swingResult)
     local d = DataService.Get(player)
     if not d or not block or not block.Parent then return false end
     -- 환생 횟수가 모자란 광산의 광물은 캐지 못한다. (요청·프롬프트·자동 채굴 모두 이 검사를 거친다)
@@ -952,6 +953,10 @@ local function mineBlock(player, block, ore)
     lastMine[player] = now
     hp -= d.PickaxePower
     block:SetAttribute("Health", hp)
+    if swingResult then
+        -- 서버가 타격을 확정한 뒤에만 공격자 클라이언트에 결과를 보낸다. 거절된 휘두름에는 효과가 나지 않는다.
+        Remotes.MineResult:FireClient(player, ore.Id, block.Position)
+    end
     if hp <= 0 then
         local pos = block.Position
         local oreFolder = block.Parent
@@ -1043,12 +1048,14 @@ end
 
 createOre = function(ore, position, folder)
     local parentFolder = folder or mineFolder
-    local block = part(parentFolder, ore.Id, Vector3.new(6, 6, 6), CFrame.new(position), ore.Color, ore.Material)
+    -- OreId를 먼저 붙인 뒤 폴더에 넣는다. 클라이언트 탐색 캐시가 추가 신호만으로 광물을 알아보게 하기 위해서다.
+    local block = part(nil, ore.Id, Vector3.new(6, 6, 6), CFrame.new(position), ore.Color, ore.Material)
     -- 광석은 벽처럼 충돌하지만 Touch 이벤트는 사용하지 않으므로 불필요한 접촉 처리를 끈다.
     block.CanTouch = false
     block:SetAttribute("OreId", ore.Id)
     block:SetAttribute("Health", ore.Health)
     block:SetAttribute("MaxHealth", ore.Health)
+    block.Parent = parentFolder
     addOreBlock(parentFolder, block)
 
     -- 광물 위 체력 바: 맞으면 보이고, 체력에 따라 색이 바뀌며, 다 캐면 광물과 함께 사라진다.
@@ -2053,7 +2060,7 @@ Remotes.MineRequest.OnServerEvent:Connect(function(player, block)
     if folder ~= mineFolder and areaByFolder[folder] == nil then return end
     local ore = Config.oreById(block:GetAttribute("OreId"))
     if ore then
-        mineBlock(player, block, ore)
+        mineBlock(player, block, ore, true)
     end
 end)
 -- 경제 관련 RemoteEvent는 기능별 독립 토큰 버킷으로 제한한다.

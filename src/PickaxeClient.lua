@@ -9,6 +9,7 @@ local Config = require(ReplicatedStorage:WaitForChild("Modules"):WaitForChild("G
 local player = Players.LocalPlayer
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local remote = remotes:WaitForChild("MineRequest")
+local mineResult = remotes:WaitForChild("MineResult")
 local oreBroken = remotes:WaitForChild("OreBroken")
 
 -- 설정 패널에서 바꾸는 값. 플레이어 속성으로 두어 이 스크립트와 HUD가 함께 읽는다.
@@ -203,16 +204,19 @@ local function flashImpactLight(position, color)
     impactTween:Play()
 end
 
-local function impact(target)
-    if not target or not target:IsA("BasePart") then return end
-    local oreId = target:GetAttribute("OreId")
-    local pos = target.Position
-    playSound(pos, "rbxasset://sounds/snap.mp3", 0.4, 0.85 + math.random() * 0.25)
+-- 타격 소리·파편·조명은 클라이언트가 먼저 내지 않고, 서버가 채굴을 확정했을 때(MineResult)만 그 위치에 재생한다.
+local function impactAt(oreId, position)
+    if typeof(position) ~= "Vector3" then return end
+    playSound(position, "rbxasset://sounds/snap.mp3", 0.4, 0.85 + math.random() * 0.25)
     if effectsReduced() then return end
     local color = oreColor(oreId)
-    makeBurst(pos, color, 9, 0.28, 6, 0.22, 0.04)
-    flashImpactLight(pos, color)
+    makeBurst(position, color, 9, 0.28, 6, 0.22, 0.04)
+    flashImpactLight(position, color)
 end
+
+mineResult.OnClientEvent:Connect(function(oreId, position)
+    impactAt(oreId, position)
+end)
 
 -- 광물을 캤을 때 위로 떠오르며 사라지는 "+1 돌" 글자
 local function floatText(parent, text, color)
@@ -337,6 +341,55 @@ tool.Equipped:Connect(function(currentMouse)
     buildPickaxe()
 end)
 
+-- 광물 탐색 캐시: 매 휘두름마다 workspace 전체를 훑지 않는다.
+-- 처음 한 번만 훑어 캐시를 만들고, 그 뒤에는 서버가 광물을 만들고 없애면 오는 추가·삭제 신호로 목록을 갱신한다.
+local oreCache = {}
+local oreCached = {}
+local oreCacheReady = false
+local oreCacheStale = false
+
+local function isOreBlock(inst)
+    return inst:IsA("BasePart") and inst:GetAttribute("OreId") ~= nil
+end
+
+local function cacheOre(inst)
+    if oreCached[inst] or not isOreBlock(inst) then return end
+    oreCached[inst] = true
+    oreCache[#oreCache + 1] = inst
+end
+
+local function dropOre(inst)
+    if oreCached[inst] then
+        oreCached[inst] = nil
+        oreCacheStale = true
+    end
+end
+
+local function refreshOreCache()
+    if not oreCacheReady then
+        oreCacheReady = true
+        for _, inst in ipairs(workspace:GetDescendants()) do
+            cacheOre(inst)
+        end
+        return
+    end
+    if oreCacheStale then
+        local kept = {}
+        for _, inst in ipairs(oreCache) do
+            if oreCached[inst] then kept[#kept + 1] = inst end
+        end
+        oreCache = kept
+        oreCacheStale = false
+    end
+end
+
+workspace.DescendantAdded:Connect(function(inst)
+    if oreCacheReady then cacheOre(inst) end
+end)
+workspace.DescendantRemoved:Connect(function(inst)
+    if oreCacheReady then dropOre(inst) end
+end)
+
 -- 곡괭이를 휘두를 때 사거리 안에서 가장 가까운 광물을 고른다.
 -- 마우스로 광물을 정확히 클릭하지 않아도 되고, 사거리 밖 광물에는 소리와 타격이 나지 않는다.
 local function findSwingTarget()
@@ -347,21 +400,20 @@ local function findSwingTarget()
     local origin = hrp.Position
     local look = hrp.CFrame and hrp.CFrame.LookVector
     local best, bestScore = nil, nil
-    for _, inst in ipairs(workspace:GetDescendants()) do
-        if inst:IsA("BasePart") and inst:GetAttribute("OreId") then
-            local offset = inst.Position - origin
-            local dist = offset.Magnitude
-            if dist > 0 and dist <= reach + 0.5 then
-                local dot = 1
-                if look then
-                    dot = (offset.X * look.X + offset.Y * look.Y + offset.Z * look.Z) / dist
-                end
-                local inFront = dot >= 0.15 or dist <= 5
-                if inFront then
-                    local score = dist - dot * 2
-                    if not bestScore or score < bestScore then
-                        best, bestScore = inst, score
-                    end
+    refreshOreCache()
+    for _, inst in ipairs(oreCache) do
+        local offset = inst.Position - origin
+        local dist = offset.Magnitude
+        if dist > 0 and dist <= reach + 0.5 then
+            local dot = 1
+            if look then
+                dot = (offset.X * look.X + offset.Y * look.Y + offset.Z * look.Z) / dist
+            end
+            local inFront = dot >= 0.15 or dist <= 5
+            if inFront then
+                local score = dist - dot * 2
+                if not bestScore or score < bestScore then
+                    best, bestScore = inst, score
                 end
             end
         end
@@ -378,8 +430,8 @@ local function findSwingTarget()
                 ignored[#ignored + 1] = other.Character
             end
         end
-        for _, inst in ipairs(workspace:GetDescendants()) do
-            if inst ~= best and inst:IsA("BasePart") and inst:GetAttribute("OreId") then
+        for _, inst in ipairs(oreCache) do
+            if inst ~= best then
                 ignored[#ignored + 1] = inst
             end
         end
@@ -404,8 +456,8 @@ tool.Activated:Connect(function()
     if target then
         -- 서버 채굴 간격보다 빠른 다음 휘두름은 소리만 나고 데미지가 없는 일이 없게 잠근다.
         -- 동작이 끝날 시간이 남으면 그만큼도 기다린 뒤 잠금을 푼다.
+        -- 타격 효과는 요청을 보낸 뒤 서버가 성공을 확정했을 때(MineResult) 재생한다.
         swing(outTime, resetTime, math.max(outTime + resetTime, cooldown + HIT_SYNC_MARGIN))
-        impact(target)
         remote:FireServer(target)
     else
         swing(outTime, resetTime)
