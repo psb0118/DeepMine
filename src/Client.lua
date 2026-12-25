@@ -280,7 +280,8 @@ local function makePopupPanel(name, width, height)
     p.AnchorPoint = Vector2.new(0.5, 0.5)
     p.Position = UDim2.new(0.5, 0, 0.5, 0)
     p.Size = UDim2.fromOffset(width, height)
-    p.BackgroundColor3 = PANEL_BG
+    -- UIGradient 색은 바탕색과 곱해진다. 그라데이션 색을 그대로 보이려고 바탕을 흰색으로 둔다.
+    p.BackgroundColor3 = Color3.new(1, 1, 1)
     p.BackgroundTransparency = 0.04
     p.Visible = false
     p.ZIndex = 10
@@ -354,7 +355,8 @@ local panel = Instance.new("Frame")
 panel.Name = "Status"
 panel.Position = UDim2.fromOffset(12, 8)
 panel.Size = UDim2.fromOffset(272, 236)
-panel.BackgroundColor3 = PANEL_BG
+-- UIGradient 색은 바탕색과 곱해지므로 바탕을 흰색으로 두고 그라데이션 색을 그대로 쓴다.
+panel.BackgroundColor3 = Color3.new(1, 1, 1)
 panel.BackgroundTransparency = 0.06
 panel.Parent = hudRoot
 corner(panel, 16)
@@ -465,6 +467,10 @@ end
 local sellBtn = makeButton("Sell", "판매", 0, 0, Color3.fromRGB(64, 186, 138), Color3.fromRGB(28, 118, 82))
 local upgradeBtn = makeButton("Upgrade", "곡괭이", 93, 0, Color3.fromRGB(230, 170, 66), Color3.fromRGB(152, 98, 28))
 local bagBtn = makeButton("Bag", "가방", 186, 0, Color3.fromRGB(68, 144, 220), Color3.fromRGB(34, 88, 154))
+-- 이동 버튼 글자는 길어서 86px 폭 안에서 두 줄로 접히게 한다.
+for _, quickBtn in ipairs({sellBtn, upgradeBtn, bagBtn}) do
+    quickBtn.TextWrapped = true
+end
 local dailyBtn = makeButton("Daily", "일일 보상", 186, 48, Color3.fromRGB(220, 148, 52), Color3.fromRGB(148, 92, 28))
 -- 오늘 일일 보상을 아직 받지 않았을 때 버튼 위에 붙는 작은 표시.
 local dailyBadge = Instance.new("TextLabel")
@@ -1546,8 +1552,12 @@ local function updateStatus(state)
     updateDailyGoals(state)
     updateCollection(state)
     updateActionButtons(state)
-    local reachLevel = math.max(0, math.floor(tonumber(state.Shop and state.Shop.Reach) or 0))
+    local shop = state.Shop or {}
+    local reachLevel = math.max(0, math.floor(tonumber(shop.Reach) or 0))
     player:SetAttribute("MiningReach", Config.MAX_MINE_DISTANCE + Config.SHOP_REACH_PER_LEVEL * reachLevel)
+    -- 곡괭이 속도 강화에 맞춘 서버 채굴 간격을 클라이언트 곡괭이에 알려 준다.
+    local speedLevel = math.max(0, math.floor(tonumber(shop.MiningSpeed) or 0))
+    player:SetAttribute("MiningCooldown", Config.mineCooldown(speedLevel))
     applySettingsFromState(state.Settings)
 end
 

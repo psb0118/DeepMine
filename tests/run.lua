@@ -3614,6 +3614,25 @@ local function createWorld()
         light.Parent = lamp
     end
 
+    -- 일반 광산 장식: 바닥 가장자리 발광선, 벽기둥, 천장 결정. 처음 들어오는 광산이라 다른 광산과 같은 밀도로 꾸민다.
+    for _, side in ipairs({-1, 1}) do
+        decor(mineFolder, "MineFloorTrim" .. tostring(side), Vector3.new(0.8, 0.08, 172),
+            CFrame.new(side * 42, 0.04, -112), Color3.fromRGB(80, 200, 240), Enum.Material.Neon)
+        for i = 0, 6 do
+            local z = -36 - i * 25.6
+            decor(mineFolder, "MineWallRib" .. tostring(side) .. "_" .. tostring(i), Vector3.new(1.4, 32, 1.4),
+                CFrame.new(side * 43.9, 16, z), Color3.fromRGB(62, 72, 88), Enum.Material.Rock)
+            decor(mineFolder, "MineWallRibGlow" .. tostring(side) .. "_" .. tostring(i), Vector3.new(0.5, 11, 0.5),
+                CFrame.new(side * 43.0, 20, z), Color3.fromRGB(255, 214, 150), Enum.Material.Neon)
+        end
+    end
+    for i = 0, 7 do
+        local z = -44 - i * 22
+        local side = (i % 2 == 0) and -1 or 1
+        decor(mineFolder, "MineCeilCrystal" .. tostring(i), Vector3.new(1.1, 3.0, 1.1),
+            CFrame.new(side * 20, 31.2, z), Color3.fromRGB(255, 214, 150), Enum.Material.Neon)
+    end
+
     -- 광석: 8줄 x 7개, 뒤로 갈수록(깊을수록) 좋은 광석이 나온다.
     -- 광물을 촘촘히 모아 한 자리에서 여러 개를 캘 수 있게 한다.
     for row = 0, 7 do
@@ -4049,9 +4068,9 @@ Remotes.StateRequest.OnServerEvent:Connect(function(player, action, payload)
     local setSound = isSettings and type(payload.SoundMuted) == "boolean"
     local setEffects = isSettings and type(payload.EffectsReduced) == "boolean"
     local setLanguage = isSettings and (payload.Language == "ko" or payload.Language == "en")
-            local isTutorialSkip = action == "TutorialSkip"
-        local isTutorialComplete = action == "TutorialComplete" and (d.TutorialStep or 0) >= 0
-        local isTutorialAdvance = action == "TutorialAdvance" and (d.TutorialStep or 0) >= 0
+    local isTutorialSkip = action == "TutorialSkip"
+    local isTutorialComplete = action == "TutorialComplete" and (d.TutorialStep or 0) >= 0
+    local isTutorialAdvance = action == "TutorialAdvance" and (d.TutorialStep or 0) >= 0
     local travelStations = {
         Sell = Vector3.new(-27, 4, 15),
         Pickaxe = Vector3.new(27, 4, 15),
@@ -4477,7 +4496,8 @@ local function makePopupPanel(name, width, height)
     p.AnchorPoint = Vector2.new(0.5, 0.5)
     p.Position = UDim2.new(0.5, 0, 0.5, 0)
     p.Size = UDim2.fromOffset(width, height)
-    p.BackgroundColor3 = PANEL_BG
+    -- UIGradient 색은 바탕색과 곱해진다. 그라데이션 색을 그대로 보이려고 바탕을 흰색으로 둔다.
+    p.BackgroundColor3 = Color3.new(1, 1, 1)
     p.BackgroundTransparency = 0.04
     p.Visible = false
     p.ZIndex = 10
@@ -4551,7 +4571,8 @@ local panel = Instance.new("Frame")
 panel.Name = "Status"
 panel.Position = UDim2.fromOffset(12, 8)
 panel.Size = UDim2.fromOffset(272, 236)
-panel.BackgroundColor3 = PANEL_BG
+-- UIGradient 색은 바탕색과 곱해지므로 바탕을 흰색으로 두고 그라데이션 색을 그대로 쓴다.
+panel.BackgroundColor3 = Color3.new(1, 1, 1)
 panel.BackgroundTransparency = 0.06
 panel.Parent = hudRoot
 corner(panel, 16)
@@ -4662,6 +4683,10 @@ end
 local sellBtn = makeButton("Sell", "판매", 0, 0, Color3.fromRGB(64, 186, 138), Color3.fromRGB(28, 118, 82))
 local upgradeBtn = makeButton("Upgrade", "곡괭이", 93, 0, Color3.fromRGB(230, 170, 66), Color3.fromRGB(152, 98, 28))
 local bagBtn = makeButton("Bag", "가방", 186, 0, Color3.fromRGB(68, 144, 220), Color3.fromRGB(34, 88, 154))
+-- 이동 버튼 글자는 길어서 86px 폭 안에서 두 줄로 접히게 한다.
+for _, quickBtn in ipairs({sellBtn, upgradeBtn, bagBtn}) do
+    quickBtn.TextWrapped = true
+end
 local dailyBtn = makeButton("Daily", "일일 보상", 186, 48, Color3.fromRGB(220, 148, 52), Color3.fromRGB(148, 92, 28))
 -- 오늘 일일 보상을 아직 받지 않았을 때 버튼 위에 붙는 작은 표시.
 local dailyBadge = Instance.new("TextLabel")
@@ -5743,8 +5768,12 @@ local function updateStatus(state)
     updateDailyGoals(state)
     updateCollection(state)
     updateActionButtons(state)
-    local reachLevel = math.max(0, math.floor(tonumber(state.Shop and state.Shop.Reach) or 0))
+    local shop = state.Shop or {}
+    local reachLevel = math.max(0, math.floor(tonumber(shop.Reach) or 0))
     player:SetAttribute("MiningReach", Config.MAX_MINE_DISTANCE + Config.SHOP_REACH_PER_LEVEL * reachLevel)
+    -- 곡괭이 속도 강화에 맞춘 서버 채굴 간격을 클라이언트 곡괭이에 알려 준다.
+    local speedLevel = math.max(0, math.floor(tonumber(shop.MiningSpeed) or 0))
+    player:SetAttribute("MiningCooldown", Config.mineCooldown(speedLevel))
     applySettingsFromState(state.Settings)
 end
 
@@ -6457,9 +6486,17 @@ end
 
 oreBroken.OnClientEvent:Connect(breakEffect)
 
-local function swing()
+-- 휘두름 잠금은 애니메이션 길이(0.10 + 0.14초)보다 짧아지지 않는다.
+local MIN_SWING_LOCK = 0.24
+-- 서버 채굴 간격에 이 여유를 더해, 서버가 거절할 휘두름은 소리·타격 없이 기다린다.
+local HIT_SYNC_MARGIN = 0.03
+local swingLockId = 0
+
+local function swing(lockTime)
     if busy then return end
     busy = true
+    swingLockId += 1
+    local lockId = swingLockId
     cancelSwingTweens()
     swingTween = TweenService:Create(
         tool,
@@ -6475,9 +6512,9 @@ local function swing()
     swingTween.Completed:Once(function()
         resetTween:Play()
     end)
-    -- 휘두름 애니메이션(0.10 + 0.14초)이 끝난 뒤 잠금을 풀어 겹침을 막는다.
-    task.delay(0.24, function()
-        busy = false
+    -- 휘두름 애니메이션이 끝난 뒤 잠금을 푼다. 광물을 칠 때는 서버 채굴 간격만큼 기다린다.
+    task.delay(lockTime or MIN_SWING_LOCK, function()
+        if swingLockId == lockId then busy = false end
     end)
 end
 
@@ -6521,6 +6558,12 @@ local function findSwingTarget()
         params.FilterType = Enum.RaycastFilterType.Exclude
         local ignored = {}
         if char then ignored[#ignored + 1] = char end
+        -- 서버 시야 판정과 같게, 다른 플레이어 캐릭터는 광물을 가리지 않는다.
+        for _, other in ipairs(Players:GetPlayers()) do
+            if other ~= player and other.Character then
+                ignored[#ignored + 1] = other.Character
+            end
+        end
         for _, inst in ipairs(workspace:GetDescendants()) do
             if inst ~= best and inst:IsA("BasePart") and inst:GetAttribute("OreId") then
                 ignored[#ignored + 1] = inst
@@ -6534,19 +6577,27 @@ local function findSwingTarget()
     return best
 end
 
+local function miningCooldown()
+    return tonumber(player:GetAttribute("MiningCooldown")) or Config.mineCooldown(0)
+end
+
 tool.Activated:Connect(function()
     if busy then return end
     local target = findSwingTarget()
-    swing()
     if target then
+        -- 서버 채굴 간격보다 빠른 다음 휘두름은 소리만 나고 데미지가 없는 일이 없게 잠근다.
+        swing(math.max(MIN_SWING_LOCK, miningCooldown() + HIT_SYNC_MARGIN))
         impact(target)
         remote:FireServer(target)
+    else
+        swing()
     end
 end)
 
 tool.Unequipped:Connect(function()
     mouse = nil
     cancelSwingTweens()
+    swingLockId += 1
     busy = false
     tool.Grip = originalGrip
 end)
@@ -8923,6 +8974,13 @@ local function testClient()
     local dailyGoalsPanel = hud:FindFirstChild("DailyGoalsPanel")
     check(status and buttons and bagPanel and shopPanel and achievementsPanel and collectionPanel and settingsPanel and mineGoalsPanel and dailyGoalsPanel,
         "all HUD panels exist")
+    -- UIGradient 색은 바탕색과 곱해지므로, 그라데이션 패널은 흰 바탕이어야 색이 그대로 보인다.
+    check(status:FindFirstChild("PanelShade") ~= nil, "status panel has gradient shade")
+    approx(status.BackgroundColor3.R, 1, "status panel gradient base is white r")
+    approx(status.BackgroundColor3.G, 1, "status panel gradient base is white g")
+    approx(status.BackgroundColor3.B, 1, "status panel gradient base is white b")
+    check(shopPanel:FindFirstChild("PanelShade") ~= nil, "popup panel has gradient shade")
+    approx(shopPanel.BackgroundColor3.R, 1, "popup panel gradient base is white")
     local function sendState()
         M.remote("StateRequest").OnServerEvent:Fire(C)
     end
@@ -8931,6 +8989,8 @@ local function testClient()
     local d = DS.Get(C)
     eq(status:FindFirstChild("QuestStep").Text, "목표 1 / 5", "client initial quest label")
     eq(M.lastState(C).Area, "Lobby", "client initial state reports lobby")
+    approx(C:GetAttribute("MiningReach"), Config.MAX_MINE_DISTANCE + Config.SHOP_REACH_PER_LEVEL * (d.RebirthShop.Reach or 0), "client publishes mining reach")
+    approx(C:GetAttribute("MiningCooldown"), Config.mineCooldown(d.RebirthShop.MiningSpeed or 0), "client publishes mining cooldown")
     eq(status:FindFirstChild("PickaxeInfo").Text, "나무 곡괭이 · 1/5단계", "client initial pickaxe info")
     eq(status:FindFirstChild("Area").Text, "위치: 로비", "client initial area label")
     eq(status:FindFirstChild("AreaOres").Text, "광산 입장 발판으로 이동하세요", "client initial area ores hint")
@@ -8975,6 +9035,9 @@ local function testClient()
     eq(buttons:FindFirstChild("Sell").Text, "판매소로 이동", "sell travel button available from the first quest")
     eq(buttons:FindFirstChild("Upgrade").Text, "곡괭이 강화대로 이동", "pickaxe travel button available from the first quest")
     eq(buttons:FindFirstChild("Bag").Text, "가방 강화대로 이동", "bag travel button available from the first quest")
+    eq(buttons:FindFirstChild("Sell").TextWrapped, true, "sell travel button wraps its label")
+    eq(buttons:FindFirstChild("Upgrade").TextWrapped, true, "pickaxe travel button wraps its label")
+    eq(buttons:FindFirstChild("Bag").TextWrapped, true, "bag travel button wraps its label")
     local startHrp = C.Character:FindFirstChild("HumanoidRootPart")
     buttons:FindFirstChild("Sell").Activated:Fire()
     approx(startHrp.Position.X, -27, "first-quest sell button moves to sell pad x")
@@ -9504,12 +9567,12 @@ local function testClient()
     M.placeNear(C, hitTarget.Position + Vector3.new(0, 0, 4))
     pickTool.Equipped:Fire({Target = hitTarget})
     pickTool.Activated:Fire()
-    M.advance(0.3)
+    M.advance(0.35)
     eq(countClass("PointLight"), lightsBefore + 1, "first impact creates one light host")
     local emittersBeforeHit = countClass("ParticleEmitter")
     local soundsBeforeHit = M.soundCount
     pickTool.Activated:Fire()
-    M.advance(0.3)
+    M.advance(0.35)
     eq(countClass("PointLight"), lightsBefore + 1, "second impact reuses the light host")
     eq(countClass("ParticleEmitter"), emittersBeforeHit, "impact reuses the burst emitter")
     check(countClass("Sound") <= 4, "impact uses the sound pool")
@@ -11172,6 +11235,32 @@ local function testMiningFeelAndTravel()
     eq(inlay.CanQuery, false, "decor does not block mining sight")
     local deep = M.deepFolder()
     check(deep:FindFirstChild("DeepFloorTrim-1") ~= nil or deep:FindFirstChild("DeepFloorTrim1") ~= nil, "mine has floor trim decor")
+    local mainMine = M.mineFolder()
+    check(mainMine:FindFirstChild("MineFloorTrim-1") ~= nil or mainMine:FindFirstChild("MineFloorTrim1") ~= nil, "main mine has floor trim decor")
+    local mainRib = mainMine:FindFirstChild("MineWallRib1_0")
+    check(mainRib ~= nil, "main mine has wall rib decor")
+    eq(mainRib.CanCollide, false, "main mine rib does not collide")
+    eq(mainRib.CanQuery, false, "main mine rib does not block mining sight")
+    check(mainMine:FindFirstChild("MineCeilCrystal0") ~= nil, "main mine has ceiling crystal decor")
+    -- 장식과 경계벽이 광물(6x6x6)과 겹치지 않는다.
+    local function boxesOverlap(aPos, aSize, bPos, bSize)
+        return math.abs(aPos.X - bPos.X) < (aSize.X + bSize.X) / 2
+            and math.abs(aPos.Y - bPos.Y) < (aSize.Y + bSize.Y) / 2
+            and math.abs(aPos.Z - bPos.Z) < (aSize.Z + bSize.Z) / 2
+    end
+    local mineOres = M.oresIn(mainMine)
+    local decorOverlap = false
+    for _, p in ipairs(mainMine:GetChildren()) do
+        if p:IsA("BasePart") and p:GetAttribute("OreId") == nil and p.CanQuery == false then
+            for _, ore in ipairs(mineOres) do
+                if boxesOverlap(p.Position, p.Size, ore.Position, ore.Size or Vector3.new(6, 6, 6)) then
+                    decorOverlap = true
+                    break
+                end
+            end
+        end
+    end
+    eq(decorOverlap, false, "main mine decor and barriers stay clear of ore blocks")
 
     -- 5) HUD 이동 버튼: 판매·강화를 대신하지 않고 해당 발판으로 이동한다.
     DS.Get(P).Ores.Stone = 5
@@ -11183,6 +11272,10 @@ local function testMiningFeelAndTravel()
     approx(hrp.Position.Z, 15, "travel sell z")
     eq(d.Coins, beforeCoins, "travel does not sell")
     eq(d.Ores.Stone, beforeOres, "travel keeps ores")
+    M.remote("StateRequest").OnServerEvent:Fire(P, "Travel", "Pickaxe")
+    approx(hrp.Position.X, 27, "travel pickaxe x")
+    approx(hrp.Position.Z, 15, "travel pickaxe z")
+    eq(d.Coins, beforeCoins, "travel to pickaxe pad does not upgrade")
     M.remote("StateRequest").OnServerEvent:Fire(P, "Travel", "Bag")
     approx(hrp.Position.X, 27, "travel bag x")
     approx(hrp.Position.Z, -5, "travel bag z")
@@ -11219,6 +11312,98 @@ end
 
 testMiningFeelAndTravel()
 testPromptMineStopsAfterPlayerLeaves()
+
+-- 광물을 치는 휘두름은 서버 채굴 간격을 따른다. 소리만 나고 데미지가 없는 휘두름을 막는다.
+local function testSwingLockFollowsCooldown()
+    local Config, DS = freshMain()
+    local P = M.joinPlayer("SwingLock", 811)
+    M.advance(1.05)
+    M.localPlayer = P
+    M.playersService.LocalPlayer = P
+    M.loadClient()
+    local d = DS.Get(P)
+    M.remote("StateRequest").OnServerEvent:Fire(P)
+    approx(P:GetAttribute("MiningCooldown"), Config.MINE_COOLDOWN, "client publishes base mining cooldown")
+    d.RebirthShop.MiningSpeed = 2
+    M.remote("StateRequest").OnServerEvent:Fire(P)
+    approx(P:GetAttribute("MiningCooldown"), Config.mineCooldown(2), "client publishes upgraded mining cooldown")
+    d.RebirthShop.MiningSpeed = 0
+    M.remote("StateRequest").OnServerEvent:Fire(P)
+    approx(P:GetAttribute("MiningCooldown"), Config.MINE_COOLDOWN, "mining cooldown returns to base")
+
+    -- 첫 줄(로비와 가까운 줄)의 체력이 넉넉한 광물을 고른다.
+    local block, bestZ
+    for _, o in ipairs(M.oresIn(M.mineFolder())) do
+        if o:GetAttribute("Health") >= 3 and o:GetAttribute("OreId") ~= nil then
+            local z = o.Position.Z
+            if bestZ == nil or z > bestZ then
+                block, bestZ = o, z
+            end
+        end
+    end
+    check(block ~= nil, "front-row ore exists for swing lock test")
+    if not block then return end
+    M.placeNear(P, block.Position + Vector3.new(0, 0, 4))
+    local pickTool = P.Character:FindFirstChild("StarterPickaxe")
+    M.loadPickaxeClient(pickTool)
+    pickTool.Equipped:Fire({})
+    local soundsBefore, hpBefore = M.soundCount, block:GetAttribute("Health")
+    pickTool.Activated:Fire()
+    check(M.soundCount > soundsBefore, "first swing in range plays hit sound")
+    eq(block:GetAttribute("Health"), hpBefore - 1, "first swing damages ore")
+    local soundsAfterFirst, hpAfterFirst = M.soundCount, block:GetAttribute("Health")
+    M.advance(0.26)
+    pickTool.Activated:Fire()
+    eq(M.soundCount, soundsAfterFirst, "swing before cooldown makes no hit sound")
+    eq(block:GetAttribute("Health"), hpAfterFirst, "swing before cooldown sends no rejected hit")
+    M.advance(0.1)
+    pickTool.Activated:Fire()
+    check(M.soundCount > soundsAfterFirst, "swing after cooldown plays hit sound")
+    eq(block:GetAttribute("Health"), hpAfterFirst - 1, "swing after cooldown damages ore")
+
+    -- 사거리 밖(첫 줄에서 36스터드 뒤 로비)에서는 소리와 타격이 없다.
+    M.advance(0.5)
+    M.placeNear(P, block.Position + Vector3.new(0, 0, 36))
+    local soundsFar, hpFar = M.soundCount, block:GetAttribute("Health")
+    pickTool.Activated:Fire()
+    eq(M.soundCount, soundsFar, "out-of-range swing makes no hit sound")
+    eq(block:GetAttribute("Health"), hpFar, "out-of-range swing does not damage ore")
+end
+
+-- 다른 플레이어가 사이에 서 있어도 서버와 같이 클라이언트도 광물을 칠 수 있다.
+local function testSwingIgnoresOtherPlayersInWay()
+    freshMain()
+    local P = M.joinPlayer("SwingSight", 812)
+    M.advance(1.05)
+    M.localPlayer = P
+    M.playersService.LocalPlayer = P
+    M.loadClient()
+    local Q = M.joinPlayer("SwingBlocker", 813)
+    M.advance(1.05)
+    local block, bestZ
+    for _, o in ipairs(M.oresIn(M.mineFolder())) do
+        if o:GetAttribute("Health") >= 3 then
+            local z = o.Position.Z
+            if bestZ == nil or z > bestZ then
+                block, bestZ = o, z
+            end
+        end
+    end
+    check(block ~= nil, "front-row ore exists for sight test")
+    if not block then return end
+    M.placeNear(P, block.Position + Vector3.new(0, 0, 4))
+    M.placeNear(Q, block.Position + Vector3.new(0, 0, 2))
+    local pickTool = P.Character:FindFirstChild("StarterPickaxe")
+    M.loadPickaxeClient(pickTool)
+    pickTool.Equipped:Fire({})
+    local soundsBefore, hpBefore = M.soundCount, block:GetAttribute("Health")
+    pickTool.Activated:Fire()
+    check(M.soundCount > soundsBefore, "swing reaches ore past another player")
+    eq(block:GetAttribute("Health"), hpBefore - 1, "swing past another player damages ore")
+end
+
+testSwingLockFollowsCooldown()
+testSwingIgnoresOtherPlayersInWay()
 testSessionTokenFencing()
 testReceiptLedgerLimit()
 testFunnelLogging()

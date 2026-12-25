@@ -1664,6 +1664,25 @@ local function createWorld()
         light.Parent = lamp
     end
 
+    -- 일반 광산 장식: 바닥 가장자리 발광선, 벽기둥, 천장 결정. 처음 들어오는 광산이라 다른 광산과 같은 밀도로 꾸민다.
+    for _, side in ipairs({-1, 1}) do
+        decor(mineFolder, "MineFloorTrim" .. tostring(side), Vector3.new(0.8, 0.08, 172),
+            CFrame.new(side * 42, 0.04, -112), Color3.fromRGB(80, 200, 240), Enum.Material.Neon)
+        for i = 0, 6 do
+            local z = -36 - i * 25.6
+            decor(mineFolder, "MineWallRib" .. tostring(side) .. "_" .. tostring(i), Vector3.new(1.4, 32, 1.4),
+                CFrame.new(side * 43.9, 16, z), Color3.fromRGB(62, 72, 88), Enum.Material.Rock)
+            decor(mineFolder, "MineWallRibGlow" .. tostring(side) .. "_" .. tostring(i), Vector3.new(0.5, 11, 0.5),
+                CFrame.new(side * 43.0, 20, z), Color3.fromRGB(255, 214, 150), Enum.Material.Neon)
+        end
+    end
+    for i = 0, 7 do
+        local z = -44 - i * 22
+        local side = (i % 2 == 0) and -1 or 1
+        decor(mineFolder, "MineCeilCrystal" .. tostring(i), Vector3.new(1.1, 3.0, 1.1),
+            CFrame.new(side * 20, 31.2, z), Color3.fromRGB(255, 214, 150), Enum.Material.Neon)
+    end
+
     -- 광석: 8줄 x 7개, 뒤로 갈수록(깊을수록) 좋은 광석이 나온다.
     -- 광물을 촘촘히 모아 한 자리에서 여러 개를 캘 수 있게 한다.
     for row = 0, 7 do
@@ -2099,9 +2118,9 @@ Remotes.StateRequest.OnServerEvent:Connect(function(player, action, payload)
     local setSound = isSettings and type(payload.SoundMuted) == "boolean"
     local setEffects = isSettings and type(payload.EffectsReduced) == "boolean"
     local setLanguage = isSettings and (payload.Language == "ko" or payload.Language == "en")
-            local isTutorialSkip = action == "TutorialSkip"
-        local isTutorialComplete = action == "TutorialComplete" and (d.TutorialStep or 0) >= 0
-        local isTutorialAdvance = action == "TutorialAdvance" and (d.TutorialStep or 0) >= 0
+    local isTutorialSkip = action == "TutorialSkip"
+    local isTutorialComplete = action == "TutorialComplete" and (d.TutorialStep or 0) >= 0
+    local isTutorialAdvance = action == "TutorialAdvance" and (d.TutorialStep or 0) >= 0
     local travelStations = {
         Sell = Vector3.new(-27, 4, 15),
         Pickaxe = Vector3.new(27, 4, 15),

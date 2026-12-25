@@ -2814,6 +2814,25 @@ local function createWorld()
         light.Parent = lamp
     end
 
+    -- 일반 광산 장식: 바닥 가장자리 발광선, 벽기둥, 천장 결정. 처음 들어오는 광산이라 다른 광산과 같은 밀도로 꾸민다.
+    for _, side in ipairs({-1, 1}) do
+        decor(mineFolder, "MineFloorTrim" .. tostring(side), Vector3.new(0.8, 0.08, 172),
+            CFrame.new(side * 42, 0.04, -112), Color3.fromRGB(80, 200, 240), Enum.Material.Neon)
+        for i = 0, 6 do
+            local z = -36 - i * 25.6
+            decor(mineFolder, "MineWallRib" .. tostring(side) .. "_" .. tostring(i), Vector3.new(1.4, 32, 1.4),
+                CFrame.new(side * 43.9, 16, z), Color3.fromRGB(62, 72, 88), Enum.Material.Rock)
+            decor(mineFolder, "MineWallRibGlow" .. tostring(side) .. "_" .. tostring(i), Vector3.new(0.5, 11, 0.5),
+                CFrame.new(side * 43.0, 20, z), Color3.fromRGB(255, 214, 150), Enum.Material.Neon)
+        end
+    end
+    for i = 0, 7 do
+        local z = -44 - i * 22
+        local side = (i % 2 == 0) and -1 or 1
+        decor(mineFolder, "MineCeilCrystal" .. tostring(i), Vector3.new(1.1, 3.0, 1.1),
+            CFrame.new(side * 20, 31.2, z), Color3.fromRGB(255, 214, 150), Enum.Material.Neon)
+    end
+
     -- 광석: 8줄 x 7개, 뒤로 갈수록(깊을수록) 좋은 광석이 나온다.
     -- 광물을 촘촘히 모아 한 자리에서 여러 개를 캘 수 있게 한다.
     for row = 0, 7 do
@@ -3249,9 +3268,9 @@ Remotes.StateRequest.OnServerEvent:Connect(function(player, action, payload)
     local setSound = isSettings and type(payload.SoundMuted) == "boolean"
     local setEffects = isSettings and type(payload.EffectsReduced) == "boolean"
     local setLanguage = isSettings and (payload.Language == "ko" or payload.Language == "en")
-            local isTutorialSkip = action == "TutorialSkip"
-        local isTutorialComplete = action == "TutorialComplete" and (d.TutorialStep or 0) &gt;= 0
-        local isTutorialAdvance = action == "TutorialAdvance" and (d.TutorialStep or 0) &gt;= 0
+    local isTutorialSkip = action == "TutorialSkip"
+    local isTutorialComplete = action == "TutorialComplete" and (d.TutorialStep or 0) &gt;= 0
+    local isTutorialAdvance = action == "TutorialAdvance" and (d.TutorialStep or 0) &gt;= 0
     local travelStations = {
         Sell = Vector3.new(-27, 4, 15),
         Pickaxe = Vector3.new(27, 4, 15),
@@ -3725,9 +3744,17 @@ end
 
 oreBroken.OnClientEvent:Connect(breakEffect)
 
-local function swing()
+-- 휘두름 잠금은 애니메이션 길이(0.10 + 0.14초)보다 짧아지지 않는다.
+local MIN_SWING_LOCK = 0.24
+-- 서버 채굴 간격에 이 여유를 더해, 서버가 거절할 휘두름은 소리·타격 없이 기다린다.
+local HIT_SYNC_MARGIN = 0.03
+local swingLockId = 0
+
+local function swing(lockTime)
     if busy then return end
     busy = true
+    swingLockId += 1
+    local lockId = swingLockId
     cancelSwingTweens()
     swingTween = TweenService:Create(
         tool,
@@ -3743,9 +3770,9 @@ local function swing()
     swingTween.Completed:Once(function()
         resetTween:Play()
     end)
-    -- 휘두름 애니메이션(0.10 + 0.14초)이 끝난 뒤 잠금을 풀어 겹침을 막는다.
-    task.delay(0.24, function()
-        busy = false
+    -- 휘두름 애니메이션이 끝난 뒤 잠금을 푼다. 광물을 칠 때는 서버 채굴 간격만큼 기다린다.
+    task.delay(lockTime or MIN_SWING_LOCK, function()
+        if swingLockId == lockId then busy = false end
     end)
 end
 
@@ -3789,6 +3816,12 @@ local function findSwingTarget()
         params.FilterType = Enum.RaycastFilterType.Exclude
         local ignored = {}
         if char then ignored[#ignored + 1] = char end
+        -- 서버 시야 판정과 같게, 다른 플레이어 캐릭터는 광물을 가리지 않는다.
+        for _, other in ipairs(Players:GetPlayers()) do
+            if other ~= player and other.Character then
+                ignored[#ignored + 1] = other.Character
+            end
+        end
         for _, inst in ipairs(workspace:GetDescendants()) do
             if inst ~= best and inst:IsA("BasePart") and inst:GetAttribute("OreId") then
                 ignored[#ignored + 1] = inst
@@ -3802,19 +3835,27 @@ local function findSwingTarget()
     return best
 end
 
+local function miningCooldown()
+    return tonumber(player:GetAttribute("MiningCooldown")) or Config.mineCooldown(0)
+end
+
 tool.Activated:Connect(function()
     if busy then return end
     local target = findSwingTarget()
-    swing()
     if target then
+        -- 서버 채굴 간격보다 빠른 다음 휘두름은 소리만 나고 데미지가 없는 일이 없게 잠근다.
+        swing(math.max(MIN_SWING_LOCK, miningCooldown() + HIT_SYNC_MARGIN))
         impact(target)
         remote:FireServer(target)
+    else
+        swing()
     end
 end)
 
 tool.Unequipped:Connect(function()
     mouse = nil
     cancelSwingTweens()
+    swingLockId += 1
     busy = false
     tool.Grip = originalGrip
 end)
@@ -4117,7 +4158,8 @@ local function makePopupPanel(name, width, height)
     p.AnchorPoint = Vector2.new(0.5, 0.5)
     p.Position = UDim2.new(0.5, 0, 0.5, 0)
     p.Size = UDim2.fromOffset(width, height)
-    p.BackgroundColor3 = PANEL_BG
+    -- UIGradient 색은 바탕색과 곱해진다. 그라데이션 색을 그대로 보이려고 바탕을 흰색으로 둔다.
+    p.BackgroundColor3 = Color3.new(1, 1, 1)
     p.BackgroundTransparency = 0.04
     p.Visible = false
     p.ZIndex = 10
@@ -4191,7 +4233,8 @@ local panel = Instance.new("Frame")
 panel.Name = "Status"
 panel.Position = UDim2.fromOffset(12, 8)
 panel.Size = UDim2.fromOffset(272, 236)
-panel.BackgroundColor3 = PANEL_BG
+-- UIGradient 색은 바탕색과 곱해지므로 바탕을 흰색으로 두고 그라데이션 색을 그대로 쓴다.
+panel.BackgroundColor3 = Color3.new(1, 1, 1)
 panel.BackgroundTransparency = 0.06
 panel.Parent = hudRoot
 corner(panel, 16)
@@ -4302,6 +4345,10 @@ end
 local sellBtn = makeButton("Sell", "판매", 0, 0, Color3.fromRGB(64, 186, 138), Color3.fromRGB(28, 118, 82))
 local upgradeBtn = makeButton("Upgrade", "곡괭이", 93, 0, Color3.fromRGB(230, 170, 66), Color3.fromRGB(152, 98, 28))
 local bagBtn = makeButton("Bag", "가방", 186, 0, Color3.fromRGB(68, 144, 220), Color3.fromRGB(34, 88, 154))
+-- 이동 버튼 글자는 길어서 86px 폭 안에서 두 줄로 접히게 한다.
+for _, quickBtn in ipairs({sellBtn, upgradeBtn, bagBtn}) do
+    quickBtn.TextWrapped = true
+end
 local dailyBtn = makeButton("Daily", "일일 보상", 186, 48, Color3.fromRGB(220, 148, 52), Color3.fromRGB(148, 92, 28))
 -- 오늘 일일 보상을 아직 받지 않았을 때 버튼 위에 붙는 작은 표시.
 local dailyBadge = Instance.new("TextLabel")
@@ -5383,8 +5430,12 @@ local function updateStatus(state)
     updateDailyGoals(state)
     updateCollection(state)
     updateActionButtons(state)
-    local reachLevel = math.max(0, math.floor(tonumber(state.Shop and state.Shop.Reach) or 0))
+    local shop = state.Shop or {}
+    local reachLevel = math.max(0, math.floor(tonumber(shop.Reach) or 0))
     player:SetAttribute("MiningReach", Config.MAX_MINE_DISTANCE + Config.SHOP_REACH_PER_LEVEL * reachLevel)
+    -- 곡괭이 속도 강화에 맞춘 서버 채굴 간격을 클라이언트 곡괭이에 알려 준다.
+    local speedLevel = math.max(0, math.floor(tonumber(shop.MiningSpeed) or 0))
+    player:SetAttribute("MiningCooldown", Config.mineCooldown(speedLevel))
     applySettingsFromState(state.Settings)
 end
 

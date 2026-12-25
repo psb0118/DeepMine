@@ -294,9 +294,17 @@ end
 
 oreBroken.OnClientEvent:Connect(breakEffect)
 
-local function swing()
+-- 휘두름 잠금은 애니메이션 길이(0.10 + 0.14초)보다 짧아지지 않는다.
+local MIN_SWING_LOCK = 0.24
+-- 서버 채굴 간격에 이 여유를 더해, 서버가 거절할 휘두름은 소리·타격 없이 기다린다.
+local HIT_SYNC_MARGIN = 0.03
+local swingLockId = 0
+
+local function swing(lockTime)
     if busy then return end
     busy = true
+    swingLockId += 1
+    local lockId = swingLockId
     cancelSwingTweens()
     swingTween = TweenService:Create(
         tool,
@@ -312,9 +320,9 @@ local function swing()
     swingTween.Completed:Once(function()
         resetTween:Play()
     end)
-    -- 휘두름 애니메이션(0.10 + 0.14초)이 끝난 뒤 잠금을 풀어 겹침을 막는다.
-    task.delay(0.24, function()
-        busy = false
+    -- 휘두름 애니메이션이 끝난 뒤 잠금을 푼다. 광물을 칠 때는 서버 채굴 간격만큼 기다린다.
+    task.delay(lockTime or MIN_SWING_LOCK, function()
+        if swingLockId == lockId then busy = false end
     end)
 end
 
@@ -358,6 +366,12 @@ local function findSwingTarget()
         params.FilterType = Enum.RaycastFilterType.Exclude
         local ignored = {}
         if char then ignored[#ignored + 1] = char end
+        -- 서버 시야 판정과 같게, 다른 플레이어 캐릭터는 광물을 가리지 않는다.
+        for _, other in ipairs(Players:GetPlayers()) do
+            if other ~= player and other.Character then
+                ignored[#ignored + 1] = other.Character
+            end
+        end
         for _, inst in ipairs(workspace:GetDescendants()) do
             if inst ~= best and inst:IsA("BasePart") and inst:GetAttribute("OreId") then
                 ignored[#ignored + 1] = inst
@@ -371,19 +385,27 @@ local function findSwingTarget()
     return best
 end
 
+local function miningCooldown()
+    return tonumber(player:GetAttribute("MiningCooldown")) or Config.mineCooldown(0)
+end
+
 tool.Activated:Connect(function()
     if busy then return end
     local target = findSwingTarget()
-    swing()
     if target then
+        -- 서버 채굴 간격보다 빠른 다음 휘두름은 소리만 나고 데미지가 없는 일이 없게 잠근다.
+        swing(math.max(MIN_SWING_LOCK, miningCooldown() + HIT_SYNC_MARGIN))
         impact(target)
         remote:FireServer(target)
+    else
+        swing()
     end
 end)
 
 tool.Unequipped:Connect(function()
     mouse = nil
     cancelSwingTweens()
+    swingLockId += 1
     busy = false
     tool.Grip = originalGrip
 end)
