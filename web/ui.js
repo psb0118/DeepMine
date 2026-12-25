@@ -881,9 +881,11 @@
     setTimeout(function () { d.remove(); }, 950);
   }
 
-  function swingPickaxe() {
+  function swingPickaxe(ms) {
     const p = $("#pickaxe");
     if (!p) return;
+    // 휘두름 길이는 3D 월드와 같은 값(강화 단계에 비례)을 쓴다.
+    if (ms > 0) p.style.animationDuration = Math.round(ms) + "ms";
     p.classList.remove("swing");
     void p.offsetWidth;
     p.classList.add("swing");
@@ -892,12 +894,13 @@
   function handleHit(info) {
     let x = window.innerWidth / 2;
     let y = window.innerHeight / 2;
+    let swingMs = 0;
     if (world) {
       const pt = world.oreScreenPoint(info.index);
       if (pt) { x = pt.x; y = pt.y; }
-      world.swing();
+      swingMs = world.swing();
     }
-    swingPickaxe();
+    swingPickaxe(swingMs);
     if (info.broke) {
       playBreak();
       spawnBurst(x, y, info.ore.Color, 22, true);

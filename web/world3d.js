@@ -29,7 +29,8 @@
   const VIEW_KEY = "DeepMine_WebViewMode_V1";
   const JUMP_SPEED = 8.4;
   const GRAVITY = -26;
-  const SWING_MS = 240;
+  const SWING_MS = 240; // 0단계(채굴 간격 0.30초) 휘두름 길이(ms)
+  const SWING_BASE_COOLDOWN = 0.30; // Roblox PickaxeClient와 같은 기준 채굴 간격(초)
   const AVATAR_FADE_START = 1.5;
   const AVATAR_FADE_END = 2.9;
   const MAX_RENDER_PIXELS = 2400000;
@@ -330,6 +331,15 @@
     return Math.round(((d - AVATAR_FADE_START) / (AVATAR_FADE_END - AVATAR_FADE_START)) * 100) / 100;
   }
 
+  // Roblox PickaxeClient와 같게, 현재 채굴 간격에 비례해 휘두름 길이를 줄인다.
+  // 0단계 0.30초 → 240ms, 4단계 0.18초 → 144ms, 5단계 0.15초 → 120ms.
+  function swingMsFor(cooldownSec) {
+    const cd = Number(cooldownSec);
+    const safe = Number.isFinite(cd) && cd > 0 ? cd : SWING_BASE_COOLDOWN;
+    const scale = clamp(safe / SWING_BASE_COOLDOWN, 0.4, 1);
+    return Math.round(SWING_MS * scale);
+  }
+
   // 0 before/after a swing, 0..1 while the swing plays.
   function swingProgress(now, swingUntil, duration) {
     const d = Math.max(1, Number(duration) || SWING_MS);
@@ -544,7 +554,7 @@
     let fpsFrames = 0;
     let fpsElapsed = 0;
 
-    const player = { x: 0, z: 0, y: 0, vy: 0, yaw: 0, walkPhase: 0, moving: false, swingUntil: 0 };
+    const player = { x: 0, z: 0, y: 0, vy: 0, yaw: 0, walkPhase: 0, moving: false, swingUntil: 0, swingMs: SWING_MS };
 
     const keys = new Set();
     const joy = { x: 0, y: 0, pointerId: null };
@@ -627,6 +637,7 @@
       player.walkPhase = 0;
       player.moving = false;
       player.swingUntil = 0;
+      player.swingMs = SWING_MS;
       camYaw = spawn.yaw || 0;
       camPitch = mode === "first" ? -0.04 : -0.17;
       nearest = null;
@@ -675,9 +686,21 @@
     }
 
     // Interaction press / hold --------------------------------
+    // 현재 곡괭이 속도 강화 단계(채굴 간격)에 맞춘 휘두름 길이(ms).
+    function currentSwingMs() {
+      const state = stateCache || {};
+      const level = state.RebirthShop ? state.RebirthShop.MiningSpeed : 0;
+      const cooldown = config && typeof config.mineCooldown === "function" ? config.mineCooldown(level || 0) : SWING_BASE_COOLDOWN;
+      return swingMsFor(cooldown);
+    }
+    function startSwing(now) {
+      player.swingMs = currentSwingMs();
+      player.swingUntil = now + player.swingMs;
+      return player.swingMs;
+    }
     function fireInteract(target) {
       if (!target) return;
-      if (target.kind === "ore") player.swingUntil = performance.now() + 240;
+      if (target.kind === "ore") startSwing(performance.now());
       if (opts.onInteract) opts.onInteract(target);
     }
     function startPress(source) {
@@ -1237,7 +1260,7 @@
       const phase = player.walkPhase || 0;
       const stride = Math.sin(phase) * 0.3 * move;
       const bob = move ? Math.abs(Math.sin(phase)) * 0.05 : Math.sin(now / 700) * 0.014;
-      const attack = now < player.swingUntil ? clamp((player.swingUntil - now) / 240, 0, 1) : 0;
+      const attack = now < player.swingUntil ? clamp((player.swingUntil - now) / (player.swingMs || SWING_MS), 0, 1) : 0;
       const swingLift = Math.sin(attack * Math.PI) * 0.22;
       const skin = "#f2c14e";
       const shirt = "#3b6fc7";
@@ -1497,7 +1520,7 @@
       const reduced = !!(state.Settings && state.Settings.EffectsReduced);
       const w = lastSize.w;
       const h = lastSize.h;
-      const p = swingProgress(now, player.swingUntil, SWING_MS);
+      const p = swingProgress(now, player.swingUntil, player.swingMs);
       const swing = p > 0 ? Math.sin(p * Math.PI) : 0;
       const scale = clamp(h / 760, 0.72, 1.45);
       const bob = player.moving ? Math.sin(now / 110) * 3 : Math.sin(now / 700) * 1.5;
@@ -1720,7 +1743,7 @@
         const pp = projectPoint(lastBasis, { x: pos.x, y: 1.05, z: pos.z }, lastSize.w, lastSize.h, lastFocal);
         return pp ? { x: pp.x, y: pp.y } : null;
       },
-      swing: function () { player.swingUntil = performance.now() + 240; },
+      swing: function () { return startSwing(performance.now()); },
       stop: function () { running = false; if (rafId) root.cancelAnimationFrame(rafId); rafId = null; },
     };
   }
@@ -1739,7 +1762,7 @@
       oreReachFor: oreReachFor, findNearestTarget: findNearestTarget, promptFor: promptFor,
       guidePadKey: guidePadKey, nearestAliveOreIndex: nearestAliveOreIndex,
       viewButtonLabel: viewButtonLabel, respawnSeconds: respawnSeconds, lerpAngle: lerpAngle,
-      JUMP_SPEED: JUMP_SPEED, GRAVITY: GRAVITY, SWING_MS: SWING_MS,
+      JUMP_SPEED: JUMP_SPEED, GRAVITY: GRAVITY, SWING_MS: SWING_MS, SWING_BASE_COOLDOWN: SWING_BASE_COOLDOWN, swingMsFor: swingMsFor,
       AVATAR_FADE_START: AVATAR_FADE_START, AVATAR_FADE_END: AVATAR_FADE_END,
       MAX_RENDER_PIXELS: MAX_RENDER_PIXELS, MIN_RENDER_SCALE: MIN_RENDER_SCALE,
       stepJump: stepJump, startJump: startJump, avatarAlphaFor: avatarAlphaFor,
