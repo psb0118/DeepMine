@@ -3848,7 +3848,7 @@ end
 workspace.DescendantAdded:Connect(function(inst)
     if oreCacheReady then cacheOre(inst) end
 end)
-workspace.DescendantRemoved:Connect(function(inst)
+workspace.DescendantRemoving:Connect(function(inst)
     if oreCacheReady then dropOre(inst) end
 end)
 

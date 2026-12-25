@@ -4940,6 +4940,12 @@ end
 
 -- 광물 탐색 캐시: 매 휘두름마다 월드 전체를 훑지 않고, 새로 생기거나 사라진 광물만 반영한다.
 local function testOreSearchCacheTracksOreChanges()
+    -- 실제 Roblox에는 DescendantRemoved가 없고 DescendantRemoving만 있다. 잘못된 이름을 쓰면 여기서 잡는다.
+    local pickSource = M.sources and M.sources.PickaxeClient or ""
+    check(string.find(pickSource, "workspace.DescendantRemoving:Connect", 1, true) ~= nil,
+        "pickaxe client listens to Roblox's DescendantRemoving event")
+    eq(string.find(pickSource, "DescendantRemoved", 1, true), nil,
+        "pickaxe client does not use the missing DescendantRemoved event")
     local Config, DS = freshMain()
     local P = M.joinPlayer("OreCache", 816)
     M.advance(1.05)

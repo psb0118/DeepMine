@@ -82,7 +82,8 @@ function Signal:Fire(...)
 end
 M.Signal = Signal
 
--- 인스턴스가 부모에 붙거나 떨어질 때, 연결된 조상의 DescendantAdded/DescendantRemoved 신호만 보낸다.
+-- 인스턴스가 부모에 붙거나 떨어질 때, 연결된 조상의 DescendantAdded/DescendantRemoving 신호만 보낸다.
+-- 실제 Roblox와 같이 없어지는 경우는 DescendantRemoving만 있고 DescendantRemoved는 없다.
 local function fireAncestorSignal(start, signalName, child)
     local node = start
     while node do
@@ -193,7 +194,7 @@ end
 local SignalProps = {
     Triggered = true, TriggerEnded = true, Activated = true, OnServerEvent = true, OnClientEvent = true,
     Changed = true, CharacterAdded = true, PlayerAdded = true, PlayerRemoving = true,
-    DescendantAdded = true, DescendantRemoved = true, Equipped = true, Unequipped = true, Completed = true,
+    DescendantAdded = true, DescendantRemoving = true, Equipped = true, Unequipped = true, Completed = true,
 }
 local InstanceMethods = {}
 local InstanceMT = {__robx = "Instance"}
@@ -231,12 +232,12 @@ InstanceMT.__newindex = function(self, key, value)
     if key == "Parent" then
         local old = rawget(self, "_parent")
         if old then
+            fireAncestorSignal(old, "DescendantRemoving", self)
             local children = rawget(old, "_children")
             local i = table.find(children, self)
             if i then table.remove(children, i) end
         end
         rawset(self, "_parent", value)
-        if old then fireAncestorSignal(old, "DescendantRemoved", self) end
         if value then
             local children = rawget(value, "_children")
             children[#children + 1] = self
@@ -363,11 +364,11 @@ function InstanceMethods:Destroy()
     rawset(self, "_destroyed", true)
     local p = rawget(self, "_parent")
     if p then
+        fireAncestorSignal(p, "DescendantRemoving", self)
         local children = rawget(p, "_children")
         local i = table.find(children, self)
         if i then table.remove(children, i) end
         rawset(self, "_parent", nil)
-        fireAncestorSignal(p, "DescendantRemoved", self)
     end
     local children = self:GetChildren()
     rawset(self, "_children", {})
