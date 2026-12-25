@@ -535,6 +535,7 @@ function M.setup()
     M.datastoreFail = false
     M.fontFail = false
     M.lastTween = nil
+    M.tweenPlays = {}
     M.lastSound = nil
     M.closeCallback = nil
     M.analyticsEvents = {}
@@ -616,7 +617,10 @@ function M.setup()
     local tweenService = gameObj:GetService("TweenService")
     tweenService.Create = function(_, inst, info, goals)
         return {
-            Play = function() M.lastTween = {inst = inst, goals = goals} end,
+            Play = function()
+                M.lastTween = {inst = inst, goals = goals, info = info}
+                table.insert(M.tweenPlays, {inst = inst, goals = goals, info = info})
+            end,
             Cancel = function() end,
             Completed = {Once = function() end},
         }

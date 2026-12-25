@@ -26,9 +26,7 @@ local visualsMade = false
 local swingTween, resetTween
 local headParts = {}
 
--- 자주 쓰는 TweenInfo는 한 번만 만들어 둔다.
-local SWING_TWEEN_INFO = TweenInfo.new(0.10, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-local RESET_TWEEN_INFO = TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+-- 자주 쓰는 TweenInfo는 한 번만 만들어 둔다. (휘두름 트윈은 강화 단계에 따라 길이가 달라져 그때그때 만든다)
 local FLOAT_MOVE_INFO = TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local FLOAT_FADE_INFO = TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 local IMPACT_LIGHT_INFO = TweenInfo.new(0.16)
@@ -294,13 +292,21 @@ end
 
 oreBroken.OnClientEvent:Connect(breakEffect)
 
--- 휘두름 잠금은 애니메이션 길이(0.10 + 0.14초)보다 짧아지지 않는다.
-local MIN_SWING_LOCK = 0.24
+-- 기본 휘두름 길이(0.10 + 0.14초)는 기본 채굴 간격 0.30초에 맞춘 값이다.
+local BASE_SWING_OUT = 0.10
+local BASE_SWING_RESET = 0.14
 -- 서버 채굴 간격에 이 여유를 더해, 서버가 거절할 휘두름은 소리·타격 없이 기다린다.
 local HIT_SYNC_MARGIN = 0.03
 local swingLockId = 0
 
-local function swing(lockTime)
+-- 채굴 간격이 짧아진 만큼 휘두름 동작도 같은 비율로 줄인다.
+-- 기본 0.30초(동작 0.10 + 0.14초)에서 최소 0.15초(동작 0.05 + 0.07초)까지 짧아진다.
+local function swingTimes(cooldown)
+    local scale = math.clamp(cooldown / Config.mineCooldown(0), 0.4, 1)
+    return BASE_SWING_OUT * scale, BASE_SWING_RESET * scale
+end
+
+local function swing(outTime, resetTime, lockTime)
     if busy then return end
     busy = true
     swingLockId += 1
@@ -308,20 +314,20 @@ local function swing(lockTime)
     cancelSwingTweens()
     swingTween = TweenService:Create(
         tool,
-        SWING_TWEEN_INFO,
+        TweenInfo.new(outTime, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
         {Grip = originalGrip * CFrame.Angles(math.rad(-38), 0, math.rad(22))}
     )
     resetTween = TweenService:Create(
         tool,
-        RESET_TWEEN_INFO,
+        TweenInfo.new(resetTime, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
         {Grip = originalGrip}
     )
     swingTween:Play()
     swingTween.Completed:Once(function()
         resetTween:Play()
     end)
-    -- 휘두름 애니메이션이 끝난 뒤 잠금을 푼다. 광물을 칠 때는 서버 채굴 간격만큼 기다린다.
-    task.delay(lockTime or MIN_SWING_LOCK, function()
+    -- 휘두름 동작이 끝난 뒤 잠금을 푼다. 광물을 칠 때는 서버 채굴 간격만큼 기다린다.
+    task.delay(lockTime or (outTime + resetTime), function()
         if swingLockId == lockId then busy = false end
     end)
 end
@@ -386,19 +392,23 @@ local function findSwingTarget()
 end
 
 local function miningCooldown()
-    return tonumber(player:GetAttribute("MiningCooldown")) or Config.mineCooldown(0)
+    local cooldown = tonumber(player:GetAttribute("MiningCooldown")) or Config.mineCooldown(0)
+    return math.max(Config.MINE_COOLDOWN_MIN, cooldown)
 end
 
 tool.Activated:Connect(function()
     if busy then return end
+    local cooldown = miningCooldown()
+    local outTime, resetTime = swingTimes(cooldown)
     local target = findSwingTarget()
     if target then
         -- 서버 채굴 간격보다 빠른 다음 휘두름은 소리만 나고 데미지가 없는 일이 없게 잠근다.
-        swing(math.max(MIN_SWING_LOCK, miningCooldown() + HIT_SYNC_MARGIN))
+        -- 동작이 끝날 시간이 남으면 그만큼도 기다린 뒤 잠금을 푼다.
+        swing(outTime, resetTime, math.max(outTime + resetTime, cooldown + HIT_SYNC_MARGIN))
         impact(target)
         remote:FireServer(target)
     else
-        swing()
+        swing(outTime, resetTime)
     end
 end)
 

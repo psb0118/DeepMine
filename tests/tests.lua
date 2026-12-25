@@ -4795,8 +4795,99 @@ local function testSwingIgnoresOtherPlayersInWay()
     eq(block:GetAttribute("Health"), hpBefore - 1, "swing past another player damages ore")
 end
 
+-- 곡괭이 속도 강화가 실제 휘두름 속도로 이어진다: 4~5단계에서도 동작과 잠금이 함께 줄어든다.
+local function testSwingSpeedFollowsUpgrade()
+    local Config, DS = freshMain()
+    local P = M.joinPlayer("SwingSpeed", 814)
+    M.advance(1.05)
+    M.localPlayer = P
+    M.playersService.LocalPlayer = P
+    M.loadClient()
+    local d = DS.Get(P)
+    M.remote("StateRequest").OnServerEvent:Fire(P)
+    -- 첫 줄(로비와 가까운 줄)의 광물을 골라 체력을 충분히 올려 둔다.
+    local block, bestHealth
+    for _, o in ipairs(M.oresIn(M.mineFolder())) do
+        if o.Position.Z > -37 then
+            local hp = o:GetAttribute("Health")
+            if hp > 1 and (bestHealth == nil or hp > bestHealth) then
+                block, bestHealth = o, hp
+            end
+        end
+    end
+    check(block ~= nil, "front-row ore exists for swing speed test")
+    if not block then return end
+    block:SetAttribute("MaxHealth", 100)
+    block:SetAttribute("Health", 100)
+    M.placeNear(P, block.Position + Vector3.new(0, 0, 4))
+    local pickTool = P.Character:FindFirstChild("StarterPickaxe")
+    M.loadPickaxeClient(pickTool)
+    pickTool.Equipped:Fire({})
+
+    local function setLevel(level)
+        d.RebirthShop.MiningSpeed = level
+        M.remote("StateRequest").OnServerEvent:Fire(P)
+        return P:GetAttribute("MiningCooldown")
+    end
+    -- 휘두름을 한 번 하고, 곡괭이에 걸린 휘두름 트윈 길이를 돌려준다. 잠겨 있으면 nil이다.
+    local function swingOnce()
+        M.tweenPlays = {}
+        pickTool.Activated:Fire()
+        for _, play in ipairs(M.tweenPlays) do
+            if play.inst == pickTool and play.goals and play.goals.Grip ~= nil and play.info then
+                return play.info[1]
+            end
+        end
+        return nil
+    end
+
+    -- 0단계: 간격 0.30초, 동작 0.10 + 0.14초, 잠금 0.33초.
+    approx(setLevel(0), 0.30, "level 0 mining cooldown attribute")
+    local hp0 = block:GetAttribute("Health")
+    approx(swingOnce(), 0.10, "level 0 swing animation time")
+    eq(block:GetAttribute("Health"), hp0 - 1, "level 0 swing hits ore")
+    M.advance(0.26)
+    pickTool.Activated:Fire()
+    eq(block:GetAttribute("Health"), hp0 - 1, "level 0 swing stays locked at 0.26s")
+    M.advance(0.1)
+    pickTool.Activated:Fire()
+    eq(block:GetAttribute("Health"), hp0 - 2, "level 0 next swing lands after 0.33s")
+
+    -- 4단계: 간격 0.18초, 동작 0.06 + 0.084초, 잠금 0.21초.
+    M.advance(0.35)
+    approx(setLevel(4), 0.18, "level 4 mining cooldown attribute")
+    local hp4 = block:GetAttribute("Health")
+    approx(swingOnce(), 0.06, "level 4 swing animation time")
+    eq(block:GetAttribute("Health"), hp4 - 1, "level 4 swing hits ore")
+    M.advance(0.16)
+    pickTool.Activated:Fire()
+    eq(block:GetAttribute("Health"), hp4 - 1, "level 4 swing stays locked at 0.16s")
+    M.advance(0.06)
+    pickTool.Activated:Fire()
+    eq(block:GetAttribute("Health"), hp4 - 2, "level 4 next swing lands after 0.21s")
+
+    -- 5단계: 간격 0.15초, 동작 0.05 + 0.07초, 잠금 0.18초. 서버도 매 타격을 받아들인다.
+    M.advance(0.35)
+    approx(setLevel(5), 0.15, "level 5 mining cooldown attribute")
+    local hp5 = block:GetAttribute("Health")
+    approx(swingOnce(), 0.05, "level 5 swing animation time")
+    eq(block:GetAttribute("Health"), hp5 - 1, "level 5 swing hits ore")
+    M.advance(0.15)
+    pickTool.Activated:Fire()
+    eq(block:GetAttribute("Health"), hp5 - 1, "level 5 swing stays locked at 0.15s")
+    M.advance(0.04)
+    local soundsBefore = M.soundCount
+    pickTool.Activated:Fire()
+    eq(block:GetAttribute("Health"), hp5 - 2, "level 5 next swing lands after 0.18s")
+    check(M.soundCount > soundsBefore, "level 5 landed swing plays impact sound")
+    M.advance(0.19)
+    pickTool.Activated:Fire()
+    eq(block:GetAttribute("Health"), hp5 - 3, "level 5 repeated swing keeps landing at faster cadence")
+end
+
 testSwingLockFollowsCooldown()
 testSwingIgnoresOtherPlayersInWay()
+testSwingSpeedFollowsUpgrade()
 testSessionTokenFencing()
 testReceiptLedgerLimit()
 testFunnelLogging()

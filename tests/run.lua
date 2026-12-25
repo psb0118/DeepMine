@@ -535,6 +535,7 @@ function M.setup()
     M.datastoreFail = false
     M.fontFail = false
     M.lastTween = nil
+    M.tweenPlays = {}
     M.lastSound = nil
     M.closeCallback = nil
     M.analyticsEvents = {}
@@ -616,7 +617,10 @@ function M.setup()
     local tweenService = gameObj:GetService("TweenService")
     tweenService.Create = function(_, inst, info, goals)
         return {
-            Play = function() M.lastTween = {inst = inst, goals = goals} end,
+            Play = function()
+                M.lastTween = {inst = inst, goals = goals, info = info}
+                table.insert(M.tweenPlays, {inst = inst, goals = goals, info = info})
+            end,
             Cancel = function() end,
             Completed = {Once = function() end},
         }
@@ -6218,9 +6222,7 @@ local visualsMade = false
 local swingTween, resetTween
 local headParts = {}
 
--- 자주 쓰는 TweenInfo는 한 번만 만들어 둔다.
-local SWING_TWEEN_INFO = TweenInfo.new(0.10, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-local RESET_TWEEN_INFO = TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+-- 자주 쓰는 TweenInfo는 한 번만 만들어 둔다. (휘두름 트윈은 강화 단계에 따라 길이가 달라져 그때그때 만든다)
 local FLOAT_MOVE_INFO = TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local FLOAT_FADE_INFO = TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 local IMPACT_LIGHT_INFO = TweenInfo.new(0.16)
@@ -6486,13 +6488,21 @@ end
 
 oreBroken.OnClientEvent:Connect(breakEffect)
 
--- 휘두름 잠금은 애니메이션 길이(0.10 + 0.14초)보다 짧아지지 않는다.
-local MIN_SWING_LOCK = 0.24
+-- 기본 휘두름 길이(0.10 + 0.14초)는 기본 채굴 간격 0.30초에 맞춘 값이다.
+local BASE_SWING_OUT = 0.10
+local BASE_SWING_RESET = 0.14
 -- 서버 채굴 간격에 이 여유를 더해, 서버가 거절할 휘두름은 소리·타격 없이 기다린다.
 local HIT_SYNC_MARGIN = 0.03
 local swingLockId = 0
 
-local function swing(lockTime)
+-- 채굴 간격이 짧아진 만큼 휘두름 동작도 같은 비율로 줄인다.
+-- 기본 0.30초(동작 0.10 + 0.14초)에서 최소 0.15초(동작 0.05 + 0.07초)까지 짧아진다.
+local function swingTimes(cooldown)
+    local scale = math.clamp(cooldown / Config.mineCooldown(0), 0.4, 1)
+    return BASE_SWING_OUT * scale, BASE_SWING_RESET * scale
+end
+
+local function swing(outTime, resetTime, lockTime)
     if busy then return end
     busy = true
     swingLockId += 1
@@ -6500,20 +6510,20 @@ local function swing(lockTime)
     cancelSwingTweens()
     swingTween = TweenService:Create(
         tool,
-        SWING_TWEEN_INFO,
+        TweenInfo.new(outTime, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
         {Grip = originalGrip * CFrame.Angles(math.rad(-38), 0, math.rad(22))}
     )
     resetTween = TweenService:Create(
         tool,
-        RESET_TWEEN_INFO,
+        TweenInfo.new(resetTime, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
         {Grip = originalGrip}
     )
     swingTween:Play()
     swingTween.Completed:Once(function()
         resetTween:Play()
     end)
-    -- 휘두름 애니메이션이 끝난 뒤 잠금을 푼다. 광물을 칠 때는 서버 채굴 간격만큼 기다린다.
-    task.delay(lockTime or MIN_SWING_LOCK, function()
+    -- 휘두름 동작이 끝난 뒤 잠금을 푼다. 광물을 칠 때는 서버 채굴 간격만큼 기다린다.
+    task.delay(lockTime or (outTime + resetTime), function()
         if swingLockId == lockId then busy = false end
     end)
 end
@@ -6578,19 +6588,23 @@ local function findSwingTarget()
 end
 
 local function miningCooldown()
-    return tonumber(player:GetAttribute("MiningCooldown")) or Config.mineCooldown(0)
+    local cooldown = tonumber(player:GetAttribute("MiningCooldown")) or Config.mineCooldown(0)
+    return math.max(Config.MINE_COOLDOWN_MIN, cooldown)
 end
 
 tool.Activated:Connect(function()
     if busy then return end
+    local cooldown = miningCooldown()
+    local outTime, resetTime = swingTimes(cooldown)
     local target = findSwingTarget()
     if target then
         -- 서버 채굴 간격보다 빠른 다음 휘두름은 소리만 나고 데미지가 없는 일이 없게 잠근다.
-        swing(math.max(MIN_SWING_LOCK, miningCooldown() + HIT_SYNC_MARGIN))
+        -- 동작이 끝날 시간이 남으면 그만큼도 기다린 뒤 잠금을 푼다.
+        swing(outTime, resetTime, math.max(outTime + resetTime, cooldown + HIT_SYNC_MARGIN))
         impact(target)
         remote:FireServer(target)
     else
-        swing()
+        swing(outTime, resetTime)
     end
 end)
 
@@ -11402,8 +11416,99 @@ local function testSwingIgnoresOtherPlayersInWay()
     eq(block:GetAttribute("Health"), hpBefore - 1, "swing past another player damages ore")
 end
 
+-- 곡괭이 속도 강화가 실제 휘두름 속도로 이어진다: 4~5단계에서도 동작과 잠금이 함께 줄어든다.
+local function testSwingSpeedFollowsUpgrade()
+    local Config, DS = freshMain()
+    local P = M.joinPlayer("SwingSpeed", 814)
+    M.advance(1.05)
+    M.localPlayer = P
+    M.playersService.LocalPlayer = P
+    M.loadClient()
+    local d = DS.Get(P)
+    M.remote("StateRequest").OnServerEvent:Fire(P)
+    -- 첫 줄(로비와 가까운 줄)의 광물을 골라 체력을 충분히 올려 둔다.
+    local block, bestHealth
+    for _, o in ipairs(M.oresIn(M.mineFolder())) do
+        if o.Position.Z > -37 then
+            local hp = o:GetAttribute("Health")
+            if hp > 1 and (bestHealth == nil or hp > bestHealth) then
+                block, bestHealth = o, hp
+            end
+        end
+    end
+    check(block ~= nil, "front-row ore exists for swing speed test")
+    if not block then return end
+    block:SetAttribute("MaxHealth", 100)
+    block:SetAttribute("Health", 100)
+    M.placeNear(P, block.Position + Vector3.new(0, 0, 4))
+    local pickTool = P.Character:FindFirstChild("StarterPickaxe")
+    M.loadPickaxeClient(pickTool)
+    pickTool.Equipped:Fire({})
+
+    local function setLevel(level)
+        d.RebirthShop.MiningSpeed = level
+        M.remote("StateRequest").OnServerEvent:Fire(P)
+        return P:GetAttribute("MiningCooldown")
+    end
+    -- 휘두름을 한 번 하고, 곡괭이에 걸린 휘두름 트윈 길이를 돌려준다. 잠겨 있으면 nil이다.
+    local function swingOnce()
+        M.tweenPlays = {}
+        pickTool.Activated:Fire()
+        for _, play in ipairs(M.tweenPlays) do
+            if play.inst == pickTool and play.goals and play.goals.Grip ~= nil and play.info then
+                return play.info[1]
+            end
+        end
+        return nil
+    end
+
+    -- 0단계: 간격 0.30초, 동작 0.10 + 0.14초, 잠금 0.33초.
+    approx(setLevel(0), 0.30, "level 0 mining cooldown attribute")
+    local hp0 = block:GetAttribute("Health")
+    approx(swingOnce(), 0.10, "level 0 swing animation time")
+    eq(block:GetAttribute("Health"), hp0 - 1, "level 0 swing hits ore")
+    M.advance(0.26)
+    pickTool.Activated:Fire()
+    eq(block:GetAttribute("Health"), hp0 - 1, "level 0 swing stays locked at 0.26s")
+    M.advance(0.1)
+    pickTool.Activated:Fire()
+    eq(block:GetAttribute("Health"), hp0 - 2, "level 0 next swing lands after 0.33s")
+
+    -- 4단계: 간격 0.18초, 동작 0.06 + 0.084초, 잠금 0.21초.
+    M.advance(0.35)
+    approx(setLevel(4), 0.18, "level 4 mining cooldown attribute")
+    local hp4 = block:GetAttribute("Health")
+    approx(swingOnce(), 0.06, "level 4 swing animation time")
+    eq(block:GetAttribute("Health"), hp4 - 1, "level 4 swing hits ore")
+    M.advance(0.16)
+    pickTool.Activated:Fire()
+    eq(block:GetAttribute("Health"), hp4 - 1, "level 4 swing stays locked at 0.16s")
+    M.advance(0.06)
+    pickTool.Activated:Fire()
+    eq(block:GetAttribute("Health"), hp4 - 2, "level 4 next swing lands after 0.21s")
+
+    -- 5단계: 간격 0.15초, 동작 0.05 + 0.07초, 잠금 0.18초. 서버도 매 타격을 받아들인다.
+    M.advance(0.35)
+    approx(setLevel(5), 0.15, "level 5 mining cooldown attribute")
+    local hp5 = block:GetAttribute("Health")
+    approx(swingOnce(), 0.05, "level 5 swing animation time")
+    eq(block:GetAttribute("Health"), hp5 - 1, "level 5 swing hits ore")
+    M.advance(0.15)
+    pickTool.Activated:Fire()
+    eq(block:GetAttribute("Health"), hp5 - 1, "level 5 swing stays locked at 0.15s")
+    M.advance(0.04)
+    local soundsBefore = M.soundCount
+    pickTool.Activated:Fire()
+    eq(block:GetAttribute("Health"), hp5 - 2, "level 5 next swing lands after 0.18s")
+    check(M.soundCount > soundsBefore, "level 5 landed swing plays impact sound")
+    M.advance(0.19)
+    pickTool.Activated:Fire()
+    eq(block:GetAttribute("Health"), hp5 - 3, "level 5 repeated swing keeps landing at faster cadence")
+end
+
 testSwingLockFollowsCooldown()
 testSwingIgnoresOtherPlayersInWay()
+testSwingSpeedFollowsUpgrade()
 testSessionTokenFencing()
 testReceiptLedgerLimit()
 testFunnelLogging()
