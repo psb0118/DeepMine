@@ -336,7 +336,7 @@ luaRule(/setShownBar\(barFill, math\.clamp\(quest\.Progress \/ quest\.Count, 0, 
   eq(Ui.quest(rebirthQuest, { Coins: Config.rebirthCost(0), Power: 1, Rebirths: 0 }).hint, lit("곡괭이를 최고 단계까지 강화하세요"), "rebirth hint asks for max pickaxe");
   eq(Ui.quest(rebirthQuest, { Coins: Config.rebirthCost(0), Power: Config.maxPickaxePower(), Rebirths: 0 }).hint, rebirthQuest.Hint, "rebirth hint returns to the pad hint when ready");
   eq(Ui.quest(rebirthQuest, { Coins: 0, Power: 1, Rebirths: 1 }).hint, fmt(lit("환생까지 %s 코인 남음"), [luaFormatNumber(Config.rebirthCost(1))]), "rebirth hint uses the current rebirth cost");
-  eq(Ui.quest(rebirthQuest, { Coins: 0, Power: 1, Rebirths: 0 }, "en").hint, fmt(lit("%s coins to rebirth"), ["1,500"]), "English rebirth hint shows remaining coins");
+  eq(Ui.quest(rebirthQuest, { Coins: 0, Power: 1, Rebirths: 0 }, "en").hint, fmt(lit("%s coins to rebirth"), ["22,500"]), "English rebirth hint shows remaining coins");
   eq(Ui.quest(rebirthQuest, { Coins: Config.rebirthCost(0), Power: 1, Rebirths: 0 }, "en").hint, lit("Upgrade your pickaxe to max"), "English rebirth hint asks for max pickaxe");
   eq(Ui.quest(rebirthQuest, { Coins: Config.rebirthCost(0), Power: Config.maxPickaxePower(), Rebirths: 0 }, "en").hint, rebirthQuest.Hint, "English rebirth hint returns to the pad hint when ready");
 }
