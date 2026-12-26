@@ -247,7 +247,7 @@ local VALID_CLASSES = {
 local VALID_SERVICES = {
     AnalyticsService = true, DataStoreService = true, Debris = true, HttpService = true,
     MarketplaceService = true, Players = true, ReplicatedStorage = true, ServerScriptService = true,
-    SoundService = true, StarterPack = true, TweenService = true, Workspace = true,
+    SoundService = true, StarterPack = true, TweenService = true, UserInputService = true, Workspace = true,
 }
 -- 모든 인스턴스에 있는 신호와 클래스별 신호
 local INSTANCE_SIGNALS = { Changed = true, DescendantAdded = true, DescendantRemoving = true }
@@ -328,6 +328,7 @@ local CLASS_PROPS = {
     Workspace = propList({ "CurrentCamera", "Gravity" }),
     Camera = propList({ "ViewportSize", "CFrame", "FieldOfView", "CameraType", "CameraSubject" }),
     Game = propList({ "Workspace", "JobId" }),
+    UserInputService = propList({ "TouchEnabled", "KeyboardEnabled" }),
 }
 -- 인스턴스 메서드 중 특정 클래스에만 있는 것. 여기 없는 메서드는 모든 인스턴스의 공통 메서드다.
 local CLASS_METHODS = {
