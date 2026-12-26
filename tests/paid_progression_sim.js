@@ -38,6 +38,9 @@ for (const scenario of scenarios) {
   }
   const totals = runs.map((run) => run.seconds);
   const total = summarize(totals);
+  const avgSalesRevenue = Math.round(runs.reduce((sum, run) => sum + run.salesRevenue, 0) / RUNS);
   console.log("Total to R" + TARGET + " avg/median/p90: " +
     total.average + "/" + total.median + "/" + total.p90 + " sec");
+  console.log("Average total ore-sale revenue: " + avgSalesRevenue);
+  console.log("Seed 1 intervals: " + runs[0].rebirths.map((entry) => entry.intervalSeconds).join(","));
 }
