@@ -997,7 +997,8 @@ function DataService.Load(player)
     if type(loaded) ~= "table" then
         local mainWasCorrupt = loaded ~= nil
         local backup
-        local backupOk = retry("예비 데이터 불러오기 " .. player.Name, function() backup = store:GetAsync(backupKey(player)) end)        if not backupOk then
+        local backupOk = retry("예비 데이터 불러오기 " .. player.Name, function() backup = store:GetAsync(backupKey(player)) end)
+        if not backupOk then
             -- 본 데이터가 없거나 손상됐을 때 백업 조회까지 실패했다면 새 계정으로 간주하지 않는다.
             -- 기본값으로 플레이·저장하면 복구 가능한 백업을 덮어쓸 수 있으므로 임시 세션으로 제한한다.
             cache[player] = defaults()
@@ -1996,7 +1997,8 @@ local function grantStarterPackIfNeeded(player, context)
     logGrantResult(player, "StarterPack", context, "granted", coins, detail)
     notify(player, tr(d, "스타터 팩 지급 완료: 코인 %d개, 환생 코인 %d개", "Starter Pack granted: %d coins, %d Rebirth coins", coins, rebirthCoins))
     sendState(player)
-    return trueend
+    return true
+end
 
 local function refreshStarterPack(player, context)
     context = context or "join"
@@ -2995,7 +2997,8 @@ local AREA_DEFS = {
         EnterMessageEn = "Entered the Deep Mine. Deeper mines have rarer ores.",
         GatePos = Vector3.new(30, 0, 34), PadColor = Color3.fromRGB(70, 110, 190), SignColor = Color3.fromRGB(140, 200, 255),
         Spawn = Vector3.new(0, 4, -374), FloorZ = -420, FloorLength = 120, ExitZ = -366,
-        FloorColor = Color3.fromRGB(24, 26, 34), WallColor = Color3.fromRGB(34, 38, 50), CeilingColor = Color3.fromRGB(28, 31, 42),        LampColor = Color3.fromRGB(130, 190, 255), LightColor = Color3.fromRGB(140, 190, 255),
+        FloorColor = Color3.fromRGB(24, 26, 34), WallColor = Color3.fromRGB(34, 38, 50), CeilingColor = Color3.fromRGB(28, 31, 42),
+        LampColor = Color3.fromRGB(130, 190, 255), LightColor = Color3.fromRGB(140, 190, 255),
         LampStartZ = -382, LampCount = 5, LampStep = 22,
         OreStartZ = -392, OreRows = 6, OreRowStep = 16, TierBase = 4, TierRowDiv = 2, MinDepth = 4,
         BiasOres = {Obsidian = true, Ruby = true},
@@ -3994,7 +3997,8 @@ MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, passI
     end
 end)
 
-Players.PlayerAdded:Connect(onPlayer)Players.PlayerRemoving:Connect(function(player)
+Players.PlayerAdded:Connect(onPlayer)
+Players.PlayerRemoving:Connect(function(player)
     checkpointMineTime(player)
     checkpointProgress(player)
     local d = DataService.Get(player)
@@ -4993,7 +4997,8 @@ refreshBossLabel = function(state)
     else
         setShownText(bossLabel, "")
         bossLabel.Visible = false
-    endend
+    end
+end
 
 local divider = Instance.new("Frame")
 divider.Name = "Divider"
@@ -5992,7 +5997,8 @@ local function applySettings()
     end
     player:SetAttribute("SoundMuted", soundMuted)
     player:SetAttribute("EffectsReduced", effectsReduced)
-    if languageReady then player:SetAttribute("Language", language) end    -- 조명도 함께 끄면 저사양 기기에서 화면 계산이 가벼워진다.
+    if languageReady then player:SetAttribute("Language", language) end
+    -- 조명도 함께 끄면 저사양 기기에서 화면 계산이 가벼워진다.
     for _, inst in ipairs(workspace:GetDescendants()) do
         if inst:IsA("PointLight") then
             inst.Enabled = not effectsReduced
