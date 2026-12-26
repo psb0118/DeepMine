@@ -649,6 +649,14 @@ local bagTitleLabel = label(bagPanel, "Title", "가방", UDim2.fromOffset(14, 6)
 local collectionBtn = makeSmallButton(bagPanel, "CollectionBtn", "도감", 46, 5, 48, 22)
 local settingsBtn = makeSmallButton(bagPanel, "SettingsBtn", "설정", 98, 5, 48, 22)
 local bagToggle = makeSmallButton(bagPanel, "BagToggle", "접기", 150, 5, 62, 22)
+-- 상단 우측의 작은 버튼은 어두운 패널 위에서도 글자가 또렷하게 보이도록 대비를 고정한다.
+for _, button in ipairs({collectionBtn, settingsBtn, bagToggle}) do
+    setButtonColors(button, Color3.fromRGB(88, 126, 166), Color3.fromRGB(48, 76, 112))
+    button.TextColor3 = Color3.new(1, 1, 1)
+    button.TextStrokeColor3 = Color3.fromRGB(12, 20, 32)
+    button.TextStrokeTransparency = 0.3
+    button.TextSize = 12
+end
 collectionBtn.Activated:Connect(function()
     playClick()
     togglePanel(collectionPanel)
@@ -781,14 +789,14 @@ local shopRows = {}
 for i, item in ipairs(Config.REBIRTH_SHOP) do
     local row = Instance.new("Frame")
     row.Name = item.Id
-    row.BackgroundColor3 = PANEL_ROW
-    row.BackgroundTransparency = 0.35
+    row.BackgroundColor3 = item.Id == "MiningSpeed" and Color3.fromRGB(62, 68, 96) or PANEL_ROW
+    row.BackgroundTransparency = item.Id == "MiningSpeed" and 0.12 or 0.35
     row.Position = UDim2.fromOffset(14, 52 + (i - 1) * 46)
     row.Size = UDim2.fromOffset(292, 42)
     row.Parent = shopPanel
     corner(row, 8)
 
-    local nameLabel = label(row, "Name", item.Name, UDim2.fromOffset(10, 3), UDim2.fromOffset(94, 18), 14, TEXT_COLOR, Enum.Font.SourceSansBold)
+    local nameLabel = label(row, "Name", item.Name, UDim2.fromOffset(10, 3), UDim2.fromOffset(94, 18), 14, item.Id == "MiningSpeed" and ACCENT or TEXT_COLOR, Enum.Font.SourceSansBold)
     local levelLabel = label(row, "Level", "", UDim2.fromOffset(70, 3), UDim2.fromOffset(116, 18), 12, ACCENT, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
     local effectLabel = label(row, "Effect", "", UDim2.fromOffset(10, 21), UDim2.fromOffset(176, 16), 11, MUTED, Enum.Font.SourceSans)
 
