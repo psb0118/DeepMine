@@ -150,6 +150,12 @@ function simulate(seed, targetRebirths, options) {
         recordRebirth();
         if (d.Rebirths >= targetRebirths) return "done";
 
+        // Optional realistic progression strategy: reinvest all available
+        // RebirthCoins into permanent ore-value upgrades before the next run.
+        if (options.shopPolicy === "value") {
+          while (game.buyShop("Value")) {}
+        }
+
         currentMine = mineForRebirth(d.Rebirths);
         advance(WALK.mineGate);
         if (!game.enterMine(currentMine)) return null;
