@@ -25,6 +25,12 @@ jobs:
           python-version: "3.12"
       - name: Rebuild the Roblox place from src
         run: python3 build.py
+      - name: Upload rebuilt Roblox place for verification
+        uses: actions/upload-artifact@v4
+        with:
+          name: deepmine-place-build
+          path: DeepMine_PC_Mobile_Ore_Effects.rbxlx
+          retention-days: 1
       - name: Check the committed .rbxlx is up to date
         run: git diff --exit-code -- DeepMine_PC_Mobile_Ore_Effects.rbxlx
   luau-tests:
