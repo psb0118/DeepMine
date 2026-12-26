@@ -68,7 +68,7 @@
 
 ## Roblox 분석 이벤트
 
-게시한 게임에서는 서버(`src/Main.lua`)가 같은 진행 단계를 Roblox `AnalyticsService`로도 보낸다. 분석 이벤트는 서버에서만, 게시한 게임에서만 기록된다. Studio에서는 기록되지 않고 Output 로그만 남는다. 분석 전송이 실패해도 게임 진행과 저장은 계속되고, 경고는 서버당 한 번만 남는다.
+게시한 게임에서는 서버(`src/Main.lua`)가 진행 단계와 수익화 결과를 Roblox `AnalyticsService`로도 보낸다. 분석 이벤트는 서버에서만, 게시한 게임에서만 기록된다. Studio에서는 기록되지 않고 Output 로그만 남는다. 분석 전송이 실패해도 게임 진행과 저장은 계속되고, 경고는 서버당 한 번만 남는다.
 
 ### 온보딩 퍼널
 
@@ -102,8 +102,124 @@ Creator Hub의 Analytics > Explore에서 본다. 두 이벤트 모두 사용자 
 ### 확인 방법
 
 1. 게임을 게시한 뒤 새 계정으로 접속해 첫 환생까지 진행한다.
-2. Creator Hub의 Analytics에서 Funnel의 `Join`→`QuestRebirth` 단계와 Explore의 두 이벤트를 확인한다. 분석 화면에는 최대 24시간 뒤에 나타날 수 있다.
+2. Creator Hub의 Analytics에서 Funnel의 `Join`→`QuestRebirth` 단계와 Explore의 진행·수익화 이벤트를 확인한다. 분석 화면에는 최대 24시간 뒤에 나타날 수 있다.
 3. Studio에서는 Output의 `[DeepMine][Progression]` 로그가 그대로 나오는지, 분석 전송 실패 경고가 게임을 막지 않는지만 본다.
+
+### 수익화 이벤트
+
+패스 소유 확인, 영수증 처리, 지급 결과를 아래 세 이벤트로도 보낸다. Creator Hub의 Analytics > Explore에서 본다. 기존 사용자 필드를 그대로 쓴다: `CustomField01`은 분류, `CustomField02`는 대상과 시점, `CustomField03`은 결과다.
+
+| 이벤트 이름 | 값 | 사용자 필드 | 언제 보내나 |
+| --- | --- | --- | --- |
+| `DeepMinePassCheck` | 소유 중이거나 체험 중이면 1, 아니면 0 | 01=`pass_check`, 02=`<패스>:<시점>` (예: `DoubleCoins:join`, `StarterPack:purchase`), 03=`owned` / `active` / `none` / `error` | 접속할 때, 패스 구매 완료 신호를 받을 때 |
+| `DeepMineReceipt` | 지급한 코인 수. 중복·실패는 0 | 01=`receipt`, 02=`<ProductId>:<PurchaseId>`, 03=`granted` / `duplicate` / `save_failed` / `unknown_product` / `bad_amount` / `invalid_receipt` / `no_player` | 개발자 제품 영수증을 처리할 때 |
+| `DeepMineGrant` | 2배 패스 활성화는 2, 지급 성공은 지급한 코인 수, 나머지는 0 | 01=`grant`, 02=`<항목>:<시점>` (예: `StarterPack:purchase`, `Coins1000:receipt`), 03=`<결과>:<상세>` (예: `granted:coins=2000,rebirth_coins=1`, `failed:save_failed`) | 패스 활성화와 지급 성공·실패 때 |
+
+분석 전송이 실패해도 구매 처리와 지급은 계속된다. 이때 `AnalyticsService` 경고가 서버당 한 번 남는다.
+
+## 실제 구매 테스트 절차
+
+실제 구매는 Robux가 차감되고 자동으로 환불되지 않는다. 먼저 설정과 화면을 확인하고, 게시한 테스트 환경에서 가장 싼 상품부터 산다.
+
+### 준비
+
+1. Creator Hub에서 게임 패스 2개(스타터 팩, 2배 코인 패스)와 개발자 제품 3개(코인 묶음 1,000 / 5,000 / 15,000)를 만든다. 가격은 Creator Hub에서 정한 값으로 둔다.
+2. `src/GameConfig.lua`의 `Config.MONETIZATION`에 ID를 넣는다. `STARTER_PACK.PassId`, `DOUBLE_COINS.PassId`, `COIN_PACKS[i].ProductId`이다. ID가 0인 상품은 확인하지 않는다. 상품 ID가 모두 0이면 특별 상점 버튼과 패널이 보이지 않는다.
+3. ID를 바꾸면 `python3 build.py`로 다시 빌드하고 테스트 환경에 게시한다.
+4. Studio에서 저장을 시험하려면 Game Settings > Security에서 Enable Studio Access to API Services를 켠다. 이 설정이 없으면 저장이 되지 않아 스타터 팩과 코인 지급이 `save_failed`로 실패한다.
+5. 테스트 계정을 준비한다. 스타터 팩은 계정당 한 번만 지급되므로 이전에 받은 적이 없는 새 계정을 쓴다. 2배 코인 패스는 패스를 아직 사지 않은 계정으로 시험한다.
+
+### Studio에서 확인할 것
+
+Studio에서는 Output에서 `[DeepMine][Monetization]` 로그가 나오는지와 특별 상점 표시만 먼저 본다. 실제 과금과 게임 패스 소유권 변경은 게시한 테스트 환경에서 확인한다.
+
+- 특별 상점 버튼을 눌러 패널이 열리는지 본다.
+- 상품 이름과 가격이 Creator Hub에서 정한 값과 같은지 본다.
+- 계정을 바꿔 접속해 `pass_check` 로그의 `pass_id`가 설정한 ID와 같은지 본다.
+- 패스를 사지 않은 계정에서 `grant ... item=DoubleCoins ... result=not_owned`와 `grant ... item=StarterPack ... result=not_owned`가 나오는지 본다.
+
+### 게시한 체험에서 실제 구매
+
+서버 로그를 볼 수 있는 계정으로 테스트한다. 체험 소유자이거나 편집 권한이 있는 계정이어야 F9 개발자 콘솔의 Server 보기를 볼 수 있다. 새 테스트 계정에 편집 권한을 주거나, 소유자 계정으로 같은 서버에 들어가 로그를 본다.
+
+1. 테스트 빌드를 게시하고 테스트 계정으로 접속한다. Output 또는 F9의 Server 로그에 접속 로그가 나오는지 먼저 확인한다.
+2. 특별 상점을 열고 상품 가격과 보유 상태를 확인한다.
+3. 아래 표의 순서대로 하나씩 구매한다. 한 번에 하나만 사서 로그와 화면을 바로 확인한다.
+4. 구매 후 나갔다가 다시 들어가 저장과 중복 지급 여부를 확인한다.
+
+| 상품 | 테스트 계정 | 구매 직후 화면 | 서버 로그에서 확인할 것 | 재접속·재구매 확인 |
+| --- | --- | --- | --- | --- |
+| 스타터 팩 (게임 패스) | 스타터 팩을 받은 적이 없는 계정 | `스타터 팩 지급 완료: 코인 2000개, 환생 코인 1개` 알림. 상태 버튼이 `구매 완료`로 바뀜 | `pass_purchase`: `pass=StarterPack`, `result=signal_success`. `pass_check`: `context=purchase`, `result=owned`. `grant`: `item=StarterPack`, `context=purchase`, `result=granted`, `value=2000`, `detail=coins=2000,rebirth_coins=1` | 재접속 때 `grant`: `item=StarterPack`, `context=join`, `result=already_granted`, `value=0`, `detail=pass_id=<ID>,stored_flag`. 코인이 다시 늘지 않음 |
+| 2배 코인 패스 (게임 패스) | 패스를 아직 사지 않은 계정 | `2배 코인 패스 활성화: 광물 판매 코인이 2배가 됩니다.` 알림. 가방 수치가 2배로 표시됨. 광물 판매 코인이 2배가 됨. 상태 버튼이 `보유 중`으로 바뀜 | `pass_purchase`: `pass=DoubleCoins`, `result=signal_success`. `pass_check`: `context=purchase`, `result=owned`. `grant`: `item=DoubleCoins`, `context=purchase`, `result=activated`, `value=2` | 재접속 때 `pass_check`: `pass=DoubleCoins`, `result=owned`. `grant`: `item=DoubleCoins`, `result=activated`, `value=2`. 2배가 유지됨 |
+| 코인 묶음 1,000 / 5,000 / 15,000 (개발자 제품) | 아무 테스트 계정 | `코인 N개를 지급했습니다.` 알림. 코인 잔액이 N만큼 늘어남 | `receipt`: `product_id=<ID>`, `coins=<N>`, `result=granted`, `detail=coins_granted`. `grant`: `item=CoinsN`, `context=receipt`, `result=granted`, `value=<N>` | 다시 사도 새 구매로 처리되어 코인이 또 늘어남. 재접속 뒤에도 잔액 유지 |
+
+- 스타터 팩·2배 패스 구매를 취소하면 지급 로그와 활성화 로그가 나오지 않는다. 구매 신호가 취소로 오면 `pass_purchase ... result=cancelled_or_failed`만 남는다.
+- 코인 묶음 구매를 취소하면 `ProcessReceipt`가 호출되지 않으므로 `receipt` 로그가 남지 않는다.
+- 2배 코인 패스는 광물 판매 코인에만 적용된다. 코인 묶음으로 받는 코인은 2배가 되지 않는다.
+- 게임 패스 구매 신호를 서버가 놓쳐도 다음 접속 때 `pass_check`로 소유를 다시 확인한다. 스타터 팩은 아직 받지 않았으면 그때 지급된다.
+
+### [DeepMine][Monetization] 로그 확인 방법
+
+수익화 로그는 모두 `[DeepMine][Monetization]`로 시작한다. 로그 종류는 `pass_check`, `pass_purchase`, `receipt`, `grant` 네 가지다.
+
+- **Studio:** View 메뉴에서 Output을 열고 검색 칸에 `[DeepMine][Monetization]`을 넣는다. Output의 Server 필터를 켜면 서버 로그만 본다.
+- **게시한 체험:** F9(또는 채팅에 `/console`)로 개발자 콘솔을 열고 Log의 Client/Server 스위치를 Server로 바꾼다. 검색 칸에 `[DeepMine][Monetization]`을 넣는다. Server 보기는 체험 소유자나 편집 권한이 있는 계정만 볼 수 있다.
+- **실패 로그:** `pass_check ... result=error`와 `grant ... result=failed`는 `warn`으로 남아 노란 경고로 표시된다. Creator Hub의 Monitoring > Observability > Server Management에서 서버 상세 > Logs를 열면 몇 분 뒤 서버 경고 로그도 볼 수 있다.
+- **빠른 검색:** `pass_check`, `pass_purchase`, `receipt`, `grant`, `result=failed`로 각각 찾으면 원하는 줄만 볼 수 있다.
+- **분석 이벤트:** Creator Hub의 Analytics > Explore에서 `DeepMinePassCheck`, `DeepMineReceipt`, `DeepMineGrant`를 본다. 분석 화면에는 최대 24시간 뒤에 나타날 수 있으므로 구매 직후 확인은 로그로 한다.
+
+#### 로그 줄 읽는 법
+
+- `pass_check`: 패스 소유 확인 결과
+  - `result=owned`: 계정이 패스를 소유함
+  - `result=active`: 무료 체험 등으로 지금만 활성 상태임. 2배 패스는 켜지지만 스타터 팩은 소유가 아니므로 지급하지 않음
+  - `result=none`: 소유하지 않음
+  - `result=error`: 소유 확인 API 호출 실패. `error=` 뒤에 원인이 나옴
+- `pass_purchase`: 게임 패스 구매 완료 신호 결과
+  - `signal_success`: 구매 성공 신호를 받음. 이어서 `pass_check`와 `grant`로 실제 지급을 확인한다
+  - `cancelled_or_failed`: 구매가 취소되었거나 실패함
+  - `no_session`: 접속 세션을 찾지 못함
+  - `invalid_pass_id`: 패스 ID가 0 이하임
+  - `unknown_pass`: 설정한 두 패스 ID와 다른 패스임
+- `receipt`: 개발자 제품 영수증 처리 결과
+  - `granted`: 이번에 지급함
+  - `duplicate`: 이미 처리한 `PurchaseId`. 추가 지급하지 않음
+  - `save_failed`: 저장 실패. 지급하지 않았고 Roblox가 나중에 다시 처리함
+  - `unknown_product`: `COIN_PACKS`에 없는 `ProductId`. 한국어 경고도 함께 남음
+  - `bad_amount`: 상품의 코인 설정이 0 이하임
+  - `invalid_receipt`: 영수증 정보나 `PurchaseId`가 없음
+  - `no_player`: 영수증을 처리할 때 플레이어가 서버에 없음. 지급하지 않았고 Roblox가 나중에 다시 처리함
+- `grant`: 실제 지급 결과
+  - `activated`: 2배 코인 패스가 켜짐. `value=2`
+  - `granted`: 지급 성공. `value`가 지급 코인 수임
+  - `already_granted`: 이미 지급했거나 저장된 완료 표시가 있음. 추가 지급 없음
+  - `not_owned`: 패스를 소유하지 않아 지급하지 않음. `detail`의 `pass_not_owned`는 미소유, `trial_only`는 체험만 활성임
+  - `failed`: 지급 실패. `detail`의 `save_failed`, `ownership_check_failed`, `invalid_config`로 원인을 구분함
+
+예시:
+
+```text
+[DeepMine][Monetization] pass_purchase | player=Tester | user_id=123 | pass=StarterPack | pass_id=<ID> | result=signal_success
+[DeepMine][Monetization] pass_check | player=Tester | user_id=123 | pass=StarterPack | pass_id=<ID> | context=purchase | result=owned | owned=true | active=false
+[DeepMine][Monetization] grant | player=Tester | user_id=123 | item=StarterPack | context=purchase | result=granted | value=2000 | detail=coins=2000,rebirth_coins=1
+[DeepMine][Monetization] receipt | player=Tester | user_id=123 | product_id=<ID> | purchase_id=<ID> | coins=1000 | result=granted | detail=coins_granted
+[DeepMine][Monetization] grant | player=Tester | user_id=123 | item=Coins1000 | context=receipt | result=granted | value=1000 | detail=product_id=<ID>,purchase_id=<ID>,coins=1000
+```
+
+#### 자주 보는 문제와 다음 확인
+
+| 로그 | 뜻 | 다음에 할 일 |
+| --- | --- | --- |
+| `pass_check ... result=error`, `grant ... failed ... ownership_check_failed` | 패스 소유 확인 API 실패 | Studio에서는 API Services 설정을 확인한다. 게시 환경에서는 잠시 뒤 재접속해 다시 확인한다 |
+| `pass_purchase ... signal_success` 뒤 `pass_check ... result=none` | 구매 신호는 왔지만 소유가 아직 확인되지 않음 | 다시 결제하지 말고 잠시 뒤 재접속한다. 계속 `none`이면 패스 ID와 판매 상태를 확인한다 |
+| `pass_purchase ... cancelled_or_failed` | 구매가 끝나지 않음 | 지급하지 않은 것이 정상이다. 결제 내역을 확인한 뒤 다시 시험한다 |
+| `grant ... already_granted ... stored_flag` | 스타터 팩을 이미 받은 계정임 | 중복 지급이 아니다. 새 계정으로 스타터 팩 지급을 시험한다 |
+| `receipt ... duplicate` | 같은 영수증을 이미 처리함 | 추가 지급이 아니다. 정상 동작이다 |
+| `receipt ... save_failed`, `grant ... failed ... save_failed` | 저장 실패로 지급하지 않음 | Studio면 API Services 설정을 확인한다. 게시 환경이면 DataStore 오류를 확인한다. 영수증은 `NotProcessedYet`이라 Roblox가 다시 처리한다 |
+| `receipt ... no_player` | 처리할 때 플레이어가 서버에 없음 | 지급하지 않았다. 다음 접속 때 Roblox가 영수증을 다시 보낸다 |
+| `receipt ... unknown_product` | 코인 묶음 상품 ID가 설정과 다름 | `COIN_PACKS`의 `ProductId`를 확인하고 다시 빌드한다 |
+| `grant ... failed ... invalid_config` | 코인 수나 환생 코인 설정이 잘못됨 | `Config.MONETIZATION`의 보상 값을 확인한다 |
+| `grant ... not_owned ... trial_only` | 패스가 체험 중일 뿐 소유가 아님 | 스타터 팩은 지급하지 않는 것이 정상이다. 체험이 끝난 뒤 구매해 시험한다 |
 
 ## 조정 방법
 
