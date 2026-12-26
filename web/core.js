@@ -935,6 +935,7 @@
       getData: function () { return data; },
       getMineBlocks: function (mineId) { return world[mineId] || []; },
       getInMine: function () { return runtime.inMine; },
+      now: function () { return nowSec(); },
       getState,
       countOres,
       valueMultiplier,

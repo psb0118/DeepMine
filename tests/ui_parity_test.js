@@ -297,7 +297,7 @@ for (const [state, lang, expected] of [
       power: fmt(lit("곡괭이 공격력 %d"), [Math.floor(luaOr(s.Power, 1))]),
       rebirth: fmt(lit("환생 %d회 · 광물 가치 +%d%%"), [Math.floor(luaOr(s.Rebirths, 0)), bonus]),
       pickaxe: s.pickaxe,
-      area: "위치: 로비", areaOres: "광산 입장 발판으로 이동하세요", nextArea: "",
+      area: "위치: 로비", areaOres: "광산 입장 발판으로 이동하세요", nextArea: "", boss: "",
     };
     eq(Ui.status(s), expected, "status values match Client.lua for " + JSON.stringify(s));
   }
@@ -737,7 +737,7 @@ for (const call of ["HudText.initialHud(", "HudText.status(", "HudText.quest(", 
   eq(Ui.status(s, "en"), {
     coins: "Coins 1,234", bag: "Bag 2 / 30", power: "Pickaxe power 3", rebirth: "Rebirth 1 · Ore value +25%",
     pickaxe: "Iron Pickaxe · Lv 3/5",
-    area: "Location: Lobby", areaOres: "Use a mine gate pad to enter", nextArea: "",
+    area: "Location: Lobby", areaOres: "Use a mine gate pad to enter", nextArea: "", boss: "",
   }, "English status values match Client.lua");
   const q = { Step: 2, Total: Config.QUESTS.length, Text: "Mine 3 ores", Hint: "Hint", Progress: 2, Count: 4, Reward: 1234 };
   eq(Ui.quest(q, "en"), {

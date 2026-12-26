@@ -511,6 +511,8 @@ body:not(.in-mine) #pickaxe { display: none; }
 }
 #area-ores-label { top: 141px; }
 #next-area-label { top: 156px; color: #bed0e2; }
+#boss-label { top: 172px; color: #bc92ff; font-weight: 700; }
+.boss-line { position: absolute; left: 14px; width: 244px; height: 16px; font-size: 13px; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .divider {
   position: absolute;
   left: 14px;

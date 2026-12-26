@@ -359,7 +359,7 @@ end
 local panel = Instance.new("Frame")
 panel.Name = "Status"
 panel.Position = UDim2.fromOffset(12, 8)
-panel.Size = UDim2.fromOffset(272, 236)
+panel.Size = UDim2.fromOffset(272, 250)
 -- UIGradient 색은 바탕색과 곱해지므로 바탕을 흰색으로 두고 그라데이션 색을 그대로 쓴다.
 panel.BackgroundColor3 = Color3.new(1, 1, 1)
 panel.BackgroundTransparency = 0.06
@@ -396,23 +396,48 @@ local initialArea = areaInfoTexts("Lobby", 0)
 local areaLabel = label(panel, "Area", initialArea.area, UDim2.fromOffset(14, 125), UDim2.fromOffset(244, 15), 12, Color3.fromRGB(190, 208, 226), Enum.Font.SourceSansBold)
 local areaOresLabel = label(panel, "AreaOres", initialArea.ores, UDim2.fromOffset(14, 141), UDim2.fromOffset(244, 14), 11, MUTED)
 local nextAreaLabel = label(panel, "NextArea", initialArea.nextArea, UDim2.fromOffset(14, 156), UDim2.fromOffset(244, 14), 11, Color3.fromRGB(190, 208, 226))
+local bossLabel = label(panel, "Boss", "", UDim2.fromOffset(14, 172), UDim2.fromOffset(244, 16), 13, VIOLET, Enum.Font.SourceSansBold)
+bossLabel.Visible = false
+
+-- 상태 갱신 때마다 클라이언트가 받은 최신 상태를 기억해 둔다.
+local currentState = nil
+
+-- 보스 광물이 살아 있으면 남은 시간과 체력을 HUD 라벨에 반영한다.
+local refreshBossLabel
+refreshBossLabel = function(state)
+    state = state or currentState
+    local boss = type(state) == "table" and state.Boss or nil
+    if type(boss) == "table" then
+        local remaining = math.max(0, math.floor((tonumber(boss.EndsAt) or 0) - os.time()))
+        local bossName = Config.textFor(Config.BOSS_ORE, "Name", language)
+        if language == "en" then
+            setShownText(bossLabel, ("Boss: %s %ds %d/%d"):format(bossName, remaining, math.floor(tonumber(boss.Health) or 0), math.floor(tonumber(boss.MaxHealth) or 0)))
+        else
+            setShownText(bossLabel, ("보스: %s %d초 %d/%d"):format(bossName, remaining, math.floor(tonumber(boss.Health) or 0), math.floor(tonumber(boss.MaxHealth) or 0)))
+        end
+        bossLabel.Visible = true
+    else
+        setShownText(bossLabel, "")
+        bossLabel.Visible = false
+    end
+end
 
 local divider = Instance.new("Frame")
 divider.Name = "Divider"
-divider.Position = UDim2.fromOffset(14, 176)
+divider.Position = UDim2.fromOffset(14, 190)
 divider.Size = UDim2.fromOffset(244, 1)
 divider.BackgroundColor3 = DIVIDER_COLOR
 divider.BackgroundTransparency = 0.45
 divider.BorderSizePixel = 0
 divider.Parent = panel
 
-local questTextLabel = label(panel, "QuestText", FIRST_QUEST.Text, UDim2.fromOffset(14, 181), UDim2.fromOffset(176, 20), 15, TEXT_COLOR, Enum.Font.SourceSansBold)
-local questRewardLabel = label(panel, "QuestReward", ("보상 %d 코인"):format(FIRST_QUEST.Reward), UDim2.fromOffset(178, 182), UDim2.fromOffset(80, 18), 12, GOLD, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
-local questHintLabel = label(panel, "QuestHint", FIRST_QUEST.Hint, UDim2.fromOffset(14, 201), UDim2.fromOffset(244, 15), 12, MUTED, Enum.Font.SourceSans)
+local questTextLabel = label(panel, "QuestText", FIRST_QUEST.Text, UDim2.fromOffset(14, 195), UDim2.fromOffset(176, 20), 15, TEXT_COLOR, Enum.Font.SourceSansBold)
+local questRewardLabel = label(panel, "QuestReward", ("보상 %d 코인"):format(FIRST_QUEST.Reward), UDim2.fromOffset(178, 196), UDim2.fromOffset(80, 18), 12, GOLD, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
+local questHintLabel = label(panel, "QuestHint", FIRST_QUEST.Hint, UDim2.fromOffset(14, 215), UDim2.fromOffset(244, 15), 12, MUTED, Enum.Font.SourceSans)
 
 local barBg = Instance.new("Frame")
 barBg.Name = "BarBg"
-barBg.Position = UDim2.fromOffset(14, 220)
+barBg.Position = UDim2.fromOffset(14, 234)
 barBg.Size = UDim2.fromOffset(244, 7)
 barBg.BackgroundColor3 = Color3.fromRGB(54, 48, 42)
 barBg.BorderSizePixel = 0
@@ -537,8 +562,16 @@ local quickButtons = {
         TravelText = "가방 강화대로 이동", TravelTextEn = "Go to Bag Pad",
         Name = "가방", NameEn = "Bag"},
 }
-local currentState = nil
 local guideOpen = false
+-- 보스 광물이 살아 있는 동안 1초마다 남은 시간을 다시 계산해 HUD에 반영한다.
+task.spawn(function()
+    while true do
+        task.wait(1)
+        if currentState and type(currentState.Boss) == "table" then
+            refreshBossLabel()
+        end
+    end
+end)
 
 local function updateActionButtons(state)
     currentState = state
@@ -1580,6 +1613,7 @@ local function updateStatus(state)
     updateDailyGoals(state)
     updateCollection(state)
     updateActionButtons(state)
+    refreshBossLabel(state)
     local shop = state.Shop or {}
     local reachLevel = math.max(0, math.floor(tonumber(shop.Reach) or 0))
     player:SetAttribute("MiningReach", Config.MAX_MINE_DISTANCE + Config.SHOP_REACH_PER_LEVEL * reachLevel)

@@ -159,6 +159,7 @@
         area: status.area,
         areaOres: status.areaOres,
         nextArea: status.nextArea,
+        boss: status.boss,
         questText: entryText(firstQuest, "Text", lang),
         questReward: pickLang(lang, "보상 ", "+") + firstQuest.Reward + pickLang(lang, " 코인", " coins"),
         questHint: entryText(firstQuest, "Hint", lang),
@@ -225,6 +226,18 @@
         nextArea: nextText,
       };
     },
+    boss: function (state, lang, now) {
+      state = state || {};
+      const boss = state.Boss;
+      if (!boss) return "";
+      const clock = Number.isFinite(Number(now)) ? Number(now) : Date.now() / 1000;
+      const remaining = Math.max(0, Math.floor((Number(boss.EndsAt) || 0) - clock));
+      const name = entryText(Config.BOSS_ORE, "Name", lang);
+      const health = Math.floor(Number(boss.Health) || 0);
+      const maxHealth = Math.floor(Number(boss.MaxHealth) || 0);
+      if (langCode(lang) === "en") return "Boss: " + name + " " + remaining + "s " + health + "/" + maxHealth;
+      return "보스: " + name + " " + remaining + "초 " + health + "/" + maxHealth;
+    },
     status: function (state, lang) {
       state = state || {};
       const mult = luaOr(state.Multiplier, 1 + luaOr(state.Rebirths, 0) * Config.REBIRTH_VALUE_BONUS);
@@ -239,6 +252,7 @@
         area: area.area,
         areaOres: area.ores,
         nextArea: area.nextArea,
+        boss: HudText.boss(state, lang),
       };
     },
     quest: function (quest, state, lang) {
@@ -604,6 +618,7 @@
         <div id="area-label" class="area-line">${init.area}</div>
         <div id="area-ores-label" class="small-info-line">${init.areaOres}</div>
         <div id="next-area-label" class="small-info-line">${init.nextArea}</div>
+        <div id="boss-label" class="boss-line" hidden></div>
         <div class="divider"></div>
         <div class="quest-row">
           <span id="quest-text" class="quest-text">${init.questText}</span>
@@ -718,6 +733,7 @@
     el.areaLabel = $("#area-label", hud);
     el.areaOresLabel = $("#area-ores-label", hud);
     el.nextAreaLabel = $("#next-area-label", hud);
+    el.bossLabel = $("#boss-label", hud);
     el.questText = $("#quest-text", hud);
     el.questReward = $("#quest-reward", hud);
     el.questHint = $("#quest-hint", hud);
@@ -998,6 +1014,11 @@
     el.areaLabel.textContent = st.area;
     el.areaOresLabel.textContent = st.areaOres;
     el.nextAreaLabel.textContent = st.nextArea;
+    if (el.bossLabel) {
+      const bossText = HudText.boss(state, uiLang(), core && typeof core.now === "function" ? core.now() : undefined);
+      el.bossLabel.textContent = bossText;
+      el.bossLabel.hidden = bossText === "";
+    }
     const q = HudText.quest(state.Quest, state, lang);
     el.questStep.textContent = q.step;
     el.questText.textContent = q.text;
@@ -1659,6 +1680,7 @@
       lastTick = now;
       const changed = core.tick(dt);
       if (changed) renderAll();
+      else if (core.getState().Boss) renderStatus(core.getState());
     }, 100);
     setInterval(saveNow, 5000);
 

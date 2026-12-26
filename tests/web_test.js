@@ -2,6 +2,8 @@
 const assert = require("assert");
 const Config = require("../web/config.js");
 const Core = require("../web/core.js");
+global.window = { DeepMineConfig: Config, DeepMineCore: Core };
+const Ui = require("../web/ui.js");
 
 let passed = 0;
 function check(cond, label) {
@@ -886,6 +888,16 @@ for (const scenario of [
   eq(boss.boss, false, "web expired boss flag cleared");
   eq(boss.oreId, "Stone", "web expired boss restores the original ore");
   eq(messages[messages.length - 1], "The boss ore in Main Mine disappeared.", "web English boss expiry toast");
+}
+
+// --- web boss HUD ------------------------------------------------------
+{
+  const state = { Boss: { Active: true, Area: "Mine", EndsAt: 100, Health: 120, MaxHealth: 120 } };
+  eq(Ui.boss(state, "ko", 40), "보스: 고대 핵 60초 120/120", "web boss HUD uses the game clock in Korean");
+  eq(Ui.boss(state, "en", 40), "Boss: Ancient Core 60s 120/120", "web boss HUD uses the game clock in English");
+  eq(Ui.boss({ Boss: { Active: true, Area: "Mine", EndsAt: 100, Health: 90, MaxHealth: 120 } }, "ko", 90),
+    "보스: 고대 핵 10초 90/120", "web boss HUD health and countdown update with the game clock");
+  eq(Ui.boss({ Boss: null }, "ko", 40), "", "web boss HUD is empty without a boss");
 }
 
 console.log("WEB TESTS PASSED: " + passed);

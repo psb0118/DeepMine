@@ -3066,6 +3066,23 @@ local function testClient()
     M.remote("StateRequest").OnServerEvent:Fire(C, "Settings", {SoundMuted = false, EffectsReduced = false})
     eq(C:GetAttribute("SoundMuted"), false, "client applies unmuted setting from server state")
     eq(C:GetAttribute("EffectsReduced"), false, "client applies normal effects from server state")
+
+    -- 보스 HUD는 남은 시간과 체력을 게임 시계 기준으로 표시한다.
+    M.time = 1800000000
+    local bossState = M.lastState(C)
+    bossState.Boss = {Active = true, Area = "Mine", EndsAt = M.time + 60, Health = 120, MaxHealth = 120}
+    M.remote("StateUpdate"):FireClient(C, bossState)
+    eq(status:FindFirstChild("Boss").Visible, true, "boss HUD visible while boss is active")
+    eq(status:FindFirstChild("Boss").Text, "보스: 고대 핵 60초 120/120", "boss HUD shows remaining time and health")
+    M.time = M.time + 10
+    bossState = M.lastState(C)
+    bossState.Boss = {Active = true, Area = "Mine", EndsAt = 1800000060, Health = 90, MaxHealth = 120}
+    M.remote("StateUpdate"):FireClient(C, bossState)
+    eq(status:FindFirstChild("Boss").Text, "보스: 고대 핵 50초 90/120", "boss HUD countdown uses game clock and health")
+    bossState.Boss = nil
+    M.remote("StateUpdate"):FireClient(C, bossState)
+    eq(status:FindFirstChild("Boss").Visible, false, "boss HUD hidden when boss is gone")
+    eq(status:FindFirstChild("Boss").Text, "", "boss HUD empty when boss is gone")
 end
 
 -- 숨은 보물상자 ----------------------------------------------------
