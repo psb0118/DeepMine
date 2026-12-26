@@ -2984,67 +2984,135 @@ end
 
 -- 수익화: 게임 패스 소유 확인과 스타터 팩 일회성 지급 ------------------
 
-local function passOwnership(player, passId)
+-- 수익화 문제를 찾기 쉽게 서버 로그와 분석 이벤트를 같은 내용으로 남긴다.
+local function logMonetizationEvent(player, eventName, value, category, item, result)
+    if not player then return end
+    sendAnalytics("LogCustomEvent", player, eventName, value or 0, analyticsFields(category, item, result))
+end
+
+local function logGrantResult(player, item, context, result, value, detail)
+    local line = ("[DeepMine][Monetization] grant | player=%s | user_id=%s | item=%s | context=%s | result=%s | value=%d"):format(
+        player.Name, tostring(player.UserId), item, context, result, value or 0)
+    if detail and detail ~= "" then line ..= " | detail=" .. tostring(detail) end
+    if result == "failed" then warn(line) else print(line) end
+    local analyticsResult = detail and detail ~= "" and (result .. ":" .. detail) or result
+    logMonetizationEvent(player, "DeepMineGrant", value or 0, "grant", item .. ":" .. context, analyticsResult)
+end
+
+local function passOwnership(player, passId, passKey, context)
     passId = tonumber(passId)
-    if not passId or passId <= 0 then return nil end
+    if not passId or passId <= 0 then return nil, "invalid_id" end
+    context = context or "unknown"
     local ok, result = pcall(function()
         return MarketplaceService:GetPassOwnershipAsync(player, passId)
     end)
-    if ok and type(result) == "table" then return result end
-    return nil
+    local passLabel = tostring(passKey or "Pass")
+    local itemKey = passLabel .. ":" .. context
+    if ok and type(result) == "table" then
+        local owned = result.Owned == true
+        local active = result.Active == true
+        local status = owned and "owned" or (active and "active" or "none")
+        print(("[DeepMine][Monetization] pass_check | player=%s | user_id=%s | pass=%s | pass_id=%d | context=%s | result=%s | owned=%s | active=%s"):format(
+            player.Name, tostring(player.UserId), passLabel, passId, context, status, tostring(owned), tostring(active)))
+        logMonetizationEvent(player, "DeepMinePassCheck", (owned or active) and 1 or 0, "pass_check", itemKey, status)
+        return result, nil
+    end
+    local err = ok and "invalid_result" or tostring(result)
+    warn(("[DeepMine][Monetization] pass_check | player=%s | user_id=%s | pass=%s | pass_id=%d | context=%s | result=error | error=%s"):format(
+        player.Name, tostring(player.UserId), passLabel, passId, context, err))
+    logMonetizationEvent(player, "DeepMinePassCheck", 0, "pass_check", itemKey, "error")
+    return nil, err
 end
 
-local function refreshDoubleCoins(player)
+local function refreshDoubleCoins(player, context)
+    context = context or "join"
     local config = Config.MONETIZATION and Config.MONETIZATION.DOUBLE_COINS
     local passId = tonumber(config and config.PassId) or 0
     doubleCoinsActive[player] = false
     if passId <= 0 then return false end
-    local ownership = passOwnership(player, passId)
-    if ownership and (ownership.Owned == true or ownership.Active == true) then
+    local ownership = passOwnership(player, passId, "DoubleCoins", context)
+    if not ownership then
+        logGrantResult(player, "DoubleCoins", context, "failed", 0, "ownership_check_failed")
+        return false
+    end
+    local owned = ownership.Owned == true
+    local active = ownership.Active == true
+    local detail = ("pass_id=%d,owned=%s,active=%s"):format(passId, tostring(owned), tostring(active))
+    if owned or active then
         doubleCoinsActive[player] = true
+        local multiplier = math.max(1, math.floor(tonumber(config and config.Multiplier) or 2))
+        logGrantResult(player, "DoubleCoins", context, "activated", multiplier, detail)
         return true
     end
+    logGrantResult(player, "DoubleCoins", context, "not_owned", 0, detail)
     return false
 end
 
-local function grantStarterPackIfNeeded(player)
+local function grantStarterPackIfNeeded(player, context)
     local d = DataService.Get(player)
-    if not d or d.StarterPackGranted then return false end
+    if not d then return false end
+    context = context or "join"
+    if d.StarterPackGranted then
+        logGrantResult(player, "StarterPack", context, "already_granted", 0, "stored_flag")
+        return false
+    end
     local config = Config.MONETIZATION and Config.MONETIZATION.STARTER_PACK
     local coins = math.floor(tonumber(config and config.Coins) or 0)
     local rebirthCoins = math.floor(tonumber(config and config.RebirthCoins) or 0)
     if coins <= 0 or rebirthCoins < 0 then
         warn("[DeepMine] 스타터 팩 보상 설정이 잘못되었습니다.")
+        logGrantResult(player, "StarterPack", context, "failed", 0, "invalid_config")
         return false
     end
+    local detail = ("coins=%d,rebirth_coins=%d"):format(coins, rebirthCoins)
     local saved, alreadyGranted = DataService.ApplyStarterPackGrant(player, function(data)
         data.Coins += coins
         data.RebirthCoins += rebirthCoins
     end)
-    if not saved or alreadyGranted then return false end
+    if not saved then
+        logGrantResult(player, "StarterPack", context, "failed", 0, "save_failed")
+        return false
+    end
+    if alreadyGranted then
+        logGrantResult(player, "StarterPack", context, "already_granted", 0, detail)
+        return false
+    end
+    logGrantResult(player, "StarterPack", context, "granted", coins, detail)
     notify(player, tr(d, "스타터 팩 지급 완료: 코인 %d개, 환생 코인 %d개", "Starter Pack granted: %d coins, %d Rebirth coins", coins, rebirthCoins))
     sendState(player)
     return true
 end
 
-local function refreshStarterPack(player)
+local function refreshStarterPack(player, context)
+    context = context or "join"
     local d = DataService.Get(player)
     if not d then return false end
     local config = Config.MONETIZATION and Config.MONETIZATION.STARTER_PACK
     local passId = tonumber(config and config.PassId) or 0
     starterPackOwned[player] = false
     if passId <= 0 then return false end
-    local ownership = passOwnership(player, passId)
-    starterPackOwned[player] = ownership ~= nil and ownership.Owned == true
-    if starterPackOwned[player] and not d.StarterPackGranted then
-        return grantStarterPackIfNeeded(player)
+    local ownership = passOwnership(player, passId, "StarterPack", context)
+    if not ownership then
+        logGrantResult(player, "StarterPack", context, "failed", 0, "ownership_check_failed")
+        return false
     end
-    return false
+    starterPackOwned[player] = ownership.Owned == true
+    if not starterPackOwned[player] then
+        local reason = ownership.Active == true and "trial_only" or "pass_not_owned"
+        logGrantResult(player, "StarterPack", context, "not_owned", 0, ("pass_id=%d,%s"):format(passId, reason))
+        return false
+    end
+    if d.StarterPackGranted then
+        logGrantResult(player, "StarterPack", context, "already_granted", 0, ("pass_id=%d,stored_flag"):format(passId))
+        return false
+    end
+    return grantStarterPackIfNeeded(player, context)
 end
 
-local function refreshPassState(player)
-    refreshDoubleCoins(player)
-    refreshStarterPack(player)
+local function refreshPassState(player, context)
+    context = context or "join"
+    refreshDoubleCoins(player, context)
+    refreshStarterPack(player, context)
 end
 
 -- 광산 경계를 걸어서 넘거나 캐릭터가 다시 태어나면 위치가 바뀐다.
@@ -4899,29 +4967,67 @@ Remotes.DailyRequest.OnServerEvent:Connect(function(player)
 end)
 
 
+local function logReceiptResult(player, userId, receiptInfo, amount, result, detail)
+    local info = type(receiptInfo) == "table" and receiptInfo or nil
+    local productId = info and tostring(info.ProductId) or "nil"
+    local purchaseId = info and tostring(info.PurchaseId) or "nil"
+    local playerName = player and player.Name or "none"
+    local line = ("[DeepMine][Monetization] receipt | player=%s | user_id=%s | product_id=%s | purchase_id=%s | coins=%d | result=%s"):format(
+        playerName, tostring(userId or "nil"), productId, purchaseId, amount or 0, result)
+    if detail and detail ~= "" then line ..= " | detail=" .. tostring(detail) end
+    print(line)
+    local granted = result == "granted" and (amount or 0) or 0
+    logMonetizationEvent(player, "DeepMineReceipt", granted, "receipt", productId .. ":" .. purchaseId, result)
+end
+
 -- 개발자 제품 영수증: 코인 묶음 보상과 영수증 ID를 한 번의 저장으로 원자 처리한다.
 MarketplaceService.ProcessReceipt = function(receiptInfo)
-    if type(receiptInfo) ~= "table" or receiptInfo.PurchaseId == nil then
+    local info = type(receiptInfo) == "table" and receiptInfo or nil
+    local userId = info and info.PlayerId or nil
+    local player
+    if userId ~= nil then
+        local ok, found = pcall(function() return Players:GetPlayerByUserId(userId) end)
+        if ok then player = found end
+    end
+    if not info or info.PurchaseId == nil then
+        logReceiptResult(player, userId, info, 0, "invalid_receipt", "missing_purchase_id")
         return Enum.ProductPurchaseDecision.NotProcessedYet
     end
-    local player = Players:GetPlayerByUserId(receiptInfo.PlayerId)
-    if not player then return Enum.ProductPurchaseDecision.NotProcessedYet end
+    if not player then
+        logReceiptResult(nil, userId, info, 0, "no_player", "player_not_in_server")
+        return Enum.ProductPurchaseDecision.NotProcessedYet
+    end
 
-    local pack = Config.coinPackByProductId(receiptInfo.ProductId)
+    local pack = Config.coinPackByProductId(info.ProductId)
     if type(pack) ~= "table" then
-        warn(("[DeepMine] 등록되지 않은 개발자 제품 ID: %s"):format(tostring(receiptInfo.ProductId)))
+        logReceiptResult(player, userId, info, 0, "unknown_product", "unregistered_product_id")
+        warn(("[DeepMine] 등록되지 않은 개발자 제품 ID: %s"):format(tostring(info.ProductId)))
         return Enum.ProductPurchaseDecision.NotProcessedYet
     end
     local amount = math.floor(tonumber(pack.Coins) or 0)
     if amount <= 0 then
-        warn(("[DeepMine] 개발자 제품 %s의 보상 설정이 잘못되었습니다."):format(tostring(receiptInfo.ProductId)))
+        logReceiptResult(player, userId, info, 0, "bad_amount", "invalid_coin_config")
+        warn(("[DeepMine] 개발자 제품 %s의 보상 설정이 잘못되었습니다."):format(tostring(info.ProductId)))
         return Enum.ProductPurchaseDecision.NotProcessedYet
     end
 
-    local saved, alreadyProcessed = DataService.ApplyReceipt(player, tostring(receiptInfo.PurchaseId), function(data)
+    local purchaseId = tostring(info.PurchaseId)
+    local saved, alreadyProcessed = DataService.ApplyReceipt(player, purchaseId, function(data)
         data.Coins += amount
     end)
-    if not saved then return Enum.ProductPurchaseDecision.NotProcessedYet end
+    if not saved then
+        logReceiptResult(player, userId, info, amount, "save_failed", "grant_not_saved")
+        logGrantResult(player, pack.Id, "receipt", "failed", 0, ("product_id=%s,purchase_id=%s,reason=save_failed"):format(tostring(info.ProductId), purchaseId))
+        return Enum.ProductPurchaseDecision.NotProcessedYet
+    end
+    local grantDetail = ("product_id=%s,purchase_id=%s,coins=%d"):format(tostring(info.ProductId), purchaseId, amount)
+    if alreadyProcessed then
+        logReceiptResult(player, userId, info, amount, "duplicate", "already_processed")
+        logGrantResult(player, pack.Id, "receipt", "already_granted", 0, grantDetail)
+    else
+        logReceiptResult(player, userId, info, amount, "granted", "coins_granted")
+        logGrantResult(player, pack.Id, "receipt", "granted", amount, grantDetail)
+    end
     sendState(player)
     if not alreadyProcessed then
         local receiptData = DataService.Get(player)
@@ -4932,23 +5038,45 @@ end
 
 -- 게임 패스 구매 완료: 신호만 믿지 않고 소유 여부를 다시 확인한다.
 MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, passId, purchaseSuccess)
-    if purchaseSuccess ~= true or not player then return end
-    local d = DataService.Get(player)
-    if not d then return end
     local id = tonumber(passId) or 0
+    if purchaseSuccess ~= true then
+        if player then
+            print(("[DeepMine][Monetization] pass_purchase | player=%s | user_id=%s | pass_id=%d | result=cancelled_or_failed"):format(
+                player.Name, tostring(player.UserId), id))
+        end
+        return
+    end
+    if not player then return end
+    local d = DataService.Get(player)
+    if not d then
+        print(("[DeepMine][Monetization] pass_purchase | player=%s | user_id=%s | pass_id=%d | result=no_session"):format(
+            player.Name, tostring(player.UserId), id))
+        return
+    end
     local monetization = Config.MONETIZATION
     local starterId = tonumber(monetization.STARTER_PACK and monetization.STARTER_PACK.PassId) or 0
     local doubleId = tonumber(monetization.DOUBLE_COINS and monetization.DOUBLE_COINS.PassId) or 0
-    if id <= 0 then return end
+    if id <= 0 then
+        print(("[DeepMine][Monetization] pass_purchase | player=%s | user_id=%s | pass_id=%d | result=invalid_pass_id"):format(
+            player.Name, tostring(player.UserId), id))
+        return
+    end
     if id == starterId then
+        print(("[DeepMine][Monetization] pass_purchase | player=%s | user_id=%s | pass=StarterPack | pass_id=%d | result=signal_success"):format(
+            player.Name, tostring(player.UserId), id))
         -- 스타터 팩 지급은 새로 지급될 때 자체적으로 상태를 보내고 알림을 띄운다.
-        if not refreshStarterPack(player) then sendState(player) end
+        if not refreshStarterPack(player, "purchase") then sendState(player) end
     elseif id == doubleId then
-        local active = refreshDoubleCoins(player)
+        print(("[DeepMine][Monetization] pass_purchase | player=%s | user_id=%s | pass=DoubleCoins | pass_id=%d | result=signal_success"):format(
+            player.Name, tostring(player.UserId), id))
+        local active = refreshDoubleCoins(player, "purchase")
         sendState(player)
         if active then
             notify(player, tr(d, "2배 코인 패스 활성화: 광물 판매 코인이 2배가 됩니다.", "2x Coins Pass active: ore sale coins are doubled."))
         end
+    else
+        print(("[DeepMine][Monetization] pass_purchase | player=%s | user_id=%s | pass_id=%d | result=unknown_pass"):format(
+            player.Name, tostring(player.UserId), id))
     end
 end)
 
@@ -14049,6 +14177,210 @@ local function testSpecialShopClient()
     eq(pack3:FindFirstChild("Buy").Text, "249 Robux", "English retried coin pack price")
 end
 
+local function findMonetizationGrant(player, field02)
+    for _, event in ipairs(M.analyticsCustom(player, "DeepMineGrant")) do
+        if event.Fields.CustomField02 == field02 then return event end
+    end
+    return nil
+end
+
+local function testMonetizationLogging()
+    local Config, DS = setupMonetizedMain()
+    M.passOwned[401] = {[101] = true, [102] = true}
+    local P = M.joinPlayer("LogPass", 401)
+    M.advance(1.05)
+
+    local checks = M.printsWith("[DeepMine][Monetization] pass_check | player=LogPass")
+    eq(#checks, 2, "join logs both pass ownership checks")
+    contains(checks[1], "pass=DoubleCoins | pass_id=102 | context=join | result=owned | owned=true | active=false", "double pass check log")
+    contains(checks[2], "pass=StarterPack | pass_id=101 | context=join | result=owned | owned=true | active=false", "starter pass check log")
+    local checkEvents = M.analyticsCustom(P, "DeepMinePassCheck")
+    eq(#checkEvents, 2, "join sends both pass check analytics events")
+    eq(checkEvents[1].Value, 1, "owned pass check value is 1")
+    eq(checkEvents[1].Fields.CustomField01, "pass_check", "pass check event category")
+    eq(checkEvents[1].Fields.CustomField02, "DoubleCoins:join", "double pass check event item")
+    eq(checkEvents[1].Fields.CustomField03, "owned", "double pass check event result")
+    eq(checkEvents[2].Fields.CustomField02, "StarterPack:join", "starter pass check event item")
+    eq(checkEvents[2].Fields.CustomField03, "owned", "starter pass check event result")
+
+    local grantPrints = M.printsWith("[DeepMine][Monetization] grant | player=LogPass")
+    eq(#grantPrints, 2, "join logs both pass grant results")
+    contains(grantPrints[1], "item=DoubleCoins | context=join | result=activated | value=2 | detail=pass_id=102,owned=true,active=false", "double pass activation log")
+    contains(grantPrints[2], "item=StarterPack | context=join | result=granted | value=2000 | detail=coins=2000,rebirth_coins=1", "starter grant success log")
+    local grantEvents = M.analyticsCustom(P, "DeepMineGrant")
+    eq(#grantEvents, 2, "join sends both pass grant analytics events")
+    eq(grantEvents[1].Fields.CustomField01, "grant", "grant event category")
+    eq(grantEvents[1].Fields.CustomField02, "DoubleCoins:join", "double pass grant event item")
+    eq(grantEvents[1].Fields.CustomField03, "activated:pass_id=102,owned=true,active=false", "double pass activation event result")
+    eq(grantEvents[1].Value, 2, "double pass activation event value")
+    eq(grantEvents[2].Fields.CustomField02, "StarterPack:join", "starter grant event item")
+    eq(grantEvents[2].Fields.CustomField03, "granted:coins=2000,rebirth_coins=1", "starter grant event result")
+    eq(grantEvents[2].Value, 2000, "starter grant event value")
+
+    -- 재접속: 스타터 팩은 이미 지급됨으로 기록되고 새 지급은 없다.
+    M.leavePlayer(P)
+    local P2 = M.joinPlayer("LogPass", 401)
+    M.advance(1.05)
+    local rejoinGrant = findMonetizationGrant(P2, "StarterPack:join")
+    check(rejoinGrant ~= nil, "rejoin sends starter grant analytics")
+    eq(rejoinGrant.Value, 0, "already granted starter event value is 0")
+    eq(rejoinGrant.Fields.CustomField03, "already_granted:pass_id=101,stored_flag", "already granted starter event result")
+    local rejoinPrints = M.printsWith("grant | player=LogPass | user_id=401 | item=StarterPack | context=join | result=already_granted | value=0 | detail=pass_id=101,stored_flag")
+    eq(#rejoinPrints, 1, "already granted starter is logged")
+
+    -- 무료 체험: 2배 패스는 Active로 켜지고 스타터 팩은 지급하지 않는다.
+    M.passOwned[402] = {[101] = "active", [102] = "active"}
+    local T = M.joinPlayer("LogTrial", 402)
+    M.advance(1.05)
+    local trialChecks = M.printsWith("pass_check | player=LogTrial")
+    eq(#trialChecks, 2, "trial join logs both pass checks")
+    contains(trialChecks[1], "pass=DoubleCoins | pass_id=102 | context=join | result=active | owned=false | active=true", "trial double pass check log")
+    contains(trialChecks[2], "pass=StarterPack | pass_id=101 | context=join | result=active | owned=false | active=true", "trial starter pass check log")
+    local trialEvents = M.analyticsCustom(T, "DeepMinePassCheck")
+    eq(trialEvents[1].Fields.CustomField03, "active", "trial pass check analytics result")
+    eq(trialEvents[1].Value, 1, "active pass check value is 1")
+    local trialDouble = findMonetizationGrant(T, "DoubleCoins:join")
+    check(trialDouble ~= nil and trialDouble.Value == 2, "trial double pass is activated")
+    contains(trialDouble.Fields.CustomField03, "activated:pass_id=102,owned=false,active=true", "trial double activation event")
+    local trialStarter = findMonetizationGrant(T, "StarterPack:join")
+    check(trialStarter ~= nil, "trial starter grant event exists")
+    eq(trialStarter.Value, 0, "trial starter gives no coins")
+    eq(trialStarter.Fields.CustomField03, "not_owned:pass_id=101,trial_only", "trial starter event result")
+
+    -- 구매 완료 신호: 신호와 소유 확인, 지급 결과를 모두 남긴다.
+    local B = M.joinPlayer("LogBuyer", 403)
+    M.advance(1.05)
+    M.passOwned[403] = {[101] = true, [102] = true}
+    M.marketplaceService.PromptGamePassPurchaseFinished:Fire(B, 101, true)
+    eq(#M.printsWith("pass_purchase | player=LogBuyer | user_id=403 | pass=StarterPack | pass_id=101 | result=signal_success"), 1, "starter purchase signal log")
+    eq(#M.printsWith("pass_check | player=LogBuyer | user_id=403 | pass=StarterPack | pass_id=101 | context=purchase | result=owned | owned=true | active=false"), 1, "starter purchase ownership check log")
+    local buyStarter = findMonetizationGrant(B, "StarterPack:purchase")
+    check(buyStarter ~= nil, "starter purchase grant event exists")
+    eq(buyStarter.Value, 2000, "starter purchase grant event value")
+    eq(buyStarter.Fields.CustomField03, "granted:coins=2000,rebirth_coins=1", "starter purchase grant event result")
+    eq(#M.printsWith("grant | player=LogBuyer | user_id=403 | item=StarterPack | context=purchase | result=granted | value=2000"), 1, "starter purchase grant log")
+    M.marketplaceService.PromptGamePassPurchaseFinished:Fire(B, 102, true)
+    eq(#M.printsWith("pass_purchase | player=LogBuyer | user_id=403 | pass=DoubleCoins | pass_id=102 | result=signal_success"), 1, "double pass purchase signal log")
+    eq(#M.printsWith("pass_check | player=LogBuyer | user_id=403 | pass=DoubleCoins | pass_id=102 | context=purchase | result=owned | owned=true | active=false"), 1, "double pass purchase ownership check log")
+    local buyDouble = findMonetizationGrant(B, "DoubleCoins:purchase")
+    check(buyDouble ~= nil and buyDouble.Value == 2, "double pass purchase activation event")
+    contains(buyDouble.Fields.CustomField03, "activated:pass_id=102", "double pass purchase event result")
+    M.marketplaceService.PromptGamePassPurchaseFinished:Fire(B, 101, false)
+    eq(#M.printsWith("pass_purchase | player=LogBuyer | user_id=403 | pass_id=101 | result=cancelled_or_failed"), 1, "cancelled pass purchase signal log")
+
+    -- 저장 실패: 지급 실패 로그와 분석 이벤트를 남기고, 복구 후 다시 지급한다.
+    local S = M.joinPlayer("LogSaveFail", 404)
+    M.advance(1.05)
+    M.passOwned[404] = {[101] = true}
+    M.store.saveFail = 3
+    M.marketplaceService.PromptGamePassPurchaseFinished:Fire(S, 101, true)
+    check(warnsContain("grant | player=LogSaveFail | user_id=404 | item=StarterPack | context=purchase | result=failed | value=0 | detail=save_failed"), "starter save failure log")
+    local failEvent = findMonetizationGrant(S, "StarterPack:purchase")
+    check(failEvent ~= nil, "starter save failure event exists")
+    eq(failEvent.Value, 0, "failed starter grant event value is 0")
+    eq(failEvent.Fields.CustomField03, "failed:save_failed", "failed starter grant event result")
+    M.store.saveFail = 0
+    M.marketplaceService.PromptGamePassPurchaseFinished:Fire(S, 101, true)
+    eq(#M.printsWith("grant | player=LogSaveFail | user_id=404 | item=StarterPack | context=purchase | result=granted | value=2000 | detail=coins=2000,rebirth_coins=1"), 1, "starter grant success log after recovery")
+
+    -- 소유 확인 API 실패도 경고 로그와 분석 이벤트로 남긴다.
+    M.passOwnershipFail = true
+    M.passOwned[405] = {[102] = true}
+    local E = M.joinPlayer("LogApiFail", 405)
+    M.advance(1.05)
+    check(warnsContain("pass_check | player=LogApiFail | user_id=405 | pass=DoubleCoins | pass_id=102 | context=join | result=error"), "pass ownership API error log")
+    local apiCheck = M.analyticsCustom(E, "DeepMinePassCheck")
+    eq(#apiCheck, 2, "API failure still sends pass check events in analytics")
+    eq(apiCheck[1].Value, 0, "error pass check value is 0")
+    eq(apiCheck[1].Fields.CustomField03, "error", "error pass check event result")
+    local apiGrant = findMonetizationGrant(E, "DoubleCoins:join")
+    check(apiGrant ~= nil, "API failure sends grant failure event")
+    eq(apiGrant.Value, 0, "API failure grant event value is 0")
+    eq(apiGrant.Fields.CustomField03, "failed:ownership_check_failed", "API failure grant event result")
+    M.passOwnershipFail = false
+end
+
+local function testReceiptLogging()
+    local Config, DS = setupMonetizedMain()
+    local P = M.joinPlayer("LogReceipt", 406)
+    M.advance(1.05)
+    M.analyticsEvents = {} -- 가입 시 분석 이벤트를 지우고 영수증 이벤트만 확인한다.
+    local granted = Enum.ProductPurchaseDecision.PurchaseGranted
+    local notYet = Enum.ProductPurchaseDecision.NotProcessedYet
+    local info = {PlayerId = P.UserId, ProductId = 1001, PurchaseId = "log-1"}
+
+    eq(M.marketplaceService.ProcessReceipt(info), granted, "logged receipt is granted")
+    eq(#M.printsWith("[DeepMine][Monetization] receipt | player=LogReceipt | user_id=406 | product_id=1001 | purchase_id=log-1 | coins=1000 | result=granted | detail=coins_granted"), 1, "receipt success log")
+    eq(#M.printsWith("[DeepMine][Monetization] grant | player=LogReceipt | user_id=406 | item=Coins1000 | context=receipt | result=granted | value=1000 | detail=product_id=1001,purchase_id=log-1,coins=1000"), 1, "coin grant success log")
+    local receiptEvents = M.analyticsCustom(P, "DeepMineReceipt")
+    eq(#receiptEvents, 1, "receipt success sends analytics event")
+    eq(receiptEvents[1].Value, 1000, "receipt success event value is granted coins")
+    eq(receiptEvents[1].Fields.CustomField01, "receipt", "receipt event category")
+    eq(receiptEvents[1].Fields.CustomField02, "1001:log-1", "receipt event item")
+    eq(receiptEvents[1].Fields.CustomField03, "granted", "receipt success event result")
+    local grantEvents = M.analyticsCustom(P, "DeepMineGrant")
+    eq(#grantEvents, 1, "coin grant success sends analytics event")
+    eq(grantEvents[1].Fields.CustomField01, "grant", "coin grant event category")
+    eq(grantEvents[1].Fields.CustomField02, "Coins1000:receipt", "coin grant event item")
+    eq(grantEvents[1].Fields.CustomField03, "granted:product_id=1001,purchase_id=log-1,coins=1000", "coin grant event result")
+    eq(grantEvents[1].Value, 1000, "coin grant event value")
+
+    -- 중복 영수증: receipt=duplicate, grant=already_granted
+    eq(M.marketplaceService.ProcessReceipt(info), granted, "duplicate logged receipt resolves")
+    eq(#M.printsWith("receipt | player=LogReceipt | user_id=406 | product_id=1001 | purchase_id=log-1 | coins=1000 | result=duplicate | detail=already_processed"), 1, "duplicate receipt log")
+    receiptEvents = M.analyticsCustom(P, "DeepMineReceipt")
+    eq(#receiptEvents, 2, "duplicate receipt sends analytics event")
+    eq(receiptEvents[2].Value, 0, "duplicate receipt event value is 0")
+    eq(receiptEvents[2].Fields.CustomField03, "duplicate", "duplicate receipt event result")
+    grantEvents = M.analyticsCustom(P, "DeepMineGrant")
+    eq(#grantEvents, 2, "duplicate receipt sends grant analytics event")
+    eq(grantEvents[2].Value, 0, "duplicate grant event value is 0")
+    contains(grantEvents[2].Fields.CustomField03, "already_granted:product_id=1001,purchase_id=log-1", "duplicate grant event result")
+
+    -- 저장 실패: receipt=save_failed, grant=failed
+    M.store.saveFail = 3
+    eq(M.marketplaceService.ProcessReceipt({PlayerId = P.UserId, ProductId = 1002, PurchaseId = "log-fail"}), notYet, "failed receipt save is not processed")
+    eq(#M.printsWith("receipt | player=LogReceipt | user_id=406 | product_id=1002 | purchase_id=log-fail | coins=5000 | result=save_failed | detail=grant_not_saved"), 1, "receipt save failure log")
+    check(warnsContain("grant | player=LogReceipt | user_id=406 | item=Coins5000 | context=receipt | result=failed | value=0 | detail=product_id=1002,purchase_id=log-fail,reason=save_failed"), "coin grant save failure log")
+    receiptEvents = M.analyticsCustom(P, "DeepMineReceipt")
+    eq(#receiptEvents, 3, "failed receipt sends analytics event")
+    eq(receiptEvents[3].Value, 0, "failed receipt event value is 0")
+    eq(receiptEvents[3].Fields.CustomField03, "save_failed", "failed receipt event result")
+    grantEvents = M.analyticsCustom(P, "DeepMineGrant")
+    eq(#grantEvents, 3, "failed coin grant sends analytics event")
+    eq(grantEvents[3].Fields.CustomField02, "Coins5000:receipt", "failed coin grant event item")
+    eq(grantEvents[3].Fields.CustomField03, "failed:product_id=1002,purchase_id=log-fail,reason=save_failed", "failed coin grant event result")
+    M.store.saveFail = 0
+
+    -- 등록되지 않은 상품 ID
+    eq(M.marketplaceService.ProcessReceipt({PlayerId = P.UserId, ProductId = 9999, PurchaseId = "log-bad"}), notYet, "unknown product receipt is not processed")
+    eq(#M.printsWith("receipt | player=LogReceipt | user_id=406 | product_id=9999 | purchase_id=log-bad | coins=0 | result=unknown_product | detail=unregistered_product_id"), 1, "unknown product receipt log")
+    check(warnsContain("등록되지 않은 개발자 제품 ID: 9999"), "unknown product receipt warning")
+    receiptEvents = M.analyticsCustom(P, "DeepMineReceipt")
+    eq(#receiptEvents, 4, "unknown product receipt sends analytics event")
+    eq(receiptEvents[4].Value, 0, "unknown product event value is 0")
+    eq(receiptEvents[4].Fields.CustomField03, "unknown_product", "unknown product event result")
+
+    -- 구매 ID가 없거나 플레이어가 없는 영수증: 로그는 남기고 지급하지 않는다.
+    eq(M.marketplaceService.ProcessReceipt({PlayerId = P.UserId, ProductId = 1001}), notYet, "missing purchase ID is not processed")
+    eq(#M.printsWith("receipt | player=LogReceipt | user_id=406 | product_id=1001 | purchase_id=nil | coins=0 | result=invalid_receipt | detail=missing_purchase_id"), 1, "missing purchase ID log")
+    receiptEvents = M.analyticsCustom(P, "DeepMineReceipt")
+    eq(#receiptEvents, 5, "missing purchase ID sends analytics when player is known")
+    eq(receiptEvents[5].Fields.CustomField03, "invalid_receipt", "missing purchase ID event result")
+    eq(M.marketplaceService.ProcessReceipt({PlayerId = 999999, ProductId = 1001, PurchaseId = "ghost"}), notYet, "missing player receipt is not processed")
+    eq(#M.printsWith("receipt | player=none | user_id=999999 | product_id=1001 | purchase_id=ghost | coins=0 | result=no_player | detail=player_not_in_server"), 1, "missing player receipt log")
+    eq(M.marketplaceService.ProcessReceipt(nil), notYet, "nil receipt is not processed")
+    eq(#M.printsWith("receipt | player=none | user_id=nil | product_id=nil | purchase_id=nil | coins=0 | result=invalid_receipt | detail=missing_purchase_id"), 1, "nil receipt log")
+
+    -- 분석 서비스가 실패해도 영수증 처리와 지급은 계속된다.
+    M.analyticsFail = true
+    eq(M.marketplaceService.ProcessReceipt({PlayerId = P.UserId, ProductId = 1001, PurchaseId = "log-analytics-fail"}), granted, "receipt succeeds when analytics fails")
+    eq(DS.Get(P).Coins, 2000, "coins are granted when analytics fails")
+    check(warnsContain("AnalyticsService.LogCustomEvent 실패"), "analytics failure warning is logged")
+    eq(#M.printsWith("receipt | player=LogReceipt | user_id=406 | product_id=1001 | purchase_id=log-analytics-fail | coins=1000 | result=granted"), 1, "receipt log is written when analytics fails")
+    M.analyticsFail = false
+end
+
 testPickaxeGripUsesDiagonalCarry()
 testTouchHudStartsCompact()
 testSwingLockFollowsCooldown()
@@ -14098,6 +14430,8 @@ testDoubleCoinsServer()
 testCoinPackReceipts()
 testSpecialShopHiddenWithoutIds()
 testSpecialShopClient()
+testMonetizationLogging()
+testReceiptLogging()
 
 print(("PASSED: %d  FAILED: %d"):format(passed, failed))
 if failed > 0 then
