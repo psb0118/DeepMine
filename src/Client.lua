@@ -786,7 +786,19 @@ local shopHintLabel = label(shopPanel, "Hint", "환생 시 획득", UDim2.fromOf
 makeCloseButton(shopPanel, 262)
 
 local shopRows = {}
-for i, item in ipairs(Config.REBIRTH_SHOP) do
+-- 설정/저장 순서는 그대로 두고, 플레이어가 찾기 쉽도록 화면 표시 순서만 조정한다.
+local shopDisplayItems = {
+    Config.shopItemById("Speed"),
+    Config.shopItemById("Value"),
+    Config.shopItemById("Luck"),
+    Config.shopItemById("MiningSpeed"),
+    Config.shopItemById("AutoSell"),
+    Config.shopItemById("AutoMine"),
+    Config.shopItemById("Reach"),
+    Config.shopItemById("RebirthGain"),
+    Config.shopItemById("OfflineGain"),
+}
+for i, item in ipairs(shopDisplayItems) do
     local row = Instance.new("Frame")
     row.Name = item.Id
     row.BackgroundColor3 = item.Id == "MiningSpeed" and Color3.fromRGB(62, 68, 96) or PANEL_ROW
@@ -827,12 +839,13 @@ end
 local function updateShop(state)
     local coins = math.floor(state.RebirthCoins or 0)
     local levels = state.Shop or {}
+    -- 위에서 정의한 표시 순서로 행 상태도 갱신한다.
     if language == "en" then
         setShownText(shopCoinLabel, "Rebirth coins " .. formatNumber(coins))
     else
         setShownText(shopCoinLabel, "환생 코인 " .. formatNumber(coins))
     end
-    for _, item in ipairs(Config.REBIRTH_SHOP) do
+    for _, item in ipairs(shopDisplayItems) do
         local row = shopRows[item.Id]
         local level = math.clamp(math.floor(tonumber(levels[item.Id]) or 0), 0, item.MaxLevel)
         setShownText(row.Level, ("%d / %d"):format(level, item.MaxLevel))
