@@ -49,3 +49,4 @@ jobs:
         run: python3 tests/make_run.py
       - name: Run Roblox Lua logic tests
         run: /tmp/luau/luau tests/run.lua
+# Keep the generated place available for inspection when freshness checks fail.
