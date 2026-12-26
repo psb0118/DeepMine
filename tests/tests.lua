@@ -2552,6 +2552,15 @@ local function testClient()
     collectionBtn.Activated:Fire()
     eq(collectionPanel.Visible, false, "collection button toggles closed")
 
+    -- right-top utility button contrast is explicitly set in the client source.
+    local clientSource = M.sources and M.sources.Client or ""
+    check(string.find(clientSource, "button.TextColor3 = Color3.new(1, 1, 1)", 1, true) ~= nil,
+        "top-right utility button text is white")
+    check(string.find(clientSource, "button.TextStrokeTransparency = 0.3", 1, true) ~= nil,
+        "top-right utility button has text outline")
+    check(string.find(clientSource, "button.TextSize = 12", 1, true) ~= nil,
+        "top-right utility button text size is readable")
+
     -- shop panel with 9 rows
     d.RebirthShop.Reach = 1
     d.RebirthShop.RebirthGain = 0
@@ -2586,6 +2595,14 @@ local function testClient()
     local speedRow = shopPanel:FindFirstChild("MiningSpeed")
     local offlineRow = shopPanel:FindFirstChild("OfflineGain")
     check(speedRow and offlineRow, "shop has new perk rows")
+    check(speedRow.Position.Y.Offset < shopPanel:FindFirstChild("AutoSell").Position.Y.Offset,
+        "mining speed row appears near the top of the shop")
+    approx(speedRow.BackgroundColor3.R, 62 / 255, "mining speed row highlight red")
+    approx(speedRow.BackgroundColor3.G, 68 / 255, "mining speed row highlight green")
+    approx(speedRow.BackgroundColor3.B, 96 / 255, "mining speed row highlight blue")
+    approx(speedRow:FindFirstChild("Name").TextColor3.R, 1, "mining speed name highlight red")
+    approx(speedRow:FindFirstChild("Name").TextColor3.G, 198 / 255, "mining speed name highlight green")
+    approx(speedRow:FindFirstChild("Name").TextColor3.B, 86 / 255, "mining speed name highlight blue")
     eq(speedRow:FindFirstChild("Name").Text, "곡괭이 속도", "mining speed row name")
     eq(speedRow:FindFirstChild("Effect").Text, "채굴 간격 0.27초", "mining speed effect preview")
     eq(speedRow:FindFirstChild("Buy").Text, "2 환생 코인", "mining speed cost text")
