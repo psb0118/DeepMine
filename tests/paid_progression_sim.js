@@ -14,6 +14,10 @@ const scenarios = [
   { id: "double-value", label: "2x + Value Shop", options: { coinMultiplier: 2, shopPolicy: "value" } },
   { id: "starter-value", label: "Starter + Value Shop", options: { starterPack: true, shopPolicy: "value" } },
   { id: "both-value", label: "Both + Value Shop", options: { coinMultiplier: 2, starterPack: true, shopPolicy: "value" } },
+  { id: "free-rich", label: "Free + Best Value Mining", options: { miningPolicy: "bestValue" } },
+  { id: "double-rich", label: "2x + Best Value Mining", options: { coinMultiplier: 2, miningPolicy: "bestValue" } },
+  { id: "starter-rich", label: "Starter + Best Value Mining", options: { starterPack: true, miningPolicy: "bestValue" } },
+  { id: "both-rich", label: "Both + Best Value Mining", options: { coinMultiplier: 2, starterPack: true, miningPolicy: "bestValue" } },
 ];
 
 function percentile(values, p) {
