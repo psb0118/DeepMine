@@ -2,9 +2,11 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
+local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
 
 local player = Players.LocalPlayer
+local touchLayout = UserInputService.TouchEnabled == true
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local Config = require(ReplicatedStorage:WaitForChild("Modules"):WaitForChild("GameConfig"))
 
@@ -472,8 +474,9 @@ end
 local buttons = Instance.new("Frame")
 buttons.Name = "Buttons"
 buttons.BackgroundTransparency = 1
-buttons.Position = UDim2.fromOffset(12, 250)
+buttons.Position = UDim2.fromOffset(12, touchLayout and 308 or 250)
 buttons.Size = UDim2.fromOffset(272, 136)
+buttons.Visible = not touchLayout
 buttons.Parent = hudRoot
 
 local function makeButton(name, text, x, y, topColor, bottomColor)
@@ -525,6 +528,37 @@ local dailyGoalsBtn = makeButton("DailyGoalsBtn", "일일 목표", 0, 96, Color3
 -- 튜토리얼을 건너뛴 뒤에도 현재 목표를 다시 볼 수 있는 버튼. 빈칸에 둔다.
 local guideBtn = makeButton("GuideBtn", "길잡이", 93, 96, Color3.fromRGB(72, 180, 204), Color3.fromRGB(34, 106, 128))
 guideBtn.Visible = false
+
+-- 터치 기기에서는 이동 스틱과 점프 버튼을 가리지 않도록 기능 버튼 묶음을 기본 접어 둔다.
+-- 메뉴를 열면 기존 버튼을 그대로 보여 주며, 기능 선택 직후 자동으로 다시 접는다.
+local mobileMenuOpen = false
+local mobileMenuButton
+local syncMobileMenuLabel
+local function closeMobileMenu()
+    if not touchLayout or not mobileMenuOpen then return end
+    mobileMenuOpen = false
+    buttons.Visible = false
+    if syncMobileMenuLabel then syncMobileMenuLabel() end
+end
+if touchLayout then
+    mobileMenuButton = makeSmallButton(hudRoot, "MobileMenuToggle", "메뉴 열기", 12, 266, 110, 34)
+    mobileMenuButton.TextSize = 14
+    syncMobileMenuLabel = function()
+        setShownText(mobileMenuButton, mobileMenuOpen and pick("메뉴 닫기", "Close Menu") or pick("메뉴 열기", "Open Menu"))
+    end
+    mobileMenuButton.Activated:Connect(function()
+        mobileMenuOpen = not mobileMenuOpen
+        buttons.Visible = mobileMenuOpen
+        syncMobileMenuLabel()
+        playClick()
+    end)
+    for _, actionButton in ipairs({
+        sellBtn, upgradeBtn, bagBtn, dailyBtn, shopBtn,
+        achievementsBtn, mineGoalsBtn, dailyGoalsBtn, guideBtn,
+    }) do
+        actionButton.Activated:Connect(closeMobileMenu)
+    end
+end
 
 shopBtn.Activated:Connect(function()
     playClick()
@@ -635,7 +669,7 @@ local bagEmpty = label(bagPanel, "Empty", "비어 있음", UDim2.fromOffset(14, 
 local bagTotalLabel = label(bagPanel, "TotalLabel", "판매 합계", UDim2.fromOffset(14, 50), UDim2.fromOffset(90, 20), 13, MUTED)
 local bagTotalValue = label(bagPanel, "TotalValue", "0 코인", UDim2.fromOffset(112, 50), UDim2.fromOffset(102, 20), 14, GOLD, Enum.Font.SourceSansBold, Enum.TextXAlignment.Right)
 
-local bagCollapsed = false
+local bagCollapsed = touchLayout
 local bagExpandedHeight = 78
 local bagEmptyShown = true
 
@@ -1632,6 +1666,7 @@ applyLanguageUI = function()
     if languageReady then player:SetAttribute("Language", language) end
     setShownText(bagTitleLabel, pick("가방", "Bag"))
     setShownText(collectionBtn, pick("도감", "Book"))
+    if syncMobileMenuLabel then syncMobileMenuLabel() end
     setShownText(settingsBtn, pick("설정", "Setup"))
     setShownText(bagEmpty, pick("비어 있음", "Empty"))
     setShownText(bagTotalLabel, pick("판매 합계", "Total value"))
