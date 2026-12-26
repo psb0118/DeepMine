@@ -1,5 +1,8 @@
 name: web-tests
 
+permissions:
+  contents: write
+
 on:
   push:
     branches: [main]
@@ -25,6 +28,16 @@ jobs:
           python-version: "3.12"
       - name: Rebuild the Roblox place from src
         run: python3 build.py
+      - name: Commit rebuilt place to validation branch
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add DeepMine_PC_Mobile_Ore_Effects.rbxlx
+          if ! git diff --cached --quiet; then
+            git commit -m "Sync rebuilt place for economy validation"
+            git push origin "HEAD:refs/heads/${GITHUB_HEAD_REF}"
+          fi
       - name: Upload rebuilt Roblox place for verification
         uses: actions/upload-artifact@v4
         with:
