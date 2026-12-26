@@ -145,12 +145,11 @@ Config.REBIRTH_SHOP = {
     {Id = "Speed",    Name = "이동 속도", NameEn = "Speed", MaxLevel = 5, BaseCost = 1, CostStep = 1},
     {Id = "Value",    Name = "광물 가치", NameEn = "Ore Value", MaxLevel = 5, BaseCost = 1, CostStep = 1},
     {Id = "Luck",     Name = "행운",      NameEn = "Luck", MaxLevel = 5, BaseCost = 2, CostStep = 1},
-    -- 플레이어가 체감하기 쉬운 곡괭이 속도는 상점 앞쪽에 배치해 찾기 쉽게 한다.
-    {Id = "MiningSpeed", Name = "곡괭이 속도", NameEn = "Mine Speed", MaxLevel = 5, BaseCost = 2, CostStep = 2},
     {Id = "AutoSell", Name = "자동 판매", NameEn = "Auto Sell", MaxLevel = 1, BaseCost = 5, CostStep = 0},
     {Id = "AutoMine", Name = "자동 채굴", NameEn = "Auto Mine", MaxLevel = 3, BaseCost = 8, CostStep = 6},
     {Id = "Reach",    Name = "채굴 거리", NameEn = "Reach", MaxLevel = 5, BaseCost = 3, CostStep = 2},
     {Id = "RebirthGain", Name = "환생 보상", NameEn = "Rebirth Gain", MaxLevel = 5, BaseCost = 4, CostStep = 3},
+    {Id = "MiningSpeed", Name = "곡괭이 속도", NameEn = "Mine Speed", MaxLevel = 5, BaseCost = 2, CostStep = 2},
     {Id = "OfflineGain", Name = "오프라인", NameEn = "Offline", MaxLevel = 5, BaseCost = 2, CostStep = 1},
 }
 
