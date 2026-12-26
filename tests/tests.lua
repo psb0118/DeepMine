@@ -2552,6 +2552,17 @@ local function testClient()
     collectionBtn.Activated:Fire()
     eq(collectionPanel.Visible, false, "collection button toggles closed")
 
+    -- right-top utility buttons keep strong text contrast over the dark HUD.
+    local bagPanel = gui:FindFirstChild("BagPanel")
+    local collectionButton = bagPanel:FindFirstChild("CollectionBtn")
+    local settingsButton = bagPanel:FindFirstChild("SettingsBtn")
+    local bagToggleButton = bagPanel:FindFirstChild("BagToggle")
+    for _, button in ipairs({collectionButton, settingsButton, bagToggleButton}) do
+        eq(button.TextColor3, Color3.new(1, 1, 1), "top-right utility button text is white")
+        eq(button.TextStrokeTransparency, 0.3, "top-right utility button has text outline")
+        eq(button.TextSize, 12, "top-right utility button text size")
+    end
+
     -- shop panel with 9 rows
     d.RebirthShop.Reach = 1
     d.RebirthShop.RebirthGain = 0
@@ -2586,6 +2597,10 @@ local function testClient()
     local speedRow = shopPanel:FindFirstChild("MiningSpeed")
     local offlineRow = shopPanel:FindFirstChild("OfflineGain")
     check(speedRow and offlineRow, "shop has new perk rows")
+    check(speedRow.Position.Y.Offset < shopPanel:FindFirstChild("AutoSell").Position.Y.Offset,
+        "mining speed row appears near the top of the shop")
+    eq(speedRow.BackgroundColor3, Color3.fromRGB(62, 68, 96), "mining speed row highlighted")
+    eq(speedRow:FindFirstChild("Name").TextColor3, Color3.fromRGB(255, 198, 86), "mining speed name highlighted")
     eq(speedRow:FindFirstChild("Name").Text, "곡괭이 속도", "mining speed row name")
     eq(speedRow:FindFirstChild("Effect").Text, "채굴 간격 0.27초", "mining speed effect preview")
     eq(speedRow:FindFirstChild("Buy").Text, "2 환생 코인", "mining speed cost text")
