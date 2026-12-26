@@ -206,9 +206,22 @@ function simulate(seed, targetRebirths, options) {
 
     const blocks = game.getMineBlocks(currentMine);
     let target = null;
+    let bestScore = -Infinity;
     for (let offset = 0; offset < blocks.length; offset++) {
       const index = (nextOreIndex + offset) % blocks.length;
-      if (blocks[index].alive) { target = blocks[index]; break; }
+      const block = blocks[index];
+      if (!block.alive) continue;
+      if (options.miningPolicy !== "bestValue") {
+        target = block;
+        break;
+      }
+      const ore = scenarioConfig.oreById(block.oreId);
+      const hits = Math.max(1, Math.ceil(block.health / Math.max(1, game.getData().PickaxePower)));
+      const score = ore ? ore.Value / hits : 0;
+      if (score > bestScore) {
+        bestScore = score;
+        target = block;
+      }
     }
     if (!target) {
       advance(0.5);
