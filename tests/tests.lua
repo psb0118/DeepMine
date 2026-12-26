@@ -2940,7 +2940,7 @@ local function testClient()
     d.PickaxePower = 1
     d.Rebirths = 0
     refreshClientState()
-    eq(status:FindFirstChild("QuestHint").Text, "환생까지 1,500 코인 남음", "rebirth hint shows remaining coins")
+    eq(status:FindFirstChild("QuestHint").Text, "환생까지 22,500 코인 남음", "rebirth hint shows remaining coins")
     eq(M.lastState(C).DailyAvailable, true, "state reports an unclaimed daily reward")
     d.Coins = Config.rebirthCost(0)
     refreshClientState()
@@ -4696,7 +4696,7 @@ local function testLanguage()
     dc.Rebirths = 0
     M.advance(0.55)
     sendState()
-    eq(status:FindFirstChild("QuestHint").Text, "1,500 coins to rebirth", "English rebirth hint shows remaining coins")
+    eq(status:FindFirstChild("QuestHint").Text, "22,500 coins to rebirth", "English rebirth hint shows remaining coins")
     dc.Coins = Config.rebirthCost(0)
     M.advance(0.55)
     sendState()
