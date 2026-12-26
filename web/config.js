@@ -21,8 +21,8 @@
   Config.OFFLINE_PER_REBIRTH = 3;
 
   Config.REBIRTH_VALUE_BONUS = 0.25;
-  Config.REBIRTH_BASE_COST = 1500;
-  Config.REBIRTH_COST_STEP = 1500;
+  Config.REBIRTH_BASE_COST = 22500;
+  Config.REBIRTH_COST_STEP = 22500;
 
   Config.BASE_WALK_SPEED = 16;
   Config.SHOP_SPEED_PER_LEVEL = 2;
@@ -168,10 +168,10 @@
   ];
 
   Config.PICKAXE_UPGRADES = [
-    { Power: 2, Cost: 50 },
-    { Power: 3, Cost: 150 },
-    { Power: 5, Cost: 400 },
-    { Power: 8, Cost: 1000 },
+    { Power: 2, Cost: 600 },
+    { Power: 3, Cost: 1800 },
+    { Power: 5, Cost: 4800 },
+    { Power: 8, Cost: 12000 },
   ];
 
   Config.PICKAXE_TIERS = [
