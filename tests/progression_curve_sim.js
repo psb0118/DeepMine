@@ -58,8 +58,18 @@ function simulate(seed, targetRebirths, options) {
   options = options || {};
   let now = 1700000000;
   const start = now;
+  const scenarioConfig = options.coinMultiplier > 1
+    ? Object.assign({}, Config, {
+        stackValue: (ore, count, mult) =>
+          Config.stackValue(ore, count, mult) * Math.max(1, Math.floor(options.coinMultiplier)),
+      })
+    : Config;
+  const initialData = options.starterPack
+    ? Object.assign(Config.defaultData(), { Coins: 2000, RebirthCoins: 1 })
+    : null;
   const game = Core.createGame({
-    data: null,
+    config: scenarioConfig,
+    data: initialData,
     rng: mulberry32(seed),
     now: () => now,
     schedule: () => 0,
