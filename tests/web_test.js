@@ -464,7 +464,7 @@ function ore0(game) {
   eq(messages[messages.length - 1], "No ores to sell.", "English empty bag message");
   data.Coins = 0;
   check(!game.upgradePickaxe(), "upgrade blocked without coins in English");
-  eq(messages[messages.length - 1], "Not enough coins. Need 50 / have 0", "English insufficient coins message");
+  eq(messages[messages.length - 1], "Not enough coins. Need 600 / have 0", "English insufficient coins message");
   data.RebirthCoins = 0;
   check(!game.buyShop("AutoMine"), "shop blocked without rebirth coins in English");
   eq(messages[messages.length - 1], "Not enough rebirth coins. Need 8 / have 0", "English insufficient rebirth coins message");
