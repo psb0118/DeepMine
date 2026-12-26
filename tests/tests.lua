@@ -2553,7 +2553,6 @@ local function testClient()
     eq(collectionPanel.Visible, false, "collection button toggles closed")
 
     -- right-top utility buttons keep strong text contrast over the dark HUD.
-    local bagPanel = gui:FindFirstChild("BagPanel")
     local collectionButton = bagPanel:FindFirstChild("CollectionBtn")
     local settingsButton = bagPanel:FindFirstChild("SettingsBtn")
     local bagToggleButton = bagPanel:FindFirstChild("BagToggle")
