@@ -8,7 +8,7 @@ const { simulate: simulateProgression, summarize: summarizeProgression } = requi
 const basePickaxe = Config.PICKAXE_UPGRADES.map((item) => ({ ...item }));
 const baseRebirthBase = Config.REBIRTH_BASE_COST;
 const baseRebirthStep = Config.REBIRTH_COST_STEP;
-const FACTORS = [10, 12, 15, 18, 20];
+const FACTORS = [13, 14, 15];
 
 function applyFactor(factor) {
   Config.PICKAXE_UPGRADES = basePickaxe.map((item) => ({
@@ -30,7 +30,7 @@ for (const factor of FACTORS) {
 
   for (const policy of ["eager", "saver"]) {
     const runs = [];
-    for (let seed = 1; seed <= 50; seed++) {
+    for (let seed = 1; seed <= 100; seed++) {
       runs.push(simulateRun(seed, { bagPolicy: policy }));
     }
     console.log(
