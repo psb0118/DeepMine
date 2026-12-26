@@ -5362,6 +5362,41 @@ end
 testMiningFeelAndTravel()
 testPromptMineStopsAfterPlayerLeaves()
 
+-- 터치 기기에서는 HUD 기능 메뉴와 가방 목록을 기본 접어 이동·점프 조작 공간을 확보한다.
+local function testTouchHudStartsCompact()
+    freshMain()
+    local P = M.joinPlayer("TouchHud", 817)
+    M.advance(1.05)
+    M.localPlayer = P
+    M.playersService.LocalPlayer = P
+    local input = game:GetService("UserInputService")
+    input.TouchEnabled = true
+    M.loadClient()
+
+    local playerGui = P:FindFirstChild("PlayerGui")
+    local gui = playerGui and playerGui:FindFirstChild("DeepMineHUD")
+    local root = gui and gui:FindFirstChild("HudRoot")
+    check(root ~= nil, "touch HUD root exists")
+    if not root then return end
+    local buttons = root:FindFirstChild("Buttons")
+    local menu = root:FindFirstChild("MobileMenuToggle")
+    local bag = root:FindFirstChild("BagPanel")
+    check(menu ~= nil and menu.Visible, "touch device shows the mobile menu toggle")
+    check(buttons ~= nil and not buttons.Visible, "touch device starts with action buttons collapsed")
+    check(bag ~= nil and bag.Size.Y.Offset == 34, "touch device starts with the inventory panel collapsed")
+    if not menu or not buttons then return end
+
+    menu.Activated:Fire()
+    check(buttons.Visible, "mobile menu opens the existing action buttons")
+    local shop = buttons:FindFirstChild("ShopBtn")
+    check(shop ~= nil, "mobile menu retains the shop button")
+    if shop then
+        shop.Activated:Fire()
+        check(not buttons.Visible, "choosing an action closes the mobile menu")
+    end
+    input.TouchEnabled = false
+end
+
 -- 광물을 치는 휘두름은 서버 채굴 간격을 따른다. 소리만 나고 데미지가 없는 휘두름을 막는다.
 local function testSwingLockFollowsCooldown()
     local Config, DS = freshMain()
@@ -5674,6 +5709,7 @@ local function testMockRejectsUnknownRobloxNames()
     eq(part.Anchored, nil, "mock keeps known properties readable")
 end
 
+testTouchHudStartsCompact()
 testSwingLockFollowsCooldown()
 testSwingIgnoresOtherPlayersInWay()
 testSwingSpeedFollowsUpgrade()

@@ -7728,6 +7728,20 @@
    "super": "UIComponent",
    "tags": []
   },
+  "UserInputService": {
+   "methods": [],
+   "props": [
+    "KeyboardEnabled",
+    "TouchEnabled"
+   ],
+   "signals": [],
+   "super": "Instance",
+   "tags": [
+    "NotCreatable",
+    "NotReplicated",
+    "Service"
+   ]
+  },
   "ValueBase": {
    "methods": [
     "AddTag",
