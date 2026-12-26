@@ -542,6 +542,7 @@ local function closeMobileMenu()
 end
 if touchLayout then
     mobileMenuButton = makeSmallButton(hudRoot, "MobileMenuToggle", "메뉴 열기", 12, 266, 110, 34)
+    mobileMenuButton.Visible = true
     mobileMenuButton.TextSize = 14
     syncMobileMenuLabel = function()
         setShownText(mobileMenuButton, mobileMenuOpen and pick("메뉴 닫기", "Close Menu") or pick("메뉴 열기", "Open Menu"))
