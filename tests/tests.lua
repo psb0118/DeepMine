@@ -5758,23 +5758,29 @@ end
 local function testMonetizationConfig()
     local Config = freshServices()
     local m = Config.MONETIZATION
-    eq(m.STARTER_PACK.PassId, 0, "starter pack pass ID defaults to 0")
+    eq(m.STARTER_PACK.PassId, 2133934544, "starter pack pass ID is configured")
     eq(m.STARTER_PACK.Coins, 2000, "starter pack grants 2000 coins")
     eq(m.STARTER_PACK.RebirthCoins, 1, "starter pack grants 1 rebirth coin")
-    eq(m.DOUBLE_COINS.PassId, 0, "double coins pass ID defaults to 0")
+    eq(m.DOUBLE_COINS.PassId, 2133822792, "double coins pass ID is configured")
     eq(m.DOUBLE_COINS.Multiplier, 2, "double coins multiplier is 2")
     eq(#m.COIN_PACKS, 3, "there are three coin packs")
     eq(m.COIN_PACKS[1].Id, "Coins1000", "small coin pack ID")
+    eq(m.COIN_PACKS[1].ProductId, 3752961615, "small coin pack product ID is configured")
     eq(m.COIN_PACKS[1].Coins, 1000, "small coin pack is 1000 coins")
+    eq(m.COIN_PACKS[2].ProductId, 3752962132, "medium coin pack product ID is configured")
     eq(m.COIN_PACKS[2].Coins, 5000, "medium coin pack is 5000 coins")
+    eq(m.COIN_PACKS[3].ProductId, 3752962535, "large coin pack product ID is configured")
     eq(m.COIN_PACKS[3].Coins, 15000, "large coin pack is 15000 coins")
-    for _, pack in ipairs(m.COIN_PACKS) do
-        eq(pack.ProductId, 0, pack.Id .. " product ID defaults to 0")
-    end
     eq(Config.DEFAULT_DATA.StarterPackGranted, false, "starter pack flag defaults to false")
-    eq(Config.hasMonetization(), false, "monetization is off when all IDs are 0")
+    eq(Config.hasMonetization(), true, "configured IDs enable monetization")
     eq(Config.coinPackByProductId(0), nil, "product ID 0 matches no coin pack")
     eq(Config.coinPackByProductId(nil), nil, "nil product ID matches no coin pack")
+    local starterId, doubleId = m.STARTER_PACK.PassId, m.DOUBLE_COINS.PassId
+    local packIds = {m.COIN_PACKS[1].ProductId, m.COIN_PACKS[2].ProductId, m.COIN_PACKS[3].ProductId}
+    m.STARTER_PACK.PassId = 0
+    m.DOUBLE_COINS.PassId = 0
+    for _, pack in ipairs(m.COIN_PACKS) do pack.ProductId = 0 end
+    eq(Config.hasMonetization(), false, "monetization is off when all IDs are 0")
     m.STARTER_PACK.PassId = 11
     eq(Config.hasMonetization(), true, "starter pack ID enables monetization")
     m.STARTER_PACK.PassId = 0
@@ -5786,8 +5792,9 @@ local function testMonetizationConfig()
     eq(Config.coinPackByProductId(502), m.COIN_PACKS[2], "coin pack is found by product ID")
     eq(Config.coinPackByProductId("502"), m.COIN_PACKS[2], "string product ID finds the coin pack")
     eq(Config.coinPackByProductId(999), nil, "unknown product ID matches no coin pack")
-    m.COIN_PACKS[2].ProductId = 0
-    eq(Config.hasMonetization(), false, "monetization is off again after resetting IDs")
+    m.STARTER_PACK.PassId, m.DOUBLE_COINS.PassId = starterId, doubleId
+    for i, pack in ipairs(m.COIN_PACKS) do pack.ProductId = packIds[i] end
+    eq(Config.hasMonetization(), true, "restoring configured IDs enables monetization")
 end
 
 local function testStarterPackGrantDataService()
@@ -5885,6 +5892,9 @@ end
 
 local function testMonetizationDefaultOff()
     local Config, DS = freshMain()
+    Config.MONETIZATION.STARTER_PACK.PassId = 0
+    Config.MONETIZATION.DOUBLE_COINS.PassId = 0
+    for _, pack in ipairs(Config.MONETIZATION.COIN_PACKS) do pack.ProductId = 0 end
     M.time = 1800000000
     local P = M.joinPlayer("NoShop", 310)
     M.advance(1.05)
@@ -6119,6 +6129,9 @@ end
 
 local function testSpecialShopHiddenWithoutIds()
     local Config, DS = freshMain()
+    Config.MONETIZATION.STARTER_PACK.PassId = 0
+    Config.MONETIZATION.DOUBLE_COINS.PassId = 0
+    for _, pack in ipairs(Config.MONETIZATION.COIN_PACKS) do pack.ProductId = 0 end
     M.time = 1800000000
     local P = M.joinPlayer("HiddenShop", 340)
     M.advance(1.05)
