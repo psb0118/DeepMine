@@ -60,7 +60,7 @@ local function defaults()
         SoundMuted = d.SoundMuted == true, EffectsReduced = d.EffectsReduced == true,
         Language = Config.normalizeLanguage(d.Language), VisitedMines = {},
         TutorialStep = 0, FoundTreasures = {}, MineGoals = {}, DailyGoalDay = 0, DailyGoals = {},
-        ProcessedReceipts = {}, ProcessedReceiptOrder = {},
+        ProcessedReceipts = {}, ProcessedReceiptOrder = {}, StarterPackGranted = false,
     }
 end
 local function dataKey(p) return "u_" .. p.UserId end
@@ -111,6 +111,7 @@ local function sanitize(raw)
     d.BagCapacity = math.clamp(math.floor(tonumber(raw.BagCapacity) or d.BagCapacity), 10, 100000)
     d.Rebirths = math.max(0, math.floor(tonumber(raw.Rebirths) or 0))
     d.RebirthCoins = math.max(0, math.floor(tonumber(raw.RebirthCoins) or 0))
+    d.StarterPackGranted = raw.StarterPackGranted == true
     if type(raw.RebirthShop) == "table" then
         for _, item in ipairs(Config.REBIRTH_SHOP) do
             local level = math.floor(tonumber(raw.RebirthShop[item.Id]) or 0)
@@ -610,6 +611,62 @@ function DataService.ApplyReceipt(player, purchaseId, grant)
     recordReceipt(liveData, purchaseId)
     liveData.LastSeen = os.time()
     return true, wasProcessed == true
+end
+
+-- 스타터 팩 지급과 완료 표시를 하나의 저장으로 처리한다. 이미 받았으면 보상을 다시 주지 않는다.
+function DataService.ApplyStarterPackGrant(player, grant)
+    if type(grant) ~= "function" then return false, false end
+    if not cache[player] or sessionOnly[player] or not store or lockLost[player] or not lockTokens[player] then return false, false end
+    while saving[player] do task.wait(0.1) end
+    if lockLost[player] or not lockTokens[player] then return false, false end
+    saving[player] = true
+    local baseSnapshot = sanitize(cache[player])
+    local committed, wasGranted
+    local ok = retry("스타터 팩 저장 " .. player.Name, function()
+        if lockLost[player] then error("세션 잠금 소유권 상실") end
+        local ownsLock, lockError = verifyLockOwnership(player)
+        if not ownsLock then error(lockError == "LOCK_UNAVAILABLE" and "세션 잠금 저장소 확인 실패" or "세션 잠금 소유권 상실") end
+        local staleWrite = false
+        local result = store:UpdateAsync(dataKey(player), function(raw)
+            if lockLost[player] or not lockTokens[player] then return nil end
+            if staleSessionWrite(player, raw) then
+                staleWrite = true
+                return nil
+            end
+            local candidate = sanitize(baseSnapshot)
+            local persisted = sanitize(raw)
+            mergeReceiptsFrom(candidate, persisted)
+            if persisted.StarterPackGranted then candidate.StarterPackGranted = true end
+            candidate.SessionToken = lockTokens[player]
+            if candidate.StarterPackGranted then
+                wasGranted = true
+                return candidate
+            end
+            grant(candidate)
+            candidate.StarterPackGranted = true
+            candidate.LastSeen = os.time()
+            wasGranted = false
+            return candidate
+        end)
+        if staleWrite then
+            rejectStaleWrite(player)
+            error("다른 세션의 스타터 팩 저장을 덮어쓸 수 없습니다.")
+        end
+        if type(result) ~= "table" then error("세션 잠금이 만료되어 스타터 팩 저장을 취소했습니다.") end
+        committed = result
+    end)
+    saving[player] = nil
+    if not ok or type(committed) ~= "table" then return false, false end
+    local liveData = cache[player]
+    if not liveData then return false, false end
+    if wasGranted then
+        liveData.StarterPackGranted = true
+    else
+        grant(liveData)
+        liveData.StarterPackGranted = true
+    end
+    liveData.LastSeen = os.time()
+    return true, wasGranted == true
 end
 
 function DataService.Release(player)

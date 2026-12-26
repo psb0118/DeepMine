@@ -383,7 +383,7 @@ check(dataServiceLua.includes("LOCK_RENEW_SECONDS = 45"), "session lock has a re
 check(dataServiceLua.includes("function DataService.ApplyReceipt(player, purchaseId, grant)"), "receipt processing is implemented in DataService");
 check(dataServiceLua.includes("ProcessedReceipts[purchaseId]"), "processed receipt IDs are persisted");
 check(mainLua.includes("MarketplaceService.ProcessReceipt = function(receiptInfo)"), "Main owns the developer product receipt callback");
-check(mainLua.includes("DataService.ApplyReceipt(player, tostring(receiptInfo.PurchaseId), grant)"), "receipt callback uses atomic DataService grant");
+check(mainLua.includes("DataService.ApplyReceipt(player, tostring(receiptInfo.PurchaseId), function(data)"), "receipt callback uses atomic DataService grant");
 check(mainLua.includes("\"이미 다른 서버에서 이 계정으로 플레이 중입니다. 잠시 후 다시 접속해 주세요.\"") && mainLua.includes("\"This account is already playing on another server. Please rejoin in a moment.\""), "duplicate session is rejected with Korean and English messages");
 check(dataServiceLua.includes("KICK_SESSION_EN = \"Your session expired. You were disconnected to protect your data. Please rejoin.\"") && dataServiceLua.includes("player:Kick(kickText(player, KICK_SESSION_KO, KICK_SESSION_EN))"), "session expiry kick uses the player's language");
 check(dataServiceLua.includes('return false, "LOCK_UNAVAILABLE"'), "lock service outage is distinguished from duplicate sessions");
@@ -392,7 +392,7 @@ check(dataServiceLua.includes("ExpiresAt = 0"), "graceful lock release expires o
 
 
 // --- GameConfig.lua scalars and tables vs web/config.js -------------
-const NON_WEB_CONFIG = new Set(["DATASTORE_NAME", "AUTOSAVE_SECONDS", "DEVELOPER_PRODUCTS"]);
+const NON_WEB_CONFIG = new Set(["DATASTORE_NAME", "AUTOSAVE_SECONDS", "MONETIZATION"]);
 const TABLE_KEYS = [
   "ORES", "TUTORIAL_STEPS", "QUESTS", "REPEAT_QUESTS", "REBIRTH_SHOP", "ACHIEVEMENTS",
   "DAILY_GOALS", "PICKAXE_UPGRADES", "PICKAXE_TIERS", "BAG_UPGRADES", "MINE_FIRST_VISIT_REWARDS",
@@ -436,6 +436,7 @@ for (const key of TABLE_KEYS) {
 }
 const luaDefaultData = normalizeLuaValue(luaConfig.DEFAULT_DATA);
 delete luaDefaultData.ProcessedReceipts; // server-only receipt ledger is not part of the web preview save model
+delete luaDefaultData.StarterPackGranted; // server-only one-time purchase flag is not part of the web preview save model
 eq(norm(Config.defaultData()), luaDefaultData, "web defaultData matches client-visible GameConfig.DEFAULT_DATA fields");
 
 // shopEffectText: Lua format strings + effect values from GameConfig constants.
@@ -769,7 +770,7 @@ luaRule(mainLua, /if d\.RebirthShop\.AutoSell < 1 or countOres\(d\) < d\.BagCapa
   eq(data.Stats.Sold, Config.BAG_UPGRADES[0].Capacity, "AutoSell sold the full bag");
   eq(data.Ores.Stone, 1, "mined ore stays in the bag after AutoSell");
   const prefixRule = luaRule(mainLua, /local prefix = auto and tr\(d, "([^"]+)", "[^"]+"\)\s*\n\s*or tr\(d, "([^"]+)", "[^"]+"\)/, "sell prefix rule");
-  const sellFmt = luaLiteral(mainLua, " → %d 코인");
+  const sellFmt = luaExactLiteral(mainLua, "%s%s → %d 코인");
   const firstLine = lastMsg(messages).split("\n")[0];
   eq(firstLine, fmt(sellFmt, [prefixRule[1], fmt(oreSummaryFmt, [stone.Name, Config.BAG_UPGRADES[0].Capacity]), total]), "auto sell message matches Main.lua");
 }
@@ -1083,7 +1084,7 @@ luaRule(mainLua, /for _, msg in ipairs\(checkAchievements\(d\)\) do\s*\n\s*lines
 {
   const { game, data, messages } = newGame({ data: { Ores: { Stone: 2 }, Achievements: { FirstMine: true }, Discoveries: { Stone: true } } });
   const prefixRule = luaRule(mainLua, /local prefix = auto and tr\(d, "([^"]+)", "[^"]+"\)\s*\n\s*or tr\(d, "([^"]+)", "[^"]+"\)/, "sell prefix rule");
-  const sellFmt = luaLiteral(mainLua, " → %d 코인");
+  const sellFmt = luaExactLiteral(mainLua, "%s%s → %d 코인");
   const total = game.sellTotal();
   game.sell(false);
   eq(lastMsg(messages).split("\n")[0], fmt(sellFmt, [prefixRule[2], fmt(oreSummaryFmt, [Config.oreById("Stone").Name, 2]), total]), "sell message matches Main.lua");

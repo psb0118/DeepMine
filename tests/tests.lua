@@ -5739,6 +5739,554 @@ local function testMockRejectsUnknownRobloxNames()
     eq(part.Anchored, nil, "mock keeps known properties readable")
 end
 
+-- 수익화: 설정, 스타터 팩, 2배 코인 패스, 코인 묶음 영수증 ------------
+
+local function setupMonetizedMain()
+    M.setup()
+    M.time = 1800000000
+    local Config = M.loadGameConfig()
+    Config.MONETIZATION.STARTER_PACK.PassId = 101
+    Config.MONETIZATION.DOUBLE_COINS.PassId = 102
+    Config.MONETIZATION.COIN_PACKS[1].ProductId = 1001
+    Config.MONETIZATION.COIN_PACKS[2].ProductId = 1002
+    Config.MONETIZATION.COIN_PACKS[3].ProductId = 1003
+    local DS = M.loadDataService()
+    M.loadMain()
+    return Config, DS
+end
+
+local function testMonetizationConfig()
+    local Config = freshServices()
+    local m = Config.MONETIZATION
+    eq(m.STARTER_PACK.PassId, 0, "starter pack pass ID defaults to 0")
+    eq(m.STARTER_PACK.Coins, 2000, "starter pack grants 2000 coins")
+    eq(m.STARTER_PACK.RebirthCoins, 1, "starter pack grants 1 rebirth coin")
+    eq(m.DOUBLE_COINS.PassId, 0, "double coins pass ID defaults to 0")
+    eq(m.DOUBLE_COINS.Multiplier, 2, "double coins multiplier is 2")
+    eq(#m.COIN_PACKS, 3, "there are three coin packs")
+    eq(m.COIN_PACKS[1].Id, "Coins1000", "small coin pack ID")
+    eq(m.COIN_PACKS[1].Coins, 1000, "small coin pack is 1000 coins")
+    eq(m.COIN_PACKS[2].Coins, 5000, "medium coin pack is 5000 coins")
+    eq(m.COIN_PACKS[3].Coins, 15000, "large coin pack is 15000 coins")
+    for _, pack in ipairs(m.COIN_PACKS) do
+        eq(pack.ProductId, 0, pack.Id .. " product ID defaults to 0")
+    end
+    eq(Config.DEFAULT_DATA.StarterPackGranted, false, "starter pack flag defaults to false")
+    eq(Config.hasMonetization(), false, "monetization is off when all IDs are 0")
+    eq(Config.coinPackByProductId(0), nil, "product ID 0 matches no coin pack")
+    eq(Config.coinPackByProductId(nil), nil, "nil product ID matches no coin pack")
+    m.STARTER_PACK.PassId = 11
+    eq(Config.hasMonetization(), true, "starter pack ID enables monetization")
+    m.STARTER_PACK.PassId = 0
+    m.DOUBLE_COINS.PassId = 12
+    eq(Config.hasMonetization(), true, "double pass ID enables monetization")
+    m.DOUBLE_COINS.PassId = 0
+    m.COIN_PACKS[2].ProductId = 502
+    eq(Config.hasMonetization(), true, "coin pack ID enables monetization")
+    eq(Config.coinPackByProductId(502), m.COIN_PACKS[2], "coin pack is found by product ID")
+    eq(Config.coinPackByProductId("502"), m.COIN_PACKS[2], "string product ID finds the coin pack")
+    eq(Config.coinPackByProductId(999), nil, "unknown product ID matches no coin pack")
+    m.COIN_PACKS[2].ProductId = 0
+    eq(Config.hasMonetization(), false, "monetization is off again after resetting IDs")
+end
+
+local function testStarterPackGrantDataService()
+    local Config, DS = freshServices()
+    M.time = 1800000000
+    local P = M.addPlayer("StarterDS", 320)
+    M.store.data["u_320"] = {Version = 4, Coins = 77, RebirthCoins = 2, ProcessedReceipts = {old = true}}
+    DS.Load(P)
+    local grantCalls = 0
+    local function grant(d)
+        grantCalls += 1
+        d.Coins += 2000
+        d.RebirthCoins += 1
+    end
+    local saved, already = DS.ApplyStarterPackGrant(P, grant)
+    eq(saved, true, "starter pack grant saves")
+    eq(already, false, "first starter pack grant is new")
+    check(grantCalls >= 1, "starter pack grant runs")
+    eq(DS.Get(P).Coins, 2077, "starter pack adds coins to memory")
+    eq(DS.Get(P).RebirthCoins, 3, "starter pack adds rebirth coins to memory")
+    eq(DS.Get(P).StarterPackGranted, true, "starter pack flag is set in memory")
+    local stored = M.store.data["u_320"]
+    eq(stored.Coins, 2077, "starter pack coins are saved")
+    eq(stored.RebirthCoins, 3, "starter pack rebirth coins are saved")
+    eq(stored.StarterPackGranted, true, "starter pack flag is saved")
+    eq(stored.ProcessedReceipts.old, true, "starter pack grant keeps processed receipts")
+    local grantCallsBeforeDup = grantCalls
+    local saved2, already2 = DS.ApplyStarterPackGrant(P, grant)
+    eq(saved2, true, "duplicate starter pack check resolves")
+    eq(already2, true, "duplicate starter pack is marked already granted")
+    eq(grantCalls, grantCallsBeforeDup, "duplicate starter pack does not run grant")
+    eq(DS.Get(P).Coins, 2077, "duplicate starter pack adds no coins")
+    eq(M.store.data["u_320"].Coins, 2077, "duplicate starter pack saves no extra coins")
+
+    -- 저장 실패: 보상도 표시도 남기지 않고 다음 시도에서 다시 지급한다.
+    local F = M.addPlayer("StarterFail", 321)
+    DS.Load(F)
+    local failGrantCalls = 0
+    local function failGrant(d)
+        failGrantCalls += 1
+        d.Coins += 2000
+        d.RebirthCoins += 1
+    end
+    M.store.saveFail = 3
+    local okFail, againFail = DS.ApplyStarterPackGrant(F, failGrant)
+    eq(okFail, false, "starter pack save failure returns false")
+    eq(againFail, false, "starter pack save failure is not marked granted")
+    eq(failGrantCalls, 0, "failed starter pack save does not grant")
+    eq(DS.Get(F).Coins, 0, "failed starter pack save leaves memory coins")
+    eq(DS.Get(F).StarterPackGranted, false, "failed starter pack save leaves memory flag")
+    check((M.store.data["u_321"] or {}).StarterPackGranted == nil, "failed starter pack save writes no flag")
+    M.store.saveFail = 0
+    local okRetry, againRetry = DS.ApplyStarterPackGrant(F, failGrant)
+    eq(okRetry, true, "starter pack retry saves")
+    eq(againRetry, false, "starter pack retry is new")
+    check(failGrantCalls >= 1, "starter pack retry runs grant")
+    eq(DS.Get(F).Coins, 2000, "starter pack retry adds coins")
+    eq(M.store.data["u_321"].StarterPackGranted, true, "starter pack retry saves flag")
+
+    -- 세션 잠금을 잃으면 지급하지 않는다.
+    local L = M.addPlayer("StarterLock", 322)
+    DS.Load(L)
+    M.lockStore.data["u_322_session"] = {Token = "other-server", JobId = "other", ExpiresAt = M.time + 500}
+    local lockGrantCalls = 0
+    local okLock, againLock = DS.ApplyStarterPackGrant(L, function(d)
+        lockGrantCalls += 1
+        d.Coins += 2000
+        d.RebirthCoins += 1
+    end)
+    eq(okLock, false, "starter pack save is rejected after lock loss")
+    eq(againLock, false, "lock loss does not mark starter pack granted")
+    eq(lockGrantCalls, 0, "lock loss does not grant starter pack")
+    eq(DS.Get(L).StarterPackGranted, false, "lock loss leaves memory flag")
+    eq((M.store.data["u_322"] or {}).StarterPackGranted, nil, "lock loss writes no starter flag")
+
+    -- 저장된 세션 토큰이 바뀌면 지급하지 않는다.
+    local S = M.addPlayer("StarterStale", 323)
+    M.store.data["u_323"] = {Version = 4, Coins = 10, SessionToken = "seen-323"}
+    DS.Load(S)
+    S.Parent = M.playersService
+    M.store.data["u_323"] = {Version = 4, Coins = 999, SessionToken = "changed-323"}
+    local staleGrantCalls = 0
+    local okStale, againStale = DS.ApplyStarterPackGrant(S, function(d)
+        staleGrantCalls += 1
+        d.Coins += 2000
+        d.RebirthCoins += 1
+    end)
+    eq(okStale, false, "stale starter pack save is rejected")
+    eq(againStale, false, "stale starter pack save is not marked granted")
+    eq(staleGrantCalls, 0, "stale starter pack save does not grant")
+    eq(DS.Get(S).Coins, 10, "stale starter pack save leaves memory data")
+    eq(M.store.data["u_323"].Coins, 999, "stale starter pack save keeps stored data")
+    contains(M.kickMessage(S), "세션 연결이 만료", "stale starter pack session is kicked")
+end
+
+local function testMonetizationDefaultOff()
+    local Config, DS = freshMain()
+    M.time = 1800000000
+    local P = M.joinPlayer("NoShop", 310)
+    M.advance(1.05)
+    eq(#M.passOwnershipCalls, 0, "pass ownership is not queried when pass IDs are 0")
+    local state = M.lastState(P)
+    eq(state.CoinMultiplier, 1, "empty IDs give coin multiplier 1")
+    eq(state.DoubleCoinsActive, false, "empty IDs keep double coins inactive")
+    eq(state.StarterPackOwned, false, "empty IDs keep starter ownership false")
+    eq(state.StarterPackGranted, false, "empty IDs keep starter grant false")
+    local d = DS.Get(P)
+    d.Ores = {Stone = 1}
+    M.remote("SellRequest").OnServerEvent:Fire(P, true)
+    eq(d.Coins, 2, "sale works normally when all product IDs are 0")
+    check(not M.notifyContains(P, "2배 코인"), "normal sale has no double coin text")
+    local decision = M.marketplaceService.ProcessReceipt({PlayerId = P.UserId, ProductId = 0, PurchaseId = "none-1"})
+    eq(decision, Enum.ProductPurchaseDecision.NotProcessedYet, "receipt with product ID 0 is not processed")
+    eq(d.Coins, 2, "unprocessed receipt adds no coins")
+end
+
+local function testStarterPackServer()
+    local Config, DS = setupMonetizedMain()
+    M.passOwned[311] = {[101] = true}
+    local P = M.joinPlayer("StarterBuyer", 311)
+    M.advance(1.05)
+    local d = DS.Get(P)
+    eq(d.Coins, 2000, "joining with starter pass grants 2000 coins")
+    eq(d.RebirthCoins, 1, "joining with starter pass grants 1 rebirth coin")
+    eq(d.StarterPackGranted, true, "starter pack flag is set on join")
+    eq(M.store.data["u_311"].StarterPackGranted, true, "starter pack flag is saved on join")
+    eq(M.store.data["u_311"].Coins, 2000, "starter pack coins are saved on join")
+    eq(M.lastState(P).StarterPackOwned, true, "state reports starter pass owned")
+    eq(M.lastState(P).StarterPackGranted, true, "state reports starter pack granted")
+    check(M.notifyContains(P, "스타터 팩 지급 완료: 코인 2000개, 환생 코인 1개"), "starter pack join notification")
+
+    -- 재접속: 서버 저장 플래그가 있어 다시 지급하지 않는다.
+    M.leavePlayer(P)
+    local P2 = M.joinPlayer("StarterBuyer", 311)
+    M.advance(1.05)
+    local d2 = DS.Get(P2)
+    eq(d2.Coins, 2000, "rejoin does not grant starter pack twice")
+    eq(d2.RebirthCoins, 1, "rejoin does not grant starter rebirth coin twice")
+    eq(d2.StarterPackGranted, true, "rejoin keeps starter grant flag")
+    check(not M.notifyContains(P2, "스타터 팩 지급 완료"), "rejoin sends no starter grant notification")
+
+    -- 무료 체험(Active only)은 스타터 팩 지급 대상이 아니다.
+    M.passOwned[312] = {[101] = "active"}
+    local Q = M.joinPlayer("StarterTrial", 312)
+    M.advance(1.05)
+    eq(DS.Get(Q).Coins, 0, "starter pack free trial gives no coins")
+    eq(DS.Get(Q).RebirthCoins, 0, "starter pack free trial gives no rebirth coin")
+    eq(DS.Get(Q).StarterPackGranted, false, "starter pack free trial is not marked granted")
+    eq(M.lastState(Q).StarterPackOwned, false, "Active only is not starter pack ownership")
+
+    -- 구매 완료 신호: 소유를 다시 확인하고 성공했을 때만 지급한다.
+    local R = M.joinPlayer("StarterEvent", 313)
+    M.advance(1.05)
+    local r = DS.Get(R)
+    M.marketplaceService.PromptGamePassPurchaseFinished:Fire(R, 101, true)
+    eq(r.Coins, 0, "purchase event without ownership gives no starter pack")
+    eq(r.StarterPackGranted, false, "purchase event without ownership sets no flag")
+    M.passOwned[313] = {[101] = true}
+    M.marketplaceService.PromptGamePassPurchaseFinished:Fire(R, 101, true)
+    eq(r.Coins, 2000, "verified starter purchase grants coins")
+    eq(r.RebirthCoins, 1, "verified starter purchase grants rebirth coin")
+    eq(r.StarterPackGranted, true, "verified starter purchase saves flag")
+    eq(M.lastState(R).StarterPackGranted, true, "verified starter purchase updates state")
+    check(M.notifyContains(R, "스타터 팩 지급 완료"), "starter purchase event notification")
+    M.marketplaceService.PromptGamePassPurchaseFinished:Fire(R, 101, true)
+    eq(r.Coins, 2000, "repeated starter purchase event adds no coins")
+    eq(r.RebirthCoins, 1, "repeated starter purchase event adds no rebirth coin")
+
+    local N = M.joinPlayer("StarterFailSignal", 314)
+    M.advance(1.05)
+    M.passOwned[314] = {[101] = true}
+    M.marketplaceService.PromptGamePassPurchaseFinished:Fire(N, 101, false)
+    eq(DS.Get(N).StarterPackGranted, false, "failed purchase event does not grant starter pack")
+    eq(DS.Get(N).Coins, 0, "failed purchase event adds no starter coins")
+
+    -- 저장 실패 뒤 다시 시도하면 지급된다.
+    local S = M.joinPlayer("StarterSaveFail", 315)
+    M.advance(1.05)
+    local s = DS.Get(S)
+    M.passOwned[315] = {[101] = true}
+    M.store.saveFail = 3
+    M.marketplaceService.PromptGamePassPurchaseFinished:Fire(S, 101, true)
+    eq(s.Coins, 0, "failed starter pack save gives no coins")
+    eq(s.StarterPackGranted, false, "failed starter pack save keeps flag false")
+    check(not M.notifyContains(S, "스타터 팩 지급 완료"), "failed starter pack save sends no grant notification")
+    M.store.saveFail = 0
+    M.marketplaceService.PromptGamePassPurchaseFinished:Fire(S, 101, true)
+    eq(s.Coins, 2000, "starter pack is granted after save recovers")
+    eq(s.StarterPackGranted, true, "starter pack flag is set after save recovers")
+
+    -- 소유 확인 API가 실패해도 게임은 정상 동작한다.
+    M.passOwnershipFail = true
+    M.passOwned[316] = {[101] = true, [102] = true}
+    local U = M.joinPlayer("PassApiFail", 316)
+    M.advance(1.05)
+    eq(DS.Get(U).StarterPackGranted, false, "ownership API failure does not grant starter pack")
+    eq(DS.Get(U).Coins, 0, "ownership API failure adds no starter coins")
+    eq(M.lastState(U).DoubleCoinsActive, false, "ownership API failure leaves double coins inactive")
+    check(#M.passOwnershipCalls >= 2, "ownership API failure is handled without crashing")
+    M.passOwnershipFail = false
+end
+
+local function testDoubleCoinsServer()
+    local Config, DS = setupMonetizedMain()
+    M.passOwned[320] = {[102] = true}
+    local P = M.joinPlayer("DoubleBuyer", 320)
+    M.advance(1.05)
+    local d = DS.Get(P)
+    local state = M.lastState(P)
+    eq(state.CoinMultiplier, 2, "double pass sets coin multiplier 2")
+    eq(state.DoubleCoinsActive, true, "double pass sets active state")
+    eq(state.StarterPackGranted, false, "double pass does not grant starter pack")
+
+    d.Coins = 100
+    d.Ores = {Stone = 3}
+    d.Progression.CoinsFromSales = 0
+    M.remote("SellRequest").OnServerEvent:Fire(P, true)
+    eq(d.Coins, 112, "double pass doubles ore sale coins")
+    eq(d.Progression.CoinsFromSales, 12, "sales total records doubled coins")
+    check(M.notifyContains(P, "2배 코인 적용"), "double sale notification")
+    eq(M.lastState(P).SellTotal, 0, "sale clears the bag")
+
+    -- 2배는 광물 판매에만 적용한다: 일일 보상과 코인 묶음은 그대로다.
+    d.Coins = 0
+    d.Rebirths = 0
+    d.LastDaily = 0
+    d.DailyStreak = 0
+    M.remote("DailyRequest").OnServerEvent:Fire(P)
+    eq(d.Coins, Config.dailyReward(1, 0) + Config.dailyWeekBonus(1), "daily reward is not doubled")
+    local beforeReceipt = d.Coins
+    local decision = M.marketplaceService.ProcessReceipt({PlayerId = P.UserId, ProductId = 1001, PurchaseId = "double-receipt"})
+    eq(decision, Enum.ProductPurchaseDecision.PurchaseGranted, "receipt is processed for double pass owner")
+    eq(d.Coins, beforeReceipt + 1000, "coin pack is not doubled by the pass")
+
+    -- 재접속: 저장된 값이 아니라 패스 소유 확인으로 다시 켜진다.
+    M.leavePlayer(P)
+    check(M.store.data["u_320"].DoubleCoinsActive == nil, "double pass runtime state is not saved")
+    local coinsAfterLeave = M.store.data["u_320"].Coins
+    local P2 = M.joinPlayer("DoubleBuyer", 320)
+    M.advance(1.05)
+    eq(M.lastState(P2).DoubleCoinsActive, true, "rejoin restores double pass from ownership")
+    eq(DS.Get(P2).Coins, coinsAfterLeave, "rejoin keeps saved coins")
+
+    -- Active만 있는 패스도 2배 효과를 받는다.
+    M.passOwned[321] = {[102] = "active"}
+    local A = M.joinPlayer("DoubleActive", 321)
+    M.advance(1.05)
+    eq(M.lastState(A).DoubleCoinsActive, true, "Active pass ownership enables double coins")
+
+    -- 구매 완료 신호로도 2배가 켜진다.
+    local R = M.joinPlayer("DoubleEvent", 322)
+    M.advance(1.05)
+    eq(M.lastState(R).DoubleCoinsActive, false, "new player has no double pass")
+    M.passOwned[322] = {[102] = true}
+    M.marketplaceService.PromptGamePassPurchaseFinished:Fire(R, 102, true)
+    eq(M.lastState(R).DoubleCoinsActive, true, "verified double pass purchase activates effect")
+    check(M.notifyContains(R, "2배 코인 패스 활성화"), "double pass purchase notification")
+    local rd = DS.Get(R)
+    rd.Ores = {Stone = 1}
+    M.remote("SellRequest").OnServerEvent:Fire(R, true)
+    eq(rd.Coins, 4, "purchased double pass doubles the next sale")
+end
+
+local function testCoinPackReceipts()
+    local Config, DS = setupMonetizedMain()
+    M.passOwned[330] = {[102] = true}
+    local P = M.joinPlayer("ReceiptBuyer", 330)
+    M.advance(1.05)
+    local d = DS.Get(P)
+    local granted = Enum.ProductPurchaseDecision.PurchaseGranted
+    local notYet = Enum.ProductPurchaseDecision.NotProcessedYet
+    local function receipt(productId, purchaseId, userId)
+        return M.marketplaceService.ProcessReceipt({
+            PlayerId = userId or P.UserId, ProductId = productId, PurchaseId = purchaseId,
+        })
+    end
+
+    eq(receipt(1001, "pack-1"), granted, "first coin pack receipt is granted")
+    eq(d.Coins, 1000, "1000 coin pack grants exactly 1000 coins with double pass active")
+    eq(M.store.data["u_330"].Coins, 1000, "receipt coins are saved")
+    eq(M.store.data["u_330"].ProcessedReceipts["pack-1"], true, "receipt ID is saved")
+    check(M.notifyContains(P, "코인 1000개를 지급했습니다."), "Korean coin receipt notification")
+    local notices = #M.notifications(P)
+    eq(receipt(1001, "pack-1"), granted, "duplicate receipt still resolves granted")
+    eq(d.Coins, 1000, "duplicate receipt adds no coins")
+    eq(#M.notifications(P), notices, "duplicate receipt sends no toast")
+    eq(receipt(1002, "pack-2"), granted, "5000 coin pack receipt is granted")
+    eq(d.Coins, 6000, "5000 coin pack adds 5000 coins")
+    eq(receipt(1003, "pack-3"), granted, "15000 coin pack receipt is granted")
+    eq(d.Coins, 21000, "15000 coin pack adds 15000 coins")
+
+    -- 저장 실패: PurchaseGranted를 반환하지 않고 다음 재시도에서 지급한다.
+    M.store.saveFail = 3
+    eq(receipt(1001, "pack-fail"), notYet, "failed receipt save returns NotProcessedYet")
+    eq(d.Coins, 21000, "failed receipt save adds no coins in memory")
+    eq(M.store.data["u_330"].Coins, 21000, "failed receipt save adds no coins in storage")
+    check(M.store.data["u_330"].ProcessedReceipts["pack-fail"] == nil, "failed receipt is not marked processed")
+    check(not M.notifyContains(P, "pack-fail"), "failed receipt sends no coin notification")
+    M.store.saveFail = 0
+    eq(receipt(1001, "pack-fail"), granted, "retried receipt is granted")
+    eq(d.Coins, 22000, "retried receipt adds coins once")
+    eq(M.store.data["u_330"].Coins, 22000, "retried receipt coins are saved")
+    eq(M.store.data["u_330"].ProcessedReceipts["pack-fail"], true, "retried receipt is marked processed")
+
+    -- 잘못된 요청은 지급하지 않는다.
+    local coinsBefore = d.Coins
+    eq(receipt(9999, "bad-1"), notYet, "unknown product ID is rejected")
+    eq(receipt(0, "bad-0"), notYet, "zero product ID is rejected")
+    eq(M.marketplaceService.ProcessReceipt({PlayerId = P.UserId, ProductId = 1001}), notYet, "missing purchase ID is rejected")
+    eq(M.marketplaceService.ProcessReceipt(nil), notYet, "nil receipt is rejected")
+    eq(receipt(1001, "no-player", 999999), notYet, "unknown player receipt is rejected")
+    eq(d.Coins, coinsBefore, "invalid receipts add no coins")
+    check(warnsContain("등록되지 않은 개발자 제품 ID"), "unknown product ID writes a warning")
+
+    -- 영어 알림
+    d.Language = "en"
+    eq(receipt(1001, "pack-en"), granted, "English player receipt is granted")
+    check(M.notifyContains(P, "Granted 1000 coins."), "English coin receipt notification")
+
+    -- 재접속 후에도 같은 영수증은 다시 지급하지 않는다.
+    M.leavePlayer(P)
+    local P2 = M.joinPlayer("ReceiptBuyer", 330)
+    M.advance(1.05)
+    local d2 = DS.Get(P2)
+    local coinsAfterRejoin = d2.Coins
+    eq(receipt(1001, "pack-1", P2.UserId), granted, "old receipt resolves after rejoin")
+    eq(d2.Coins, coinsAfterRejoin, "old receipt adds no coins after rejoin")
+end
+
+local function testSpecialShopHiddenWithoutIds()
+    local Config, DS = freshMain()
+    M.time = 1800000000
+    local P = M.joinPlayer("HiddenShop", 340)
+    M.advance(1.05)
+    M.localPlayer = P
+    M.playersService.LocalPlayer = P
+    local camera = M.newInstance("Camera")
+    camera.ViewportSize = Vector2.new(1280, 720)
+    M.workspace.CurrentCamera = camera
+    M.loadClient()
+    local hud = P:FindFirstChild("PlayerGui"):FindFirstChild("DeepMineHUD"):FindFirstChild("HudRoot")
+    local buttons = hud:FindFirstChild("Buttons")
+    local btn = buttons and buttons:FindFirstChild("SpecialShopBtn")
+    local panel = hud and hud:FindFirstChild("SpecialShopPanel")
+    check(btn ~= nil, "special shop button exists when IDs are 0")
+    check(panel ~= nil, "special shop panel exists when IDs are 0")
+    eq(btn.Visible, false, "special shop button is hidden when all IDs are 0")
+    eq(panel.Visible, false, "special shop panel starts closed")
+    btn.Activated:Fire()
+    eq(panel.Visible, false, "hidden special shop button does not open the panel")
+    eq(#M.productInfoCalls, 0, "hidden shop does not query product info")
+    eq(#M.promptCalls, 0, "hidden shop never prompts purchase")
+end
+
+local function testSpecialShopClient()
+    M.setup()
+    M.time = 1800000000
+    local Config = M.loadGameConfig()
+    Config.MONETIZATION.STARTER_PACK.PassId = 101
+    Config.MONETIZATION.DOUBLE_COINS.PassId = 102
+    Config.MONETIZATION.COIN_PACKS[1].ProductId = 1001
+    Config.MONETIZATION.COIN_PACKS[2].ProductId = 1002
+    Config.MONETIZATION.COIN_PACKS[3].ProductId = 1003
+    M.productInfo[101] = {IsForSale = true, PriceInRobux = 49}
+    M.productInfo[102] = {IsForSale = true, PriceInRobux = 199}
+    M.productInfo[1001] = {IsForSale = true, PriceInRobux = 25}
+    M.productInfo[1002] = {IsForSale = false, PriceInRobux = 99}
+    M.productInfo[1003] = "error"
+    local DS = M.loadDataService()
+    M.loadMain()
+    local P = M.joinPlayer("ShopTester", 341)
+    M.advance(1.05)
+    local d = DS.Get(P)
+    d.Ores = {Stone = 1}
+    M.localPlayer = P
+    M.playersService.LocalPlayer = P
+    local camera = M.newInstance("Camera")
+    camera.ViewportSize = Vector2.new(1280, 720)
+    M.workspace.CurrentCamera = camera
+    M.loadClient()
+    M.remote("StateRequest").OnServerEvent:Fire(P)
+
+    local hud = P:FindFirstChild("PlayerGui"):FindFirstChild("DeepMineHUD"):FindFirstChild("HudRoot")
+    local buttons = hud:FindFirstChild("Buttons")
+    local status = hud:FindFirstChild("Status")
+    local bagPanel = hud:FindFirstChild("BagPanel")
+    local specialBtn = buttons:FindFirstChild("SpecialShopBtn")
+    local panel = hud:FindFirstChild("SpecialShopPanel")
+    eq(specialBtn.Visible, true, "special shop button is visible when IDs are set")
+    eq(specialBtn.Text, "특별 상점", "special shop button Korean text")
+    eq(panel.Visible, false, "special shop panel starts closed")
+    local stoneRow = bagPanel:FindFirstChild("Rows"):FindFirstChild("Stone")
+    eq(stoneRow:FindFirstChild("Value").Text, "2 코인", "bag row value is normal without double pass")
+    eq(bagPanel:FindFirstChild("TotalValue").Text, "2 코인", "bag total is normal without double pass")
+
+    specialBtn.Activated:Fire()
+    eq(panel.Visible, true, "special shop opens on button press")
+    eq(#M.productInfoCalls, 5, "opening shop loads five product prices")
+    eq(panel:FindFirstChild("Title").Text, "특별 상점", "special shop Korean title")
+    eq(panel:FindFirstChild("CoinHeader").Text, "코인 묶음", "coin pack section Korean header")
+    local starterRow = panel:FindFirstChild("StarterPack")
+    local doubleRow = panel:FindFirstChild("DoubleCoins")
+    local pack1 = panel:FindFirstChild("Coins1000")
+    local pack2 = panel:FindFirstChild("Coins5000")
+    local pack3 = panel:FindFirstChild("Coins15000")
+    check(starterRow and doubleRow and pack1 and pack2 and pack3, "all monetization rows exist")
+    eq(starterRow:FindFirstChild("Name").Text, "스타터 팩", "starter pack Korean name")
+    contains(starterRow:FindFirstChild("Desc").Text, "2,000개", "starter pack description shows coins")
+    contains(starterRow:FindFirstChild("Desc").Text, "환생 코인 1개", "starter pack description shows rebirth coin")
+    eq(starterRow:FindFirstChild("Buy").Text, "49 Robux", "starter pack price comes from GetProductInfo")
+    eq(doubleRow:FindFirstChild("Name").Text, "2배 코인 패스", "double pass Korean name")
+    eq(doubleRow:FindFirstChild("Desc").Text, "광물 판매 코인 2배 · 영구", "double pass Korean description")
+    eq(doubleRow:FindFirstChild("Buy").Text, "199 Robux", "double pass price comes from GetProductInfo")
+    eq(pack1:FindFirstChild("Name").Text, "코인 1,000개", "small coin pack Korean name")
+    eq(pack1:FindFirstChild("Desc").Text, "즉시 지급", "coin pack Korean description")
+    eq(pack1:FindFirstChild("Buy").Text, "25 Robux", "small coin pack price comes from GetProductInfo")
+    eq(pack2:FindFirstChild("Buy").Text, "구매 불가", "offer not for sale is unavailable")
+    eq(pack3:FindFirstChild("Buy").Text, "구매 불가", "failed product info fetch is unavailable")
+    check(M.productInfoCalls[1].InfoType == Enum.InfoType.GamePass, "pass info uses GamePass info type")
+    check(M.productInfoCalls[3].InfoType == Enum.InfoType.Product, "coin pack info uses Product info type")
+
+    starterRow:FindFirstChild("Buy").Activated:Fire()
+    eq(#M.promptCalls, 1, "starter pack click opens game pass prompt")
+    eq(M.promptCalls[1].Kind, "Pass", "starter pack uses game pass prompt")
+    eq(M.promptCalls[1].Id, 101, "starter pack prompt uses configured pass ID")
+    eq(M.promptCalls[1].Player, P, "starter pack prompt targets local player")
+    pack1:FindFirstChild("Buy").Activated:Fire()
+    eq(#M.promptCalls, 2, "coin pack click opens product prompt")
+    eq(M.promptCalls[2].Kind, "Product", "coin pack uses developer product prompt")
+    eq(M.promptCalls[2].Id, 1001, "coin pack prompt uses configured product ID")
+    pack2:FindFirstChild("Buy").Activated:Fire()
+    pack3:FindFirstChild("Buy").Activated:Fire()
+    eq(#M.promptCalls, 2, "unavailable offers ignore clicks")
+
+    -- 다시 열면 실패한 가격만 다시 조회한다.
+    specialBtn.Activated:Fire()
+    eq(panel.Visible, false, "same button closes the special shop")
+    M.productInfo[1003] = {IsForSale = true, PriceInRobux = 249}
+    local callsBeforeReopen = #M.productInfoCalls
+    specialBtn.Activated:Fire()
+    eq(panel.Visible, true, "special shop reopens")
+    eq(#M.productInfoCalls, callsBeforeReopen + 1, "reopen retries only failed product info")
+    eq(M.productInfoCalls[#M.productInfoCalls].Id, 1003, "failed large coin pack is retried")
+    eq(pack3:FindFirstChild("Buy").Text, "249 Robux", "retried price is shown")
+    pack3:FindFirstChild("Buy").Activated:Fire()
+    eq(#M.promptCalls, 3, "retried coin pack opens product prompt")
+    eq(M.promptCalls[3].Id, 1003, "retried coin pack prompt uses product ID")
+
+    -- 결제 창 열기 실패는 토스트로 알린다.
+    M.promptFail = true
+    starterRow:FindFirstChild("Buy").Activated:Fire()
+    M.promptFail = false
+    contains(hud:FindFirstChild("Toast").Text, "결제 창을 열 수 없습니다", "prompt failure shows a Korean toast")
+
+    -- 2배 패스 구매: 버튼이 보유 중으로 바뀌고 가방 가치가 2배로 보인다.
+    M.passOwned[341] = {[102] = true}
+    M.marketplaceService.PromptGamePassPurchaseFinished:Fire(P, 102, true)
+    eq(M.lastState(P).DoubleCoinsActive, true, "double pass purchase reaches server state")
+    eq(doubleRow:FindFirstChild("Buy").Text, "보유 중", "owned double pass shows owned")
+    local callsWhileOwned = #M.promptCalls
+    doubleRow:FindFirstChild("Buy").Activated:Fire()
+    eq(#M.promptCalls, callsWhileOwned, "owned double pass ignores clicks")
+    eq(stoneRow:FindFirstChild("Value").Text, "4 코인", "bag row shows doubled value")
+    eq(bagPanel:FindFirstChild("TotalValue").Text, "4 코인", "bag total shows doubled value")
+
+    M.remote("SellRequest").OnServerEvent:Fire(P, true)
+    eq(d.Coins, 4, "server sell with double pass gives doubled coins")
+    eq(status:FindFirstChild("Coins").Text, "코인 4", "HUD coins update after doubled sale")
+
+    -- 스타터 팩 구매 완료: 2000 코인 지급, 버튼이 구매 완료로 바뀐다.
+    M.passOwned[341][101] = true
+    M.marketplaceService.PromptGamePassPurchaseFinished:Fire(P, 101, true)
+    eq(d.Coins, 2004, "starter pack adds 2000 coins after sale")
+    eq(d.RebirthCoins, 1, "starter pack adds 1 rebirth coin")
+    eq(starterRow:FindFirstChild("Buy").Text, "구매 완료", "granted starter pack shows complete")
+    local callsAfterStarter = #M.promptCalls
+    starterRow:FindFirstChild("Buy").Activated:Fire()
+    eq(#M.promptCalls, callsAfterStarter, "completed starter pack ignores clicks")
+    eq(status:FindFirstChild("Coins").Text, "코인 2,004", "HUD coins update after starter pack")
+
+    -- 영어 전환: 특별 상점 문구와 상태가 모두 영어로 바뀐다.
+    local settingsPanel = hud:FindFirstChild("SettingsPanel")
+    settingsPanel:FindFirstChild("LanguageToggle").Activated:Fire()
+    eq(specialBtn.Text, "Special Shop", "English special shop button")
+    eq(panel:FindFirstChild("Title").Text, "Special Shop", "English special shop title")
+    eq(panel:FindFirstChild("CoinHeader").Text, "Coin Packs", "English coin pack header")
+    eq(starterRow:FindFirstChild("Name").Text, "Starter Pack", "English starter pack name")
+    eq(starterRow:FindFirstChild("Desc").Text, "2,000 coins + 1 Rebirth coin · once per account", "English starter pack description")
+    eq(starterRow:FindFirstChild("Buy").Text, "Complete", "English complete state")
+    eq(doubleRow:FindFirstChild("Name").Text, "2x Coins Pass", "English double pass name")
+    eq(doubleRow:FindFirstChild("Desc").Text, "2x ore sale coins · permanent", "English double pass description")
+    eq(doubleRow:FindFirstChild("Buy").Text, "Owned", "English owned state")
+    eq(pack1:FindFirstChild("Name").Text, "1,000 coins", "English small coin pack name")
+    eq(pack1:FindFirstChild("Desc").Text, "Instant delivery", "English coin pack description")
+    eq(pack1:FindFirstChild("Buy").Text, "25 Robux", "English small coin pack price")
+    eq(pack2:FindFirstChild("Buy").Text, "Unavailable", "English unavailable state")
+    eq(pack3:FindFirstChild("Buy").Text, "249 Robux", "English retried coin pack price")
+end
+
 testPickaxeGripUsesDiagonalCarry()
 testTouchHudStartsCompact()
 testSwingLockFollowsCooldown()
@@ -5780,6 +6328,14 @@ testLanguage()
 testPreSyncLanguage()
 testWorldRestoresForcedHidden()
 testPickaxeFallback()
+testMonetizationConfig()
+testStarterPackGrantDataService()
+testMonetizationDefaultOff()
+testStarterPackServer()
+testDoubleCoinsServer()
+testCoinPackReceipts()
+testSpecialShopHiddenWithoutIds()
+testSpecialShopClient()
 
 print(("PASSED: %d  FAILED: %d"):format(passed, failed))
 if failed > 0 then

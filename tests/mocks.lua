@@ -165,6 +165,7 @@ local VALID_ENUMS = {
     FontStyle = { Normal = true },
     FontWeight = { Bold = true, Regular = true },
     HighlightDepthMode = { AlwaysOnTop = true },
+    InfoType = { Asset = true, GamePass = true, Product = true },
     Material = { Basalt = true, Metal = true, Neon = true, Rock = true, Slate = true, SmoothPlastic = true, Wood = true },
     NormalId = { Back = true },
     PartType = { Ball = true },
@@ -259,6 +260,7 @@ local CLASS_SIGNALS = {
     Players = { PlayerAdded = true, PlayerRemoving = true },
     -- GuiButton(TextButton/ImageButton)의 실제 신호
     TextButton = { Activated = true, MouseButton1Click = true, MouseButton1Down = true, MouseButton1Up = true, MouseEnter = true, MouseLeave = true },
+    MarketplaceService = { PromptGamePassPurchaseFinished = true },
 }
 
 local function propList(names)
@@ -346,7 +348,7 @@ local CLASS_METHODS = {
     Debris = { AddItem = true },
     HttpService = { GenerateGUID = true },
     DataStoreService = { GetDataStore = true },
-    MarketplaceService = { ProcessReceipt = true },
+    MarketplaceService = { ProcessReceipt = true, GetProductInfo = true, GetPassOwnershipAsync = true, PromptProductPurchase = true, PromptGamePassPurchase = true },
     AnalyticsService = { LogCustomEvent = true, LogOnboardingFunnelStepEvent = true },
 }
 local CLASS_SIGNAL_NAMES = {}
@@ -663,6 +665,12 @@ function InstanceMethods:GetPlayers()
     for i, p in ipairs(M.players) do out[i] = p end
     return out
 end
+function InstanceMethods:GetPlayerByUserId(userId)
+    for _, p in ipairs(M.players) do
+        if p.UserId == userId then return p end
+    end
+    return nil
+end
 function InstanceMethods:GetService(name)
     if not VALID_SERVICES[name] then
         error("GetService: '" .. tostring(name) .. "' is not a valid Roblox service", 2)
@@ -776,6 +784,14 @@ function M.setup()
     M.closeCallback = nil
     M.analyticsEvents = {}
     M.analyticsFail = false
+    M.productInfo = {}
+    M.productInfoCalls = {}
+    M.productInfoFail = false
+    M.passOwned = {}
+    M.passOwnershipCalls = {}
+    M.passOwnershipFail = false
+    M.promptCalls = {}
+    M.promptFail = false
 
     local function makeMockStore()
         local store = {
@@ -890,6 +906,37 @@ function M.setup()
             Kind = "Onboarding", Player = player, Step = step, Name = stepName, Fields = M.deepcopy(customFields),
         }
     end
+    local marketplace = gameObj:GetService("MarketplaceService")
+    M.marketplaceService = marketplace
+    marketplace.GetPassOwnershipAsync = function(_, player, passId)
+        table.insert(M.passOwnershipCalls, {Player = player, PassId = passId})
+        if M.passOwnershipFail then error("mock GetPassOwnershipAsync failure") end
+        local entry = M.passOwned[player]
+        if entry == nil and player ~= nil then entry = M.passOwned[player.UserId] end
+        local state = type(entry) == "table" and entry[passId] or nil
+        if state == "error" then error("mock pass ownership error") end
+        return {
+            Owned = state == true or state == "owned",
+            Active = state == "active",
+        }
+    end
+    marketplace.GetProductInfo = function(_, productId, infoType)
+        if M.productInfoFail then error("mock GetProductInfo failure") end
+        M.productInfoCalls = M.productInfoCalls or {}
+        table.insert(M.productInfoCalls, {Id = productId, InfoType = infoType})
+        local info = M.productInfo[productId]
+        if info == "error" then error("mock GetProductInfo error") end
+        if info == nil then return {IsForSale = false} end
+        return info
+    end
+    local function recordPrompt(kind)
+        return function(_, player, id)
+            table.insert(M.promptCalls, {Kind = kind, Player = player, Id = id})
+            if M.promptFail then error("mock prompt failure") end
+        end
+    end
+    marketplace.PromptProductPurchase = recordPrompt("Product")
+    marketplace.PromptGamePassPurchase = recordPrompt("Pass")
     local dss = gameObj:GetService("DataStoreService")
     dss.GetDataStore = function(_, name)
         if M.datastoreFail then error("mock GetDataStore failure") end

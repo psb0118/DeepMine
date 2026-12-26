@@ -165,6 +165,7 @@ local VALID_ENUMS = {
     FontStyle = { Normal = true },
     FontWeight = { Bold = true, Regular = true },
     HighlightDepthMode = { AlwaysOnTop = true },
+    InfoType = { Asset = true, GamePass = true, Product = true },
     Material = { Basalt = true, Metal = true, Neon = true, Rock = true, Slate = true, SmoothPlastic = true, Wood = true },
     NormalId = { Back = true },
     PartType = { Ball = true },
@@ -247,7 +248,7 @@ local VALID_CLASSES = {
 local VALID_SERVICES = {
     AnalyticsService = true, DataStoreService = true, Debris = true, HttpService = true,
     MarketplaceService = true, Players = true, ReplicatedStorage = true, ServerScriptService = true,
-    SoundService = true, StarterPack = true, TweenService = true, Workspace = true,
+    SoundService = true, StarterPack = true, TweenService = true, UserInputService = true, Workspace = true,
 }
 -- 모든 인스턴스에 있는 신호와 클래스별 신호
 local INSTANCE_SIGNALS = { Changed = true, DescendantAdded = true, DescendantRemoving = true }
@@ -259,6 +260,7 @@ local CLASS_SIGNALS = {
     Players = { PlayerAdded = true, PlayerRemoving = true },
     -- GuiButton(TextButton/ImageButton)의 실제 신호
     TextButton = { Activated = true, MouseButton1Click = true, MouseButton1Down = true, MouseButton1Up = true, MouseEnter = true, MouseLeave = true },
+    MarketplaceService = { PromptGamePassPurchaseFinished = true },
 }
 
 local function propList(names)
@@ -328,6 +330,7 @@ local CLASS_PROPS = {
     Workspace = propList({ "CurrentCamera", "Gravity" }),
     Camera = propList({ "ViewportSize", "CFrame", "FieldOfView", "CameraType", "CameraSubject" }),
     Game = propList({ "Workspace", "JobId" }),
+    UserInputService = propList({ "TouchEnabled", "KeyboardEnabled" }),
 }
 -- 인스턴스 메서드 중 특정 클래스에만 있는 것. 여기 없는 메서드는 모든 인스턴스의 공통 메서드다.
 local CLASS_METHODS = {
@@ -345,7 +348,7 @@ local CLASS_METHODS = {
     Debris = { AddItem = true },
     HttpService = { GenerateGUID = true },
     DataStoreService = { GetDataStore = true },
-    MarketplaceService = { ProcessReceipt = true },
+    MarketplaceService = { ProcessReceipt = true, GetProductInfo = true, GetPassOwnershipAsync = true, PromptProductPurchase = true, PromptGamePassPurchase = true },
     AnalyticsService = { LogCustomEvent = true, LogOnboardingFunnelStepEvent = true },
 }
 local CLASS_SIGNAL_NAMES = {}
@@ -662,6 +665,12 @@ function InstanceMethods:GetPlayers()
     for i, p in ipairs(M.players) do out[i] = p end
     return out
 end
+function InstanceMethods:GetPlayerByUserId(userId)
+    for _, p in ipairs(M.players) do
+        if p.UserId == userId then return p end
+    end
+    return nil
+end
 function InstanceMethods:GetService(name)
     if not VALID_SERVICES[name] then
         error("GetService: '" .. tostring(name) .. "' is not a valid Roblox service", 2)
@@ -775,6 +784,14 @@ function M.setup()
     M.closeCallback = nil
     M.analyticsEvents = {}
     M.analyticsFail = false
+    M.productInfo = {}
+    M.productInfoCalls = {}
+    M.productInfoFail = false
+    M.passOwned = {}
+    M.passOwnershipCalls = {}
+    M.passOwnershipFail = false
+    M.promptCalls = {}
+    M.promptFail = false
 
     local function makeMockStore()
         local store = {
@@ -889,6 +906,37 @@ function M.setup()
             Kind = "Onboarding", Player = player, Step = step, Name = stepName, Fields = M.deepcopy(customFields),
         }
     end
+    local marketplace = gameObj:GetService("MarketplaceService")
+    M.marketplaceService = marketplace
+    marketplace.GetPassOwnershipAsync = function(_, player, passId)
+        table.insert(M.passOwnershipCalls, {Player = player, PassId = passId})
+        if M.passOwnershipFail then error("mock GetPassOwnershipAsync failure") end
+        local entry = M.passOwned[player]
+        if entry == nil and player ~= nil then entry = M.passOwned[player.UserId] end
+        local state = type(entry) == "table" and entry[passId] or nil
+        if state == "error" then error("mock pass ownership error") end
+        return {
+            Owned = state == true or state == "owned",
+            Active = state == "active",
+        }
+    end
+    marketplace.GetProductInfo = function(_, productId, infoType)
+        if M.productInfoFail then error("mock GetProductInfo failure") end
+        M.productInfoCalls = M.productInfoCalls or {}
+        table.insert(M.productInfoCalls, {Id = productId, InfoType = infoType})
+        local info = M.productInfo[productId]
+        if info == "error" then error("mock GetProductInfo error") end
+        if info == nil then return {IsForSale = false} end
+        return info
+    end
+    local function recordPrompt(kind)
+        return function(_, player, id)
+            table.insert(M.promptCalls, {Kind = kind, Player = player, Id = id})
+            if M.promptFail then error("mock prompt failure") end
+        end
+    end
+    marketplace.PromptProductPurchase = recordPrompt("Product")
+    marketplace.PromptGamePassPurchase = recordPrompt("Pass")
     local dss = gameObj:GetService("DataStoreService")
     dss.GetDataStore = function(_, name)
         if M.datastoreFail then error("mock GetDataStore failure") end
@@ -1132,9 +1180,17 @@ local Config = {}
 
 Config.DATASTORE_NAME = "DeepMine_PlayerData_V2"
 
--- 실제 상품 ID와 보상량을 등록하기 전에는 개발자 제품 구매를 승인하지 않는다.
--- 예: [1234567890] = {Type = "Coins", Amount = 500}
-Config.DEVELOPER_PRODUCTS = {}
+-- 수익화 상품. 상품 ID는 Creator Hub에서 만든 뒤 채운다. 0이면 해당 상품을 판매하지 않는다.
+-- 스타터 팩과 2배 코인 패스는 게임 패스, 코인 묶음은 개발자 제품이다.
+Config.MONETIZATION = {
+    STARTER_PACK = {PassId = 0, Coins = 2000, RebirthCoins = 1},
+    DOUBLE_COINS = {PassId = 0, Multiplier = 2},
+    COIN_PACKS = {
+        {Id = "Coins1000",  ProductId = 0, Coins = 1000},
+        {Id = "Coins5000",  ProductId = 0, Coins = 5000},
+        {Id = "Coins15000", ProductId = 0, Coins = 15000},
+    },
+}
 Config.DATA_VERSION = 4
 Config.AUTOSAVE_SECONDS = 60
 Config.MAX_MINE_DISTANCE = 28
@@ -1335,6 +1391,7 @@ Config.DEFAULT_DATA = {
     QuestStep = 1, QuestProgress = 0, RepeatStep = 1, RepeatProgress = 0, LastSeen = 0,
     SoundMuted = false, EffectsReduced = false, Language = Config.DEFAULT_LANGUAGE, VisitedMines = {}, TutorialStep = 0,
     FoundTreasures = {}, MineGoals = {}, DailyGoalDay = 0, DailyGoals = {}, ProcessedReceipts = {},
+    StarterPackGranted = false,
 }
 
 Config.PICKAXE_UPGRADES = {
@@ -1359,6 +1416,30 @@ Config.BAG_UPGRADES = {
     {Capacity = 120, Cost = 700},
     {Capacity = 200, Cost = 2000},
 }
+
+-- 개발자 제품 ID로 코인 묶음을 찾는다. 등록되지 않았거나 0이면 nil이다.
+function Config.coinPackByProductId(productId)
+    local id = tonumber(productId)
+    if not id or id <= 0 then return nil end
+    for _, pack in ipairs(Config.MONETIZATION.COIN_PACKS) do
+        if type(pack.ProductId) == "number" and pack.ProductId == id then return pack end
+    end
+    return nil
+end
+
+-- 판매할 수익화 상품 ID가 하나라도 있는지 본다.
+function Config.hasMonetization()
+    local monetization = Config.MONETIZATION
+    if type(monetization) ~= "table" then return false end
+    local starter = monetization.STARTER_PACK
+    if starter and (tonumber(starter.PassId) or 0) > 0 then return true end
+    local doubleCoins = monetization.DOUBLE_COINS
+    if doubleCoins and (tonumber(doubleCoins.PassId) or 0) > 0 then return true end
+    for _, pack in ipairs(monetization.COIN_PACKS or {}) do
+        if (tonumber(pack.ProductId) or 0) > 0 then return true end
+    end
+    return false
+end
 
 function Config.oreById(id)
     for _, ore in ipairs(Config.ORES) do
@@ -1669,7 +1750,7 @@ local function defaults()
         SoundMuted = d.SoundMuted == true, EffectsReduced = d.EffectsReduced == true,
         Language = Config.normalizeLanguage(d.Language), VisitedMines = {},
         TutorialStep = 0, FoundTreasures = {}, MineGoals = {}, DailyGoalDay = 0, DailyGoals = {},
-        ProcessedReceipts = {}, ProcessedReceiptOrder = {},
+        ProcessedReceipts = {}, ProcessedReceiptOrder = {}, StarterPackGranted = false,
     }
 end
 local function dataKey(p) return "u_" .. p.UserId end
@@ -1720,6 +1801,7 @@ local function sanitize(raw)
     d.BagCapacity = math.clamp(math.floor(tonumber(raw.BagCapacity) or d.BagCapacity), 10, 100000)
     d.Rebirths = math.max(0, math.floor(tonumber(raw.Rebirths) or 0))
     d.RebirthCoins = math.max(0, math.floor(tonumber(raw.RebirthCoins) or 0))
+    d.StarterPackGranted = raw.StarterPackGranted == true
     if type(raw.RebirthShop) == "table" then
         for _, item in ipairs(Config.REBIRTH_SHOP) do
             local level = math.floor(tonumber(raw.RebirthShop[item.Id]) or 0)
@@ -2221,6 +2303,62 @@ function DataService.ApplyReceipt(player, purchaseId, grant)
     return true, wasProcessed == true
 end
 
+-- 스타터 팩 지급과 완료 표시를 하나의 저장으로 처리한다. 이미 받았으면 보상을 다시 주지 않는다.
+function DataService.ApplyStarterPackGrant(player, grant)
+    if type(grant) ~= "function" then return false, false end
+    if not cache[player] or sessionOnly[player] or not store or lockLost[player] or not lockTokens[player] then return false, false end
+    while saving[player] do task.wait(0.1) end
+    if lockLost[player] or not lockTokens[player] then return false, false end
+    saving[player] = true
+    local baseSnapshot = sanitize(cache[player])
+    local committed, wasGranted
+    local ok = retry("스타터 팩 저장 " .. player.Name, function()
+        if lockLost[player] then error("세션 잠금 소유권 상실") end
+        local ownsLock, lockError = verifyLockOwnership(player)
+        if not ownsLock then error(lockError == "LOCK_UNAVAILABLE" and "세션 잠금 저장소 확인 실패" or "세션 잠금 소유권 상실") end
+        local staleWrite = false
+        local result = store:UpdateAsync(dataKey(player), function(raw)
+            if lockLost[player] or not lockTokens[player] then return nil end
+            if staleSessionWrite(player, raw) then
+                staleWrite = true
+                return nil
+            end
+            local candidate = sanitize(baseSnapshot)
+            local persisted = sanitize(raw)
+            mergeReceiptsFrom(candidate, persisted)
+            if persisted.StarterPackGranted then candidate.StarterPackGranted = true end
+            candidate.SessionToken = lockTokens[player]
+            if candidate.StarterPackGranted then
+                wasGranted = true
+                return candidate
+            end
+            grant(candidate)
+            candidate.StarterPackGranted = true
+            candidate.LastSeen = os.time()
+            wasGranted = false
+            return candidate
+        end)
+        if staleWrite then
+            rejectStaleWrite(player)
+            error("다른 세션의 스타터 팩 저장을 덮어쓸 수 없습니다.")
+        end
+        if type(result) ~= "table" then error("세션 잠금이 만료되어 스타터 팩 저장을 취소했습니다.") end
+        committed = result
+    end)
+    saving[player] = nil
+    if not ok or type(committed) ~= "table" then return false, false end
+    local liveData = cache[player]
+    if not liveData then return false, false end
+    if wasGranted then
+        liveData.StarterPackGranted = true
+    else
+        grant(liveData)
+        liveData.StarterPackGranted = true
+    end
+    liveData.LastSeen = os.time()
+    return true, wasGranted == true
+end
+
 function DataService.Release(player)
     if sessionOnly[player] then
         cache[player], sessionOnly[player] = nil, nil
@@ -2308,6 +2446,8 @@ local mineIdAtPosition
 local stationsUsed = {} -- 접속 중 판매소·곡괭이·가방 발판을 이용했는지 (저장하지 않음)
 local stateRequestBuckets = {} -- 플레이어별 StateRequest 토큰 버킷
 local actionRequestBuckets = {} -- 플레이어별 기능 요청 토큰 버킷
+local doubleCoinsActive = {} -- 접속 중에만 유지하는 2배 코인 패스 상태
+local starterPackOwned = {} -- 스타터 팩 게임 패스 소유 여부 (저장하지 않음)
 local ACTION_REQUEST_LIMITS = {
     Sell = {Burst = 8, RefillPerSecond = 4},
     PickaxeUpgrade = {Burst = 6, RefillPerSecond = 3},
@@ -2407,6 +2547,8 @@ local function clearPlayerRuntime(player)
     bossCharge[player] = nil
     stateRequestBuckets[player] = nil
     actionRequestBuckets[player] = nil
+    doubleCoinsActive[player] = nil
+    starterPackOwned[player] = nil
 end
 
 -- 분석 이벤트를 보낸다. 실패해도 게임 진행은 막지 않고, 경고는 서버당 한 번만 남긴다.
@@ -2521,14 +2663,21 @@ local function valueMultiplier(d)
     return 1 + Config.REBIRTH_VALUE_BONUS * d.Rebirths + Config.SHOP_VALUE_PER_LEVEL * d.RebirthShop.Value
 end
 
+local function coinMultiplierFor(player)
+    if not doubleCoinsActive[player] then return 1 end
+    local config = Config.MONETIZATION and Config.MONETIZATION.DOUBLE_COINS
+    return math.max(1, math.floor(tonumber(config and config.Multiplier) or 2))
+end
+
 -- 광물 종류별로 반올림해서 더한다. 화면의 가방 목록 합계와 판매 금액이 항상 같도록.
-local function sellTotal(d)
+local function sellTotal(d, coinMultiplier)
     local mult = valueMultiplier(d)
+    local coinMult = math.max(1, math.floor(tonumber(coinMultiplier) or 1))
     local total = 0
     for _, ore in ipairs(Config.ORES) do
         local n = d.Ores[ore.Id]
         if n and n > 0 then
-            total += Config.stackValue(ore, n, mult)
+            total += Config.stackValue(ore, n, mult) * coinMult
         end
     end
     return total
@@ -2774,6 +2923,7 @@ local function sendState(player)
     local area = currentAreaId(player)
     shownArea[player] = area
     refreshDailyGoals(d)
+    local coinMultiplier = coinMultiplierFor(player)
     Remotes.StateUpdate:FireClient(player, {
         Area = area,
         Coins = d.Coins,
@@ -2789,7 +2939,11 @@ local function sendState(player)
         Discoveries = d.Discoveries,
         Stations = stationFlags(player),
         Multiplier = valueMultiplier(d),
-        SellTotal = sellTotal(d),
+        SellTotal = sellTotal(d, coinMultiplier),
+        CoinMultiplier = coinMultiplier,
+        DoubleCoinsActive = coinMultiplier > 1,
+        StarterPackOwned = starterPackOwned[player] == true,
+        StarterPackGranted = d.StarterPackGranted == true,
         Quest = questInfo(d),
         Settings = {
             SoundMuted = d.SoundMuted == true,
@@ -2826,6 +2980,71 @@ local function sendState(player)
             rebirths.Value = d.Rebirths
         end
     end
+end
+
+-- 수익화: 게임 패스 소유 확인과 스타터 팩 일회성 지급 ------------------
+
+local function passOwnership(player, passId)
+    passId = tonumber(passId)
+    if not passId or passId <= 0 then return nil end
+    local ok, result = pcall(function()
+        return MarketplaceService:GetPassOwnershipAsync(player, passId)
+    end)
+    if ok and type(result) == "table" then return result end
+    return nil
+end
+
+local function refreshDoubleCoins(player)
+    local config = Config.MONETIZATION and Config.MONETIZATION.DOUBLE_COINS
+    local passId = tonumber(config and config.PassId) or 0
+    doubleCoinsActive[player] = false
+    if passId <= 0 then return false end
+    local ownership = passOwnership(player, passId)
+    if ownership and (ownership.Owned == true or ownership.Active == true) then
+        doubleCoinsActive[player] = true
+        return true
+    end
+    return false
+end
+
+local function grantStarterPackIfNeeded(player)
+    local d = DataService.Get(player)
+    if not d or d.StarterPackGranted then return false end
+    local config = Config.MONETIZATION and Config.MONETIZATION.STARTER_PACK
+    local coins = math.floor(tonumber(config and config.Coins) or 0)
+    local rebirthCoins = math.floor(tonumber(config and config.RebirthCoins) or 0)
+    if coins <= 0 or rebirthCoins < 0 then
+        warn("[DeepMine] 스타터 팩 보상 설정이 잘못되었습니다.")
+        return false
+    end
+    local saved, alreadyGranted = DataService.ApplyStarterPackGrant(player, function(data)
+        data.Coins += coins
+        data.RebirthCoins += rebirthCoins
+    end)
+    if not saved or alreadyGranted then return false end
+    notify(player, tr(d, "스타터 팩 지급 완료: 코인 %d개, 환생 코인 %d개", "Starter Pack granted: %d coins, %d Rebirth coins", coins, rebirthCoins))
+    sendState(player)
+    return true
+end
+
+local function refreshStarterPack(player)
+    local d = DataService.Get(player)
+    if not d then return false end
+    local config = Config.MONETIZATION and Config.MONETIZATION.STARTER_PACK
+    local passId = tonumber(config and config.PassId) or 0
+    starterPackOwned[player] = false
+    if passId <= 0 then return false end
+    local ownership = passOwnership(player, passId)
+    starterPackOwned[player] = ownership ~= nil and ownership.Owned == true
+    if starterPackOwned[player] and not d.StarterPackGranted then
+        return grantStarterPackIfNeeded(player)
+    end
+    return false
+end
+
+local function refreshPassState(player)
+    refreshDoubleCoins(player)
+    refreshStarterPack(player)
 end
 
 -- 광산 경계를 걸어서 넘거나 캐릭터가 다시 태어나면 위치가 바뀐다.
@@ -2957,7 +3176,8 @@ end
 local function sell(player, auto)
     local d = DataService.Get(player)
     if not d then return end
-    local total = sellTotal(d)
+    local coinMultiplier = coinMultiplierFor(player)
+    local total = sellTotal(d, coinMultiplier)
     if total <= 0 then
         if not auto then notify(player, tr(d, "판매할 광물이 없습니다.", "No ores to sell.")) end
         return
@@ -2973,7 +3193,13 @@ local function sell(player, auto)
     table.clear(d.Ores)
     local prefix = auto and tr(d, "가방이 가득 차서 자동 판매! ", "Bag full - auto sold! ")
         or tr(d, "판매 완료! ", "Sold! ")
-    notifyAction(player, tr(d, "%s%s → %d 코인", "%s%s → %d coins", prefix, summary, total), "Sell", soldCount)
+    local actionMsg
+    if coinMultiplier > 1 then
+        actionMsg = tr(d, "%s%s → %d 코인 (2배 코인 적용)", "%s%s → %d coins (2x coins)", prefix, summary, total)
+    else
+        actionMsg = tr(d, "%s%s → %d 코인", "%s%s → %d coins", prefix, summary, total)
+    end
+    notifyAction(player, actionMsg, "Sell", soldCount)
     sendState(player)
 end
 
@@ -4502,6 +4728,7 @@ local function onPlayer(player)
     rebirths.Name = tr(d, "환생", "Rebirths")
     rebirths.Parent = ls
 
+    refreshPassState(player)
     sendState(player)
     if isSessionOnly then
         task.delay(1.5, function()
@@ -4672,46 +4899,58 @@ Remotes.DailyRequest.OnServerEvent:Connect(function(player)
 end)
 
 
--- 개발자 제품 영수증: 보상과 영수증 ID를 한 번의 저장으로 원자 처리한다.
--- 실제 상품 ID/보상은 GameConfig.DEVELOPER_PRODUCTS에 등록해야 한다.
+-- 개발자 제품 영수증: 코인 묶음 보상과 영수증 ID를 한 번의 저장으로 원자 처리한다.
 MarketplaceService.ProcessReceipt = function(receiptInfo)
+    if type(receiptInfo) ~= "table" or receiptInfo.PurchaseId == nil then
+        return Enum.ProductPurchaseDecision.NotProcessedYet
+    end
     local player = Players:GetPlayerByUserId(receiptInfo.PlayerId)
     if not player then return Enum.ProductPurchaseDecision.NotProcessedYet end
 
-    local product = Config.DEVELOPER_PRODUCTS[receiptInfo.ProductId]
-    if type(product) ~= "table" then
+    local pack = Config.coinPackByProductId(receiptInfo.ProductId)
+    if type(pack) ~= "table" then
         warn(("[DeepMine] 등록되지 않은 개발자 제품 ID: %s"):format(tostring(receiptInfo.ProductId)))
         return Enum.ProductPurchaseDecision.NotProcessedYet
     end
-    local amount = math.floor(tonumber(product.Amount) or 0)
+    local amount = math.floor(tonumber(pack.Coins) or 0)
     if amount <= 0 then
         warn(("[DeepMine] 개발자 제품 %s의 보상 설정이 잘못되었습니다."):format(tostring(receiptInfo.ProductId)))
         return Enum.ProductPurchaseDecision.NotProcessedYet
     end
 
-    local grant
-    if product.Type == "Coins" then
-        grant = function(data) data.Coins += amount end
-    elseif product.Type == "RebirthCoins" then
-        grant = function(data) data.RebirthCoins += amount end
-    else
-        warn(("[DeepMine] 지원하지 않는 개발자 제품 보상 유형: %s"):format(tostring(product.Type)))
-        return Enum.ProductPurchaseDecision.NotProcessedYet
-    end
-
-    local saved, alreadyProcessed = DataService.ApplyReceipt(player, tostring(receiptInfo.PurchaseId), grant)
+    local saved, alreadyProcessed = DataService.ApplyReceipt(player, tostring(receiptInfo.PurchaseId), function(data)
+        data.Coins += amount
+    end)
     if not saved then return Enum.ProductPurchaseDecision.NotProcessedYet end
     sendState(player)
     if not alreadyProcessed then
         local receiptData = DataService.Get(player)
-        if playerLanguage(receiptData) == "en" then
-            notify(player, ("Granted %d %s."):format(amount, product.Type == "Coins" and "coins" or "rebirth coins"))
-        else
-            notify(player, ("%s %d개를 지급했습니다."):format(product.Type == "Coins" and "코인" or "환생 코인", amount))
-        end
+        notify(player, tr(receiptData, "코인 %d개를 지급했습니다.", "Granted %d coins.", amount))
     end
     return Enum.ProductPurchaseDecision.PurchaseGranted
 end
+
+-- 게임 패스 구매 완료: 신호만 믿지 않고 소유 여부를 다시 확인한다.
+MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, passId, purchaseSuccess)
+    if purchaseSuccess ~= true or not player then return end
+    local d = DataService.Get(player)
+    if not d then return end
+    local id = tonumber(passId) or 0
+    local monetization = Config.MONETIZATION
+    local starterId = tonumber(monetization.STARTER_PACK and monetization.STARTER_PACK.PassId) or 0
+    local doubleId = tonumber(monetization.DOUBLE_COINS and monetization.DOUBLE_COINS.PassId) or 0
+    if id <= 0 then return end
+    if id == starterId then
+        -- 스타터 팩 지급은 새로 지급될 때 자체적으로 상태를 보내고 알림을 띄운다.
+        if not refreshStarterPack(player) then sendState(player) end
+    elseif id == doubleId then
+        local active = refreshDoubleCoins(player)
+        sendState(player)
+        if active then
+            notify(player, tr(d, "2배 코인 패스 활성화: 광물 판매 코인이 2배가 됩니다.", "2x Coins Pass active: ore sale coins are doubled."))
+        end
+    end
+end)
 
 Players.PlayerAdded:Connect(onPlayer)
 Players.PlayerRemoving:Connect(function(player)
@@ -4761,11 +5000,14 @@ game:BindToClose(function()
 end)]=====],
     Client = [=====[-- Deep Mine: 화면 UI (상태/목표 패널, 가방 목록, 판매·강화 버튼, 길 안내 빛 기둥, 알림)
 local Players = game:GetService("Players")
+local MarketplaceService = game:GetService("MarketplaceService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
+local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
 
 local player = Players.LocalPlayer
+local touchLayout = UserInputService.TouchEnabled == true
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local Config = require(ReplicatedStorage:WaitForChild("Modules"):WaitForChild("GameConfig"))
 
@@ -5215,8 +5457,9 @@ corner(barFill, 4)
 
 -- 버튼 ------------------------------------------------------
 
-local shopPanel, achievementsPanel, collectionPanel, settingsPanel, mineGoalsPanel, dailyGoalsPanel -- 아래에서 만든다. 버튼이 여닫는다.
+local shopPanel, achievementsPanel, collectionPanel, settingsPanel, mineGoalsPanel, dailyGoalsPanel, specialShopPanel -- 아래에서 만든다. 버튼이 여닫는다.
 local showToast -- 아래에서 만든다. 버튼이 안내를 띄운다.
+local refreshSpecialShopPrices -- 아래 특별 상점 패널에서 만든다.
 
 -- 한 번에 하나의 패널만 연다. 같은 버튼을 다시 누르면 닫힌다.
 local function togglePanel(target)
@@ -5227,14 +5470,16 @@ local function togglePanel(target)
     settingsPanel.Visible = false
     mineGoalsPanel.Visible = false
     dailyGoalsPanel.Visible = false
+    specialShopPanel.Visible = false
     target.Visible = show
 end
 
 local buttons = Instance.new("Frame")
 buttons.Name = "Buttons"
 buttons.BackgroundTransparency = 1
-buttons.Position = UDim2.fromOffset(12, 250)
-buttons.Size = UDim2.fromOffset(272, 136)
+buttons.Position = UDim2.fromOffset(12, touchLayout and 308 or 250)
+buttons.Size = UDim2.fromOffset(272, 184)
+buttons.Visible = not touchLayout
 buttons.Parent = hudRoot
 
 local function makeButton(name, text, x, y, topColor, bottomColor)
@@ -5286,6 +5531,47 @@ local dailyGoalsBtn = makeButton("DailyGoalsBtn", "일일 목표", 0, 96, Color3
 -- 튜토리얼을 건너뛴 뒤에도 현재 목표를 다시 볼 수 있는 버튼. 빈칸에 둔다.
 local guideBtn = makeButton("GuideBtn", "길잡이", 93, 96, Color3.fromRGB(72, 180, 204), Color3.fromRGB(34, 106, 128))
 guideBtn.Visible = false
+local specialShopBtn = makeButton("SpecialShopBtn", "특별 상점", 0, 144, Color3.fromRGB(232, 158, 66), Color3.fromRGB(140, 82, 28))
+specialShopBtn.Visible = Config.hasMonetization()
+
+specialShopBtn.Activated:Connect(function()
+    playClick()
+    if not Config.hasMonetization() then return end
+    togglePanel(specialShopPanel)
+    if specialShopPanel.Visible then refreshSpecialShopPrices() end
+end)
+
+-- 터치 기기에서는 이동 스틱과 점프 버튼을 가리지 않도록 기능 버튼 묶음을 기본 접어 둔다.
+-- 메뉴를 열면 기존 버튼을 그대로 보여 주며, 기능 선택 직후 자동으로 다시 접는다.
+local mobileMenuOpen = false
+local mobileMenuButton
+local syncMobileMenuLabel
+local function closeMobileMenu()
+    if not touchLayout or not mobileMenuOpen then return end
+    mobileMenuOpen = false
+    buttons.Visible = false
+    if syncMobileMenuLabel then syncMobileMenuLabel() end
+end
+if touchLayout then
+    mobileMenuButton = makeSmallButton(hudRoot, "MobileMenuToggle", "메뉴 열기", 12, 266, 110, 34)
+    mobileMenuButton.Visible = true
+    mobileMenuButton.TextSize = 14
+    syncMobileMenuLabel = function()
+        setShownText(mobileMenuButton, mobileMenuOpen and pick("메뉴 닫기", "Close Menu") or pick("메뉴 열기", "Open Menu"))
+    end
+    mobileMenuButton.Activated:Connect(function()
+        mobileMenuOpen = not mobileMenuOpen
+        buttons.Visible = mobileMenuOpen
+        syncMobileMenuLabel()
+        playClick()
+    end)
+    for _, actionButton in ipairs({
+        sellBtn, upgradeBtn, bagBtn, dailyBtn, shopBtn,
+        achievementsBtn, mineGoalsBtn, dailyGoalsBtn, guideBtn, specialShopBtn,
+    }) do
+        actionButton.Activated:Connect(closeMobileMenu)
+    end
+end
 
 shopBtn.Activated:Connect(function()
     playClick()
@@ -5375,6 +5661,14 @@ local bagTitleLabel = label(bagPanel, "Title", "가방", UDim2.fromOffset(14, 6)
 local collectionBtn = makeSmallButton(bagPanel, "CollectionBtn", "도감", 46, 5, 48, 22)
 local settingsBtn = makeSmallButton(bagPanel, "SettingsBtn", "설정", 98, 5, 48, 22)
 local bagToggle = makeSmallButton(bagPanel, "BagToggle", "접기", 150, 5, 62, 22)
+-- 상단 우측의 작은 버튼은 어두운 패널 위에서도 글자가 또렷하게 보이도록 대비를 고정한다.
+for _, button in ipairs({collectionBtn, settingsBtn, bagToggle}) do
+    setButtonColors(button, Color3.fromRGB(88, 126, 166), Color3.fromRGB(48, 76, 112))
+    button.TextColor3 = Color3.new(1, 1, 1)
+    button.TextStrokeColor3 = Color3.fromRGB(12, 20, 32)
+    button.TextStrokeTransparency = 0.3
+    button.TextSize = 12
+end
 collectionBtn.Activated:Connect(function()
     playClick()
     togglePanel(collectionPanel)
@@ -5396,7 +5690,7 @@ local bagEmpty = label(bagPanel, "Empty", "비어 있음", UDim2.fromOffset(14, 
 local bagTotalLabel = label(bagPanel, "TotalLabel", "판매 합계", UDim2.fromOffset(14, 50), UDim2.fromOffset(90, 20), 13, MUTED)
 local bagTotalValue = label(bagPanel, "TotalValue", "0 코인", UDim2.fromOffset(112, 50), UDim2.fromOffset(102, 20), 14, GOLD, Enum.Font.SourceSansBold, Enum.TextXAlignment.Right)
 
-local bagCollapsed = false
+local bagCollapsed = touchLayout
 local bagExpandedHeight = 78
 local bagEmptyShown = true
 
@@ -5446,6 +5740,7 @@ end
 local function updateBagPanel(state)
     local ores = state.Ores or {}
     local mult = state.Multiplier or 1
+    local coinMult = math.max(1, math.floor(tonumber(state.CoinMultiplier) or 1))
     local y = 0
     local shown = 0
     for _, ore in ipairs(Config.ORES) do
@@ -5458,7 +5753,7 @@ local function updateBagPanel(state)
             end
             setShownText(entry.Name, Config.textFor(ore, "Name", language))
             setShownText(entry.Count, "×" .. n)
-            local value = Config.stackValue(ore, n, mult)
+            local value = Config.stackValue(ore, n, mult) * coinMult
             if language == "en" then
                 setShownText(entry.Value, formatNumber(value) .. " coins")
             else
@@ -5504,17 +5799,29 @@ local shopHintLabel = label(shopPanel, "Hint", "환생 시 획득", UDim2.fromOf
 makeCloseButton(shopPanel, 262)
 
 local shopRows = {}
-for i, item in ipairs(Config.REBIRTH_SHOP) do
+-- 설정/저장 순서는 그대로 두고, 플레이어가 찾기 쉽도록 화면 표시 순서만 조정한다.
+local shopDisplayItems = {
+    Config.shopItemById("Speed"),
+    Config.shopItemById("Value"),
+    Config.shopItemById("Luck"),
+    Config.shopItemById("MiningSpeed"),
+    Config.shopItemById("AutoSell"),
+    Config.shopItemById("AutoMine"),
+    Config.shopItemById("Reach"),
+    Config.shopItemById("RebirthGain"),
+    Config.shopItemById("OfflineGain"),
+}
+for i, item in ipairs(shopDisplayItems) do
     local row = Instance.new("Frame")
     row.Name = item.Id
-    row.BackgroundColor3 = PANEL_ROW
-    row.BackgroundTransparency = 0.35
+    row.BackgroundColor3 = item.Id == "MiningSpeed" and Color3.fromRGB(62, 68, 96) or PANEL_ROW
+    row.BackgroundTransparency = item.Id == "MiningSpeed" and 0.12 or 0.35
     row.Position = UDim2.fromOffset(14, 52 + (i - 1) * 46)
     row.Size = UDim2.fromOffset(292, 42)
     row.Parent = shopPanel
     corner(row, 8)
 
-    local nameLabel = label(row, "Name", item.Name, UDim2.fromOffset(10, 3), UDim2.fromOffset(94, 18), 14, TEXT_COLOR, Enum.Font.SourceSansBold)
+    local nameLabel = label(row, "Name", item.Name, UDim2.fromOffset(10, 3), UDim2.fromOffset(94, 18), 14, item.Id == "MiningSpeed" and ACCENT or TEXT_COLOR, Enum.Font.SourceSansBold)
     local levelLabel = label(row, "Level", "", UDim2.fromOffset(70, 3), UDim2.fromOffset(116, 18), 12, ACCENT, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
     local effectLabel = label(row, "Effect", "", UDim2.fromOffset(10, 21), UDim2.fromOffset(176, 16), 11, MUTED, Enum.Font.SourceSans)
 
@@ -5545,12 +5852,13 @@ end
 local function updateShop(state)
     local coins = math.floor(state.RebirthCoins or 0)
     local levels = state.Shop or {}
+    -- 위에서 정의한 표시 순서로 행 상태도 갱신한다.
     if language == "en" then
         setShownText(shopCoinLabel, "Rebirth coins " .. formatNumber(coins))
     else
         setShownText(shopCoinLabel, "환생 코인 " .. formatNumber(coins))
     end
-    for _, item in ipairs(Config.REBIRTH_SHOP) do
+    for _, item in ipairs(shopDisplayItems) do
         local row = shopRows[item.Id]
         local level = math.clamp(math.floor(tonumber(levels[item.Id]) or 0), 0, item.MaxLevel)
         setShownText(row.Level, ("%d / %d"):format(level, item.MaxLevel))
@@ -5854,6 +6162,169 @@ local function updateDailyGoals(state)
 end
 
 updateDailyGoals({})
+
+-- 특별 상점 패널: Robux로 스타터 팩·2배 코인 패스·코인 묶음을 판다 ---
+
+local SPECIAL_SHOP_OFFERS = {}
+local function addSpecialShopOffer(key, kind, id, nameKo, nameEn, descKo, descEn)
+    if (tonumber(id) or 0) <= 0 then return end
+    SPECIAL_SHOP_OFFERS[#SPECIAL_SHOP_OFFERS + 1] = {
+        Key = key, Kind = kind, Id = id,
+        NameKo = nameKo, NameEn = nameEn, DescKo = descKo, DescEn = descEn,
+    }
+end
+
+local monetization = Config.MONETIZATION or {}
+local starterOffer = monetization.STARTER_PACK
+if starterOffer then
+    addSpecialShopOffer("StarterPack", "Pass", starterOffer.PassId, "스타터 팩", "Starter Pack",
+        "코인 " .. formatNumber(starterOffer.Coins) .. "개 + 환생 코인 " .. formatNumber(starterOffer.RebirthCoins) .. "개 · 계정당 1회",
+        formatNumber(starterOffer.Coins) .. " coins + " .. formatNumber(starterOffer.RebirthCoins) .. " Rebirth coin · once per account")
+end
+local doubleOffer = monetization.DOUBLE_COINS
+if doubleOffer then
+    addSpecialShopOffer("DoubleCoins", "Pass", doubleOffer.PassId, "2배 코인 패스", "2x Coins Pass",
+        "광물 판매 코인 2배 · 영구", "2x ore sale coins · permanent")
+end
+local hasCoinPacks = false
+for _, pack in ipairs(monetization.COIN_PACKS or {}) do
+    if (tonumber(pack.ProductId) or 0) > 0 then hasCoinPacks = true end
+    addSpecialShopOffer(pack.Id, "Product", pack.ProductId,
+        "코인 " .. formatNumber(pack.Coins) .. "개", formatNumber(pack.Coins) .. " coins",
+        "즉시 지급", "Instant delivery")
+end
+
+local specialShopHeight = 44 + #SPECIAL_SHOP_OFFERS * 62 + 10
+if hasCoinPacks then specialShopHeight += 24 end
+specialShopPanel = makePopupPanel("SpecialShopPanel", 320, specialShopHeight)
+local specialShopTitleLabel = label(specialShopPanel, "Title", "특별 상점", UDim2.fromOffset(14, 8), UDim2.fromOffset(180, 20), 15, ACCENT, Enum.Font.SourceSansBold)
+makeCloseButton(specialShopPanel, 262)
+
+local specialOffersEnabled = {}
+local specialOfferInfo = {}
+local specialShopRows = {}
+local specialShopCoinHeader = nil
+local specialShopY = 44
+local coinHeaderShown = false
+for _, offer in ipairs(SPECIAL_SHOP_OFFERS) do
+    if offer.Kind == "Product" and not coinHeaderShown then
+        coinHeaderShown = true
+        specialShopCoinHeader = label(specialShopPanel, "CoinHeader", "코인 묶음", UDim2.fromOffset(14, specialShopY), UDim2.fromOffset(200, 18), 13, GOLD, Enum.Font.SourceSansBold)
+        specialShopY += 24
+    end
+    local row = Instance.new("Frame")
+    row.Name = offer.Key
+    row.BackgroundColor3 = PANEL_ROW
+    row.BackgroundTransparency = 0.35
+    row.Position = UDim2.fromOffset(14, specialShopY)
+    row.Size = UDim2.fromOffset(292, 54)
+    row.Parent = specialShopPanel
+    corner(row, 8)
+
+    local nameLabel = label(row, "Name", offer.NameKo, UDim2.fromOffset(10, 4), UDim2.fromOffset(170, 18), 13, TEXT_COLOR, Enum.Font.SourceSansBold)
+    local descLabel = label(row, "Desc", offer.DescKo, UDim2.fromOffset(10, 22), UDim2.fromOffset(172, 28), 10, MUTED, Enum.Font.SourceSans)
+    descLabel.TextWrapped = true
+
+    local buy = Instance.new("TextButton")
+    buy.Name = "Buy"
+    buy.Position = UDim2.fromOffset(188, 11)
+    buy.Size = UDim2.fromOffset(94, 32)
+    buy.BackgroundColor3 = Color3.fromRGB(140, 82, 28)
+    buy.AutoButtonColor = true
+    buy.Text = ""
+    buy.TextSize = 11
+    buy.Font = Enum.Font.SourceSansBold
+    Config.applyKoreanFont(buy)
+    buy.TextColor3 = Color3.new(1, 1, 1)
+    buy.Parent = row
+    corner(buy, 8)
+    styleButton(buy, Color3.fromRGB(232, 158, 66), Color3.fromRGB(140, 82, 28))
+
+    local offerDef = offer
+    buy.Activated:Connect(function()
+        playClick()
+        if not specialOffersEnabled[offerDef.Key] then return end
+        local ok
+        if offerDef.Kind == "Pass" then
+            ok = pcall(function() MarketplaceService:PromptGamePassPurchase(player, offerDef.Id) end)
+        else
+            ok = pcall(function() MarketplaceService:PromptProductPurchase(player, offerDef.Id) end)
+        end
+        if not ok then
+            showToast(pick("결제 창을 열 수 없습니다. 잠시 후 다시 시도해 주세요.", "Could not open the purchase prompt. Please try again."))
+        end
+    end)
+
+    specialShopRows[offer.Key] = {Offer = offer, Row = row, Name = nameLabel, Desc = descLabel, Button = buy}
+    specialShopY += 62
+end
+
+local function updateSpecialShop(state)
+    if #SPECIAL_SHOP_OFFERS == 0 then return end
+    setShownText(specialShopTitleLabel, pick("특별 상점", "Special Shop"))
+    if specialShopCoinHeader then
+        setShownText(specialShopCoinHeader, pick("코인 묶음", "Coin Packs"))
+    end
+    local starterGranted = type(state) == "table" and state.StarterPackGranted == true
+    local starterOwned = type(state) == "table" and state.StarterPackOwned == true
+    local doubleActive = type(state) == "table" and (state.DoubleCoinsActive == true or (tonumber(state.CoinMultiplier) or 1) > 1)
+    for _, offer in ipairs(SPECIAL_SHOP_OFFERS) do
+        local row = specialShopRows[offer.Key]
+        setShownText(row.Name, pick(offer.NameKo, offer.NameEn))
+        setShownText(row.Desc, pick(offer.DescKo, offer.DescEn))
+        local lockedText = nil
+        if offer.Key == "StarterPack" then
+            if starterGranted then lockedText = pick("구매 완료", "Complete")
+            elseif starterOwned then lockedText = pick("지급 확인 중", "Granting") end
+        elseif offer.Key == "DoubleCoins" and doubleActive then
+            lockedText = pick("보유 중", "Owned")
+        end
+        local enabled = false
+        local buttonText = lockedText
+        if not buttonText then
+            local info = specialOfferInfo[offer.Key]
+            if info and not info.Failed and info.IsForSale and info.Price then
+                buttonText = formatNumber(info.Price) .. " Robux"
+                enabled = true
+            elseif info and info.Loaded then
+                buttonText = pick("구매 불가", "Unavailable")
+            else
+                buttonText = pick("확인 중", "Loading")
+            end
+        end
+        setShownText(row.Button, buttonText)
+        showButtonEnabled(row.Button, enabled)
+        specialOffersEnabled[offer.Key] = enabled
+    end
+end
+
+local function fetchSpecialOfferInfo(offer)
+    local infoType = offer.Kind == "Pass" and Enum.InfoType.GamePass or Enum.InfoType.Product
+    local ok, info = pcall(function()
+        return MarketplaceService:GetProductInfo(offer.Id, infoType)
+    end)
+    if ok and type(info) == "table" then
+        local price = tonumber(info.PriceInRobux)
+        specialOfferInfo[offer.Key] = {
+            Loaded = true, Failed = false, Price = price,
+            IsForSale = info.IsForSale == true and price ~= nil,
+        }
+    else
+        specialOfferInfo[offer.Key] = {Loaded = true, Failed = true, IsForSale = false}
+    end
+    updateSpecialShop(currentState)
+end
+
+refreshSpecialShopPrices = function()
+    for _, offer in ipairs(SPECIAL_SHOP_OFFERS) do
+        local info = specialOfferInfo[offer.Key]
+        if not info or info.Failed then
+            task.spawn(fetchSpecialOfferInfo, offer)
+        end
+    end
+end
+
+updateSpecialShop(nil)
 
 -- 광물 도감 패널: 처음 캔 광물을 기록하고 보상을 준다 ---------------
 
@@ -6369,6 +6840,7 @@ local function updateStatus(state)
         setShownText(rebirthLabel, ("환생 %d회 · 광물 가치 +%d%%"):format(math.floor(state.Rebirths or 0), bonus))
     end
     updateShop(state)
+    updateSpecialShop(state)
     updateAchievements(state)
     updateMineGoals(state)
     updateDailyGoals(state)
@@ -6393,6 +6865,7 @@ applyLanguageUI = function()
     if languageReady then player:SetAttribute("Language", language) end
     setShownText(bagTitleLabel, pick("가방", "Bag"))
     setShownText(collectionBtn, pick("도감", "Book"))
+    if syncMobileMenuLabel then syncMobileMenuLabel() end
     setShownText(settingsBtn, pick("설정", "Setup"))
     setShownText(bagEmpty, pick("비어 있음", "Empty"))
     setShownText(bagTotalLabel, pick("판매 합계", "Total value"))
@@ -6413,6 +6886,8 @@ applyLanguageUI = function()
     setShownText(achievementsBtn, pick("업적", "Awards"))
     setShownText(mineGoalsBtn, pick("광산 목표", "Mine Goals"))
     setShownText(dailyGoalsBtn, pick("일일 목표", "Daily Goals"))
+    setShownText(specialShopBtn, pick("특별 상점", "Special Shop"))
+    specialShopBtn.Visible = Config.hasMonetization()
     for _, item in ipairs(Config.REBIRTH_SHOP) do
         setShownText(shopRows[item.Id].Name, Config.textFor(item, "Name", language))
     end
@@ -6466,6 +6941,8 @@ applyLanguageUI = function()
         updateBagPanel(currentState)
         updateQuest(currentState.Quest, currentState)
         updateTutorial(currentState)
+    else
+        updateSpecialShop(nil)
     end
 end
 
@@ -6824,7 +7301,9 @@ end
 
 local mouse
 local busy = false
-local originalGrip = tool.Grip
+-- Tool.Grip controls how the entire pickaxe sits in the hand; tilt it diagonally instead of laying the head across the shoulders.
+local GRIP_TILT_Z = 35
+local originalGrip = tool.Grip * CFrame.Angles(0, 0, math.rad(GRIP_TILT_Z))
 local visualsMade = false
 local swingTween, resetTween
 local headParts = {}
@@ -6864,7 +7343,7 @@ local HEAD_TIERS = {
     {Power = 1, Color = Color3.fromRGB(167, 184, 199), Material = Enum.Material.Metal},
     {Power = 3, Color = Color3.fromRGB(226, 140, 82),  Material = Enum.Material.Metal},
     {Power = 5, Color = Color3.fromRGB(255, 205, 80),  Material = Enum.Material.Metal},
-    {Power = 8, Color = Color3.fromRGB(110, 230, 255), Material = Enum.Material.Neon},
+    {Power = 8, Color = Color3.fromRGB(110, 230, 255), Material = Enum.Material.Metal},
 }
 
 local function oreColor(oreId)
@@ -7143,6 +7622,7 @@ end
 
 tool.Equipped:Connect(function(currentMouse)
     mouse = currentMouse
+    tool.Grip = originalGrip
     buildPickaxe()
 end)
 
@@ -9834,6 +10314,15 @@ local function testClient()
     collectionBtn.Activated:Fire()
     eq(collectionPanel.Visible, false, "collection button toggles closed")
 
+    -- right-top utility button contrast is explicitly set in the client source.
+    local clientSource = M.sources and M.sources.Client or ""
+    check(string.find(clientSource, "button.TextColor3 = Color3.new(1, 1, 1)", 1, true) ~= nil,
+        "top-right utility button text is white")
+    check(string.find(clientSource, "button.TextStrokeTransparency = 0.3", 1, true) ~= nil,
+        "top-right utility button has text outline")
+    check(string.find(clientSource, "button.TextSize = 12", 1, true) ~= nil,
+        "top-right utility button text size is readable")
+
     -- shop panel with 9 rows
     d.RebirthShop.Reach = 1
     d.RebirthShop.RebirthGain = 0
@@ -9868,6 +10357,14 @@ local function testClient()
     local speedRow = shopPanel:FindFirstChild("MiningSpeed")
     local offlineRow = shopPanel:FindFirstChild("OfflineGain")
     check(speedRow and offlineRow, "shop has new perk rows")
+    check(speedRow.Position.Y.Offset < shopPanel:FindFirstChild("AutoSell").Position.Y.Offset,
+        "mining speed row appears near the top of the shop")
+    approx(speedRow.BackgroundColor3.R, 62 / 255, "mining speed row highlight red")
+    approx(speedRow.BackgroundColor3.G, 68 / 255, "mining speed row highlight green")
+    approx(speedRow.BackgroundColor3.B, 96 / 255, "mining speed row highlight blue")
+    approx(speedRow:FindFirstChild("Name").TextColor3.R, 1, "mining speed name highlight red")
+    approx(speedRow:FindFirstChild("Name").TextColor3.G, 198 / 255, "mining speed name highlight green")
+    approx(speedRow:FindFirstChild("Name").TextColor3.B, 86 / 255, "mining speed name highlight blue")
     eq(speedRow:FindFirstChild("Name").Text, "곡괭이 속도", "mining speed row name")
     eq(speedRow:FindFirstChild("Effect").Text, "채굴 간격 0.27초", "mining speed effect preview")
     eq(speedRow:FindFirstChild("Buy").Text, "2 환생 코인", "mining speed cost text")
@@ -12644,6 +13141,54 @@ end
 testMiningFeelAndTravel()
 testPromptMineStopsAfterPlayerLeaves()
 
+-- 터치 기기에서는 HUD 기능 메뉴와 가방 목록을 기본 접어 이동·점프 조작 공간을 확보한다.
+local function testTouchHudStartsCompact()
+    freshMain()
+    local P = M.joinPlayer("TouchHud", 817)
+    M.advance(1.05)
+    M.localPlayer = P
+    M.playersService.LocalPlayer = P
+    local input = game:GetService("UserInputService")
+    input.TouchEnabled = true
+    M.loadClient()
+
+    local playerGui = P:FindFirstChild("PlayerGui")
+    local gui = playerGui and playerGui:FindFirstChild("DeepMineHUD")
+    local root = gui and gui:FindFirstChild("HudRoot")
+    check(root ~= nil, "touch HUD root exists")
+    if not root then return end
+    local buttons = root:FindFirstChild("Buttons")
+    local menu = root:FindFirstChild("MobileMenuToggle")
+    local bag = root:FindFirstChild("BagPanel")
+    check(menu ~= nil and menu.Visible, "touch device shows the mobile menu toggle")
+    check(buttons ~= nil and not buttons.Visible, "touch device starts with action buttons collapsed")
+    check(bag ~= nil and bag.Size.Y.Offset == 34, "touch device starts with the inventory panel collapsed")
+    if not menu or not buttons then return end
+
+    menu.Activated:Fire()
+    check(buttons.Visible, "mobile menu opens the existing action buttons")
+    local shop = buttons:FindFirstChild("ShopBtn")
+    check(shop ~= nil, "mobile menu retains the shop button")
+    if shop then
+        shop.Activated:Fire()
+        check(not buttons.Visible, "choosing an action closes the mobile menu")
+    end
+    input.TouchEnabled = false
+end
+
+-- 곡괭이의 문제는 머리 치수보다 손에 쥐는 Tool.Grip 방향이다.
+local function testPickaxeGripUsesDiagonalCarry()
+    local source = M.sources and M.sources.PickaxeClient or ""
+    check(string.find(source, "local GRIP_TILT_Z = 35", 1, true) ~= nil,
+        "pickaxe uses a diagonal grip tilt")
+    check(string.find(source, "tool.Grip = originalGrip", 1, true) ~= nil,
+        "equipping the pickaxe applies its diagonal grip")
+    check(string.find(source, "handle.Size = Vector3.new(0.32, 3.1, 0.32)", 1, true) ~= nil,
+        "pickaxe returns to its original handle proportions")
+    check(string.find(source, "Vector3.new(2.15, 0.38, 0.48)", 1, true) ~= nil,
+        "pickaxe returns to its original cross-head proportions")
+end
+
 -- 광물을 치는 휘두름은 서버 채굴 간격을 따른다. 소리만 나고 데미지가 없는 휘두름을 막는다.
 local function testSwingLockFollowsCooldown()
     local Config, DS = freshMain()
@@ -12956,6 +13501,556 @@ local function testMockRejectsUnknownRobloxNames()
     eq(part.Anchored, nil, "mock keeps known properties readable")
 end
 
+-- 수익화: 설정, 스타터 팩, 2배 코인 패스, 코인 묶음 영수증 ------------
+
+local function setupMonetizedMain()
+    M.setup()
+    M.time = 1800000000
+    local Config = M.loadGameConfig()
+    Config.MONETIZATION.STARTER_PACK.PassId = 101
+    Config.MONETIZATION.DOUBLE_COINS.PassId = 102
+    Config.MONETIZATION.COIN_PACKS[1].ProductId = 1001
+    Config.MONETIZATION.COIN_PACKS[2].ProductId = 1002
+    Config.MONETIZATION.COIN_PACKS[3].ProductId = 1003
+    local DS = M.loadDataService()
+    M.loadMain()
+    return Config, DS
+end
+
+local function testMonetizationConfig()
+    local Config = freshServices()
+    local m = Config.MONETIZATION
+    eq(m.STARTER_PACK.PassId, 0, "starter pack pass ID defaults to 0")
+    eq(m.STARTER_PACK.Coins, 2000, "starter pack grants 2000 coins")
+    eq(m.STARTER_PACK.RebirthCoins, 1, "starter pack grants 1 rebirth coin")
+    eq(m.DOUBLE_COINS.PassId, 0, "double coins pass ID defaults to 0")
+    eq(m.DOUBLE_COINS.Multiplier, 2, "double coins multiplier is 2")
+    eq(#m.COIN_PACKS, 3, "there are three coin packs")
+    eq(m.COIN_PACKS[1].Id, "Coins1000", "small coin pack ID")
+    eq(m.COIN_PACKS[1].Coins, 1000, "small coin pack is 1000 coins")
+    eq(m.COIN_PACKS[2].Coins, 5000, "medium coin pack is 5000 coins")
+    eq(m.COIN_PACKS[3].Coins, 15000, "large coin pack is 15000 coins")
+    for _, pack in ipairs(m.COIN_PACKS) do
+        eq(pack.ProductId, 0, pack.Id .. " product ID defaults to 0")
+    end
+    eq(Config.DEFAULT_DATA.StarterPackGranted, false, "starter pack flag defaults to false")
+    eq(Config.hasMonetization(), false, "monetization is off when all IDs are 0")
+    eq(Config.coinPackByProductId(0), nil, "product ID 0 matches no coin pack")
+    eq(Config.coinPackByProductId(nil), nil, "nil product ID matches no coin pack")
+    m.STARTER_PACK.PassId = 11
+    eq(Config.hasMonetization(), true, "starter pack ID enables monetization")
+    m.STARTER_PACK.PassId = 0
+    m.DOUBLE_COINS.PassId = 12
+    eq(Config.hasMonetization(), true, "double pass ID enables monetization")
+    m.DOUBLE_COINS.PassId = 0
+    m.COIN_PACKS[2].ProductId = 502
+    eq(Config.hasMonetization(), true, "coin pack ID enables monetization")
+    eq(Config.coinPackByProductId(502), m.COIN_PACKS[2], "coin pack is found by product ID")
+    eq(Config.coinPackByProductId("502"), m.COIN_PACKS[2], "string product ID finds the coin pack")
+    eq(Config.coinPackByProductId(999), nil, "unknown product ID matches no coin pack")
+    m.COIN_PACKS[2].ProductId = 0
+    eq(Config.hasMonetization(), false, "monetization is off again after resetting IDs")
+end
+
+local function testStarterPackGrantDataService()
+    local Config, DS = freshServices()
+    M.time = 1800000000
+    local P = M.addPlayer("StarterDS", 320)
+    M.store.data["u_320"] = {Version = 4, Coins = 77, RebirthCoins = 2, ProcessedReceipts = {old = true}}
+    DS.Load(P)
+    local grantCalls = 0
+    local function grant(d)
+        grantCalls += 1
+        d.Coins += 2000
+        d.RebirthCoins += 1
+    end
+    local saved, already = DS.ApplyStarterPackGrant(P, grant)
+    eq(saved, true, "starter pack grant saves")
+    eq(already, false, "first starter pack grant is new")
+    check(grantCalls >= 1, "starter pack grant runs")
+    eq(DS.Get(P).Coins, 2077, "starter pack adds coins to memory")
+    eq(DS.Get(P).RebirthCoins, 3, "starter pack adds rebirth coins to memory")
+    eq(DS.Get(P).StarterPackGranted, true, "starter pack flag is set in memory")
+    local stored = M.store.data["u_320"]
+    eq(stored.Coins, 2077, "starter pack coins are saved")
+    eq(stored.RebirthCoins, 3, "starter pack rebirth coins are saved")
+    eq(stored.StarterPackGranted, true, "starter pack flag is saved")
+    eq(stored.ProcessedReceipts.old, true, "starter pack grant keeps processed receipts")
+    local grantCallsBeforeDup = grantCalls
+    local saved2, already2 = DS.ApplyStarterPackGrant(P, grant)
+    eq(saved2, true, "duplicate starter pack check resolves")
+    eq(already2, true, "duplicate starter pack is marked already granted")
+    eq(grantCalls, grantCallsBeforeDup, "duplicate starter pack does not run grant")
+    eq(DS.Get(P).Coins, 2077, "duplicate starter pack adds no coins")
+    eq(M.store.data["u_320"].Coins, 2077, "duplicate starter pack saves no extra coins")
+
+    -- 저장 실패: 보상도 표시도 남기지 않고 다음 시도에서 다시 지급한다.
+    local F = M.addPlayer("StarterFail", 321)
+    DS.Load(F)
+    local failGrantCalls = 0
+    local function failGrant(d)
+        failGrantCalls += 1
+        d.Coins += 2000
+        d.RebirthCoins += 1
+    end
+    M.store.saveFail = 3
+    local okFail, againFail = DS.ApplyStarterPackGrant(F, failGrant)
+    eq(okFail, false, "starter pack save failure returns false")
+    eq(againFail, false, "starter pack save failure is not marked granted")
+    eq(failGrantCalls, 0, "failed starter pack save does not grant")
+    eq(DS.Get(F).Coins, 0, "failed starter pack save leaves memory coins")
+    eq(DS.Get(F).StarterPackGranted, false, "failed starter pack save leaves memory flag")
+    check((M.store.data["u_321"] or {}).StarterPackGranted == nil, "failed starter pack save writes no flag")
+    M.store.saveFail = 0
+    local okRetry, againRetry = DS.ApplyStarterPackGrant(F, failGrant)
+    eq(okRetry, true, "starter pack retry saves")
+    eq(againRetry, false, "starter pack retry is new")
+    check(failGrantCalls >= 1, "starter pack retry runs grant")
+    eq(DS.Get(F).Coins, 2000, "starter pack retry adds coins")
+    eq(M.store.data["u_321"].StarterPackGranted, true, "starter pack retry saves flag")
+
+    -- 세션 잠금을 잃으면 지급하지 않는다.
+    local L = M.addPlayer("StarterLock", 322)
+    DS.Load(L)
+    M.lockStore.data["u_322_session"] = {Token = "other-server", JobId = "other", ExpiresAt = M.time + 500}
+    local lockGrantCalls = 0
+    local okLock, againLock = DS.ApplyStarterPackGrant(L, function(d)
+        lockGrantCalls += 1
+        d.Coins += 2000
+        d.RebirthCoins += 1
+    end)
+    eq(okLock, false, "starter pack save is rejected after lock loss")
+    eq(againLock, false, "lock loss does not mark starter pack granted")
+    eq(lockGrantCalls, 0, "lock loss does not grant starter pack")
+    eq(DS.Get(L).StarterPackGranted, false, "lock loss leaves memory flag")
+    eq((M.store.data["u_322"] or {}).StarterPackGranted, nil, "lock loss writes no starter flag")
+
+    -- 저장된 세션 토큰이 바뀌면 지급하지 않는다.
+    local S = M.addPlayer("StarterStale", 323)
+    M.store.data["u_323"] = {Version = 4, Coins = 10, SessionToken = "seen-323"}
+    DS.Load(S)
+    S.Parent = M.playersService
+    M.store.data["u_323"] = {Version = 4, Coins = 999, SessionToken = "changed-323"}
+    local staleGrantCalls = 0
+    local okStale, againStale = DS.ApplyStarterPackGrant(S, function(d)
+        staleGrantCalls += 1
+        d.Coins += 2000
+        d.RebirthCoins += 1
+    end)
+    eq(okStale, false, "stale starter pack save is rejected")
+    eq(againStale, false, "stale starter pack save is not marked granted")
+    eq(staleGrantCalls, 0, "stale starter pack save does not grant")
+    eq(DS.Get(S).Coins, 10, "stale starter pack save leaves memory data")
+    eq(M.store.data["u_323"].Coins, 999, "stale starter pack save keeps stored data")
+    contains(M.kickMessage(S), "세션 연결이 만료", "stale starter pack session is kicked")
+end
+
+local function testMonetizationDefaultOff()
+    local Config, DS = freshMain()
+    M.time = 1800000000
+    local P = M.joinPlayer("NoShop", 310)
+    M.advance(1.05)
+    eq(#M.passOwnershipCalls, 0, "pass ownership is not queried when pass IDs are 0")
+    local state = M.lastState(P)
+    eq(state.CoinMultiplier, 1, "empty IDs give coin multiplier 1")
+    eq(state.DoubleCoinsActive, false, "empty IDs keep double coins inactive")
+    eq(state.StarterPackOwned, false, "empty IDs keep starter ownership false")
+    eq(state.StarterPackGranted, false, "empty IDs keep starter grant false")
+    local d = DS.Get(P)
+    d.Ores = {Stone = 1}
+    M.remote("SellRequest").OnServerEvent:Fire(P, true)
+    eq(d.Coins, 2, "sale works normally when all product IDs are 0")
+    check(not M.notifyContains(P, "2배 코인"), "normal sale has no double coin text")
+    local decision = M.marketplaceService.ProcessReceipt({PlayerId = P.UserId, ProductId = 0, PurchaseId = "none-1"})
+    eq(decision, Enum.ProductPurchaseDecision.NotProcessedYet, "receipt with product ID 0 is not processed")
+    eq(d.Coins, 2, "unprocessed receipt adds no coins")
+end
+
+local function testStarterPackServer()
+    local Config, DS = setupMonetizedMain()
+    M.passOwned[311] = {[101] = true}
+    local P = M.joinPlayer("StarterBuyer", 311)
+    M.advance(1.05)
+    local d = DS.Get(P)
+    eq(d.Coins, 2000, "joining with starter pass grants 2000 coins")
+    eq(d.RebirthCoins, 1, "joining with starter pass grants 1 rebirth coin")
+    eq(d.StarterPackGranted, true, "starter pack flag is set on join")
+    eq(M.store.data["u_311"].StarterPackGranted, true, "starter pack flag is saved on join")
+    eq(M.store.data["u_311"].Coins, 2000, "starter pack coins are saved on join")
+    eq(M.lastState(P).StarterPackOwned, true, "state reports starter pass owned")
+    eq(M.lastState(P).StarterPackGranted, true, "state reports starter pack granted")
+    check(M.notifyContains(P, "스타터 팩 지급 완료: 코인 2000개, 환생 코인 1개"), "starter pack join notification")
+
+    -- 재접속: 서버 저장 플래그가 있어 다시 지급하지 않는다.
+    M.leavePlayer(P)
+    local P2 = M.joinPlayer("StarterBuyer", 311)
+    M.advance(1.05)
+    local d2 = DS.Get(P2)
+    eq(d2.Coins, 2000, "rejoin does not grant starter pack twice")
+    eq(d2.RebirthCoins, 1, "rejoin does not grant starter rebirth coin twice")
+    eq(d2.StarterPackGranted, true, "rejoin keeps starter grant flag")
+    check(not M.notifyContains(P2, "스타터 팩 지급 완료"), "rejoin sends no starter grant notification")
+
+    -- 무료 체험(Active only)은 스타터 팩 지급 대상이 아니다.
+    M.passOwned[312] = {[101] = "active"}
+    local Q = M.joinPlayer("StarterTrial", 312)
+    M.advance(1.05)
+    eq(DS.Get(Q).Coins, 0, "starter pack free trial gives no coins")
+    eq(DS.Get(Q).RebirthCoins, 0, "starter pack free trial gives no rebirth coin")
+    eq(DS.Get(Q).StarterPackGranted, false, "starter pack free trial is not marked granted")
+    eq(M.lastState(Q).StarterPackOwned, false, "Active only is not starter pack ownership")
+
+    -- 구매 완료 신호: 소유를 다시 확인하고 성공했을 때만 지급한다.
+    local R = M.joinPlayer("StarterEvent", 313)
+    M.advance(1.05)
+    local r = DS.Get(R)
+    M.marketplaceService.PromptGamePassPurchaseFinished:Fire(R, 101, true)
+    eq(r.Coins, 0, "purchase event without ownership gives no starter pack")
+    eq(r.StarterPackGranted, false, "purchase event without ownership sets no flag")
+    M.passOwned[313] = {[101] = true}
+    M.marketplaceService.PromptGamePassPurchaseFinished:Fire(R, 101, true)
+    eq(r.Coins, 2000, "verified starter purchase grants coins")
+    eq(r.RebirthCoins, 1, "verified starter purchase grants rebirth coin")
+    eq(r.StarterPackGranted, true, "verified starter purchase saves flag")
+    eq(M.lastState(R).StarterPackGranted, true, "verified starter purchase updates state")
+    check(M.notifyContains(R, "스타터 팩 지급 완료"), "starter purchase event notification")
+    M.marketplaceService.PromptGamePassPurchaseFinished:Fire(R, 101, true)
+    eq(r.Coins, 2000, "repeated starter purchase event adds no coins")
+    eq(r.RebirthCoins, 1, "repeated starter purchase event adds no rebirth coin")
+
+    local N = M.joinPlayer("StarterFailSignal", 314)
+    M.advance(1.05)
+    M.passOwned[314] = {[101] = true}
+    M.marketplaceService.PromptGamePassPurchaseFinished:Fire(N, 101, false)
+    eq(DS.Get(N).StarterPackGranted, false, "failed purchase event does not grant starter pack")
+    eq(DS.Get(N).Coins, 0, "failed purchase event adds no starter coins")
+
+    -- 저장 실패 뒤 다시 시도하면 지급된다.
+    local S = M.joinPlayer("StarterSaveFail", 315)
+    M.advance(1.05)
+    local s = DS.Get(S)
+    M.passOwned[315] = {[101] = true}
+    M.store.saveFail = 3
+    M.marketplaceService.PromptGamePassPurchaseFinished:Fire(S, 101, true)
+    eq(s.Coins, 0, "failed starter pack save gives no coins")
+    eq(s.StarterPackGranted, false, "failed starter pack save keeps flag false")
+    check(not M.notifyContains(S, "스타터 팩 지급 완료"), "failed starter pack save sends no grant notification")
+    M.store.saveFail = 0
+    M.marketplaceService.PromptGamePassPurchaseFinished:Fire(S, 101, true)
+    eq(s.Coins, 2000, "starter pack is granted after save recovers")
+    eq(s.StarterPackGranted, true, "starter pack flag is set after save recovers")
+
+    -- 소유 확인 API가 실패해도 게임은 정상 동작한다.
+    M.passOwnershipFail = true
+    M.passOwned[316] = {[101] = true, [102] = true}
+    local U = M.joinPlayer("PassApiFail", 316)
+    M.advance(1.05)
+    eq(DS.Get(U).StarterPackGranted, false, "ownership API failure does not grant starter pack")
+    eq(DS.Get(U).Coins, 0, "ownership API failure adds no starter coins")
+    eq(M.lastState(U).DoubleCoinsActive, false, "ownership API failure leaves double coins inactive")
+    check(#M.passOwnershipCalls >= 2, "ownership API failure is handled without crashing")
+    M.passOwnershipFail = false
+end
+
+local function testDoubleCoinsServer()
+    local Config, DS = setupMonetizedMain()
+    M.passOwned[320] = {[102] = true}
+    local P = M.joinPlayer("DoubleBuyer", 320)
+    M.advance(1.05)
+    local d = DS.Get(P)
+    local state = M.lastState(P)
+    eq(state.CoinMultiplier, 2, "double pass sets coin multiplier 2")
+    eq(state.DoubleCoinsActive, true, "double pass sets active state")
+    eq(state.StarterPackGranted, false, "double pass does not grant starter pack")
+
+    d.Coins = 100
+    d.Ores = {Stone = 3}
+    d.Progression.CoinsFromSales = 0
+    M.remote("SellRequest").OnServerEvent:Fire(P, true)
+    eq(d.Coins, 112, "double pass doubles ore sale coins")
+    eq(d.Progression.CoinsFromSales, 12, "sales total records doubled coins")
+    check(M.notifyContains(P, "2배 코인 적용"), "double sale notification")
+    eq(M.lastState(P).SellTotal, 0, "sale clears the bag")
+
+    -- 2배는 광물 판매에만 적용한다: 일일 보상과 코인 묶음은 그대로다.
+    d.Coins = 0
+    d.Rebirths = 0
+    d.LastDaily = 0
+    d.DailyStreak = 0
+    M.remote("DailyRequest").OnServerEvent:Fire(P)
+    eq(d.Coins, Config.dailyReward(1, 0) + Config.dailyWeekBonus(1), "daily reward is not doubled")
+    local beforeReceipt = d.Coins
+    local decision = M.marketplaceService.ProcessReceipt({PlayerId = P.UserId, ProductId = 1001, PurchaseId = "double-receipt"})
+    eq(decision, Enum.ProductPurchaseDecision.PurchaseGranted, "receipt is processed for double pass owner")
+    eq(d.Coins, beforeReceipt + 1000, "coin pack is not doubled by the pass")
+
+    -- 재접속: 저장된 값이 아니라 패스 소유 확인으로 다시 켜진다.
+    M.leavePlayer(P)
+    check(M.store.data["u_320"].DoubleCoinsActive == nil, "double pass runtime state is not saved")
+    local coinsAfterLeave = M.store.data["u_320"].Coins
+    local P2 = M.joinPlayer("DoubleBuyer", 320)
+    M.advance(1.05)
+    eq(M.lastState(P2).DoubleCoinsActive, true, "rejoin restores double pass from ownership")
+    eq(DS.Get(P2).Coins, coinsAfterLeave, "rejoin keeps saved coins")
+
+    -- Active만 있는 패스도 2배 효과를 받는다.
+    M.passOwned[321] = {[102] = "active"}
+    local A = M.joinPlayer("DoubleActive", 321)
+    M.advance(1.05)
+    eq(M.lastState(A).DoubleCoinsActive, true, "Active pass ownership enables double coins")
+
+    -- 구매 완료 신호로도 2배가 켜진다.
+    local R = M.joinPlayer("DoubleEvent", 322)
+    M.advance(1.05)
+    eq(M.lastState(R).DoubleCoinsActive, false, "new player has no double pass")
+    M.passOwned[322] = {[102] = true}
+    M.marketplaceService.PromptGamePassPurchaseFinished:Fire(R, 102, true)
+    eq(M.lastState(R).DoubleCoinsActive, true, "verified double pass purchase activates effect")
+    check(M.notifyContains(R, "2배 코인 패스 활성화"), "double pass purchase notification")
+    local rd = DS.Get(R)
+    rd.Ores = {Stone = 1}
+    M.remote("SellRequest").OnServerEvent:Fire(R, true)
+    eq(rd.Coins, 4, "purchased double pass doubles the next sale")
+end
+
+local function testCoinPackReceipts()
+    local Config, DS = setupMonetizedMain()
+    M.passOwned[330] = {[102] = true}
+    local P = M.joinPlayer("ReceiptBuyer", 330)
+    M.advance(1.05)
+    local d = DS.Get(P)
+    local granted = Enum.ProductPurchaseDecision.PurchaseGranted
+    local notYet = Enum.ProductPurchaseDecision.NotProcessedYet
+    local function receipt(productId, purchaseId, userId)
+        return M.marketplaceService.ProcessReceipt({
+            PlayerId = userId or P.UserId, ProductId = productId, PurchaseId = purchaseId,
+        })
+    end
+
+    eq(receipt(1001, "pack-1"), granted, "first coin pack receipt is granted")
+    eq(d.Coins, 1000, "1000 coin pack grants exactly 1000 coins with double pass active")
+    eq(M.store.data["u_330"].Coins, 1000, "receipt coins are saved")
+    eq(M.store.data["u_330"].ProcessedReceipts["pack-1"], true, "receipt ID is saved")
+    check(M.notifyContains(P, "코인 1000개를 지급했습니다."), "Korean coin receipt notification")
+    local notices = #M.notifications(P)
+    eq(receipt(1001, "pack-1"), granted, "duplicate receipt still resolves granted")
+    eq(d.Coins, 1000, "duplicate receipt adds no coins")
+    eq(#M.notifications(P), notices, "duplicate receipt sends no toast")
+    eq(receipt(1002, "pack-2"), granted, "5000 coin pack receipt is granted")
+    eq(d.Coins, 6000, "5000 coin pack adds 5000 coins")
+    eq(receipt(1003, "pack-3"), granted, "15000 coin pack receipt is granted")
+    eq(d.Coins, 21000, "15000 coin pack adds 15000 coins")
+
+    -- 저장 실패: PurchaseGranted를 반환하지 않고 다음 재시도에서 지급한다.
+    M.store.saveFail = 3
+    eq(receipt(1001, "pack-fail"), notYet, "failed receipt save returns NotProcessedYet")
+    eq(d.Coins, 21000, "failed receipt save adds no coins in memory")
+    eq(M.store.data["u_330"].Coins, 21000, "failed receipt save adds no coins in storage")
+    check(M.store.data["u_330"].ProcessedReceipts["pack-fail"] == nil, "failed receipt is not marked processed")
+    check(not M.notifyContains(P, "pack-fail"), "failed receipt sends no coin notification")
+    M.store.saveFail = 0
+    eq(receipt(1001, "pack-fail"), granted, "retried receipt is granted")
+    eq(d.Coins, 22000, "retried receipt adds coins once")
+    eq(M.store.data["u_330"].Coins, 22000, "retried receipt coins are saved")
+    eq(M.store.data["u_330"].ProcessedReceipts["pack-fail"], true, "retried receipt is marked processed")
+
+    -- 잘못된 요청은 지급하지 않는다.
+    local coinsBefore = d.Coins
+    eq(receipt(9999, "bad-1"), notYet, "unknown product ID is rejected")
+    eq(receipt(0, "bad-0"), notYet, "zero product ID is rejected")
+    eq(M.marketplaceService.ProcessReceipt({PlayerId = P.UserId, ProductId = 1001}), notYet, "missing purchase ID is rejected")
+    eq(M.marketplaceService.ProcessReceipt(nil), notYet, "nil receipt is rejected")
+    eq(receipt(1001, "no-player", 999999), notYet, "unknown player receipt is rejected")
+    eq(d.Coins, coinsBefore, "invalid receipts add no coins")
+    check(warnsContain("등록되지 않은 개발자 제품 ID"), "unknown product ID writes a warning")
+
+    -- 영어 알림
+    d.Language = "en"
+    eq(receipt(1001, "pack-en"), granted, "English player receipt is granted")
+    check(M.notifyContains(P, "Granted 1000 coins."), "English coin receipt notification")
+
+    -- 재접속 후에도 같은 영수증은 다시 지급하지 않는다.
+    M.leavePlayer(P)
+    local P2 = M.joinPlayer("ReceiptBuyer", 330)
+    M.advance(1.05)
+    local d2 = DS.Get(P2)
+    local coinsAfterRejoin = d2.Coins
+    eq(receipt(1001, "pack-1", P2.UserId), granted, "old receipt resolves after rejoin")
+    eq(d2.Coins, coinsAfterRejoin, "old receipt adds no coins after rejoin")
+end
+
+local function testSpecialShopHiddenWithoutIds()
+    local Config, DS = freshMain()
+    M.time = 1800000000
+    local P = M.joinPlayer("HiddenShop", 340)
+    M.advance(1.05)
+    M.localPlayer = P
+    M.playersService.LocalPlayer = P
+    local camera = M.newInstance("Camera")
+    camera.ViewportSize = Vector2.new(1280, 720)
+    M.workspace.CurrentCamera = camera
+    M.loadClient()
+    local hud = P:FindFirstChild("PlayerGui"):FindFirstChild("DeepMineHUD"):FindFirstChild("HudRoot")
+    local buttons = hud:FindFirstChild("Buttons")
+    local btn = buttons and buttons:FindFirstChild("SpecialShopBtn")
+    local panel = hud and hud:FindFirstChild("SpecialShopPanel")
+    check(btn ~= nil, "special shop button exists when IDs are 0")
+    check(panel ~= nil, "special shop panel exists when IDs are 0")
+    eq(btn.Visible, false, "special shop button is hidden when all IDs are 0")
+    eq(panel.Visible, false, "special shop panel starts closed")
+    btn.Activated:Fire()
+    eq(panel.Visible, false, "hidden special shop button does not open the panel")
+    eq(#M.productInfoCalls, 0, "hidden shop does not query product info")
+    eq(#M.promptCalls, 0, "hidden shop never prompts purchase")
+end
+
+local function testSpecialShopClient()
+    M.setup()
+    M.time = 1800000000
+    local Config = M.loadGameConfig()
+    Config.MONETIZATION.STARTER_PACK.PassId = 101
+    Config.MONETIZATION.DOUBLE_COINS.PassId = 102
+    Config.MONETIZATION.COIN_PACKS[1].ProductId = 1001
+    Config.MONETIZATION.COIN_PACKS[2].ProductId = 1002
+    Config.MONETIZATION.COIN_PACKS[3].ProductId = 1003
+    M.productInfo[101] = {IsForSale = true, PriceInRobux = 49}
+    M.productInfo[102] = {IsForSale = true, PriceInRobux = 199}
+    M.productInfo[1001] = {IsForSale = true, PriceInRobux = 25}
+    M.productInfo[1002] = {IsForSale = false, PriceInRobux = 99}
+    M.productInfo[1003] = "error"
+    local DS = M.loadDataService()
+    M.loadMain()
+    local P = M.joinPlayer("ShopTester", 341)
+    M.advance(1.05)
+    local d = DS.Get(P)
+    d.Ores = {Stone = 1}
+    M.localPlayer = P
+    M.playersService.LocalPlayer = P
+    local camera = M.newInstance("Camera")
+    camera.ViewportSize = Vector2.new(1280, 720)
+    M.workspace.CurrentCamera = camera
+    M.loadClient()
+    M.remote("StateRequest").OnServerEvent:Fire(P)
+
+    local hud = P:FindFirstChild("PlayerGui"):FindFirstChild("DeepMineHUD"):FindFirstChild("HudRoot")
+    local buttons = hud:FindFirstChild("Buttons")
+    local status = hud:FindFirstChild("Status")
+    local bagPanel = hud:FindFirstChild("BagPanel")
+    local specialBtn = buttons:FindFirstChild("SpecialShopBtn")
+    local panel = hud:FindFirstChild("SpecialShopPanel")
+    eq(specialBtn.Visible, true, "special shop button is visible when IDs are set")
+    eq(specialBtn.Text, "특별 상점", "special shop button Korean text")
+    eq(panel.Visible, false, "special shop panel starts closed")
+    local stoneRow = bagPanel:FindFirstChild("Rows"):FindFirstChild("Stone")
+    eq(stoneRow:FindFirstChild("Value").Text, "2 코인", "bag row value is normal without double pass")
+    eq(bagPanel:FindFirstChild("TotalValue").Text, "2 코인", "bag total is normal without double pass")
+
+    specialBtn.Activated:Fire()
+    eq(panel.Visible, true, "special shop opens on button press")
+    eq(#M.productInfoCalls, 5, "opening shop loads five product prices")
+    eq(panel:FindFirstChild("Title").Text, "특별 상점", "special shop Korean title")
+    eq(panel:FindFirstChild("CoinHeader").Text, "코인 묶음", "coin pack section Korean header")
+    local starterRow = panel:FindFirstChild("StarterPack")
+    local doubleRow = panel:FindFirstChild("DoubleCoins")
+    local pack1 = panel:FindFirstChild("Coins1000")
+    local pack2 = panel:FindFirstChild("Coins5000")
+    local pack3 = panel:FindFirstChild("Coins15000")
+    check(starterRow and doubleRow and pack1 and pack2 and pack3, "all monetization rows exist")
+    eq(starterRow:FindFirstChild("Name").Text, "스타터 팩", "starter pack Korean name")
+    contains(starterRow:FindFirstChild("Desc").Text, "2,000개", "starter pack description shows coins")
+    contains(starterRow:FindFirstChild("Desc").Text, "환생 코인 1개", "starter pack description shows rebirth coin")
+    eq(starterRow:FindFirstChild("Buy").Text, "49 Robux", "starter pack price comes from GetProductInfo")
+    eq(doubleRow:FindFirstChild("Name").Text, "2배 코인 패스", "double pass Korean name")
+    eq(doubleRow:FindFirstChild("Desc").Text, "광물 판매 코인 2배 · 영구", "double pass Korean description")
+    eq(doubleRow:FindFirstChild("Buy").Text, "199 Robux", "double pass price comes from GetProductInfo")
+    eq(pack1:FindFirstChild("Name").Text, "코인 1,000개", "small coin pack Korean name")
+    eq(pack1:FindFirstChild("Desc").Text, "즉시 지급", "coin pack Korean description")
+    eq(pack1:FindFirstChild("Buy").Text, "25 Robux", "small coin pack price comes from GetProductInfo")
+    eq(pack2:FindFirstChild("Buy").Text, "구매 불가", "offer not for sale is unavailable")
+    eq(pack3:FindFirstChild("Buy").Text, "구매 불가", "failed product info fetch is unavailable")
+    check(M.productInfoCalls[1].InfoType == Enum.InfoType.GamePass, "pass info uses GamePass info type")
+    check(M.productInfoCalls[3].InfoType == Enum.InfoType.Product, "coin pack info uses Product info type")
+
+    starterRow:FindFirstChild("Buy").Activated:Fire()
+    eq(#M.promptCalls, 1, "starter pack click opens game pass prompt")
+    eq(M.promptCalls[1].Kind, "Pass", "starter pack uses game pass prompt")
+    eq(M.promptCalls[1].Id, 101, "starter pack prompt uses configured pass ID")
+    eq(M.promptCalls[1].Player, P, "starter pack prompt targets local player")
+    pack1:FindFirstChild("Buy").Activated:Fire()
+    eq(#M.promptCalls, 2, "coin pack click opens product prompt")
+    eq(M.promptCalls[2].Kind, "Product", "coin pack uses developer product prompt")
+    eq(M.promptCalls[2].Id, 1001, "coin pack prompt uses configured product ID")
+    pack2:FindFirstChild("Buy").Activated:Fire()
+    pack3:FindFirstChild("Buy").Activated:Fire()
+    eq(#M.promptCalls, 2, "unavailable offers ignore clicks")
+
+    -- 다시 열면 실패한 가격만 다시 조회한다.
+    specialBtn.Activated:Fire()
+    eq(panel.Visible, false, "same button closes the special shop")
+    M.productInfo[1003] = {IsForSale = true, PriceInRobux = 249}
+    local callsBeforeReopen = #M.productInfoCalls
+    specialBtn.Activated:Fire()
+    eq(panel.Visible, true, "special shop reopens")
+    eq(#M.productInfoCalls, callsBeforeReopen + 1, "reopen retries only failed product info")
+    eq(M.productInfoCalls[#M.productInfoCalls].Id, 1003, "failed large coin pack is retried")
+    eq(pack3:FindFirstChild("Buy").Text, "249 Robux", "retried price is shown")
+    pack3:FindFirstChild("Buy").Activated:Fire()
+    eq(#M.promptCalls, 3, "retried coin pack opens product prompt")
+    eq(M.promptCalls[3].Id, 1003, "retried coin pack prompt uses product ID")
+
+    -- 결제 창 열기 실패는 토스트로 알린다.
+    M.promptFail = true
+    starterRow:FindFirstChild("Buy").Activated:Fire()
+    M.promptFail = false
+    contains(hud:FindFirstChild("Toast").Text, "결제 창을 열 수 없습니다", "prompt failure shows a Korean toast")
+
+    -- 2배 패스 구매: 버튼이 보유 중으로 바뀌고 가방 가치가 2배로 보인다.
+    M.passOwned[341] = {[102] = true}
+    M.marketplaceService.PromptGamePassPurchaseFinished:Fire(P, 102, true)
+    eq(M.lastState(P).DoubleCoinsActive, true, "double pass purchase reaches server state")
+    eq(doubleRow:FindFirstChild("Buy").Text, "보유 중", "owned double pass shows owned")
+    local callsWhileOwned = #M.promptCalls
+    doubleRow:FindFirstChild("Buy").Activated:Fire()
+    eq(#M.promptCalls, callsWhileOwned, "owned double pass ignores clicks")
+    eq(stoneRow:FindFirstChild("Value").Text, "4 코인", "bag row shows doubled value")
+    eq(bagPanel:FindFirstChild("TotalValue").Text, "4 코인", "bag total shows doubled value")
+
+    M.remote("SellRequest").OnServerEvent:Fire(P, true)
+    eq(d.Coins, 4, "server sell with double pass gives doubled coins")
+    eq(status:FindFirstChild("Coins").Text, "코인 4", "HUD coins update after doubled sale")
+
+    -- 스타터 팩 구매 완료: 2000 코인 지급, 버튼이 구매 완료로 바뀐다.
+    M.passOwned[341][101] = true
+    M.marketplaceService.PromptGamePassPurchaseFinished:Fire(P, 101, true)
+    eq(d.Coins, 2004, "starter pack adds 2000 coins after sale")
+    eq(d.RebirthCoins, 1, "starter pack adds 1 rebirth coin")
+    eq(starterRow:FindFirstChild("Buy").Text, "구매 완료", "granted starter pack shows complete")
+    local callsAfterStarter = #M.promptCalls
+    starterRow:FindFirstChild("Buy").Activated:Fire()
+    eq(#M.promptCalls, callsAfterStarter, "completed starter pack ignores clicks")
+    eq(status:FindFirstChild("Coins").Text, "코인 2,004", "HUD coins update after starter pack")
+
+    -- 영어 전환: 특별 상점 문구와 상태가 모두 영어로 바뀐다.
+    local settingsPanel = hud:FindFirstChild("SettingsPanel")
+    settingsPanel:FindFirstChild("LanguageToggle").Activated:Fire()
+    eq(specialBtn.Text, "Special Shop", "English special shop button")
+    eq(panel:FindFirstChild("Title").Text, "Special Shop", "English special shop title")
+    eq(panel:FindFirstChild("CoinHeader").Text, "Coin Packs", "English coin pack header")
+    eq(starterRow:FindFirstChild("Name").Text, "Starter Pack", "English starter pack name")
+    eq(starterRow:FindFirstChild("Desc").Text, "2,000 coins + 1 Rebirth coin · once per account", "English starter pack description")
+    eq(starterRow:FindFirstChild("Buy").Text, "Complete", "English complete state")
+    eq(doubleRow:FindFirstChild("Name").Text, "2x Coins Pass", "English double pass name")
+    eq(doubleRow:FindFirstChild("Desc").Text, "2x ore sale coins · permanent", "English double pass description")
+    eq(doubleRow:FindFirstChild("Buy").Text, "Owned", "English owned state")
+    eq(pack1:FindFirstChild("Name").Text, "1,000 coins", "English small coin pack name")
+    eq(pack1:FindFirstChild("Desc").Text, "Instant delivery", "English coin pack description")
+    eq(pack1:FindFirstChild("Buy").Text, "25 Robux", "English small coin pack price")
+    eq(pack2:FindFirstChild("Buy").Text, "Unavailable", "English unavailable state")
+    eq(pack3:FindFirstChild("Buy").Text, "249 Robux", "English retried coin pack price")
+end
+
+testPickaxeGripUsesDiagonalCarry()
+testTouchHudStartsCompact()
 testSwingLockFollowsCooldown()
 testSwingIgnoresOtherPlayersInWay()
 testSwingSpeedFollowsUpgrade()
@@ -12995,6 +14090,14 @@ testLanguage()
 testPreSyncLanguage()
 testWorldRestoresForcedHidden()
 testPickaxeFallback()
+testMonetizationConfig()
+testStarterPackGrantDataService()
+testMonetizationDefaultOff()
+testStarterPackServer()
+testDoubleCoinsServer()
+testCoinPackReceipts()
+testSpecialShopHiddenWithoutIds()
+testSpecialShopClient()
 
 print(("PASSED: %d  FAILED: %d"):format(passed, failed))
 if failed > 0 then

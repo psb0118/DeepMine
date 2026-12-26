@@ -16,9 +16,17 @@ local Config = {}
 
 Config.DATASTORE_NAME = "DeepMine_PlayerData_V2"
 
--- 실제 상품 ID와 보상량을 등록하기 전에는 개발자 제품 구매를 승인하지 않는다.
--- 예: [1234567890] = {Type = "Coins", Amount = 500}
-Config.DEVELOPER_PRODUCTS = {}
+-- 수익화 상품. 상품 ID는 Creator Hub에서 만든 뒤 채운다. 0이면 해당 상품을 판매하지 않는다.
+-- 스타터 팩과 2배 코인 패스는 게임 패스, 코인 묶음은 개발자 제품이다.
+Config.MONETIZATION = {
+    STARTER_PACK = {PassId = 0, Coins = 2000, RebirthCoins = 1},
+    DOUBLE_COINS = {PassId = 0, Multiplier = 2},
+    COIN_PACKS = {
+        {Id = "Coins1000",  ProductId = 0, Coins = 1000},
+        {Id = "Coins5000",  ProductId = 0, Coins = 5000},
+        {Id = "Coins15000", ProductId = 0, Coins = 15000},
+    },
+}
 Config.DATA_VERSION = 4
 Config.AUTOSAVE_SECONDS = 60
 Config.MAX_MINE_DISTANCE = 28
@@ -219,6 +227,7 @@ Config.DEFAULT_DATA = {
     QuestStep = 1, QuestProgress = 0, RepeatStep = 1, RepeatProgress = 0, LastSeen = 0,
     SoundMuted = false, EffectsReduced = false, Language = Config.DEFAULT_LANGUAGE, VisitedMines = {}, TutorialStep = 0,
     FoundTreasures = {}, MineGoals = {}, DailyGoalDay = 0, DailyGoals = {}, ProcessedReceipts = {},
+    StarterPackGranted = false,
 }
 
 Config.PICKAXE_UPGRADES = {
@@ -243,6 +252,30 @@ Config.BAG_UPGRADES = {
     {Capacity = 120, Cost = 700},
     {Capacity = 200, Cost = 2000},
 }
+
+-- 개발자 제품 ID로 코인 묶음을 찾는다. 등록되지 않았거나 0이면 nil이다.
+function Config.coinPackByProductId(productId)
+    local id = tonumber(productId)
+    if not id or id &lt;= 0 then return nil end
+    for _, pack in ipairs(Config.MONETIZATION.COIN_PACKS) do
+        if type(pack.ProductId) == "number" and pack.ProductId == id then return pack end
+    end
+    return nil
+end
+
+-- 판매할 수익화 상품 ID가 하나라도 있는지 본다.
+function Config.hasMonetization()
+    local monetization = Config.MONETIZATION
+    if type(monetization) ~= "table" then return false end
+    local starter = monetization.STARTER_PACK
+    if starter and (tonumber(starter.PassId) or 0) &gt; 0 then return true end
+    local doubleCoins = monetization.DOUBLE_COINS
+    if doubleCoins and (tonumber(doubleCoins.PassId) or 0) &gt; 0 then return true end
+    for _, pack in ipairs(monetization.COIN_PACKS or {}) do
+        if (tonumber(pack.ProductId) or 0) &gt; 0 then return true end
+    end
+    return false
+end
 
 function Config.oreById(id)
     for _, ore in ipairs(Config.ORES) do
@@ -628,7 +661,7 @@ local function defaults()
         SoundMuted = d.SoundMuted == true, EffectsReduced = d.EffectsReduced == true,
         Language = Config.normalizeLanguage(d.Language), VisitedMines = {},
         TutorialStep = 0, FoundTreasures = {}, MineGoals = {}, DailyGoalDay = 0, DailyGoals = {},
-        ProcessedReceipts = {}, ProcessedReceiptOrder = {},
+        ProcessedReceipts = {}, ProcessedReceiptOrder = {}, StarterPackGranted = false,
     }
 end
 local function dataKey(p) return "u_" .. p.UserId end
@@ -679,6 +712,7 @@ local function sanitize(raw)
     d.BagCapacity = math.clamp(math.floor(tonumber(raw.BagCapacity) or d.BagCapacity), 10, 100000)
     d.Rebirths = math.max(0, math.floor(tonumber(raw.Rebirths) or 0))
     d.RebirthCoins = math.max(0, math.floor(tonumber(raw.RebirthCoins) or 0))
+    d.StarterPackGranted = raw.StarterPackGranted == true
     if type(raw.RebirthShop) == "table" then
         for _, item in ipairs(Config.REBIRTH_SHOP) do
             local level = math.floor(tonumber(raw.RebirthShop[item.Id]) or 0)
@@ -1180,6 +1214,62 @@ function DataService.ApplyReceipt(player, purchaseId, grant)
     return true, wasProcessed == true
 end
 
+-- 스타터 팩 지급과 완료 표시를 하나의 저장으로 처리한다. 이미 받았으면 보상을 다시 주지 않는다.
+function DataService.ApplyStarterPackGrant(player, grant)
+    if type(grant) ~= "function" then return false, false end
+    if not cache[player] or sessionOnly[player] or not store or lockLost[player] or not lockTokens[player] then return false, false end
+    while saving[player] do task.wait(0.1) end
+    if lockLost[player] or not lockTokens[player] then return false, false end
+    saving[player] = true
+    local baseSnapshot = sanitize(cache[player])
+    local committed, wasGranted
+    local ok = retry("스타터 팩 저장 " .. player.Name, function()
+        if lockLost[player] then error("세션 잠금 소유권 상실") end
+        local ownsLock, lockError = verifyLockOwnership(player)
+        if not ownsLock then error(lockError == "LOCK_UNAVAILABLE" and "세션 잠금 저장소 확인 실패" or "세션 잠금 소유권 상실") end
+        local staleWrite = false
+        local result = store:UpdateAsync(dataKey(player), function(raw)
+            if lockLost[player] or not lockTokens[player] then return nil end
+            if staleSessionWrite(player, raw) then
+                staleWrite = true
+                return nil
+            end
+            local candidate = sanitize(baseSnapshot)
+            local persisted = sanitize(raw)
+            mergeReceiptsFrom(candidate, persisted)
+            if persisted.StarterPackGranted then candidate.StarterPackGranted = true end
+            candidate.SessionToken = lockTokens[player]
+            if candidate.StarterPackGranted then
+                wasGranted = true
+                return candidate
+            end
+            grant(candidate)
+            candidate.StarterPackGranted = true
+            candidate.LastSeen = os.time()
+            wasGranted = false
+            return candidate
+        end)
+        if staleWrite then
+            rejectStaleWrite(player)
+            error("다른 세션의 스타터 팩 저장을 덮어쓸 수 없습니다.")
+        end
+        if type(result) ~= "table" then error("세션 잠금이 만료되어 스타터 팩 저장을 취소했습니다.") end
+        committed = result
+    end)
+    saving[player] = nil
+    if not ok or type(committed) ~= "table" then return false, false end
+    local liveData = cache[player]
+    if not liveData then return false, false end
+    if wasGranted then
+        liveData.StarterPackGranted = true
+    else
+        grant(liveData)
+        liveData.StarterPackGranted = true
+    end
+    liveData.LastSeen = os.time()
+    return true, wasGranted == true
+end
+
 function DataService.Release(player)
     if sessionOnly[player] then
         cache[player], sessionOnly[player] = nil, nil
@@ -1273,6 +1363,8 @@ local mineIdAtPosition
 local stationsUsed = {} -- 접속 중 판매소·곡괭이·가방 발판을 이용했는지 (저장하지 않음)
 local stateRequestBuckets = {} -- 플레이어별 StateRequest 토큰 버킷
 local actionRequestBuckets = {} -- 플레이어별 기능 요청 토큰 버킷
+local doubleCoinsActive = {} -- 접속 중에만 유지하는 2배 코인 패스 상태
+local starterPackOwned = {} -- 스타터 팩 게임 패스 소유 여부 (저장하지 않음)
 local ACTION_REQUEST_LIMITS = {
     Sell = {Burst = 8, RefillPerSecond = 4},
     PickaxeUpgrade = {Burst = 6, RefillPerSecond = 3},
@@ -1372,6 +1464,8 @@ local function clearPlayerRuntime(player)
     bossCharge[player] = nil
     stateRequestBuckets[player] = nil
     actionRequestBuckets[player] = nil
+    doubleCoinsActive[player] = nil
+    starterPackOwned[player] = nil
 end
 
 -- 분석 이벤트를 보낸다. 실패해도 게임 진행은 막지 않고, 경고는 서버당 한 번만 남긴다.
@@ -1486,14 +1580,21 @@ local function valueMultiplier(d)
     return 1 + Config.REBIRTH_VALUE_BONUS * d.Rebirths + Config.SHOP_VALUE_PER_LEVEL * d.RebirthShop.Value
 end
 
+local function coinMultiplierFor(player)
+    if not doubleCoinsActive[player] then return 1 end
+    local config = Config.MONETIZATION and Config.MONETIZATION.DOUBLE_COINS
+    return math.max(1, math.floor(tonumber(config and config.Multiplier) or 2))
+end
+
 -- 광물 종류별로 반올림해서 더한다. 화면의 가방 목록 합계와 판매 금액이 항상 같도록.
-local function sellTotal(d)
+local function sellTotal(d, coinMultiplier)
     local mult = valueMultiplier(d)
+    local coinMult = math.max(1, math.floor(tonumber(coinMultiplier) or 1))
     local total = 0
     for _, ore in ipairs(Config.ORES) do
         local n = d.Ores[ore.Id]
         if n and n &gt; 0 then
-            total += Config.stackValue(ore, n, mult)
+            total += Config.stackValue(ore, n, mult) * coinMult
         end
     end
     return total
@@ -1739,6 +1840,7 @@ local function sendState(player)
     local area = currentAreaId(player)
     shownArea[player] = area
     refreshDailyGoals(d)
+    local coinMultiplier = coinMultiplierFor(player)
     Remotes.StateUpdate:FireClient(player, {
         Area = area,
         Coins = d.Coins,
@@ -1754,7 +1856,11 @@ local function sendState(player)
         Discoveries = d.Discoveries,
         Stations = stationFlags(player),
         Multiplier = valueMultiplier(d),
-        SellTotal = sellTotal(d),
+        SellTotal = sellTotal(d, coinMultiplier),
+        CoinMultiplier = coinMultiplier,
+        DoubleCoinsActive = coinMultiplier &gt; 1,
+        StarterPackOwned = starterPackOwned[player] == true,
+        StarterPackGranted = d.StarterPackGranted == true,
         Quest = questInfo(d),
         Settings = {
             SoundMuted = d.SoundMuted == true,
@@ -1791,6 +1897,71 @@ local function sendState(player)
             rebirths.Value = d.Rebirths
         end
     end
+end
+
+-- 수익화: 게임 패스 소유 확인과 스타터 팩 일회성 지급 ------------------
+
+local function passOwnership(player, passId)
+    passId = tonumber(passId)
+    if not passId or passId &lt;= 0 then return nil end
+    local ok, result = pcall(function()
+        return MarketplaceService:GetPassOwnershipAsync(player, passId)
+    end)
+    if ok and type(result) == "table" then return result end
+    return nil
+end
+
+local function refreshDoubleCoins(player)
+    local config = Config.MONETIZATION and Config.MONETIZATION.DOUBLE_COINS
+    local passId = tonumber(config and config.PassId) or 0
+    doubleCoinsActive[player] = false
+    if passId &lt;= 0 then return false end
+    local ownership = passOwnership(player, passId)
+    if ownership and (ownership.Owned == true or ownership.Active == true) then
+        doubleCoinsActive[player] = true
+        return true
+    end
+    return false
+end
+
+local function grantStarterPackIfNeeded(player)
+    local d = DataService.Get(player)
+    if not d or d.StarterPackGranted then return false end
+    local config = Config.MONETIZATION and Config.MONETIZATION.STARTER_PACK
+    local coins = math.floor(tonumber(config and config.Coins) or 0)
+    local rebirthCoins = math.floor(tonumber(config and config.RebirthCoins) or 0)
+    if coins &lt;= 0 or rebirthCoins &lt; 0 then
+        warn("[DeepMine] 스타터 팩 보상 설정이 잘못되었습니다.")
+        return false
+    end
+    local saved, alreadyGranted = DataService.ApplyStarterPackGrant(player, function(data)
+        data.Coins += coins
+        data.RebirthCoins += rebirthCoins
+    end)
+    if not saved or alreadyGranted then return false end
+    notify(player, tr(d, "스타터 팩 지급 완료: 코인 %d개, 환생 코인 %d개", "Starter Pack granted: %d coins, %d Rebirth coins", coins, rebirthCoins))
+    sendState(player)
+    return true
+end
+
+local function refreshStarterPack(player)
+    local d = DataService.Get(player)
+    if not d then return false end
+    local config = Config.MONETIZATION and Config.MONETIZATION.STARTER_PACK
+    local passId = tonumber(config and config.PassId) or 0
+    starterPackOwned[player] = false
+    if passId &lt;= 0 then return false end
+    local ownership = passOwnership(player, passId)
+    starterPackOwned[player] = ownership ~= nil and ownership.Owned == true
+    if starterPackOwned[player] and not d.StarterPackGranted then
+        return grantStarterPackIfNeeded(player)
+    end
+    return false
+end
+
+local function refreshPassState(player)
+    refreshDoubleCoins(player)
+    refreshStarterPack(player)
 end
 
 -- 광산 경계를 걸어서 넘거나 캐릭터가 다시 태어나면 위치가 바뀐다.
@@ -1922,7 +2093,8 @@ end
 local function sell(player, auto)
     local d = DataService.Get(player)
     if not d then return end
-    local total = sellTotal(d)
+    local coinMultiplier = coinMultiplierFor(player)
+    local total = sellTotal(d, coinMultiplier)
     if total &lt;= 0 then
         if not auto then notify(player, tr(d, "판매할 광물이 없습니다.", "No ores to sell.")) end
         return
@@ -1938,7 +2110,13 @@ local function sell(player, auto)
     table.clear(d.Ores)
     local prefix = auto and tr(d, "가방이 가득 차서 자동 판매! ", "Bag full - auto sold! ")
         or tr(d, "판매 완료! ", "Sold! ")
-    notifyAction(player, tr(d, "%s%s → %d 코인", "%s%s → %d coins", prefix, summary, total), "Sell", soldCount)
+    local actionMsg
+    if coinMultiplier &gt; 1 then
+        actionMsg = tr(d, "%s%s → %d 코인 (2배 코인 적용)", "%s%s → %d coins (2x coins)", prefix, summary, total)
+    else
+        actionMsg = tr(d, "%s%s → %d 코인", "%s%s → %d coins", prefix, summary, total)
+    end
+    notifyAction(player, actionMsg, "Sell", soldCount)
     sendState(player)
 end
 
@@ -3467,6 +3645,7 @@ local function onPlayer(player)
     rebirths.Name = tr(d, "환생", "Rebirths")
     rebirths.Parent = ls
 
+    refreshPassState(player)
     sendState(player)
     if isSessionOnly then
         task.delay(1.5, function()
@@ -3637,46 +3816,58 @@ Remotes.DailyRequest.OnServerEvent:Connect(function(player)
 end)
 
 
--- 개발자 제품 영수증: 보상과 영수증 ID를 한 번의 저장으로 원자 처리한다.
--- 실제 상품 ID/보상은 GameConfig.DEVELOPER_PRODUCTS에 등록해야 한다.
+-- 개발자 제품 영수증: 코인 묶음 보상과 영수증 ID를 한 번의 저장으로 원자 처리한다.
 MarketplaceService.ProcessReceipt = function(receiptInfo)
+    if type(receiptInfo) ~= "table" or receiptInfo.PurchaseId == nil then
+        return Enum.ProductPurchaseDecision.NotProcessedYet
+    end
     local player = Players:GetPlayerByUserId(receiptInfo.PlayerId)
     if not player then return Enum.ProductPurchaseDecision.NotProcessedYet end
 
-    local product = Config.DEVELOPER_PRODUCTS[receiptInfo.ProductId]
-    if type(product) ~= "table" then
+    local pack = Config.coinPackByProductId(receiptInfo.ProductId)
+    if type(pack) ~= "table" then
         warn(("[DeepMine] 등록되지 않은 개발자 제품 ID: %s"):format(tostring(receiptInfo.ProductId)))
         return Enum.ProductPurchaseDecision.NotProcessedYet
     end
-    local amount = math.floor(tonumber(product.Amount) or 0)
+    local amount = math.floor(tonumber(pack.Coins) or 0)
     if amount &lt;= 0 then
         warn(("[DeepMine] 개발자 제품 %s의 보상 설정이 잘못되었습니다."):format(tostring(receiptInfo.ProductId)))
         return Enum.ProductPurchaseDecision.NotProcessedYet
     end
 
-    local grant
-    if product.Type == "Coins" then
-        grant = function(data) data.Coins += amount end
-    elseif product.Type == "RebirthCoins" then
-        grant = function(data) data.RebirthCoins += amount end
-    else
-        warn(("[DeepMine] 지원하지 않는 개발자 제품 보상 유형: %s"):format(tostring(product.Type)))
-        return Enum.ProductPurchaseDecision.NotProcessedYet
-    end
-
-    local saved, alreadyProcessed = DataService.ApplyReceipt(player, tostring(receiptInfo.PurchaseId), grant)
+    local saved, alreadyProcessed = DataService.ApplyReceipt(player, tostring(receiptInfo.PurchaseId), function(data)
+        data.Coins += amount
+    end)
     if not saved then return Enum.ProductPurchaseDecision.NotProcessedYet end
     sendState(player)
     if not alreadyProcessed then
         local receiptData = DataService.Get(player)
-        if playerLanguage(receiptData) == "en" then
-            notify(player, ("Granted %d %s."):format(amount, product.Type == "Coins" and "coins" or "rebirth coins"))
-        else
-            notify(player, ("%s %d개를 지급했습니다."):format(product.Type == "Coins" and "코인" or "환생 코인", amount))
-        end
+        notify(player, tr(receiptData, "코인 %d개를 지급했습니다.", "Granted %d coins.", amount))
     end
     return Enum.ProductPurchaseDecision.PurchaseGranted
 end
+
+-- 게임 패스 구매 완료: 신호만 믿지 않고 소유 여부를 다시 확인한다.
+MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, passId, purchaseSuccess)
+    if purchaseSuccess ~= true or not player then return end
+    local d = DataService.Get(player)
+    if not d then return end
+    local id = tonumber(passId) or 0
+    local monetization = Config.MONETIZATION
+    local starterId = tonumber(monetization.STARTER_PACK and monetization.STARTER_PACK.PassId) or 0
+    local doubleId = tonumber(monetization.DOUBLE_COINS and monetization.DOUBLE_COINS.PassId) or 0
+    if id &lt;= 0 then return end
+    if id == starterId then
+        -- 스타터 팩 지급은 새로 지급될 때 자체적으로 상태를 보내고 알림을 띄운다.
+        if not refreshStarterPack(player) then sendState(player) end
+    elseif id == doubleId then
+        local active = refreshDoubleCoins(player)
+        sendState(player)
+        if active then
+            notify(player, tr(d, "2배 코인 패스 활성화: 광물 판매 코인이 2배가 됩니다.", "2x Coins Pass active: ore sale coins are doubled."))
+        end
+    end
+end)
 
 Players.PlayerAdded:Connect(onPlayer)
 Players.PlayerRemoving:Connect(function(player)
@@ -4256,6 +4447,7 @@ end)
           <string name="Name">Client</string>
           <ProtectedString name="Source">-- Deep Mine: 화면 UI (상태/목표 패널, 가방 목록, 판매·강화 버튼, 길 안내 빛 기둥, 알림)
 local Players = game:GetService("Players")
+local MarketplaceService = game:GetService("MarketplaceService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
 local UserInputService = game:GetService("UserInputService")
@@ -4712,8 +4904,9 @@ corner(barFill, 4)
 
 -- 버튼 ------------------------------------------------------
 
-local shopPanel, achievementsPanel, collectionPanel, settingsPanel, mineGoalsPanel, dailyGoalsPanel -- 아래에서 만든다. 버튼이 여닫는다.
+local shopPanel, achievementsPanel, collectionPanel, settingsPanel, mineGoalsPanel, dailyGoalsPanel, specialShopPanel -- 아래에서 만든다. 버튼이 여닫는다.
 local showToast -- 아래에서 만든다. 버튼이 안내를 띄운다.
+local refreshSpecialShopPrices -- 아래 특별 상점 패널에서 만든다.
 
 -- 한 번에 하나의 패널만 연다. 같은 버튼을 다시 누르면 닫힌다.
 local function togglePanel(target)
@@ -4724,6 +4917,7 @@ local function togglePanel(target)
     settingsPanel.Visible = false
     mineGoalsPanel.Visible = false
     dailyGoalsPanel.Visible = false
+    specialShopPanel.Visible = false
     target.Visible = show
 end
 
@@ -4731,7 +4925,7 @@ local buttons = Instance.new("Frame")
 buttons.Name = "Buttons"
 buttons.BackgroundTransparency = 1
 buttons.Position = UDim2.fromOffset(12, touchLayout and 308 or 250)
-buttons.Size = UDim2.fromOffset(272, 136)
+buttons.Size = UDim2.fromOffset(272, 184)
 buttons.Visible = not touchLayout
 buttons.Parent = hudRoot
 
@@ -4784,6 +4978,15 @@ local dailyGoalsBtn = makeButton("DailyGoalsBtn", "일일 목표", 0, 96, Color3
 -- 튜토리얼을 건너뛴 뒤에도 현재 목표를 다시 볼 수 있는 버튼. 빈칸에 둔다.
 local guideBtn = makeButton("GuideBtn", "길잡이", 93, 96, Color3.fromRGB(72, 180, 204), Color3.fromRGB(34, 106, 128))
 guideBtn.Visible = false
+local specialShopBtn = makeButton("SpecialShopBtn", "특별 상점", 0, 144, Color3.fromRGB(232, 158, 66), Color3.fromRGB(140, 82, 28))
+specialShopBtn.Visible = Config.hasMonetization()
+
+specialShopBtn.Activated:Connect(function()
+    playClick()
+    if not Config.hasMonetization() then return end
+    togglePanel(specialShopPanel)
+    if specialShopPanel.Visible then refreshSpecialShopPrices() end
+end)
 
 -- 터치 기기에서는 이동 스틱과 점프 버튼을 가리지 않도록 기능 버튼 묶음을 기본 접어 둔다.
 -- 메뉴를 열면 기존 버튼을 그대로 보여 주며, 기능 선택 직후 자동으로 다시 접는다.
@@ -4811,7 +5014,7 @@ if touchLayout then
     end)
     for _, actionButton in ipairs({
         sellBtn, upgradeBtn, bagBtn, dailyBtn, shopBtn,
-        achievementsBtn, mineGoalsBtn, dailyGoalsBtn, guideBtn,
+        achievementsBtn, mineGoalsBtn, dailyGoalsBtn, guideBtn, specialShopBtn,
     }) do
         actionButton.Activated:Connect(closeMobileMenu)
     end
@@ -4984,6 +5187,7 @@ end
 local function updateBagPanel(state)
     local ores = state.Ores or {}
     local mult = state.Multiplier or 1
+    local coinMult = math.max(1, math.floor(tonumber(state.CoinMultiplier) or 1))
     local y = 0
     local shown = 0
     for _, ore in ipairs(Config.ORES) do
@@ -4996,7 +5200,7 @@ local function updateBagPanel(state)
             end
             setShownText(entry.Name, Config.textFor(ore, "Name", language))
             setShownText(entry.Count, "×" .. n)
-            local value = Config.stackValue(ore, n, mult)
+            local value = Config.stackValue(ore, n, mult) * coinMult
             if language == "en" then
                 setShownText(entry.Value, formatNumber(value) .. " coins")
             else
@@ -5405,6 +5609,169 @@ local function updateDailyGoals(state)
 end
 
 updateDailyGoals({})
+
+-- 특별 상점 패널: Robux로 스타터 팩·2배 코인 패스·코인 묶음을 판다 ---
+
+local SPECIAL_SHOP_OFFERS = {}
+local function addSpecialShopOffer(key, kind, id, nameKo, nameEn, descKo, descEn)
+    if (tonumber(id) or 0) &lt;= 0 then return end
+    SPECIAL_SHOP_OFFERS[#SPECIAL_SHOP_OFFERS + 1] = {
+        Key = key, Kind = kind, Id = id,
+        NameKo = nameKo, NameEn = nameEn, DescKo = descKo, DescEn = descEn,
+    }
+end
+
+local monetization = Config.MONETIZATION or {}
+local starterOffer = monetization.STARTER_PACK
+if starterOffer then
+    addSpecialShopOffer("StarterPack", "Pass", starterOffer.PassId, "스타터 팩", "Starter Pack",
+        "코인 " .. formatNumber(starterOffer.Coins) .. "개 + 환생 코인 " .. formatNumber(starterOffer.RebirthCoins) .. "개 · 계정당 1회",
+        formatNumber(starterOffer.Coins) .. " coins + " .. formatNumber(starterOffer.RebirthCoins) .. " Rebirth coin · once per account")
+end
+local doubleOffer = monetization.DOUBLE_COINS
+if doubleOffer then
+    addSpecialShopOffer("DoubleCoins", "Pass", doubleOffer.PassId, "2배 코인 패스", "2x Coins Pass",
+        "광물 판매 코인 2배 · 영구", "2x ore sale coins · permanent")
+end
+local hasCoinPacks = false
+for _, pack in ipairs(monetization.COIN_PACKS or {}) do
+    if (tonumber(pack.ProductId) or 0) &gt; 0 then hasCoinPacks = true end
+    addSpecialShopOffer(pack.Id, "Product", pack.ProductId,
+        "코인 " .. formatNumber(pack.Coins) .. "개", formatNumber(pack.Coins) .. " coins",
+        "즉시 지급", "Instant delivery")
+end
+
+local specialShopHeight = 44 + #SPECIAL_SHOP_OFFERS * 62 + 10
+if hasCoinPacks then specialShopHeight += 24 end
+specialShopPanel = makePopupPanel("SpecialShopPanel", 320, specialShopHeight)
+local specialShopTitleLabel = label(specialShopPanel, "Title", "특별 상점", UDim2.fromOffset(14, 8), UDim2.fromOffset(180, 20), 15, ACCENT, Enum.Font.SourceSansBold)
+makeCloseButton(specialShopPanel, 262)
+
+local specialOffersEnabled = {}
+local specialOfferInfo = {}
+local specialShopRows = {}
+local specialShopCoinHeader = nil
+local specialShopY = 44
+local coinHeaderShown = false
+for _, offer in ipairs(SPECIAL_SHOP_OFFERS) do
+    if offer.Kind == "Product" and not coinHeaderShown then
+        coinHeaderShown = true
+        specialShopCoinHeader = label(specialShopPanel, "CoinHeader", "코인 묶음", UDim2.fromOffset(14, specialShopY), UDim2.fromOffset(200, 18), 13, GOLD, Enum.Font.SourceSansBold)
+        specialShopY += 24
+    end
+    local row = Instance.new("Frame")
+    row.Name = offer.Key
+    row.BackgroundColor3 = PANEL_ROW
+    row.BackgroundTransparency = 0.35
+    row.Position = UDim2.fromOffset(14, specialShopY)
+    row.Size = UDim2.fromOffset(292, 54)
+    row.Parent = specialShopPanel
+    corner(row, 8)
+
+    local nameLabel = label(row, "Name", offer.NameKo, UDim2.fromOffset(10, 4), UDim2.fromOffset(170, 18), 13, TEXT_COLOR, Enum.Font.SourceSansBold)
+    local descLabel = label(row, "Desc", offer.DescKo, UDim2.fromOffset(10, 22), UDim2.fromOffset(172, 28), 10, MUTED, Enum.Font.SourceSans)
+    descLabel.TextWrapped = true
+
+    local buy = Instance.new("TextButton")
+    buy.Name = "Buy"
+    buy.Position = UDim2.fromOffset(188, 11)
+    buy.Size = UDim2.fromOffset(94, 32)
+    buy.BackgroundColor3 = Color3.fromRGB(140, 82, 28)
+    buy.AutoButtonColor = true
+    buy.Text = ""
+    buy.TextSize = 11
+    buy.Font = Enum.Font.SourceSansBold
+    Config.applyKoreanFont(buy)
+    buy.TextColor3 = Color3.new(1, 1, 1)
+    buy.Parent = row
+    corner(buy, 8)
+    styleButton(buy, Color3.fromRGB(232, 158, 66), Color3.fromRGB(140, 82, 28))
+
+    local offerDef = offer
+    buy.Activated:Connect(function()
+        playClick()
+        if not specialOffersEnabled[offerDef.Key] then return end
+        local ok
+        if offerDef.Kind == "Pass" then
+            ok = pcall(function() MarketplaceService:PromptGamePassPurchase(player, offerDef.Id) end)
+        else
+            ok = pcall(function() MarketplaceService:PromptProductPurchase(player, offerDef.Id) end)
+        end
+        if not ok then
+            showToast(pick("결제 창을 열 수 없습니다. 잠시 후 다시 시도해 주세요.", "Could not open the purchase prompt. Please try again."))
+        end
+    end)
+
+    specialShopRows[offer.Key] = {Offer = offer, Row = row, Name = nameLabel, Desc = descLabel, Button = buy}
+    specialShopY += 62
+end
+
+local function updateSpecialShop(state)
+    if #SPECIAL_SHOP_OFFERS == 0 then return end
+    setShownText(specialShopTitleLabel, pick("특별 상점", "Special Shop"))
+    if specialShopCoinHeader then
+        setShownText(specialShopCoinHeader, pick("코인 묶음", "Coin Packs"))
+    end
+    local starterGranted = type(state) == "table" and state.StarterPackGranted == true
+    local starterOwned = type(state) == "table" and state.StarterPackOwned == true
+    local doubleActive = type(state) == "table" and (state.DoubleCoinsActive == true or (tonumber(state.CoinMultiplier) or 1) &gt; 1)
+    for _, offer in ipairs(SPECIAL_SHOP_OFFERS) do
+        local row = specialShopRows[offer.Key]
+        setShownText(row.Name, pick(offer.NameKo, offer.NameEn))
+        setShownText(row.Desc, pick(offer.DescKo, offer.DescEn))
+        local lockedText = nil
+        if offer.Key == "StarterPack" then
+            if starterGranted then lockedText = pick("구매 완료", "Complete")
+            elseif starterOwned then lockedText = pick("지급 확인 중", "Granting") end
+        elseif offer.Key == "DoubleCoins" and doubleActive then
+            lockedText = pick("보유 중", "Owned")
+        end
+        local enabled = false
+        local buttonText = lockedText
+        if not buttonText then
+            local info = specialOfferInfo[offer.Key]
+            if info and not info.Failed and info.IsForSale and info.Price then
+                buttonText = formatNumber(info.Price) .. " Robux"
+                enabled = true
+            elseif info and info.Loaded then
+                buttonText = pick("구매 불가", "Unavailable")
+            else
+                buttonText = pick("확인 중", "Loading")
+            end
+        end
+        setShownText(row.Button, buttonText)
+        showButtonEnabled(row.Button, enabled)
+        specialOffersEnabled[offer.Key] = enabled
+    end
+end
+
+local function fetchSpecialOfferInfo(offer)
+    local infoType = offer.Kind == "Pass" and Enum.InfoType.GamePass or Enum.InfoType.Product
+    local ok, info = pcall(function()
+        return MarketplaceService:GetProductInfo(offer.Id, infoType)
+    end)
+    if ok and type(info) == "table" then
+        local price = tonumber(info.PriceInRobux)
+        specialOfferInfo[offer.Key] = {
+            Loaded = true, Failed = false, Price = price,
+            IsForSale = info.IsForSale == true and price ~= nil,
+        }
+    else
+        specialOfferInfo[offer.Key] = {Loaded = true, Failed = true, IsForSale = false}
+    end
+    updateSpecialShop(currentState)
+end
+
+refreshSpecialShopPrices = function()
+    for _, offer in ipairs(SPECIAL_SHOP_OFFERS) do
+        local info = specialOfferInfo[offer.Key]
+        if not info or info.Failed then
+            task.spawn(fetchSpecialOfferInfo, offer)
+        end
+    end
+end
+
+updateSpecialShop(nil)
 
 -- 광물 도감 패널: 처음 캔 광물을 기록하고 보상을 준다 ---------------
 
@@ -5920,6 +6287,7 @@ local function updateStatus(state)
         setShownText(rebirthLabel, ("환생 %d회 · 광물 가치 +%d%%"):format(math.floor(state.Rebirths or 0), bonus))
     end
     updateShop(state)
+    updateSpecialShop(state)
     updateAchievements(state)
     updateMineGoals(state)
     updateDailyGoals(state)
@@ -5965,6 +6333,8 @@ applyLanguageUI = function()
     setShownText(achievementsBtn, pick("업적", "Awards"))
     setShownText(mineGoalsBtn, pick("광산 목표", "Mine Goals"))
     setShownText(dailyGoalsBtn, pick("일일 목표", "Daily Goals"))
+    setShownText(specialShopBtn, pick("특별 상점", "Special Shop"))
+    specialShopBtn.Visible = Config.hasMonetization()
     for _, item in ipairs(Config.REBIRTH_SHOP) do
         setShownText(shopRows[item.Id].Name, Config.textFor(item, "Name", language))
     end
@@ -6018,6 +6388,8 @@ applyLanguageUI = function()
         updateBagPanel(currentState)
         updateQuest(currentState.Quest, currentState)
         updateTutorial(currentState)
+    else
+        updateSpecialShop(nil)
     end
 end
 

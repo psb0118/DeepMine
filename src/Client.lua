@@ -1,5 +1,6 @@
 -- Deep Mine: 화면 UI (상태/목표 패널, 가방 목록, 판매·강화 버튼, 길 안내 빛 기둥, 알림)
 local Players = game:GetService("Players")
+local MarketplaceService = game:GetService("MarketplaceService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
 local UserInputService = game:GetService("UserInputService")
@@ -456,8 +457,9 @@ corner(barFill, 4)
 
 -- 버튼 ------------------------------------------------------
 
-local shopPanel, achievementsPanel, collectionPanel, settingsPanel, mineGoalsPanel, dailyGoalsPanel -- 아래에서 만든다. 버튼이 여닫는다.
+local shopPanel, achievementsPanel, collectionPanel, settingsPanel, mineGoalsPanel, dailyGoalsPanel, specialShopPanel -- 아래에서 만든다. 버튼이 여닫는다.
 local showToast -- 아래에서 만든다. 버튼이 안내를 띄운다.
+local refreshSpecialShopPrices -- 아래 특별 상점 패널에서 만든다.
 
 -- 한 번에 하나의 패널만 연다. 같은 버튼을 다시 누르면 닫힌다.
 local function togglePanel(target)
@@ -468,6 +470,7 @@ local function togglePanel(target)
     settingsPanel.Visible = false
     mineGoalsPanel.Visible = false
     dailyGoalsPanel.Visible = false
+    specialShopPanel.Visible = false
     target.Visible = show
 end
 
@@ -475,7 +478,7 @@ local buttons = Instance.new("Frame")
 buttons.Name = "Buttons"
 buttons.BackgroundTransparency = 1
 buttons.Position = UDim2.fromOffset(12, touchLayout and 308 or 250)
-buttons.Size = UDim2.fromOffset(272, 136)
+buttons.Size = UDim2.fromOffset(272, 184)
 buttons.Visible = not touchLayout
 buttons.Parent = hudRoot
 
@@ -528,6 +531,15 @@ local dailyGoalsBtn = makeButton("DailyGoalsBtn", "일일 목표", 0, 96, Color3
 -- 튜토리얼을 건너뛴 뒤에도 현재 목표를 다시 볼 수 있는 버튼. 빈칸에 둔다.
 local guideBtn = makeButton("GuideBtn", "길잡이", 93, 96, Color3.fromRGB(72, 180, 204), Color3.fromRGB(34, 106, 128))
 guideBtn.Visible = false
+local specialShopBtn = makeButton("SpecialShopBtn", "특별 상점", 0, 144, Color3.fromRGB(232, 158, 66), Color3.fromRGB(140, 82, 28))
+specialShopBtn.Visible = Config.hasMonetization()
+
+specialShopBtn.Activated:Connect(function()
+    playClick()
+    if not Config.hasMonetization() then return end
+    togglePanel(specialShopPanel)
+    if specialShopPanel.Visible then refreshSpecialShopPrices() end
+end)
 
 -- 터치 기기에서는 이동 스틱과 점프 버튼을 가리지 않도록 기능 버튼 묶음을 기본 접어 둔다.
 -- 메뉴를 열면 기존 버튼을 그대로 보여 주며, 기능 선택 직후 자동으로 다시 접는다.
@@ -555,7 +567,7 @@ if touchLayout then
     end)
     for _, actionButton in ipairs({
         sellBtn, upgradeBtn, bagBtn, dailyBtn, shopBtn,
-        achievementsBtn, mineGoalsBtn, dailyGoalsBtn, guideBtn,
+        achievementsBtn, mineGoalsBtn, dailyGoalsBtn, guideBtn, specialShopBtn,
     }) do
         actionButton.Activated:Connect(closeMobileMenu)
     end
@@ -728,6 +740,7 @@ end
 local function updateBagPanel(state)
     local ores = state.Ores or {}
     local mult = state.Multiplier or 1
+    local coinMult = math.max(1, math.floor(tonumber(state.CoinMultiplier) or 1))
     local y = 0
     local shown = 0
     for _, ore in ipairs(Config.ORES) do
@@ -740,7 +753,7 @@ local function updateBagPanel(state)
             end
             setShownText(entry.Name, Config.textFor(ore, "Name", language))
             setShownText(entry.Count, "×" .. n)
-            local value = Config.stackValue(ore, n, mult)
+            local value = Config.stackValue(ore, n, mult) * coinMult
             if language == "en" then
                 setShownText(entry.Value, formatNumber(value) .. " coins")
             else
@@ -1149,6 +1162,169 @@ local function updateDailyGoals(state)
 end
 
 updateDailyGoals({})
+
+-- 특별 상점 패널: Robux로 스타터 팩·2배 코인 패스·코인 묶음을 판다 ---
+
+local SPECIAL_SHOP_OFFERS = {}
+local function addSpecialShopOffer(key, kind, id, nameKo, nameEn, descKo, descEn)
+    if (tonumber(id) or 0) <= 0 then return end
+    SPECIAL_SHOP_OFFERS[#SPECIAL_SHOP_OFFERS + 1] = {
+        Key = key, Kind = kind, Id = id,
+        NameKo = nameKo, NameEn = nameEn, DescKo = descKo, DescEn = descEn,
+    }
+end
+
+local monetization = Config.MONETIZATION or {}
+local starterOffer = monetization.STARTER_PACK
+if starterOffer then
+    addSpecialShopOffer("StarterPack", "Pass", starterOffer.PassId, "스타터 팩", "Starter Pack",
+        "코인 " .. formatNumber(starterOffer.Coins) .. "개 + 환생 코인 " .. formatNumber(starterOffer.RebirthCoins) .. "개 · 계정당 1회",
+        formatNumber(starterOffer.Coins) .. " coins + " .. formatNumber(starterOffer.RebirthCoins) .. " Rebirth coin · once per account")
+end
+local doubleOffer = monetization.DOUBLE_COINS
+if doubleOffer then
+    addSpecialShopOffer("DoubleCoins", "Pass", doubleOffer.PassId, "2배 코인 패스", "2x Coins Pass",
+        "광물 판매 코인 2배 · 영구", "2x ore sale coins · permanent")
+end
+local hasCoinPacks = false
+for _, pack in ipairs(monetization.COIN_PACKS or {}) do
+    if (tonumber(pack.ProductId) or 0) > 0 then hasCoinPacks = true end
+    addSpecialShopOffer(pack.Id, "Product", pack.ProductId,
+        "코인 " .. formatNumber(pack.Coins) .. "개", formatNumber(pack.Coins) .. " coins",
+        "즉시 지급", "Instant delivery")
+end
+
+local specialShopHeight = 44 + #SPECIAL_SHOP_OFFERS * 62 + 10
+if hasCoinPacks then specialShopHeight += 24 end
+specialShopPanel = makePopupPanel("SpecialShopPanel", 320, specialShopHeight)
+local specialShopTitleLabel = label(specialShopPanel, "Title", "특별 상점", UDim2.fromOffset(14, 8), UDim2.fromOffset(180, 20), 15, ACCENT, Enum.Font.SourceSansBold)
+makeCloseButton(specialShopPanel, 262)
+
+local specialOffersEnabled = {}
+local specialOfferInfo = {}
+local specialShopRows = {}
+local specialShopCoinHeader = nil
+local specialShopY = 44
+local coinHeaderShown = false
+for _, offer in ipairs(SPECIAL_SHOP_OFFERS) do
+    if offer.Kind == "Product" and not coinHeaderShown then
+        coinHeaderShown = true
+        specialShopCoinHeader = label(specialShopPanel, "CoinHeader", "코인 묶음", UDim2.fromOffset(14, specialShopY), UDim2.fromOffset(200, 18), 13, GOLD, Enum.Font.SourceSansBold)
+        specialShopY += 24
+    end
+    local row = Instance.new("Frame")
+    row.Name = offer.Key
+    row.BackgroundColor3 = PANEL_ROW
+    row.BackgroundTransparency = 0.35
+    row.Position = UDim2.fromOffset(14, specialShopY)
+    row.Size = UDim2.fromOffset(292, 54)
+    row.Parent = specialShopPanel
+    corner(row, 8)
+
+    local nameLabel = label(row, "Name", offer.NameKo, UDim2.fromOffset(10, 4), UDim2.fromOffset(170, 18), 13, TEXT_COLOR, Enum.Font.SourceSansBold)
+    local descLabel = label(row, "Desc", offer.DescKo, UDim2.fromOffset(10, 22), UDim2.fromOffset(172, 28), 10, MUTED, Enum.Font.SourceSans)
+    descLabel.TextWrapped = true
+
+    local buy = Instance.new("TextButton")
+    buy.Name = "Buy"
+    buy.Position = UDim2.fromOffset(188, 11)
+    buy.Size = UDim2.fromOffset(94, 32)
+    buy.BackgroundColor3 = Color3.fromRGB(140, 82, 28)
+    buy.AutoButtonColor = true
+    buy.Text = ""
+    buy.TextSize = 11
+    buy.Font = Enum.Font.SourceSansBold
+    Config.applyKoreanFont(buy)
+    buy.TextColor3 = Color3.new(1, 1, 1)
+    buy.Parent = row
+    corner(buy, 8)
+    styleButton(buy, Color3.fromRGB(232, 158, 66), Color3.fromRGB(140, 82, 28))
+
+    local offerDef = offer
+    buy.Activated:Connect(function()
+        playClick()
+        if not specialOffersEnabled[offerDef.Key] then return end
+        local ok
+        if offerDef.Kind == "Pass" then
+            ok = pcall(function() MarketplaceService:PromptGamePassPurchase(player, offerDef.Id) end)
+        else
+            ok = pcall(function() MarketplaceService:PromptProductPurchase(player, offerDef.Id) end)
+        end
+        if not ok then
+            showToast(pick("결제 창을 열 수 없습니다. 잠시 후 다시 시도해 주세요.", "Could not open the purchase prompt. Please try again."))
+        end
+    end)
+
+    specialShopRows[offer.Key] = {Offer = offer, Row = row, Name = nameLabel, Desc = descLabel, Button = buy}
+    specialShopY += 62
+end
+
+local function updateSpecialShop(state)
+    if #SPECIAL_SHOP_OFFERS == 0 then return end
+    setShownText(specialShopTitleLabel, pick("특별 상점", "Special Shop"))
+    if specialShopCoinHeader then
+        setShownText(specialShopCoinHeader, pick("코인 묶음", "Coin Packs"))
+    end
+    local starterGranted = type(state) == "table" and state.StarterPackGranted == true
+    local starterOwned = type(state) == "table" and state.StarterPackOwned == true
+    local doubleActive = type(state) == "table" and (state.DoubleCoinsActive == true or (tonumber(state.CoinMultiplier) or 1) > 1)
+    for _, offer in ipairs(SPECIAL_SHOP_OFFERS) do
+        local row = specialShopRows[offer.Key]
+        setShownText(row.Name, pick(offer.NameKo, offer.NameEn))
+        setShownText(row.Desc, pick(offer.DescKo, offer.DescEn))
+        local lockedText = nil
+        if offer.Key == "StarterPack" then
+            if starterGranted then lockedText = pick("구매 완료", "Complete")
+            elseif starterOwned then lockedText = pick("지급 확인 중", "Granting") end
+        elseif offer.Key == "DoubleCoins" and doubleActive then
+            lockedText = pick("보유 중", "Owned")
+        end
+        local enabled = false
+        local buttonText = lockedText
+        if not buttonText then
+            local info = specialOfferInfo[offer.Key]
+            if info and not info.Failed and info.IsForSale and info.Price then
+                buttonText = formatNumber(info.Price) .. " Robux"
+                enabled = true
+            elseif info and info.Loaded then
+                buttonText = pick("구매 불가", "Unavailable")
+            else
+                buttonText = pick("확인 중", "Loading")
+            end
+        end
+        setShownText(row.Button, buttonText)
+        showButtonEnabled(row.Button, enabled)
+        specialOffersEnabled[offer.Key] = enabled
+    end
+end
+
+local function fetchSpecialOfferInfo(offer)
+    local infoType = offer.Kind == "Pass" and Enum.InfoType.GamePass or Enum.InfoType.Product
+    local ok, info = pcall(function()
+        return MarketplaceService:GetProductInfo(offer.Id, infoType)
+    end)
+    if ok and type(info) == "table" then
+        local price = tonumber(info.PriceInRobux)
+        specialOfferInfo[offer.Key] = {
+            Loaded = true, Failed = false, Price = price,
+            IsForSale = info.IsForSale == true and price ~= nil,
+        }
+    else
+        specialOfferInfo[offer.Key] = {Loaded = true, Failed = true, IsForSale = false}
+    end
+    updateSpecialShop(currentState)
+end
+
+refreshSpecialShopPrices = function()
+    for _, offer in ipairs(SPECIAL_SHOP_OFFERS) do
+        local info = specialOfferInfo[offer.Key]
+        if not info or info.Failed then
+            task.spawn(fetchSpecialOfferInfo, offer)
+        end
+    end
+end
+
+updateSpecialShop(nil)
 
 -- 광물 도감 패널: 처음 캔 광물을 기록하고 보상을 준다 ---------------
 
@@ -1664,6 +1840,7 @@ local function updateStatus(state)
         setShownText(rebirthLabel, ("환생 %d회 · 광물 가치 +%d%%"):format(math.floor(state.Rebirths or 0), bonus))
     end
     updateShop(state)
+    updateSpecialShop(state)
     updateAchievements(state)
     updateMineGoals(state)
     updateDailyGoals(state)
@@ -1709,6 +1886,8 @@ applyLanguageUI = function()
     setShownText(achievementsBtn, pick("업적", "Awards"))
     setShownText(mineGoalsBtn, pick("광산 목표", "Mine Goals"))
     setShownText(dailyGoalsBtn, pick("일일 목표", "Daily Goals"))
+    setShownText(specialShopBtn, pick("특별 상점", "Special Shop"))
+    specialShopBtn.Visible = Config.hasMonetization()
     for _, item in ipairs(Config.REBIRTH_SHOP) do
         setShownText(shopRows[item.Id].Name, Config.textFor(item, "Name", language))
     end
@@ -1762,6 +1941,8 @@ applyLanguageUI = function()
         updateBagPanel(currentState)
         updateQuest(currentState.Quest, currentState)
         updateTutorial(currentState)
+    else
+        updateSpecialShop(nil)
     end
 end
 

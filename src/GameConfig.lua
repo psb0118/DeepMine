@@ -3,9 +3,17 @@ local Config = {}
 
 Config.DATASTORE_NAME = "DeepMine_PlayerData_V2"
 
--- 실제 상품 ID와 보상량을 등록하기 전에는 개발자 제품 구매를 승인하지 않는다.
--- 예: [1234567890] = {Type = "Coins", Amount = 500}
-Config.DEVELOPER_PRODUCTS = {}
+-- 수익화 상품. 상품 ID는 Creator Hub에서 만든 뒤 채운다. 0이면 해당 상품을 판매하지 않는다.
+-- 스타터 팩과 2배 코인 패스는 게임 패스, 코인 묶음은 개발자 제품이다.
+Config.MONETIZATION = {
+    STARTER_PACK = {PassId = 0, Coins = 2000, RebirthCoins = 1},
+    DOUBLE_COINS = {PassId = 0, Multiplier = 2},
+    COIN_PACKS = {
+        {Id = "Coins1000",  ProductId = 0, Coins = 1000},
+        {Id = "Coins5000",  ProductId = 0, Coins = 5000},
+        {Id = "Coins15000", ProductId = 0, Coins = 15000},
+    },
+}
 Config.DATA_VERSION = 4
 Config.AUTOSAVE_SECONDS = 60
 Config.MAX_MINE_DISTANCE = 28
@@ -206,6 +214,7 @@ Config.DEFAULT_DATA = {
     QuestStep = 1, QuestProgress = 0, RepeatStep = 1, RepeatProgress = 0, LastSeen = 0,
     SoundMuted = false, EffectsReduced = false, Language = Config.DEFAULT_LANGUAGE, VisitedMines = {}, TutorialStep = 0,
     FoundTreasures = {}, MineGoals = {}, DailyGoalDay = 0, DailyGoals = {}, ProcessedReceipts = {},
+    StarterPackGranted = false,
 }
 
 Config.PICKAXE_UPGRADES = {
@@ -230,6 +239,30 @@ Config.BAG_UPGRADES = {
     {Capacity = 120, Cost = 700},
     {Capacity = 200, Cost = 2000},
 }
+
+-- 개발자 제품 ID로 코인 묶음을 찾는다. 등록되지 않았거나 0이면 nil이다.
+function Config.coinPackByProductId(productId)
+    local id = tonumber(productId)
+    if not id or id <= 0 then return nil end
+    for _, pack in ipairs(Config.MONETIZATION.COIN_PACKS) do
+        if type(pack.ProductId) == "number" and pack.ProductId == id then return pack end
+    end
+    return nil
+end
+
+-- 판매할 수익화 상품 ID가 하나라도 있는지 본다.
+function Config.hasMonetization()
+    local monetization = Config.MONETIZATION
+    if type(monetization) ~= "table" then return false end
+    local starter = monetization.STARTER_PACK
+    if starter and (tonumber(starter.PassId) or 0) > 0 then return true end
+    local doubleCoins = monetization.DOUBLE_COINS
+    if doubleCoins and (tonumber(doubleCoins.PassId) or 0) > 0 then return true end
+    for _, pack in ipairs(monetization.COIN_PACKS or {}) do
+        if (tonumber(pack.ProductId) or 0) > 0 then return true end
+    end
+    return false
+end
 
 function Config.oreById(id)
     for _, ore in ipairs(Config.ORES) do
