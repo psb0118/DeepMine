@@ -42,10 +42,10 @@ Config.OFFLINE_MAX_SECONDS = 4 * 60 * 60
 Config.OFFLINE_BASE_PER_MINUTE = 2
 Config.OFFLINE_PER_REBIRTH = 3
 
--- 환생: 1회마다 광물 가치 +25%, 비용은 1500 + 1500 * 환생 횟수
+-- 환생: 1회마다 광물 가치 +25%, 비용은 22500 + 22500 * 환생 횟수 (초반 성장 속도 조정)
 Config.REBIRTH_VALUE_BONUS = 0.25
-Config.REBIRTH_BASE_COST = 1500
-Config.REBIRTH_COST_STEP = 1500
+Config.REBIRTH_BASE_COST = 22500
+Config.REBIRTH_COST_STEP = 22500
 
 -- 환생 상점: 환생 코인으로 사는 영구 혜택 (레벨당 효과)
 Config.BASE_WALK_SPEED = 16
@@ -231,10 +231,10 @@ Config.DEFAULT_DATA = {
 }
 
 Config.PICKAXE_UPGRADES = {
-    {Power = 2, Cost = 50},
-    {Power = 3, Cost = 150},
-    {Power = 5, Cost = 400},
-    {Power = 8, Cost = 1000},
+    {Power = 2, Cost = 600},
+    {Power = 3, Cost = 1800},
+    {Power = 5, Cost = 4800},
+    {Power = 8, Cost = 12000},
 }
 
 -- HUD에 보여 주는 곡괭이 단계 이름. Power 오름차순이다.
