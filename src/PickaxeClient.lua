@@ -22,7 +22,9 @@ end
 
 local mouse
 local busy = false
-local originalGrip = tool.Grip
+-- Tool.Grip controls how the entire pickaxe sits in the hand; tilt it diagonally instead of laying the head across the shoulders.
+local GRIP_TILT_Z = 35
+local originalGrip = tool.Grip * CFrame.Angles(0, 0, math.rad(GRIP_TILT_Z))
 local visualsMade = false
 local swingTween, resetTween
 local headParts = {}
@@ -115,25 +117,24 @@ local function buildPickaxe()
 
     handle.Color = Color3.fromRGB(116, 72, 39)
     handle.Material = Enum.Material.Wood
-    handle.Size = Vector3.new(0.24, 2.7, 0.24)
+    handle.Size = Vector3.new(0.32, 3.1, 0.32)
 
-    local steel = Color3.fromRGB(190, 202, 214)
+    local steel = Color3.fromRGB(167, 184, 199)
     local darkSteel = Color3.fromRGB(83, 101, 119)
-    -- 중앙의 얇은 금속 가로대와 양쪽으로 좁아지는 날을 분리해 타격 면을 알아보기 쉽게 한다.
-    local head = weldPart(handle, "PickaxeHead", Vector3.new(1.34, 0.22, 0.34),
-        CFrame.new(0, 1.08, 0), steel, Enum.Material.Metal)
-    local leftBeak = weldPart(handle, "LeftBeak", Vector3.new(0.62, 0.24, 0.34),
-        CFrame.new(-0.91, 1.08, 0) * CFrame.Angles(0, 0, math.rad(180)),
+    local head = weldPart(handle, "PickaxeHead", Vector3.new(2.15, 0.38, 0.48),
+        CFrame.new(0, 1.35, 0), steel, Enum.Material.Metal)
+    local leftBeak = weldPart(handle, "LeftBeak", Vector3.new(0.62, 0.32, 0.42),
+        CFrame.new(-1.28, 1.35, 0) * CFrame.Angles(0, 0, math.rad(-18)),
         darkSteel, Enum.Material.Metal, "WedgePart")
-    local rightBeak = weldPart(handle, "RightBeak", Vector3.new(0.62, 0.24, 0.34),
-        CFrame.new(0.91, 1.08, 0), darkSteel, Enum.Material.Metal, "WedgePart")
-    weldPart(handle, "PowerCore", Vector3.new(0.26, 0.28, 0.38),
-        CFrame.new(0, 1.08, 0), Color3.fromRGB(120, 225, 255), Enum.Material.Neon)
-    weldPart(handle, "GripBand", Vector3.new(0.28, 0.14, 0.28),
-        CFrame.new(0, -0.82, 0), Color3.fromRGB(65, 47, 36), Enum.Material.Metal)
+    local rightBeak = weldPart(handle, "RightBeak", Vector3.new(0.62, 0.32, 0.42),
+        CFrame.new(1.28, 1.35, 0) * CFrame.Angles(0, 0, math.rad(18)),
+        darkSteel, Enum.Material.Metal, "WedgePart")
+    weldPart(handle, "PowerCore", Vector3.new(0.42, 0.42, 0.56),
+        CFrame.new(0, 1.35, 0), Color3.fromRGB(120, 225, 255), Enum.Material.Neon)
+    weldPart(handle, "GripBand", Vector3.new(0.38, 0.18, 0.38),
+        CFrame.new(0, -0.92, 0), Color3.fromRGB(65, 47, 36), Enum.Material.Metal)
 
-    -- 강화 단계에 따라 중앙 머리만 색이 변하고 양끝 날은 어두운 금속으로 남는다.
-    headParts = {head}
+    headParts = {head, leftBeak, rightBeak}
     applyPowerVisual(tool:GetAttribute("Power"))
     tool:GetAttributeChangedSignal("Power"):Connect(function()
         applyPowerVisual(tool:GetAttribute("Power"))
@@ -342,6 +343,7 @@ end
 
 tool.Equipped:Connect(function(currentMouse)
     mouse = currentMouse
+    tool.Grip = originalGrip
     buildPickaxe()
 end)
 
