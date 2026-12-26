@@ -3822,7 +3822,7 @@ local HEAD_TIERS = {
     {Power = 1, Color = Color3.fromRGB(167, 184, 199), Material = Enum.Material.Metal},
     {Power = 3, Color = Color3.fromRGB(226, 140, 82),  Material = Enum.Material.Metal},
     {Power = 5, Color = Color3.fromRGB(255, 205, 80),  Material = Enum.Material.Metal},
-    {Power = 8, Color = Color3.fromRGB(110, 230, 255), Material = Enum.Material.Neon},
+    {Power = 8, Color = Color3.fromRGB(110, 230, 255), Material = Enum.Material.Metal},
 }
 
 local function oreColor(oreId)
@@ -3875,24 +3875,25 @@ local function buildPickaxe()
 
     handle.Color = Color3.fromRGB(116, 72, 39)
     handle.Material = Enum.Material.Wood
-    handle.Size = Vector3.new(0.32, 3.1, 0.32)
+    handle.Size = Vector3.new(0.24, 2.7, 0.24)
 
-    local steel = Color3.fromRGB(167, 184, 199)
+    local steel = Color3.fromRGB(190, 202, 214)
     local darkSteel = Color3.fromRGB(83, 101, 119)
-    local head = weldPart(handle, "PickaxeHead", Vector3.new(2.15, 0.38, 0.48),
-        CFrame.new(0, 1.35, 0), steel, Enum.Material.Metal)
-    local leftBeak = weldPart(handle, "LeftBeak", Vector3.new(0.62, 0.32, 0.42),
-        CFrame.new(-1.28, 1.35, 0) * CFrame.Angles(0, 0, math.rad(-18)),
+    -- 중앙의 얇은 금속 가로대와 양쪽으로 좁아지는 날을 분리해 타격 면을 알아보기 쉽게 한다.
+    local head = weldPart(handle, "PickaxeHead", Vector3.new(1.34, 0.22, 0.34),
+        CFrame.new(0, 1.08, 0), steel, Enum.Material.Metal)
+    local leftBeak = weldPart(handle, "LeftBeak", Vector3.new(0.62, 0.24, 0.34),
+        CFrame.new(-0.91, 1.08, 0) * CFrame.Angles(0, 0, math.rad(180)),
         darkSteel, Enum.Material.Metal, "WedgePart")
-    local rightBeak = weldPart(handle, "RightBeak", Vector3.new(0.62, 0.32, 0.42),
-        CFrame.new(1.28, 1.35, 0) * CFrame.Angles(0, 0, math.rad(18)),
-        darkSteel, Enum.Material.Metal, "WedgePart")
-    weldPart(handle, "PowerCore", Vector3.new(0.42, 0.42, 0.56),
-        CFrame.new(0, 1.35, 0), Color3.fromRGB(120, 225, 255), Enum.Material.Neon)
-    weldPart(handle, "GripBand", Vector3.new(0.38, 0.18, 0.38),
-        CFrame.new(0, -0.92, 0), Color3.fromRGB(65, 47, 36), Enum.Material.Metal)
+    local rightBeak = weldPart(handle, "RightBeak", Vector3.new(0.62, 0.24, 0.34),
+        CFrame.new(0.91, 1.08, 0), darkSteel, Enum.Material.Metal, "WedgePart")
+    weldPart(handle, "PowerCore", Vector3.new(0.26, 0.28, 0.38),
+        CFrame.new(0, 1.08, 0), Color3.fromRGB(120, 225, 255), Enum.Material.Neon)
+    weldPart(handle, "GripBand", Vector3.new(0.28, 0.14, 0.28),
+        CFrame.new(0, -0.82, 0), Color3.fromRGB(65, 47, 36), Enum.Material.Metal)
 
-    headParts = {head, leftBeak, rightBeak}
+    -- 강화 단계에 따라 중앙 머리만 색이 변하고 양끝 날은 어두운 금속으로 남는다.
+    headParts = {head}
     applyPowerVisual(tool:GetAttribute("Power"))
     tool:GetAttributeChangedSignal("Power"):Connect(function()
         applyPowerVisual(tool:GetAttribute("Power"))
@@ -4255,9 +4256,11 @@ end)
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
+local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
 
 local player = Players.LocalPlayer
+local touchLayout = UserInputService.TouchEnabled == true
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local Config = require(ReplicatedStorage:WaitForChild("Modules"):WaitForChild("GameConfig"))
 
@@ -4725,8 +4728,9 @@ end
 local buttons = Instance.new("Frame")
 buttons.Name = "Buttons"
 buttons.BackgroundTransparency = 1
-buttons.Position = UDim2.fromOffset(12, 250)
+buttons.Position = UDim2.fromOffset(12, touchLayout and 308 or 250)
 buttons.Size = UDim2.fromOffset(272, 136)
+buttons.Visible = not touchLayout
 buttons.Parent = hudRoot
 
 local function makeButton(name, text, x, y, topColor, bottomColor)
@@ -4778,6 +4782,37 @@ local dailyGoalsBtn = makeButton("DailyGoalsBtn", "일일 목표", 0, 96, Color3
 -- 튜토리얼을 건너뛴 뒤에도 현재 목표를 다시 볼 수 있는 버튼. 빈칸에 둔다.
 local guideBtn = makeButton("GuideBtn", "길잡이", 93, 96, Color3.fromRGB(72, 180, 204), Color3.fromRGB(34, 106, 128))
 guideBtn.Visible = false
+
+-- 터치 기기에서는 이동 스틱과 점프 버튼을 가리지 않도록 기능 버튼 묶음을 기본 접어 둔다.
+-- 메뉴를 열면 기존 버튼을 그대로 보여 주며, 기능 선택 직후 자동으로 다시 접는다.
+local mobileMenuOpen = false
+local mobileMenuButton
+local syncMobileMenuLabel
+local function closeMobileMenu()
+    if not touchLayout or not mobileMenuOpen then return end
+    mobileMenuOpen = false
+    buttons.Visible = false
+    if syncMobileMenuLabel then syncMobileMenuLabel() end
+end
+if touchLayout then
+    mobileMenuButton = makeSmallButton(hudRoot, "MobileMenuToggle", "메뉴 열기", 12, 266, 110, 34)
+    mobileMenuButton.TextSize = 14
+    syncMobileMenuLabel = function()
+        setShownText(mobileMenuButton, mobileMenuOpen and pick("메뉴 닫기", "Close Menu") or pick("메뉴 열기", "Open Menu"))
+    end
+    mobileMenuButton.Activated:Connect(function()
+        mobileMenuOpen = not mobileMenuOpen
+        buttons.Visible = mobileMenuOpen
+        syncMobileMenuLabel()
+        playClick()
+    end)
+    for _, actionButton in ipairs({
+        sellBtn, upgradeBtn, bagBtn, dailyBtn, shopBtn,
+        achievementsBtn, mineGoalsBtn, dailyGoalsBtn, guideBtn,
+    }) do
+        actionButton.Activated:Connect(closeMobileMenu)
+    end
+end
 
 shopBtn.Activated:Connect(function()
     playClick()
@@ -4888,7 +4923,7 @@ local bagEmpty = label(bagPanel, "Empty", "비어 있음", UDim2.fromOffset(14, 
 local bagTotalLabel = label(bagPanel, "TotalLabel", "판매 합계", UDim2.fromOffset(14, 50), UDim2.fromOffset(90, 20), 13, MUTED)
 local bagTotalValue = label(bagPanel, "TotalValue", "0 코인", UDim2.fromOffset(112, 50), UDim2.fromOffset(102, 20), 14, GOLD, Enum.Font.SourceSansBold, Enum.TextXAlignment.Right)
 
-local bagCollapsed = false
+local bagCollapsed = touchLayout
 local bagExpandedHeight = 78
 local bagEmptyShown = true
 
@@ -5885,6 +5920,7 @@ applyLanguageUI = function()
     if languageReady then player:SetAttribute("Language", language) end
     setShownText(bagTitleLabel, pick("가방", "Bag"))
     setShownText(collectionBtn, pick("도감", "Book"))
+    if syncMobileMenuLabel then syncMobileMenuLabel() end
     setShownText(settingsBtn, pick("설정", "Setup"))
     setShownText(bagEmpty, pick("비어 있음", "Empty"))
     setShownText(bagTotalLabel, pick("판매 합계", "Total value"))
