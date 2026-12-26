@@ -3,7 +3,7 @@
 // This is a balance experiment only; it does not alter live game rules.
 const { simulate, summarize } = require("./progression_curve_sim.js");
 
-const RUNS = 50;
+const RUNS = 500;
 const TARGET = 10;
 const scenarios = [
   { id: "free", label: "Free", options: {} },
