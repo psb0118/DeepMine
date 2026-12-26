@@ -3,13 +3,17 @@
 // This is a balance experiment only; it does not alter live game rules.
 const { simulate, summarize } = require("./progression_curve_sim.js");
 
-const RUNS = 500;
+const RUNS = 200;
 const TARGET = 10;
 const scenarios = [
   { id: "free", label: "Free", options: {} },
   { id: "double", label: "2x Coins", options: { coinMultiplier: 2 } },
   { id: "starter", label: "Starter Pack", options: { starterPack: true } },
   { id: "both", label: "Both", options: { coinMultiplier: 2, starterPack: true } },
+  { id: "free-value", label: "Free + Value Shop", options: { shopPolicy: "value" } },
+  { id: "double-value", label: "2x + Value Shop", options: { coinMultiplier: 2, shopPolicy: "value" } },
+  { id: "starter-value", label: "Starter + Value Shop", options: { starterPack: true, shopPolicy: "value" } },
+  { id: "both-value", label: "Both + Value Shop", options: { coinMultiplier: 2, starterPack: true, shopPolicy: "value" } },
 ];
 
 function percentile(values, p) {
@@ -42,5 +46,12 @@ for (const scenario of scenarios) {
   console.log("Total to R" + TARGET + " avg/median/p90: " +
     total.average + "/" + total.median + "/" + total.p90 + " sec");
   console.log("Average total ore-sale revenue: " + avgSalesRevenue);
-  console.log("Seed 1 intervals: " + runs[0].rebirths.map((entry) => entry.intervalSeconds).join(","));
+  console.log("Seed 1 intervals (sec/mined/sold): " + runs[0].rebirths.map((entry) =>
+    entry.intervalSeconds + "/" + entry.intervalMined + "/" + entry.intervalSold
+  ).join(","));
+  const averageMined = Math.round(runs.reduce((sum, run) => sum +
+    run.rebirths.reduce((n, entry) => n + entry.intervalMined, 0), 0) / RUNS);
+  const averageSold = Math.round(runs.reduce((sum, run) => sum +
+    run.rebirths.reduce((n, entry) => n + entry.intervalSold, 0), 0) / RUNS);
+  console.log("Average ores mined/sold to R" + TARGET + ": " + averageMined + "/" + averageSold);
 }
