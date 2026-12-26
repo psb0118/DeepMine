@@ -5397,6 +5397,19 @@ local function testTouchHudStartsCompact()
     input.TouchEnabled = false
 end
 
+-- 곡괭이의 문제는 머리 치수보다 손에 쥐는 Tool.Grip 방향이다.
+local function testPickaxeGripUsesDiagonalCarry()
+    local source = M.sources and M.sources.PickaxeClient or ""
+    check(string.find(source, "local GRIP_TILT_Z = 35", 1, true) ~= nil,
+        "pickaxe uses a diagonal grip tilt")
+    check(string.find(source, "tool.Grip = originalGrip", 1, true) ~= nil,
+        "equipping the pickaxe applies its diagonal grip")
+    check(string.find(source, "handle.Size = Vector3.new(0.32, 3.1, 0.32)", 1, true) ~= nil,
+        "pickaxe returns to its original handle proportions")
+    check(string.find(source, "Vector3.new(2.15, 0.38, 0.48)", 1, true) ~= nil,
+        "pickaxe returns to its original cross-head proportions")
+end
+
 -- 광물을 치는 휘두름은 서버 채굴 간격을 따른다. 소리만 나고 데미지가 없는 휘두름을 막는다.
 local function testSwingLockFollowsCooldown()
     local Config, DS = freshMain()
@@ -5709,6 +5722,7 @@ local function testMockRejectsUnknownRobloxNames()
     eq(part.Anchored, nil, "mock keeps known properties readable")
 end
 
+testPickaxeGripUsesDiagonalCarry()
 testTouchHudStartsCompact()
 testSwingLockFollowsCooldown()
 testSwingIgnoresOtherPlayersInWay()
