@@ -25,8 +25,8 @@ eq(Config.defaultData().BagCapacity, 30, "default bag capacity");
 eq(Config.defaultData().PickaxePower, 1, "default power");
 eq(Config.stackValue(Config.oreById("Gold"), 2, 1), 110, "gold stack value");
 eq(Config.maxPickaxePower(), 8, "max pickaxe power");
-eq(Config.rebirthCost(0), 1500, "rebirth cost 0");
-eq(Config.rebirthCost(2), 4500, "rebirth cost 2");
+eq(Config.rebirthCost(0), 22500, "rebirth cost 0");
+eq(Config.rebirthCost(2), 67500, "rebirth cost 2");
 eq(Config.mineCooldown(0), 0.3, "cooldown level 0");
 eq(Config.mineCooldown(5), 0.15, "cooldown min");
 eq(Config.autoMineInterval(1), 3, "auto mine interval 1");
@@ -172,10 +172,10 @@ function ore0(game) {
   eq(data.DailyGoals.DailySell, 3, "daily sell progress");
 
   // upgrade pickaxe and bag
-  data.Coins = 500;
+  data.Coins = 600;
   check(game.upgradePickaxe(), "buy pickaxe upgrade");
   eq(data.PickaxePower, 2, "pickaxe power 2");
-  eq(data.Coins, 500 - 50 + 100 + 200, "pickaxe cost, daily upgrade reward, quest reward");
+  eq(data.Coins, 600 - 600 + 100 + 200, "pickaxe cost, daily upgrade reward, quest reward");
   eq(data.QuestStep, 4, "pickaxe quest complete");
   check(game.upgradeBag(), "buy bag upgrade");
   eq(data.BagCapacity, 50, "bag capacity 50");
@@ -199,7 +199,7 @@ function ore0(game) {
   check(messages[messages.length - 1].includes("곡괭이를 최고 단계(공격력 8)"), "rebirth blocked message");
 
   data.PickaxePower = 8;
-  data.Coins = 1500;
+  data.Coins = Config.rebirthCost(0);
   data.Ores = { Stone: 2 };
   const rebCoinsBefore = data.RebirthCoins;
   check(game.rebirth(), "rebirth succeeds");
@@ -464,7 +464,7 @@ function ore0(game) {
   eq(messages[messages.length - 1], "No ores to sell.", "English empty bag message");
   data.Coins = 0;
   check(!game.upgradePickaxe(), "upgrade blocked without coins in English");
-  eq(messages[messages.length - 1], "Not enough coins. Need 50 / have 0", "English insufficient coins message");
+  eq(messages[messages.length - 1], "Not enough coins. Need 600 / have 0", "English insufficient coins message");
   data.RebirthCoins = 0;
   check(!game.buyShop("AutoMine"), "shop blocked without rebirth coins in English");
   eq(messages[messages.length - 1], "Not enough rebirth coins. Need 8 / have 0", "English insufficient rebirth coins message");

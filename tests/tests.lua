@@ -95,7 +95,7 @@ local function testConfig()
 
     eq(Config.DATA_VERSION, 4, "DATA_VERSION is 4")
     eq(Config.DATASTORE_NAME, "DeepMine_PlayerData_V2", "datastore name is kept")
-    local pickCosts = {50, 150, 400, 1000}
+    local pickCosts = {600, 1800, 4800, 12000}
     local pickPowers = {2, 3, 5, 8}
     for i, u in ipairs(Config.PICKAXE_UPGRADES) do
         eq(u.Cost, pickCosts[i], "pickaxe cost " .. i)
@@ -131,9 +131,9 @@ local function testConfig()
         eq(u.Cost, bagCosts[i], "bag cost " .. i)
         eq(u.Capacity, bagCaps[i], "bag capacity " .. i)
     end
-    eq(Config.rebirthCost(0), 1500, "first rebirth cost")
-    eq(Config.rebirthCost(1), 3000, "second rebirth cost")
-    eq(Config.rebirthCost(2), 4500, "third rebirth cost")
+    eq(Config.rebirthCost(0), 22500, "first rebirth cost")
+    eq(Config.rebirthCost(1), 45000, "second rebirth cost")
+    eq(Config.rebirthCost(2), 67500, "third rebirth cost")
 
     eq(#Config.ORES, 12, "12 ore types")
     local ids = {}
@@ -1167,8 +1167,10 @@ local function testFunnelLogging()
     eq(#questSellLines, 1, "funnel logs guide quest Sell")
     contains(questSellLines[1], "tutorial=Pickaxe | quest=Pickaxe", "funnel quest Sell log shows next stage")
 
+    DS.Get(A).Coins = Config.PICKAXE_UPGRADES[1].Cost
     M.remote("UpgradeRequest").OnServerEvent:Fire(A)
     eq(#M.printsWith("FunnelA | funnel=quest_Pickaxe"), 1, "funnel logs guide quest Pickaxe")
+    DS.Get(A).Coins = Config.BAG_UPGRADES[1].Cost
     M.remote("BagUpgradeRequest").OnServerEvent:Fire(A)
     eq(#M.printsWith("FunnelA | funnel=quest_Bag"), 1, "funnel logs guide quest Bag")
 
@@ -1425,7 +1427,7 @@ local function testMain()
 
     -- repeat rebirth quest completes on rebirth and wraps to 1
     d.PickaxePower = 8
-    d.Coins = 2000
+    d.Coins = Config.rebirthCost(0)
     M.triggerPad("RebirthPad", A)
     eq(d.Rebirths, 1, "rebirth count 1")
     eq(d.RepeatStep, 1, "repeat rebirth quest wraps to 1")
@@ -1551,7 +1553,7 @@ local function testMain()
     eq(d.RebirthCoins, 46, "rebirth gain cost 4")
     eq(M.lastNotify(A), "환생 상점 강화 완료! 환생 코인 +1개", "rebirth gain toast")
     d.PickaxePower = 8
-    d.Coins = 5000
+    d.Coins = Config.rebirthCost(1)
     M.placeNear(A, Vector3.new(0, 4, 28))
     M.triggerPad("RebirthPad", A)
     eq(d.Rebirths, 2, "second rebirth")
@@ -1587,9 +1589,9 @@ local function testMain()
     dB.PickaxePower = 8
     dB.Coins = 0
     M.triggerPad("RebirthPad", B)
-    contains(M.lastNotify(B), "코인이 부족합니다. 필요 1500 / 보유 0", "rebirth needs coins")
+    contains(M.lastNotify(B), "코인이 부족합니다. 필요 22500 / 보유 0", "rebirth needs coins")
     eq(dB.Rebirths, 0, "B not reborn without coins")
-    dB.Coins = 1500
+    dB.Coins = Config.rebirthCost(0)
     M.triggerPad("RebirthPad", B)
     eq(dB.Rebirths, 1, "B reborn")
     eq(dB.Coins, 200, "B gets first rebirth achievement")
@@ -2938,7 +2940,7 @@ local function testClient()
     d.PickaxePower = 1
     d.Rebirths = 0
     refreshClientState()
-    eq(status:FindFirstChild("QuestHint").Text, "환생까지 1,500 코인 남음", "rebirth hint shows remaining coins")
+    eq(status:FindFirstChild("QuestHint").Text, "환생까지 22,500 코인 남음", "rebirth hint shows remaining coins")
     eq(M.lastState(C).DailyAvailable, true, "state reports an unclaimed daily reward")
     d.Coins = Config.rebirthCost(0)
     refreshClientState()
@@ -3946,12 +3948,12 @@ local function testDailyGoals()
     contains(M.lastNotify(P), "일일 목표 완료! 광물 10개 판매하기 (+200 코인)", "daily sell goal toast")
 
     -- pickaxe upgrade completes the daily upgrade goal
-    d.Coins = 100
+    d.Coins = Config.PICKAXE_UPGRADES[1].Cost
     d.PickaxePower = 1
     M.remote("UpgradeRequest").OnServerEvent:Fire(P)
     eq(d.PickaxePower, 2, "pickaxe upgraded for daily goal")
     eq(d.DailyGoals.DailyUpgrade, 1, "daily upgrade goal complete")
-    eq(d.Coins, 150, "pickaxe cost 50 then daily upgrade pays 100")
+    eq(d.Coins, 100, "pickaxe cost 600 then daily upgrade pays 100")
     contains(M.lastNotify(P), "일일 목표 완료! 곡괭이 또는 가방 1회 강화 (+100 코인)", "daily upgrade goal toast")
 
     -- bag upgrade also counts for the daily upgrade goal
@@ -4403,10 +4405,10 @@ local function testLanguage()
     M.remote("SellRequest").OnServerEvent:Fire(P)
     lastIs("No ores to sell.", "English empty sell notification")
     M.remote("UpgradeRequest").OnServerEvent:Fire(P)
-    lastIs("Not enough coins. Need 50 / have 0", "English pickaxe coin shortage")
+    lastIs("Not enough coins. Need 600 / have 0", "English pickaxe coin shortage")
     M.remote("BagUpgradeRequest").OnServerEvent:Fire(P)
     lastIs("Not enough coins. Need 100 / have 0", "English bag coin shortage")
-    d.Coins = 50
+    d.Coins = Config.PICKAXE_UPGRADES[1].Cost
     M.remote("UpgradeRequest").OnServerEvent:Fire(P)
     check(string.find(M.lastNotify(P), "Pickaxe upgraded! Power 2", 1, true) ~= nil, "English pickaxe upgrade notification")
     d.PickaxePower = Config.maxPickaxePower()
@@ -4694,7 +4696,7 @@ local function testLanguage()
     dc.Rebirths = 0
     M.advance(0.55)
     sendState()
-    eq(status:FindFirstChild("QuestHint").Text, "1,500 coins to rebirth", "English rebirth hint shows remaining coins")
+    eq(status:FindFirstChild("QuestHint").Text, "22,500 coins to rebirth", "English rebirth hint shows remaining coins")
     dc.Coins = Config.rebirthCost(0)
     M.advance(0.55)
     sendState()

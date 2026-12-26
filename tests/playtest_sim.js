@@ -341,7 +341,12 @@ function main() {
     checks.push([policy + ": p90 is not wildly above the median", summary.p90Seconds <= Math.max(summary.medianSeconds * 5, 600)]);
   }
   if (eagerRuns.length) {
+    const eagerSummary = summarize(eagerRuns);
     checks.push(["seed 1 eager run is deterministic", JSON.stringify(repeat) === JSON.stringify(eagerRuns[0])]);
+    checks.push(["eager first-rebirth median is within 8-12 minutes",
+      eagerSummary.medianSeconds >= 8 * 60 && eagerSummary.medianSeconds <= 12 * 60]);
+    checks.push(["eager first-rebirth p10/p90 stay within 6-14 minutes",
+      eagerSummary.p10Seconds >= 6 * 60 && eagerSummary.p90Seconds <= 14 * 60]);
   }
   let failed = 0;
   for (const [name, ok] of checks) {
