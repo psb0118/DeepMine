@@ -6,12 +6,12 @@ Config.DATASTORE_NAME = "DeepMine_PlayerData_V2"
 -- 수익화 상품. 상품 ID는 Creator Hub에서 만든 뒤 채운다. 0이면 해당 상품을 판매하지 않는다.
 -- 스타터 팩과 2배 코인 패스는 게임 패스, 코인 묶음은 개발자 제품이다.
 Config.MONETIZATION = {
-    STARTER_PACK = {PassId = 0, Coins = 2000, RebirthCoins = 1},
-    DOUBLE_COINS = {PassId = 0, Multiplier = 2},
+    STARTER_PACK = {PassId = 2133934544, Coins = 2000, RebirthCoins = 1},
+    DOUBLE_COINS = {PassId = 2133822792, Multiplier = 2},
     COIN_PACKS = {
-        {Id = "Coins1000",  ProductId = 0, Coins = 1000},
-        {Id = "Coins5000",  ProductId = 0, Coins = 5000},
-        {Id = "Coins15000", ProductId = 0, Coins = 15000},
+        {Id = "Coins1000",  ProductId = 3752961615, Coins = 1000},
+        {Id = "Coins5000",  ProductId = 3752962132, Coins = 5000},
+        {Id = "Coins15000", ProductId = 3752962535, Coins = 15000},
     },
 }
 Config.DATA_VERSION = 4
