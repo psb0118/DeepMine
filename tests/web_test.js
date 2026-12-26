@@ -172,10 +172,10 @@ function ore0(game) {
   eq(data.DailyGoals.DailySell, 3, "daily sell progress");
 
   // upgrade pickaxe and bag
-  data.Coins = 500;
+  data.Coins = 600;
   check(game.upgradePickaxe(), "buy pickaxe upgrade");
   eq(data.PickaxePower, 2, "pickaxe power 2");
-  eq(data.Coins, 500 - 50 + 100 + 200, "pickaxe cost, daily upgrade reward, quest reward");
+  eq(data.Coins, 600 - 600 + 100 + 200, "pickaxe cost, daily upgrade reward, quest reward");
   eq(data.QuestStep, 4, "pickaxe quest complete");
   check(game.upgradeBag(), "buy bag upgrade");
   eq(data.BagCapacity, 50, "bag capacity 50");
