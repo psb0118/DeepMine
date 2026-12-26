@@ -25,8 +25,8 @@ eq(Config.defaultData().BagCapacity, 30, "default bag capacity");
 eq(Config.defaultData().PickaxePower, 1, "default power");
 eq(Config.stackValue(Config.oreById("Gold"), 2, 1), 110, "gold stack value");
 eq(Config.maxPickaxePower(), 8, "max pickaxe power");
-eq(Config.rebirthCost(0), 1500, "rebirth cost 0");
-eq(Config.rebirthCost(2), 4500, "rebirth cost 2");
+eq(Config.rebirthCost(0), 22500, "rebirth cost 0");
+eq(Config.rebirthCost(2), 67500, "rebirth cost 2");
 eq(Config.mineCooldown(0), 0.3, "cooldown level 0");
 eq(Config.mineCooldown(5), 0.15, "cooldown min");
 eq(Config.autoMineInterval(1), 3, "auto mine interval 1");
@@ -199,7 +199,7 @@ function ore0(game) {
   check(messages[messages.length - 1].includes("곡괭이를 최고 단계(공격력 8)"), "rebirth blocked message");
 
   data.PickaxePower = 8;
-  data.Coins = 1500;
+  data.Coins = Config.rebirthCost(0);
   data.Ores = { Stone: 2 };
   const rebCoinsBefore = data.RebirthCoins;
   check(game.rebirth(), "rebirth succeeds");
