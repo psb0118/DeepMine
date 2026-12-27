@@ -3277,6 +3277,14 @@ local function testExplorationEvent()
         "exploration console, entrance gate, two branches, clue and reward chest exist")
     check(eventFolder:FindFirstChild(eventArea .. "ExplorationPath") ~= nil, "exploration path is marked with light")
     check(eventFolder:FindFirstChild(eventArea .. "ExplorationBranchDivider") ~= nil, "branch divider separates both routes")
+    local sideSign = reward.Position.X > 0 and 1 or -1
+    local branchSign = branchGate.Position.Z > clue.Position.Z and 1 or -1
+    check(math.abs(branchGate.Position.X) > math.abs(clue.Position.X),
+        "reward branch gate sits past the clue area")
+    check(math.abs(branchGate.Position.X) < math.abs(reward.Position.X),
+        "reward branch gate blocks the path before the reward chest")
+    approx(branchGate.Position.Z, clue.Position.Z + branchSign * 5, "reward gate covers the reward branch lane")
+    approx(decoyGate.Position.X, branchGate.Position.X, "decoy gate sits on the same barrier line")
     eq(gate.CanCollide, true, "exploration entrance starts closed")
     eq(branchGate.CanCollide, true, "reward branch starts locked")
     eq(decoyGate.CanCollide, true, "decoy branch stays blocked")
@@ -3350,7 +3358,8 @@ local function testExplorationEvent()
     eq(decoyGate.CanCollide, true, "solving the puzzle does not open the decoy branch")
 
     local coinsBeforeWrongBranch = d.Coins
-    M.placeNear(P, decoyGate.Position + Vector3.new(-4 * eventFolder:FindFirstChild(eventArea .. "ExplorationRewardBranchGate").Position.X / math.abs(eventFolder:FindFirstChild(eventArea .. "ExplorationRewardBranchGate").Position.X), 0, 0))
+    -- 보상 상자와 같은 깊이라도 반대쪽(미끼) 통로에서는 받을 수 없다.
+    M.placeNear(P, Vector3.new(51 * sideSign, 4, clue.Position.Z - branchSign * 5))
     claim.Triggered:Fire(P)
     eq(d.Coins, coinsBeforeWrongBranch, "reward cannot be claimed from the blocked branch")
 
