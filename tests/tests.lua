@@ -4103,8 +4103,9 @@ local function testBossEnergyWave()
     local A = M.joinPlayer("WaveInsideA", 644)
     local B = M.joinPlayer("WaveOutside", 645)
     local C = M.joinPlayer("WaveInsideB", 646)
+    local W = M.joinPlayer("WaveBehindWall", 649)
     M.advance(1.05)
-    for _, p in ipairs({A, B, C}) do
+    for _, p in ipairs({A, B, C, W}) do
         local data = DS.Get(p)
         isolateRewards(p, data, Config)
         completeDailyGoals(data, Config)
@@ -4132,6 +4133,14 @@ local function testBossEnergyWave()
     M.placeNear(A, boss.Position + Vector3.new(0, 0, 4))
     M.placeNear(C, boss.Position + Vector3.new(0, 0, -5))
     M.placeNear(B, boss.Position + Vector3.new(0, 0, -18))
+    M.placeNear(W, boss.Position + Vector3.new(0, 0, 14))
+    local wall = Instance.new("Part")
+    wall.Name = "WaveTestWall"
+    wall.Size = Vector3.new(12, 10, 1)
+    wall.CFrame = CFrame.new(boss.Position.X, 5, boss.Position.Z + 7)
+    wall.Anchored = true
+    wall.CanCollide = true
+    wall.Parent = M.workspace
     local hpBefore = boss:GetAttribute("Health")
     local weakDamage = 5 * Config.BOSS_ORE.WeakPointDamageMultiplier
     M.advance(Config.BOSS_ORE.TelegraphDuration + 0.05)
@@ -4139,7 +4148,9 @@ local function testBossEnergyWave()
     check(M.notifyContains(A, "에너지 파동에 휩쓸렸습니다! 2초 동안 채굴할 수 없습니다."), "player inside the ring is caught")
     check(M.notifyContains(C, "에너지 파동에 휩쓸렸습니다! 2초 동안 채굴할 수 없습니다."), "second player inside the ring is caught")
     check(not M.notifyContains(B, "에너지 파동에 휩쓸렸습니다"), "player outside the ring avoids the wave")
+    check(not M.notifyContains(W, "에너지 파동에 휩쓸렸습니다"), "wall blocks the energy wave for a player inside its radius")
     check(M.notifyContains(B, "고대 핵의 약점이 열렸습니다"), "safe player sees the weak point opening")
+    wall:Destroy()
     local flash = bossWaveRingParts(boss)
     eq(#flash, 32, "warning ring stays briefly as the wave flash")
     eq(flash[1].Color, Config.BOSS_ORE.WeakPointColor, "wave flash recolors the ring")

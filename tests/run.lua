@@ -3670,28 +3670,67 @@ local function clearBossWaveRing(block, flash)
     end
 end
 
-local function showBossWaveRing(block)
+local function showBossWaveRing(block, areaId)
     clearBossWaveRing(block, false)
     local def = Config.BOSS_ORE
     local radius = math.max(1, tonumber(def.WaveRadius) or 16)
     local center = block.Position
+    -- 파동은 통로 벽에 막히므로 경고 원도 통로 폭 밖에는 그리지 않는다.
+    local halfWidth = 45
+    if areaId and areaId ~= "Mine" then halfWidth = 35.5 end
     for i = 1, BOSS_WAVE_RING_PARTS do
         local angle = (i - 1) * (2 * math.pi / BOSS_WAVE_RING_PARTS)
         local x = center.X + math.cos(angle) * radius
         local z = center.Z + math.sin(angle) * radius
-        decor(block, BOSS_WAVE_RING_PREFIX .. tostring(i), Vector3.new(2.4, 0.12, 2.4),
-            CFrame.new(x, 0.12, z), def.TelegraphColor, Enum.Material.Neon)
+        if math.abs(x) <= halfWidth then
+            decor(block, BOSS_WAVE_RING_PREFIX .. tostring(i), Vector3.new(2.4, 0.12, 2.4),
+                CFrame.new(x, 0.12, z), def.TelegraphColor, Enum.Material.Neon)
+        end
     end
 end
 
-local function playerInBossWave(player, areaId, center, radius)
+-- 광석·캐릭터·장식물은 파동을 막지 않지만, 벽과 지형은 막는다.
+local function bossWaveBlockedByWall(character, hrp, block)
+    local direction = block.Position - hrp.Position
+    if direction.Magnitude == 0 then return false end
+    local params = RaycastParams.new()
+    params.FilterType = Enum.RaycastFilterType.Exclude
+    local ignored = {character, block}
+    for _, otherPlayer in ipairs(Players:GetPlayers()) do
+        if otherPlayer.Character then
+            ignored[#ignored + 1] = otherPlayer.Character
+        end
+    end
+    for _, blocks in pairs(oreBlocks) do
+        for otherBlock in pairs(blocks) do
+            ignored[#ignored + 1] = otherBlock
+        end
+    end
+    params.FilterDescendantsInstances = ignored
+    params.IgnoreWater = true
+    local result = Workspace:Raycast(hrp.Position, direction, params)
+    while result do
+        local hit = result.Instance
+        -- 열려서 통과할 수 있게 된 문은 파동도 막지 않는다.
+        if hit and hit.CanCollide ~= false then return true end
+        if not hit then break end
+        ignored[#ignored + 1] = hit
+        params.FilterDescendantsInstances = ignored
+        result = Workspace:Raycast(hrp.Position, direction, params)
+    end
+    return false
+end
+
+local function playerInBossWave(player, areaId, block, radius)
     if currentAreaId(player) ~= areaId then return false end
     local char = player.Character
     local hrp = char and char:FindFirstChild("HumanoidRootPart")
     if not hrp then return false end
+    local center = block.Position
     local dx = hrp.Position.X - center.X
     local dz = hrp.Position.Z - center.Z
-    return dx * dx + dz * dz <= radius * radius
+    if dx * dx + dz * dz > radius * radius then return false end
+    return not bossWaveBlockedByWall(char, hrp, block)
 end
 
 -- 파동 순간 서버가 위치를 판정한다. 맞은 플레이어만 짧게 채굴하지 못한다.
@@ -3706,7 +3745,7 @@ local function resolveBossEnergyWave(current)
     if penalty > 0 then
         for _, p in ipairs(Players:GetPlayers()) do
             local data = DataService.Get(p)
-            if data and p.Parent and playerInBossWave(p, current.Area, center, radius) then
+            if data and p.Parent and playerInBossWave(p, current.Area, block, radius) then
                 wavePenaltyUntil[p] = math.max(wavePenaltyUntil[p] or 0, now + penalty)
                 hitPlayers[#hitPlayers + 1] = p
             end
@@ -3731,7 +3770,7 @@ local function setBossPhase(token, weakPointActive)
     block:SetAttribute("WeakPointActive", weakPointActive)
     block.Color = weakPointActive and def.WeakPointColor or def.TelegraphColor
     block.Material = Enum.Material.Neon
-    if not weakPointActive then showBossWaveRing(block) end
+    if not weakPointActive then showBossWaveRing(block, current.Area) end
     notifyAreaPlayers(function(data, lang)
         if weakPointActive then
             if lang == "en" then return "Ancient Core weak point exposed! Mine now for double damage!" end
@@ -12698,8 +12737,9 @@ local function testBossEnergyWave()
     local A = M.joinPlayer("WaveInsideA", 644)
     local B = M.joinPlayer("WaveOutside", 645)
     local C = M.joinPlayer("WaveInsideB", 646)
+    local W = M.joinPlayer("WaveBehindWall", 649)
     M.advance(1.05)
-    for _, p in ipairs({A, B, C}) do
+    for _, p in ipairs({A, B, C, W}) do
         local data = DS.Get(p)
         isolateRewards(p, data, Config)
         completeDailyGoals(data, Config)
@@ -12727,6 +12767,14 @@ local function testBossEnergyWave()
     M.placeNear(A, boss.Position + Vector3.new(0, 0, 4))
     M.placeNear(C, boss.Position + Vector3.new(0, 0, -5))
     M.placeNear(B, boss.Position + Vector3.new(0, 0, -18))
+    M.placeNear(W, boss.Position + Vector3.new(0, 0, 14))
+    local wall = Instance.new("Part")
+    wall.Name = "WaveTestWall"
+    wall.Size = Vector3.new(12, 10, 1)
+    wall.CFrame = CFrame.new(boss.Position.X, 5, boss.Position.Z + 7)
+    wall.Anchored = true
+    wall.CanCollide = true
+    wall.Parent = M.workspace
     local hpBefore = boss:GetAttribute("Health")
     local weakDamage = 5 * Config.BOSS_ORE.WeakPointDamageMultiplier
     M.advance(Config.BOSS_ORE.TelegraphDuration + 0.05)
@@ -12734,7 +12782,9 @@ local function testBossEnergyWave()
     check(M.notifyContains(A, "에너지 파동에 휩쓸렸습니다! 2초 동안 채굴할 수 없습니다."), "player inside the ring is caught")
     check(M.notifyContains(C, "에너지 파동에 휩쓸렸습니다! 2초 동안 채굴할 수 없습니다."), "second player inside the ring is caught")
     check(not M.notifyContains(B, "에너지 파동에 휩쓸렸습니다"), "player outside the ring avoids the wave")
+    check(not M.notifyContains(W, "에너지 파동에 휩쓸렸습니다"), "wall blocks the energy wave for a player inside its radius")
     check(M.notifyContains(B, "고대 핵의 약점이 열렸습니다"), "safe player sees the weak point opening")
+    wall:Destroy()
     local flash = bossWaveRingParts(boss)
     eq(#flash, 32, "warning ring stays briefly as the wave flash")
     eq(flash[1].Color, Config.BOSS_ORE.WeakPointColor, "wave flash recolors the ring")
