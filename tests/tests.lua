@@ -3984,7 +3984,7 @@ local function testBossOre()
     M.advance(0.31)
     M.requestMine(B, boss)
     eq(boss:GetAttribute("Health"), bossHpBefore - 10, "boss takes normal damage before the weak point opens")
-    M.advance(Config.BOSS_ORE.WeakPointFirstDelay)
+    M.time = M.time + Config.BOSS_ORE.WeakPointFirstDelay
     M.advance(0.31)
     M.requestMine(B, boss)
     eq(boss:GetAttribute("Health"), bossHpBefore - 40, "open weak point triples mining damage")
