@@ -94,6 +94,8 @@ Config.BOSS_ORE = {
     Id = "BossCore", Name = "고대 핵", NameEn = "Ancient Core",
     Reward = 5000, HealthBase = 120, HealthPerRebirth = 40,
     SpawnEvery = 20, Duration = 60,
+    WeakPointFirstDelay = 8, WeakPointCycle = 12, WeakPointDuration = 4,
+    WeakPointDamageMultiplier = 3,
     Color = Color3.fromRGB(190, 90, 255), Material = Enum.Material.Neon,
 }
 
