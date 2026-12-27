@@ -115,8 +115,13 @@ function simulate(seed, targetRebirths, options) {
   options = options || {};
   let now = 1700000000;
   const start = now;
+  const initialData = Config.defaultData();
+  if (options.starterPack) {
+    initialData.Coins = 2000;
+    initialData.RebirthCoins = 1;
+  }
   const game = Core.createGame({
-    data: null,
+    data: initialData,
     rng: mulberry32(seed),
     now: () => now,
     schedule: () => 0,
@@ -143,13 +148,18 @@ function simulate(seed, targetRebirths, options) {
     totalMinedByMine[currentMine] += gained;
   }
 
+  // The Roblox Double Coins pass multiplies ore-sale proceeds only.
+  // Quest, discovery, mine-visit, achievement and rebirth rewards stay unchanged.
   function sellTrip() {
     advance(WALK.sellTrip);
     game.markStation("Sell");
-    const amount = game.sellTotal();
-    if (amount > 0) {
+    const baseAmount = game.sellTotal();
+    if (baseAmount > 0) {
       game.sell(false);
-      salesRevenue += amount;
+      const multiplier = options.doubleCoins ? 2 : 1;
+      const bonus = baseAmount * (multiplier - 1);
+      if (bonus > 0) game.getData().Coins += bonus;
+      salesRevenue += baseAmount * multiplier;
       totalSellTrips += 1;
     }
   }
@@ -171,6 +181,11 @@ function simulate(seed, targetRebirths, options) {
     });
   }
 
+  // The Starter Pack grants 2,000 coins and one Rebirth Coin once.
+  // Spend that one Rebirth Coin on the selected level-1 shop benefit.
+  if (options.starterPack && options.starterShopUpgrade) {
+    game.buyShop(options.starterShopUpgrade);
+  }
   game.enterMine("Mine");
   advance(WALK.mainEntry);
 
@@ -338,6 +353,14 @@ function main() {
     ["spatial target selection approaches distant ore", selectSpatialTarget([
       { index: 0, row: 0, col: 5, alive: true },
     ], { x: 0, z: 0 }, 28).travelDistance > 0],
+    ["double-coins scenario exactly doubles ore-sale proceeds", simulate(7, 2).salesRevenue * 2 === simulate(7, 2, { doubleCoins: true }).salesRevenue],
+    ["starter-pack grant is included in initial balance", simulate(7, 1, { starterPack: true }).rebirths.length === 1],
+    ["starter-pack speed upgrade is purchased with its Rebirth Coin", (() => {
+      const d = Config.defaultData();
+      d.Coins = 2000; d.RebirthCoins = 1;
+      const testGame = Core.createGame({ data: d, rng: mulberry32(1), now: () => 1700000000, schedule: () => 0, skipOffline: true });
+      return testGame.buyShop("Speed") && testGame.getData().RebirthShop.Speed === 1 && testGame.getData().RebirthCoins === 0;
+    })()],
   ];
 
   console.log("Deep Mine progression simulation through " + TARGET_REBIRTHS + " rebirths (free-player, no optional treasure chests)");
