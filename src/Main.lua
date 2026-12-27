@@ -1571,9 +1571,9 @@ chooseOre = function(minDepth, maxDepth, biasOres, excludeOreId)
 end
 
 local function oreSlotPosition(row, col, baseZ)
+    -- 같은 줄의 광물 간격은 유지하고 줄마다 좌우로 조금씩 어긋나게 한다.
     local rowOffset = row % 2 == 0 and -0.8 or 0.8
-    local columnOffset = col % 2 == 0 and 0.35 or -0.35
-    return Vector3.new(col * 8 + rowOffset, 3, baseZ + columnOffset)
+    return Vector3.new(col * 8 + rowOffset, 3, baseZ)
 end
 
 -- 월드 ------------------------------------------------------
