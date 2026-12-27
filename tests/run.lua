@@ -4481,7 +4481,12 @@ local function makeTreasureRoom(folder, area, prefix, side, z0)
         end
         local char = player.Character
         local hrp = char and char:FindFirstChild("HumanoidRootPart")
-        if not hrp or (hrp.Position - chest.Position).Magnitude > 16 then return end
+        if not hrp then return end
+        -- 통로 벽 바깥에서 프롬프트 요청을 보내도 열리지 않게 방 내부인지 확인한다.
+        local sideDistance = hrp.Position.X * side
+        if sideDistance < 36 or sideDistance > 54.5
+            or math.abs(hrp.Position.Z - z0) > 8.5 then return end
+        if (hrp.Position - chest.Position).Magnitude > 16 then return end
         d.FoundTreasures[treasure.Id] = true
         d.Coins += treasure.Reward
         notifyAction(player, tr(d, "숨은 보물상자 발견! %s (+%d 코인)", "Hidden treasure found! %s (+%d coins)", textOf(treasure, "Name", d), treasure.Reward))
@@ -4640,7 +4645,12 @@ local function makeExplorationRoom(folder, area, prefix, side, z0, event)
             end
             local char = player.Character
             local hrp = char and char:FindFirstChild("HumanoidRootPart")
-            if not hrp or (hrp.Position - rune.Position).Magnitude > 12 then return end
+            if not hrp then return end
+            -- 통로 벽 바깥에서 룬을 활성화할 수 없게 탐험방 안쪽 위치를 요구한다.
+            local sideDistance = hrp.Position.X * side
+            if sideDistance < 36 or sideDistance > 54.5
+                or math.abs(hrp.Position.Z - z0) > 8.5 then return end
+            if (hrp.Position - rune.Position).Magnitude > 12 then return end
 
             local expectedRune = sequence[event.PuzzleProgress + 1]
             if runeIndex ~= expectedRune then
@@ -11785,6 +11795,12 @@ local function testTreasures()
     dT.Achievements.Rebirth1 = true
     dT.Achievements.Rebirth3 = true
     dT.Rebirths = 1
+    local deepSide = deepChest.Position.X > 0 and 1 or -1
+    M.placeNear(T, Vector3.new(35 * deepSide, 4, deepChest.Position.Z + 6))
+    openChest(deepChest, T)
+    eq(dT.Coins, 0, "treasure cannot be opened from the corridor outside the wall")
+    eq(dT.FoundTreasures.Deep, nil, "corridor attempt records no treasure")
+    M.placeNear(T, deepChest.Position + Vector3.new(0, 0, 4))
     openChest(deepChest, T)
     eq(dT.Coins, 800, "deep treasure pays 800 coins")
     eq(dT.FoundTreasures.Deep, true, "deep treasure recorded")
@@ -11903,6 +11919,13 @@ local function testExplorationEvent()
     activate.Triggered:Fire(P)
     eq(gate.CanCollide, false, "nearby activation opens the server-wide entrance")
     eq(gate.Transparency, 1, "opened entrance becomes invisible")
+    local eventSide = gate.Position.X > 0 and 1 or -1
+    local outsideRuneIndex = sequence[1]
+    local outsideRunePart = eventFolder:FindFirstChild(eventArea .. "ExplorationRune" .. tostring(outsideRuneIndex))
+    M.placeNear(P, Vector3.new(35 * eventSide, 4, outsideRunePart.Position.Z))
+    runePrompts[outsideRuneIndex].Triggered:Fire(P)
+    eq(clue:GetAttribute("PuzzleProgress"), 0, "rune cannot be activated from the corridor outside the room")
+    check(not M.notifyContains(P, "룬 공명"), "outside-room rune attempt gives no progress message")
     local expectedReward = math.max(100, math.floor(Config.MINE_TREASURES[eventArea].Reward * 0.25))
     local coinsBeforePuzzle = d.Coins
     M.placeNear(P, reward.Position + Vector3.new(0, 0, 2))

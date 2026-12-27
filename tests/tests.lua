@@ -3200,6 +3200,12 @@ local function testTreasures()
     dT.Achievements.Rebirth1 = true
     dT.Achievements.Rebirth3 = true
     dT.Rebirths = 1
+    local deepSide = deepChest.Position.X > 0 and 1 or -1
+    M.placeNear(T, Vector3.new(35 * deepSide, 4, deepChest.Position.Z + 6))
+    openChest(deepChest, T)
+    eq(dT.Coins, 0, "treasure cannot be opened from the corridor outside the wall")
+    eq(dT.FoundTreasures.Deep, nil, "corridor attempt records no treasure")
+    M.placeNear(T, deepChest.Position + Vector3.new(0, 0, 4))
     openChest(deepChest, T)
     eq(dT.Coins, 800, "deep treasure pays 800 coins")
     eq(dT.FoundTreasures.Deep, true, "deep treasure recorded")
@@ -3318,6 +3324,13 @@ local function testExplorationEvent()
     activate.Triggered:Fire(P)
     eq(gate.CanCollide, false, "nearby activation opens the server-wide entrance")
     eq(gate.Transparency, 1, "opened entrance becomes invisible")
+    local eventSide = gate.Position.X > 0 and 1 or -1
+    local outsideRuneIndex = sequence[1]
+    local outsideRunePart = eventFolder:FindFirstChild(eventArea .. "ExplorationRune" .. tostring(outsideRuneIndex))
+    M.placeNear(P, Vector3.new(35 * eventSide, 4, outsideRunePart.Position.Z))
+    runePrompts[outsideRuneIndex].Triggered:Fire(P)
+    eq(clue:GetAttribute("PuzzleProgress"), 0, "rune cannot be activated from the corridor outside the room")
+    check(not M.notifyContains(P, "룬 공명"), "outside-room rune attempt gives no progress message")
     local expectedReward = math.max(100, math.floor(Config.MINE_TREASURES[eventArea].Reward * 0.25))
     local coinsBeforePuzzle = d.Coins
     M.placeNear(P, reward.Position + Vector3.new(0, 0, 2))
