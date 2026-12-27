@@ -431,12 +431,20 @@ refreshBossLabel = function(state)
         local phaseRemaining = math.max(0, math.floor((tonumber(boss.PhaseEndsAt) or 0) - os.time()))
         local hp = math.floor(tonumber(boss.Health) or 0)
         local maxHp = math.floor(tonumber(boss.MaxHealth) or 0)
+        -- 다른 광산에 있는 보스는 어느 광산인지 함께 보여 준다.
+        local areaPrefix = ""
+        if boss.Area ~= nil and state.Area ~= boss.Area then
+            local bossArea = Config.mineAreaById(boss.Area)
+            if bossArea then
+                areaPrefix = Config.textFor(bossArea, "Title", language) .. " · "
+            end
+        end
         if language == "en" then
             local phaseText = boss.WeakPointActive and ("WEAK " .. phaseRemaining .. "s") or ("WAVE IN " .. phaseRemaining .. "s")
-            setShownText(bossLabel, ("%s · %d/%d"):format(phaseText, hp, maxHp))
+            setShownText(bossLabel, ("%s%s · %d/%d"):format(areaPrefix, phaseText, hp, maxHp))
         else
             local phaseText = boss.WeakPointActive and ("약점 개방 " .. phaseRemaining .. "초") or ("파동 예고 " .. phaseRemaining .. "초")
-            setShownText(bossLabel, ("%s · %d/%d"):format(phaseText, hp, maxHp))
+            setShownText(bossLabel, ("%s%s · %d/%d"):format(areaPrefix, phaseText, hp, maxHp))
         end
         bossLabel.Visible = true
     else

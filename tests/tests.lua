@@ -3135,6 +3135,10 @@ local function testClient()
     bossState.Boss = {Active = true, Area = "Mine", EndsAt = 1800000060, Phase = "WeakPoint", PhaseEndsAt = 1800000013, WeakPointActive = true, Health = 90, MaxHealth = 120}
     M.remote("StateUpdate"):FireClient(C, bossState)
     eq(status:FindFirstChild("Boss").Text, "약점 개방 11초 · 90/120", "boss HUD shows weak point countdown and health")
+    bossState.Boss.Area = "Deep"
+    M.remote("StateUpdate"):FireClient(C, bossState)
+    eq(status:FindFirstChild("Boss").Text, "심층 광산 · 약점 개방 11초 · 90/120",
+        "boss HUD names the mine when the boss is in another mine")
     bossState.Boss = nil
     M.remote("StateUpdate"):FireClient(C, bossState)
     eq(status:FindFirstChild("Boss").Visible, false, "boss HUD hidden when boss is gone")
@@ -3985,6 +3989,7 @@ local function testBossOre()
     check(M.notifyContains(B, "보스 광물 출현! 일반 광산에 고대 핵"), "boss spawn toast")
     check(M.notifyContains(C, "보스 광물 출현! 일반 광산에 고대 핵"), "other players see the boss spawn toast")
     check(M.notifyContains(B, "고대 핵이 에너지 파동을 모읍니다! 주황색 범위 밖으로 피하세요!"), "boss spawn announces the wave warning")
+    check(not M.notifyContains(C, "고대 핵이 에너지 파동을 모읍니다"), "lobby player hears no wave warning")
 
     for i = 21, #blocks do
         blocks[i].Position = Vector3.new(400 + i * 20, 3, 0)
@@ -4017,6 +4022,8 @@ local function testBossOre()
     M.advance(Config.BOSS_ORE.TelegraphDuration + 0.05)
     check(not M.notifyContains(B, "에너지 파동에 휩쓸렸습니다"), "player outside the warning ring avoids the wave")
     eq(boss:GetAttribute("WeakPointActive"), true, "boss exposes its weak point after the warning")
+    check(M.notifyContains(B, "고대 핵의 약점이 열렸습니다"), "mine player hears the weak point opening")
+    check(not M.notifyContains(C, "고대 핵의 약점이 열렸습니다"), "lobby player hears no weak point message")
     eq(boss:GetAttribute("BossPhase"), "WeakPoint", "boss phase attribute identifies the exposed weak point")
     local weakState = M.lastState(B).Boss
     check(weakState ~= nil and weakState.WeakPointActive == true, "state reports the active weak point")

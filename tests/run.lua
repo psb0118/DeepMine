@@ -3630,10 +3630,11 @@ local function mineAreaTitle(d, areaId)
 end
 
 -- 각 플레이어의 언어로 알림 문구를 만든다. build(data, lang) 함수를 부른다.
-local function notifyAreaPlayers(build)
+-- areaId를 주면 그 광산에 있는 플레이어에게만 알림을 보낸다.
+local function notifyAreaPlayers(build, areaId)
     for _, p in ipairs(Players:GetPlayers()) do
         local data = DataService.Get(p)
-        if data and p.Parent then
+        if data and p.Parent and (areaId == nil or currentAreaId(p) == areaId) then
             notify(p, build(data, playerLanguage(data)))
         end
     end
@@ -3794,6 +3795,7 @@ local function setBossPhase(token, weakPointActive)
     block.Color = weakPointActive and def.WeakPointColor or def.TelegraphColor
     block.Material = Enum.Material.Neon
     if not weakPointActive then showBossWaveRing(block, current.Area) end
+    -- 파동 예고·약점 알림은 보스가 있는 광산의 플레이어에게만 보낸다.
     notifyAreaPlayers(function(data, lang)
         if weakPointActive then
             if lang == "en" then return "Ancient Core weak point exposed! Mine now for double damage!" end
@@ -3801,7 +3803,7 @@ local function setBossPhase(token, weakPointActive)
         end
         if lang == "en" then return "Ancient Core is charging an energy wave! Move outside the orange ring!" end
         return "고대 핵이 에너지 파동을 모읍니다! 주황색 범위 밖으로 피하세요!"
-    end)
+    end, current.Area)
     sendStateAll()
     task.delay(duration, function()
         if not bossState or bossState.Token ~= token then return end
@@ -6262,12 +6264,20 @@ refreshBossLabel = function(state)
         local phaseRemaining = math.max(0, math.floor((tonumber(boss.PhaseEndsAt) or 0) - os.time()))
         local hp = math.floor(tonumber(boss.Health) or 0)
         local maxHp = math.floor(tonumber(boss.MaxHealth) or 0)
+        -- 다른 광산에 있는 보스는 어느 광산인지 함께 보여 준다.
+        local areaPrefix = ""
+        if boss.Area ~= nil and state.Area ~= boss.Area then
+            local bossArea = Config.mineAreaById(boss.Area)
+            if bossArea then
+                areaPrefix = Config.textFor(bossArea, "Title", language) .. " · "
+            end
+        end
         if language == "en" then
             local phaseText = boss.WeakPointActive and ("WEAK " .. phaseRemaining .. "s") or ("WAVE IN " .. phaseRemaining .. "s")
-            setShownText(bossLabel, ("%s · %d/%d"):format(phaseText, hp, maxHp))
+            setShownText(bossLabel, ("%s%s · %d/%d"):format(areaPrefix, phaseText, hp, maxHp))
         else
             local phaseText = boss.WeakPointActive and ("약점 개방 " .. phaseRemaining .. "초") or ("파동 예고 " .. phaseRemaining .. "초")
-            setShownText(bossLabel, ("%s · %d/%d"):format(phaseText, hp, maxHp))
+            setShownText(bossLabel, ("%s%s · %d/%d"):format(areaPrefix, phaseText, hp, maxHp))
         end
         bossLabel.Visible = true
     else
@@ -11852,6 +11862,10 @@ local function testClient()
     bossState.Boss = {Active = true, Area = "Mine", EndsAt = 1800000060, Phase = "WeakPoint", PhaseEndsAt = 1800000013, WeakPointActive = true, Health = 90, MaxHealth = 120}
     M.remote("StateUpdate"):FireClient(C, bossState)
     eq(status:FindFirstChild("Boss").Text, "약점 개방 11초 · 90/120", "boss HUD shows weak point countdown and health")
+    bossState.Boss.Area = "Deep"
+    M.remote("StateUpdate"):FireClient(C, bossState)
+    eq(status:FindFirstChild("Boss").Text, "심층 광산 · 약점 개방 11초 · 90/120",
+        "boss HUD names the mine when the boss is in another mine")
     bossState.Boss = nil
     M.remote("StateUpdate"):FireClient(C, bossState)
     eq(status:FindFirstChild("Boss").Visible, false, "boss HUD hidden when boss is gone")
@@ -12702,6 +12716,7 @@ local function testBossOre()
     check(M.notifyContains(B, "보스 광물 출현! 일반 광산에 고대 핵"), "boss spawn toast")
     check(M.notifyContains(C, "보스 광물 출현! 일반 광산에 고대 핵"), "other players see the boss spawn toast")
     check(M.notifyContains(B, "고대 핵이 에너지 파동을 모읍니다! 주황색 범위 밖으로 피하세요!"), "boss spawn announces the wave warning")
+    check(not M.notifyContains(C, "고대 핵이 에너지 파동을 모읍니다"), "lobby player hears no wave warning")
 
     for i = 21, #blocks do
         blocks[i].Position = Vector3.new(400 + i * 20, 3, 0)
@@ -12734,6 +12749,8 @@ local function testBossOre()
     M.advance(Config.BOSS_ORE.TelegraphDuration + 0.05)
     check(not M.notifyContains(B, "에너지 파동에 휩쓸렸습니다"), "player outside the warning ring avoids the wave")
     eq(boss:GetAttribute("WeakPointActive"), true, "boss exposes its weak point after the warning")
+    check(M.notifyContains(B, "고대 핵의 약점이 열렸습니다"), "mine player hears the weak point opening")
+    check(not M.notifyContains(C, "고대 핵의 약점이 열렸습니다"), "lobby player hears no weak point message")
     eq(boss:GetAttribute("BossPhase"), "WeakPoint", "boss phase attribute identifies the exposed weak point")
     local weakState = M.lastState(B).Boss
     check(weakState ~= nil and weakState.WeakPointActive == true, "state reports the active weak point")
