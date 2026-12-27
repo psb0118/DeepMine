@@ -341,7 +341,7 @@ function main() {
   ];
 
   console.log("Deep Mine progression simulation through " + TARGET_REBIRTHS + " rebirths (free-player, no optional treasure chests)");
-  console.log("Movement values are rough estimates; actual Roblox Studio timing is still required.");
+  console.log("Movement uses the Roblox ore grid (8 x 12 studs), mining reach, walk-speed upgrades, and nearest reachable target; Studio timing is still required.");
   console.log("Successful runs without optional treasures: " + successes + " / " + RUNS);
   console.log("Successful runs with all available optional treasures: " + treasureSuccesses + " / " + RUNS);
   console.log("Frost entry + first discoveries: " + frostEntryAndDiscovery + " / rebirth 6 preparation cost: " + sixthRebirthPreparationCost);
