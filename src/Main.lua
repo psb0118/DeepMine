@@ -1905,6 +1905,7 @@ local function makeExplorationRoom(folder, area, prefix, side, z0, event)
 
     local gate = part(folder, prefix .. "ExplorationGate", Vector3.new(1.2, 8, 8),
         CFrame.new(side * 36, 4, z0), area.SignColor, Enum.Material.Neon)
+    gate.CanCollide = true
     gate.CanTouch = false
     event.Gate = gate
 
