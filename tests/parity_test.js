@@ -401,7 +401,7 @@ const TABLE_KEYS = [
 ];
 const CONFIG_FUNCTIONS = [
   "defaultRebirthShop", "defaultStats", "oreById", "stackValue", "maxPickaxePower",
-  "rebirthCost", "shopItemById", "shopCost", "shopEffectText", "mineCooldown",
+  "rebirthCost", "rebirthStartingPower", "shopItemById", "shopCost", "shopEffectText", "mineCooldown",
   "luckChance", "autoMineInterval", "offlineReward", "dailyReward", "dailyWeekBonus", "achievementProgress", "dayNumber",
   "normalizeLanguage", "textFor", "isRareOre", "multiBreakExtra", "dailyMineAreaId", "mineAreaById", "dailyGoalText",
 ];
