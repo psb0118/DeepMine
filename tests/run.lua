@@ -12456,6 +12456,12 @@ local function testLanguage()
     eq(st.Quest.Text, "Mine 3 ores", "English state quest text")
     eq(st.Quest.Hint, "Follow the light beam and mine ores", "English state quest hint")
 
+    -- Economy actions are intentionally unavailable in the lobby; exercise
+    -- their English notifications from inside the mine.
+    local languageTestOres = M.oresIn(M.mineFolder())
+    local languageTestOre = languageTestOres[1]
+    if not languageTestOre then error("English action test requires an available mine ore", 0) end
+    M.placeNear(P, languageTestOre.Position + Vector3.new(0, 0, 4))
     M.remote("SellRequest").OnServerEvent:Fire(P)
     lastIs("No ores to sell.", "English empty sell notification")
     M.remote("UpgradeRequest").OnServerEvent:Fire(P)
