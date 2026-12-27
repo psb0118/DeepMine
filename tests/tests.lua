@@ -134,6 +134,13 @@ local function testConfig()
     eq(Config.rebirthCost(0), 22500, "first rebirth cost")
     eq(Config.rebirthCost(1), 45000, "second rebirth cost")
     eq(Config.rebirthCost(2), 67500, "third rebirth cost")
+    eq(Config.rebirthStartingPower(0), 1, "new players keep base pickaxe")
+    eq(Config.rebirthStartingPower(1), 2, "first rebirth starts at power 2")
+    eq(Config.rebirthStartingPower(2), 2, "second rebirth keeps power 2")
+    eq(Config.rebirthStartingPower(3), 3, "third rebirth starts at power 3")
+    eq(Config.rebirthStartingPower(4), 3, "fourth rebirth keeps power 3")
+    eq(Config.rebirthStartingPower(5), 5, "fifth rebirth starts at power 5")
+    eq(Config.rebirthStartingPower(10), 5, "late rebirth power is capped at 5")
 
     eq(#Config.ORES, 12, "12 ore types")
     local ids = {}
@@ -1127,6 +1134,19 @@ local function testFunnelLogging()
     M.time = 1800000000
     local A = M.joinPlayer("FunnelA", 301)
     M.advance(1.05)
+    -- 광산 안 퀵 버튼 RemoteEvent는 로비에서 직접 호출해도 실행되지 않는다.
+    local lobbyData = DS.Get(A)
+    lobbyData.Ores.Stone = 1
+    lobbyData.Coins = 100000
+    M.remote("SellRequest").OnServerEvent:Fire(A)
+    M.remote("UpgradeRequest").OnServerEvent:Fire(A)
+    M.remote("BagUpgradeRequest").OnServerEvent:Fire(A)
+    eq(lobbyData.Ores.Stone, 1, "direct sell is rejected in the lobby")
+    eq(lobbyData.Stats.Sold, 0, "lobby sell does not increase sold stats")
+    eq(lobbyData.PickaxePower, 1, "direct pickaxe upgrade is rejected in the lobby")
+    eq(lobbyData.BagCapacity, Config.DEFAULT_DATA.BagCapacity, "direct bag upgrade is rejected in the lobby")
+    lobbyData.Ores = {}
+    lobbyData.Coins = 0
     eq(#M.printsWith("FunnelA | funnel=join"), 1, "funnel logs player join once")
     local joinLine = M.printsWith("FunnelA | funnel=join")[1]
     contains(joinLine, "funnel=join | seconds=0 | total_seconds=0 | tutorial=Mine | quest=Mine | rebirths=0 | coins=0", "funnel join shows starting stage")
@@ -1180,6 +1200,7 @@ local function testFunnelLogging()
     M.placeNear(A, Vector3.new(0, 4, 28))
     M.triggerPad("RebirthPad", A)
     eq(d.Rebirths, 1, "funnel player reborns")
+    eq(d.PickaxePower, 2, "first rebirth gives a pickaxe head start")
     local questRebirthLines = M.printsWith("FunnelA | funnel=quest_Rebirth")
     eq(#questRebirthLines, 1, "funnel logs guide quest Rebirth")
     contains(questRebirthLines[1], "tutorial=Done | quest=Done", "funnel last quest log shows completed guide")
@@ -1560,7 +1581,7 @@ local function testMain()
     eq(d.RebirthCoins, 49, "second rebirth gives 2 + 1 gain coin")
     eq(d.Coins, 0, "second rebirth resets coins with no new achievement")
     approx(M.lastState(A).Multiplier, 1.5, "multiplier after second rebirth")
-    eq(d.PickaxePower, 1, "power reset after second rebirth")
+    eq(d.PickaxePower, 2, "second rebirth keeps the power 2 starting pickaxe")
     contains(M.lastNotify(A), "환생 완료! 2회차 · 광물 가치 +50% · 환생 코인 +3", "second rebirth toast")
 
     -- B: locks, deep mine, daily streak
@@ -4047,6 +4068,7 @@ local function testOreSearch()
 
     -- a respawned ore returns to the search and can be hit again
     local respawnPos = second.Position
+    local originalOreId = second:GetAttribute("OreId")
     second:SetAttribute("Health", 1)
     M.placeNear(S, respawnPos + Vector3.new(0, 0, 4))
     M.advance(3.05)
@@ -4058,10 +4080,13 @@ local function testOreSearch()
         if (block.Position - respawnPos).Magnitude < 0.01 then respawned = block break end
     end
     check(respawned ~= nil, "ore respawns at its old position")
-    eq(respawned:GetAttribute("Health"), 3, "respawned ore has full health")
+    local respawnedDef = Config.oreById(respawned:GetAttribute("OreId"))
+    eq(respawned:GetAttribute("Health"), respawnedDef.Health, "respawned ore has its own full health")
+    check(respawned:GetAttribute("OreId") ~= originalOreId, "respawn chooses a different ore in the same depth band")
+    eq(respawned:GetAttribute("RespawnMaxDepth"), 0, "respawn keeps the original slot depth")
     M.placeNear(S, respawnPos + Vector3.new(0, 0, 4))
     M.advance(3.05)
-    check(respawned:GetAttribute("Health") < 3, "auto mine finds the respawned ore again")
+    check(respawned:GetAttribute("Health") < respawnedDef.Health, "auto mine finds the respawned ore again")
 
     -- locked mines are not scanned; unlocking lets auto mine hit the deep ore
     local U = M.joinPlayer("U", 92)
@@ -4087,6 +4112,7 @@ local function testOreRespawnOccupancy()
     M.advance(1.05)
     local target = M.oresIn(M.mineFolder())[1]
     local position = target.Position
+    local originalOreId = target:GetAttribute("OreId")
     target:SetAttribute("Health", 1)
     M.placeNear(P, position + Vector3.new(0, 0, 4))
     M.remote("MineRequest").OnServerEvent:Fire(P, target)
@@ -4107,7 +4133,10 @@ local function testOreRespawnOccupancy()
         if (block.Position - position).Magnitude < 0.01 then respawned = block break end
     end
     check(respawned ~= nil, "ore respawns after player clears the slot")
-    eq(respawned:GetAttribute("Health"), 3, "respawned ore starts at full health")
+    local respawnedDef = Config.oreById(respawned:GetAttribute("OreId"))
+    eq(respawned:GetAttribute("Health"), respawnedDef.Health, "respawned ore starts at its type's full health")
+    check(respawned:GetAttribute("OreId") ~= originalOreId, "respawn changes type when alternatives exist")
+    eq(respawned:GetAttribute("RespawnMaxDepth"), 0, "respawned ore retains its depth band")
 end
 
 local function testRemoteValidation()
