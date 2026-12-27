@@ -94,7 +94,11 @@ Config.BOSS_ORE = {
     Id = "BossCore", Name = "고대 핵", NameEn = "Ancient Core",
     Reward = 5000, HealthBase = 120, HealthPerRebirth = 40,
     SpawnEvery = 20, Duration = 60,
-    Color = Color3.fromRGB(190, 90, 255), Material = Enum.Material.Neon,
+    TelegraphDuration = 3, WeakPointDuration = 5, WeakPointDamageMultiplier = 2,
+    Color = Color3.fromRGB(190, 90, 255),
+    TelegraphColor = Color3.fromRGB(255, 174, 72),
+    WeakPointColor = Color3.fromRGB(74, 224, 255),
+    Material = Enum.Material.Neon,
 }
 
 -- HUD의 현재 위치·광물 안내에 쓰는 광산 목록. MinDepth~MaxDepth 광물이 나온다.
