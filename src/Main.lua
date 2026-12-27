@@ -550,6 +550,9 @@ local function sendState(player)
             EndsAt = bossState.ExpiresAt,
             Health = bossState.Block:GetAttribute("Health") or 0,
             MaxHealth = bossState.MaxHealth or 0,
+            Phase = bossState.Phase or "Telegraph",
+            PhaseEndsAt = bossState.PhaseEndsAt or 0,
+            WeakPointActive = bossState.WeakPointActive == true,
         } or nil,
         DailyAvailable = (d.LastDaily or 0) < Config.dayNumber(os.time()),
     })
@@ -1158,6 +1161,36 @@ local function sendStateAll()
     end
 end
 
+-- 보스의 약점 주기를 서버가 관리한다. 클라이언트 표시는 서버가 확정한 속성과 상태만 사용한다.
+local function setBossPhase(token, weakPointActive)
+    if not bossState or bossState.Token ~= token then return end
+    local current = bossState
+    local block = current.Block
+    if not block or not block.Parent then return end
+    local def = Config.BOSS_ORE
+    local duration = weakPointActive and def.WeakPointDuration or def.TelegraphDuration
+    current.WeakPointActive = weakPointActive
+    current.Phase = weakPointActive and "WeakPoint" or "Telegraph"
+    current.PhaseEndsAt = os.time() + duration
+    block:SetAttribute("BossPhase", current.Phase)
+    block:SetAttribute("WeakPointActive", weakPointActive)
+    block.Color = weakPointActive and def.WeakPointColor or def.TelegraphColor
+    block.Material = Enum.Material.Neon
+    notifyAreaPlayers(function(data, lang)
+        if weakPointActive then
+            if lang == "en" then return "Ancient Core weak point exposed! Mine now for double damage!" end
+            return "고대 핵의 약점이 열렸습니다! 지금 채굴하면 피해량 2배!"
+        end
+        if lang == "en" then return "Ancient Core is gathering energy. Its weak point opens soon!" end
+        return "고대 핵이 에너지를 모읍니다. 잠시 후 약점이 열립니다!"
+    end)
+    sendStateAll()
+    task.delay(duration, function()
+        if not bossState or bossState.Token ~= token then return end
+        setBossPhase(token, not weakPointActive)
+    end)
+end
+
 -- 보스 광물: 일정 수를 캐면 그 자리에 제한 시간 동안 나타난다.
 local function spawnBoss(player, d, areaId, position, folder)
     if bossState then return nil end
@@ -1176,6 +1209,7 @@ local function spawnBoss(player, d, areaId, position, folder)
     bossToken += 1
     local token = bossToken
     bossState = {Block = block, Area = normalizeMineAreaId(areaId), ExpiresAt = os.time() + def.Duration, MaxHealth = maxHp, Token = token}
+    setBossPhase(token, false)
     notifyAreaPlayers(function(data, lang)
         local name = Config.textFor(def, "Name", lang)
         local title = mineAreaTitle(data, bossState.Area)
@@ -1331,7 +1365,11 @@ local function mineBlock(player, block, ore, swingResult)
     local maxHp = block:GetAttribute("MaxHealth")
     if type(hp) ~= "number" or type(maxHp) ~= "number" then return false end
     lastMine[player] = now
-    hp -= d.PickaxePower
+    local damage = d.PickaxePower
+    if ore.Id == Config.BOSS_ORE.Id and bossState and bossState.Block == block and bossState.WeakPointActive then
+        damage *= Config.BOSS_ORE.WeakPointDamageMultiplier
+    end
+    hp -= damage
     block:SetAttribute("Health", hp)
     if swingResult then
         -- 서버가 타격을 확정한 뒤에만 공격자 클라이언트에 결과를 보낸다. 거절된 휘두름에는 효과가 나지 않는다.
