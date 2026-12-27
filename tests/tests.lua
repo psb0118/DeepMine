@@ -3247,6 +3247,70 @@ local function testTreasures()
     eq(M.lastNotify(T2), "이미 열어 본 보물상자입니다.", "rejoin repeat toast")
 end
 
+
+-- 서버별 무작위 탐험 이벤트 ------------------------------------------
+local function testExplorationEvent()
+    local Config, DS = freshMain()
+    local folders = {
+        {Id = "Deep", Folder = M.deepFolder()},
+        {Id = "Lava", Folder = M.lavaFolder()},
+        {Id = "Frost", Folder = M.frostFolder()},
+    }
+    local eventArea, eventFolder
+    local eventCount = 0
+    for _, entry in ipairs(folders) do
+        if entry.Folder:FindFirstChild(entry.Id .. "ExplorationConsole") then
+            eventCount += 1
+            eventArea, eventFolder = entry.Id, entry.Folder
+        end
+    end
+    eq(eventCount, 1, "exactly one mine gets a server exploration event")
+    local console = eventFolder and eventFolder:FindFirstChild(eventArea .. "ExplorationConsole")
+    local gate = eventFolder and eventFolder:FindFirstChild(eventArea .. "ExplorationGate")
+    local reward = eventFolder and eventFolder:FindFirstChild(eventArea .. "ExplorationReward")
+    check(console and gate and reward, "exploration console, gate and reward chest exist")
+    check(eventFolder:FindFirstChild(eventArea .. "ExplorationPath") ~= nil, "exploration path is marked with light")
+    eq(gate.CanCollide, true, "exploration gate starts closed")
+    local activate = console:FindFirstChild("ExplorationPrompt")
+    local claim = reward:FindFirstChild("ExplorationRewardPrompt")
+    check(activate and claim, "exploration console and reward have prompts")
+
+    local P = M.joinPlayer("Explore", 93)
+    M.advance(1.05)
+    local d = DS.Get(P)
+    d.Rebirths = 5
+    -- 이벤트 보상만 검증하도록 광산 첫 방문 보상은 미리 처리된 상태로 둔다.
+    d.VisitedMines[eventArea] = true
+    M.placeNear(P, Vector3.new(0, 4, 28))
+    activate.Triggered:Fire(P)
+    eq(gate.CanCollide, true, "distant activation cannot open the gate")
+
+    M.placeNear(P, console.Position + Vector3.new(0, 0, 3))
+    activate.Triggered:Fire(P)
+    eq(gate.CanCollide, false, "nearby activation opens the server-wide gate")
+    eq(gate.Transparency, 1, "opened gate becomes invisible")
+    local expectedReward = math.max(100, math.floor(Config.MINE_TREASURES[eventArea].Reward * 0.25))
+    local coinsBefore = d.Coins
+    M.placeNear(P, reward.Position + Vector3.new(0, 0, 4))
+    claim.Triggered:Fire(P)
+    check(d.Coins >= coinsBefore + expectedReward, "exploration chest grants at least its configured reward")
+    local coinsAfterClaim = d.Coins
+    claim.Triggered:Fire(P)
+    eq(d.Coins, coinsAfterClaim, "one player cannot claim the same server event twice")
+
+    local Q = M.joinPlayer("Explore2", 94)
+    M.advance(1.05)
+    local qd = DS.Get(Q)
+    qd.Rebirths = 5
+    local secondCoinsBefore = qd.Coins
+    M.placeNear(Q, reward.Position + Vector3.new(0, 0, 4))
+    claim.Triggered:Fire(Q)
+    check(qd.Coins >= secondCoinsBefore + expectedReward, "another player can claim the shared event reward once")
+    local secondCoinsAfterClaim = qd.Coins
+    claim.Triggered:Fire(Q)
+    eq(qd.Coins, secondCoinsAfterClaim, "second player also has a one-claim limit")
+end
+
 -- 광산별 목표 ----------------------------------------------------
 local function testMineGoals()
     local Config, DS = freshMain()
@@ -6644,6 +6708,7 @@ testActionRequestRateLimit()
 testMovementSanity()
 testTutorial()
 testTreasures()
+testExplorationEvent()
 testMineGoals()
 testDiscoveryRecords()
 testMultiBreak()
