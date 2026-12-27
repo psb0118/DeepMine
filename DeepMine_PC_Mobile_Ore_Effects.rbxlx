@@ -2805,16 +2805,8 @@ end
 
 createOre = function(ore, position, folder, maxDepth)
     local parentFolder = folder or mineFolder
-    -- 광물 종류마다 실루엣을 달리해 같은 큐브가 반복되는 느낌을 줄인다.
+    -- 기존 채굴 판정과 히트박스를 지키고, 광물 종류의 색상·재질만 적용한다.
     local block = part(nil, ore.Id, Vector3.new(6, 6, 6), CFrame.new(position), ore.Color, ore.Material)
-    if ore.Id == "Copper" or ore.Id == "Magma" then
-        block.Shape = Enum.PartType.Cylinder
-        block.Size = Vector3.new(5.2, 6, 5.2)
-    elseif ore.Id == "Gold" or ore.Id == "Crystal" or ore.Id == "Ruby"
-        or ore.Id == "Diamond" or ore.Id == "Prism" or ore.Id == "Sapphire" or ore.Id == "StarStone" then
-        block.Shape = Enum.PartType.Ball
-        block.Size = Vector3.new(5.6, 5.6, 5.6)
-    end
     -- 광물 캐시 속성과 함께 슬롯의 최대 깊이를 저장한다. 저장 데이터에는 추가되지 않는다.
     block.CanTouch = false
     block:SetAttribute("OreId", ore.Id)
