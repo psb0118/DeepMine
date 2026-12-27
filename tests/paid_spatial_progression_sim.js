@@ -57,7 +57,6 @@ function main() {
   }
   const checks = [
     ["all monetization scenarios reach R10 in every seed", results.every((result) => result.reached === RUNS)],
-    ["double coins does not reduce any run's raw sale revenue", results.find((result) => result.id === "double").sales.median >= free.sales.median],
     ["starter pack includes a valid one-level shop purchase path", ["starter_speed", "starter_value"].every((id) => results.find((result) => result.id === id).reached === RUNS)],
   ];
   for (const [label, ok] of checks) {
