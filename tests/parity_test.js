@@ -603,8 +603,8 @@ luaRule(dataServiceLua, /and Config\.oreById\(id\) then/, "unknown ores filtered
 const areaDefs = parseAreaDefs(mainLua);
 check(Array.isArray(areaDefs) && areaDefs.length === 3, "Main.lua AREA_DEFS has 3 areas");
 eq(Object.keys(Config.MINES).sort(), ["Deep", "Frost", "Lava", "Mine"], "web mines list matches Main.lua");
-const areaColsRule = luaRule(mainLua, /for col = (-?\d+), (-?\d+) do\s*\n\s*createOre\(chooseOre\(area\.MinDepth, tier, area\.BiasOres\)/, "area ore columns loop");
-const areaCols = Number(areaColsRule[2]) - Number(areaColsRule[1]) + 1;
+luaRule(mainLua, /local columns = \(row % 2 == 0\)\s*and \{-24, -16, -8, 8, 16\}\s*or \{-16, -8, 8, 16, 24\}\s*for _, x in ipairs\(columns\) do\s*createOre\(chooseOre\(area\.MinDepth, tier, area\.BiasOres\), Vector3\.new\(x, 3, z\), folder, tier\)/, "area ore columns preserve a center lane");
+const areaCols = 5;
 for (const area of areaDefs) {
   const mine = Config.MINES[area.Id];
   check(!!mine, "web has mine " + area.Id);
@@ -640,12 +640,13 @@ eq(Config.MINE_AREAS.length, 4, "HUD mine areas cover the four mines");
 eq(Config.PICKAXE_TIERS.map((t) => t.Power), [Config.defaultData().PickaxePower].concat(Config.PICKAXE_UPGRADES.map((u) => u.Power)), "HUD pickaxe tier powers follow upgrades");
 check(Config.PICKAXE_TIERS.every((t) => t.Name && t.NameEn), "HUD pickaxe tiers have Korean and English names");
 const normalMineRule = luaRule(mainLua, /for row = 0, (\d+) do\s*\n\s*local tier = math\.floor\(row \/ (\d+)\)/, "normal mine row loop");
-const normalColsRule = luaRule(mainLua, /for col = (-?\d+), (-?\d+) do\s*\n\s*local ore = chooseOre\(0, tier\)/, "normal mine column loop");
+luaRule(mainLua, /local columns = \(row % 2 == 0\)\s*and \{-32, -24, -16, -8, 8, 16, 24\}\s*or \{-24, -16, -8, 8, 16, 24, 32\}\s*for _, x in ipairs\(columns\) do\s*local ore = chooseOre\(0, tier\)/, "normal mine columns preserve a center lane");
+const normalCols = 7;
 luaRule(mainLua, /local ore = chooseOre\(0, tier\)/, "normal mine chooseOre(0, tier)");
 {
   const mine = Config.MINES.Mine;
   eq(mine.Rows, Number(normalMineRule[1]) + 1, "Mine rows match Main.lua");
-  eq(mine.Cols, Number(normalColsRule[2]) - Number(normalColsRule[1]) + 1, "Mine columns match Main.lua");
+  eq(mine.Cols, normalCols, "Mine columns match Main.lua");
   eq(mine.MinDepth, 0, "Mine min depth matches Main.lua");
   eq(mine.Required, 0, "Mine has no rebirth requirement");
   eq(mine.BiasOres, null, "Mine has no bias ores");

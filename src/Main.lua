@@ -1944,14 +1944,14 @@ local function createWorld()
     part(lobby, "MineBeacon", Vector3.new(7.5, 0.12, 2), CFrame.new(0, 0.06, -15), Color3.fromRGB(80, 200, 240), Enum.Material.Neon)
 
     -- 로비 바닥 타일·벽기둥·천장등 장식: 덜 휑하고 길을 읽기 쉽게 한다.
-    for i = 0, 5 do
-        local z = -13 + i * 10.5
+    for i = 0, 3 do
+        local z = -10 + i * 14
         decor(lobby, "LobbyInlay" .. tostring(i), Vector3.new(56, 0.06, 0.5), CFrame.new(0, 0.03, z),
             Color3.fromRGB(62, 150, 190), Enum.Material.Neon)
     end
     for _, side in ipairs({-1, 1}) do
-        for i = 0, 4 do
-            local z = -12 + i * 14
+        for i = 0, 3 do
+            local z = -12 + i * 16
             decor(lobby, "LobbyPillar" .. tostring(side) .. "_" .. tostring(i), Vector3.new(1.6, 10, 1.6),
                 CFrame.new(side * 43.4, 5, z), Color3.fromRGB(64, 78, 96), Enum.Material.Slate)
             local glow = decor(lobby, "LobbyPillarGlow" .. tostring(side) .. "_" .. tostring(i), Vector3.new(1.8, 0.4, 1.8),
@@ -1965,8 +1965,8 @@ local function createWorld()
         end
     end
     for _, side in ipairs({-1, 1}) do
-        for i = 0, 2 do
-            local z = -6 + i * 13
+        for i = 0, 1 do
+            local z = -6 + i * 20
             decor(lobby, "LobbyCrystal" .. tostring(side) .. "_" .. tostring(i), Vector3.new(1.2, 3.2 + i * 0.5, 1.2),
                 CFrame.new(side * 40.5, 1.8 + i * 0.2, z), Color3.fromRGB(80, 200, 235), Enum.Material.Neon)
         end
@@ -2051,29 +2051,38 @@ local function createWorld()
     for _, side in ipairs({-1, 1}) do
         decor(mineFolder, "MineFloorTrim" .. tostring(side), Vector3.new(0.8, 0.08, 172),
             CFrame.new(side * 42, 0.04, -112), Color3.fromRGB(80, 200, 240), Enum.Material.Neon)
-        for i = 0, 6 do
-            local z = -36 - i * 25.6
+        for i = 0, 4 do
+            local z = -36 - i * 32
             decor(mineFolder, "MineWallRib" .. tostring(side) .. "_" .. tostring(i), Vector3.new(1.4, 32, 1.4),
                 CFrame.new(side * 43.9, 16, z), Color3.fromRGB(62, 72, 88), Enum.Material.Rock)
             decor(mineFolder, "MineWallRibGlow" .. tostring(side) .. "_" .. tostring(i), Vector3.new(0.5, 11, 0.5),
                 CFrame.new(side * 43.0, 20, z), Color3.fromRGB(255, 214, 150), Enum.Material.Neon)
         end
     end
-    for i = 0, 7 do
-        local z = -44 - i * 22
+    for i = 0, 4 do
+        local z = -48 - i * 34
         local side = (i % 2 == 0) and -1 or 1
         decor(mineFolder, "MineCeilCrystal" .. tostring(i), Vector3.new(1.1, 3.0, 1.1),
             CFrame.new(side * 20, 31.2, z), Color3.fromRGB(255, 214, 150), Enum.Material.Neon)
     end
 
-    -- 광석: 8줄 x 7개, 뒤로 갈수록(깊을수록) 좋은 광석이 나온다.
-    -- 광물을 촘촘히 모아 한 자리에서 여러 개를 캘 수 있게 한다.
+    -- 중앙 보행 통로를 비워 두고 양쪽에 광석을 배치한다.
+    -- 줄마다 좌우 3/4개를 교대해 총 8줄 x 7개(56개) 수량과 깊이별 티어는 유지한다.
+    for sideIndex, side in ipairs({-1, 1}) do
+        local guide = decor(mineFolder, side == -1 and "MineCenterGuideLeft" or "MineCenterGuideRight",
+            Vector3.new(0.35, 0.05, 164), CFrame.new(side * 4.5, 0.06, -112),
+            Color3.fromRGB(75, 120, 145), Enum.Material.SmoothPlastic)
+        guide.Transparency = 0.45
+    end
     for row = 0, 7 do
         local tier = math.floor(row / 2)
         local z = -36 - row * 12
-        for col = -3, 3 do
+        local columns = (row % 2 == 0)
+            and {-32, -24, -16, -8, 8, 16, 24}
+            or {-24, -16, -8, 8, 16, 24, 32}
+        for _, x in ipairs(columns) do
             local ore = chooseOre(0, tier)
-            createOre(ore, Vector3.new(col * 8, 3, z), nil, tier)
+            createOre(ore, Vector3.new(x, 3, z), nil, tier)
         end
     end
 
@@ -2177,7 +2186,7 @@ local function createWorld()
         for _, side in ipairs({-1, 1}) do
             decor(folder, prefix .. "FloorTrim" .. tostring(side), Vector3.new(0.8, 0.08, area.FloorLength - 8),
                 CFrame.new(side * 32.5, 0.04, area.FloorZ), area.LampColor, Enum.Material.Neon)
-            local pillars = math.max(2, math.floor(area.FloorLength / 24))
+            local pillars = math.max(2, math.floor(area.FloorLength / 30))
             for i = 0, pillars do
                 local z = backEdge + 10 + i * ((area.FloorLength - 20) / pillars)
                 decor(folder, prefix .. "WallRib" .. tostring(side) .. "_" .. tostring(i), Vector3.new(1.4, 24, 1.4),
@@ -2186,11 +2195,18 @@ local function createWorld()
                     CFrame.new(side * 33.4, 16, z), area.LampColor, Enum.Material.Neon)
             end
         end
-        for i = 0, 5 do
-            local z = backEdge + 16 + i * ((area.FloorLength - 32) / 5)
+        for i = 0, 3 do
+            local z = backEdge + 16 + i * ((area.FloorLength - 32) / 3)
             local side = (i % 2 == 0) and -1 or 1
             decor(folder, prefix .. "CeilCrystal" .. tostring(i), Vector3.new(1.1, 2.6, 1.1),
                 CFrame.new(side * 18, 23.6, z), area.LampColor, Enum.Material.Neon)
+        end
+        -- 광석 사이 중앙 통로를 바닥 표시선으로 드러내 이동 경로를 읽기 쉽게 한다.
+        for _, side in ipairs({-1, 1}) do
+            local guide = decor(folder, prefix .. (side == -1 and "CenterGuideLeft" or "CenterGuideRight"),
+                Vector3.new(0.35, 0.05, area.FloorLength - 20),
+                CFrame.new(side * 4.5, 0.06, area.FloorZ), area.LampColor, Enum.Material.SmoothPlastic)
+            guide.Transparency = 0.5
         end
         for i = 0, area.LampCount - 1 do
             local z = area.LampStartZ - i * area.LampStep
@@ -2220,8 +2236,11 @@ local function createWorld()
         for row = 0, area.OreRows - 1 do
             local tier = area.TierBase + math.floor(row / area.TierRowDiv)
             local z = area.OreStartZ - row * math.min(area.OreRowStep, 12)
-            for col = -2, 2 do
-                createOre(chooseOre(area.MinDepth, tier, area.BiasOres), Vector3.new(col * 8, 3, z), folder, tier)
+            local columns = (row % 2 == 0)
+                and {-24, -16, -8, 8, 16}
+                or {-16, -8, 8, 16, 24}
+            for _, x in ipairs(columns) do
+                createOre(chooseOre(area.MinDepth, tier, area.BiasOres), Vector3.new(x, 3, z), folder, tier)
             end
         end
         mineAreas[#mineAreas + 1] = {Def = area, Folder = folder}

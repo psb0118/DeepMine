@@ -363,6 +363,7 @@ check(!/quickUnlocked/.test(clientLua), "quick buttons always travel without tut
 // --- bag panel ----------------------------------------------------
 const bagStep = Number(luaRule(/local rowsHeight = math\.max\(shown, 1\) \* (\d+)/, "bag row height")[1]);
 const bagBaseRule = luaRule(/local totalY = (\d+) \+ rowsHeight \+ (\d+)/, "bag total row position");
+luaRule(/bagTotalValue\.Position = UDim2\.fromOffset\(touchLayout and 82 or 112, totalY\)/, "mobile bag total stays inside compact inventory panel");
 const bagBottomPad = Number(luaRule(/bagExpandedHeight = totalY \+ (\d+)/, "bag expanded height")[1]);
 const bagInitialHeight = Number(luaRule(/local bagExpandedHeight = (\d+)/, "initial bag height")[1]);
 const bagCollapsedHeight = Number(luaRule(/bagCollapsed and (\d+) or bagExpandedHeight/, "collapsed bag height")[1]);
@@ -590,7 +591,7 @@ eq(Ui.tutorial({ TutorialStep: -1, Quest: { Text: "반복 목표" } }), null, "n
 eq(Ui.tutorial({}), null, "missing tutorial step hides banner");
 eq(Ui.tutorial(null), null, "null state hides banner");
 // --- skipped-tutorial guide button -------------------------------
-luaRule(/local guideBtn = makeButton\("GuideBtn", "길잡이", 93, 144/, "guide button sits in the secondary menu");
+luaRule(/local guideBtn = makeButton\("GuideBtn", "길잡이", uiLayout\.ButtonX2, 144/, "guide button sits in the secondary menu");
 luaRule(/setShownText\(guideBtn, pick\("길잡이", "Guide"\)\)/, "guide button label follows the language");
 luaRule(/if guideOpen and type\(step\) == "number" and step < 0 then/, "local guide hide skips the server request");
 luaRule(/setShownText\(tutorialSkip, localGuide and pick\("숨기기", "Hide"\) or pick\("건너뛰기", "Skip"\)\)/, "local guide uses the hide label");
