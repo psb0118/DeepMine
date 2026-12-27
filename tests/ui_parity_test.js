@@ -590,7 +590,7 @@ eq(Ui.tutorial({ TutorialStep: -1, Quest: { Text: "반복 목표" } }), null, "n
 eq(Ui.tutorial({}), null, "missing tutorial step hides banner");
 eq(Ui.tutorial(null), null, "null state hides banner");
 // --- skipped-tutorial guide button -------------------------------
-luaRule(/local guideBtn = makeButton\("GuideBtn", "길잡이", BUTTON_X2, 144/, "guide button sits in the secondary menu");
+luaRule(/local guideBtn = makeButton\("GuideBtn", "길잡이", uiLayout\.ButtonX2, 144/, "guide button sits in the secondary menu");
 luaRule(/setShownText\(guideBtn, pick\("길잡이", "Guide"\)\)/, "guide button label follows the language");
 luaRule(/if guideOpen and type\(step\) == "number" and step < 0 then/, "local guide hide skips the server request");
 luaRule(/setShownText\(tutorialSkip, localGuide and pick\("숨기기", "Hide"\) or pick\("건너뛰기", "Skip"\)\)/, "local guide uses the hide label");
