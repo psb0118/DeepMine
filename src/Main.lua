@@ -1915,13 +1915,13 @@ local function makeExplorationRoom(folder, area, prefix, side, z0, event)
         CFrame.new(side * 49.5, 4, z0), area.WallColor, Enum.Material.Rock)
     event.BranchDivider = divider
 
-    local rewardBranchGate = part(folder, prefix .. "ExplorationRewardBranchGate", Vector3.new(1.2, 8, 7),
+    local rewardBranchGate = part(folder, prefix .. "ExplorationRewardBranchGate", Vector3.new(1.2, 8, 10),
         CFrame.new(side * 52.5, 4, z0 + event.BranchSide * 5), area.SignColor, Enum.Material.Neon)
     rewardBranchGate.CanTouch = false
     rewardBranchGate.CanCollide = true
     event.BranchGate = rewardBranchGate
 
-    local decoyBranchGate = part(folder, prefix .. "ExplorationDecoyBranchGate", Vector3.new(1.2, 8, 7),
+    local decoyBranchGate = part(folder, prefix .. "ExplorationDecoyBranchGate", Vector3.new(1.2, 8, 10),
         CFrame.new(side * 52.5, 4, z0 - event.BranchSide * 5), area.WallColor, Enum.Material.Rock)
     decoyBranchGate.CanTouch = false
     decoyBranchGate.CanCollide = true
@@ -1933,7 +1933,7 @@ local function makeExplorationRoom(folder, area, prefix, side, z0, event)
     end
 
     local clueBoard = part(folder, prefix .. "ExplorationRuneClue", Vector3.new(1, 3.5, 5),
-        CFrame.new(side * 45, 5.2, z0), area.WallColor, Enum.Material.Metal)
+        CFrame.new(side * 43, 5.2, z0), area.WallColor, Enum.Material.Metal)
     local roman = {"I", "II", "III"}
     local sequence = event.PuzzleSequence or {1, 2, 3}
     clueBoard:SetAttribute("PuzzleOrder1", sequence[1])
@@ -1996,16 +1996,16 @@ local function makeExplorationRoom(folder, area, prefix, side, z0, event)
             local expectedRune = sequence[event.PuzzleProgress + 1]
             if runeIndex ~= expectedRune then
                 event.PuzzleProgress = 0
-                console:SetAttribute("PuzzleProgress", 0)
+                clueBoard:SetAttribute("PuzzleProgress", 0)
                 notify(player, tr(d, "순서가 틀렸습니다. 단서를 다시 확인하세요.", "Wrong order. Check the clue and try again."))
                 return
             end
 
             event.PuzzleProgress += 1
-            console:SetAttribute("PuzzleProgress", event.PuzzleProgress)
+            clueBoard:SetAttribute("PuzzleProgress", event.PuzzleProgress)
             if event.PuzzleProgress >= #sequence then
                 event.PuzzleSolved = true
-                console:SetAttribute("PuzzleSolved", true)
+                clueBoard:SetAttribute("PuzzleSolved", true)
                 rewardBranchGate.CanCollide = false
                 rewardBranchGate.Transparency = 1
                 for _, other in ipairs(Players:GetPlayers()) do
@@ -2023,8 +2023,8 @@ local function makeExplorationRoom(folder, area, prefix, side, z0, event)
         end)
     end
 
-    console:SetAttribute("PuzzleProgress", 0)
-    console:SetAttribute("PuzzleSolved", false)
+    clueBoard:SetAttribute("PuzzleProgress", 0)
+    clueBoard:SetAttribute("PuzzleSolved", false)
 
     local console = part(folder, prefix .. "ExplorationConsole", Vector3.new(2.4, 3, 1.8),
         CFrame.new(side * 29, 1.5, z0 + 5), area.WallColor, Enum.Material.Metal)
