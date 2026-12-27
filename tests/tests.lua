@@ -3124,15 +3124,15 @@ local function testClient()
     -- 보스 HUD는 남은 시간과 체력을 게임 시계 기준으로 표시한다.
     M.time = 1800000000
     local bossState = M.lastState(C)
-    bossState.Boss = {Active = true, Area = "Mine", EndsAt = M.time + 60, Health = 120, MaxHealth = 120}
+    bossState.Boss = {Active = true, Area = "Mine", EndsAt = M.time + 60, Phase = "Telegraph", PhaseEndsAt = M.time + 3, WeakPointActive = false, Health = 120, MaxHealth = 120}
     M.remote("StateUpdate"):FireClient(C, bossState)
     eq(status:FindFirstChild("Boss").Visible, true, "boss HUD visible while boss is active")
-    eq(status:FindFirstChild("Boss").Text, "보스: 고대 핵 60초 120/120", "boss HUD shows remaining time and health")
-    M.time = M.time + 10
+    eq(status:FindFirstChild("Boss").Text, "공격 예고 3초 · 120/120", "boss HUD shows telegraph countdown and health")
+    M.time = M.time + 2
     bossState = M.lastState(C)
-    bossState.Boss = {Active = true, Area = "Mine", EndsAt = 1800000060, Health = 90, MaxHealth = 120}
+    bossState.Boss = {Active = true, Area = "Mine", EndsAt = 1800000060, Phase = "WeakPoint", PhaseEndsAt = 1800000013, WeakPointActive = true, Health = 90, MaxHealth = 120}
     M.remote("StateUpdate"):FireClient(C, bossState)
-    eq(status:FindFirstChild("Boss").Text, "보스: 고대 핵 50초 90/120", "boss HUD countdown uses game clock and health")
+    eq(status:FindFirstChild("Boss").Text, "약점 개방 11초 · 90/120", "boss HUD shows weak point countdown and health")
     bossState.Boss = nil
     M.remote("StateUpdate"):FireClient(C, bossState)
     eq(status:FindFirstChild("Boss").Visible, false, "boss HUD hidden when boss is gone")
@@ -3950,6 +3950,8 @@ local function testBossOre()
         eq(bossStateData.Health, 120, "state boss health")
         eq(bossStateData.MaxHealth, 120, "state boss max health")
         check(bossStateData.EndsAt ~= nil and bossStateData.EndsAt > 0, "state boss end time")
+        eq(bossStateData.Phase, "Telegraph", "boss starts with a telegraphed weak point")
+        eq(bossStateData.WeakPointActive, false, "weak point is closed during telegraph")
     end
     eq(M.lastNotify(B), "보스 광물 출현! 일반 광산에 고대 핵이(가) 나타났습니다. 제한 시간 60초", "boss spawn toast")
     check(M.notifyContains(C, "보스 광물 출현! 일반 광산에 고대 핵"), "other players see the boss spawn toast")
@@ -3979,10 +3981,12 @@ local function testBossOre()
     M.placeNear(B, boss.Position + Vector3.new(0, 0, 6))
     M.advance(0.31)
     M.requestMine(B, boss)
-    eq(boss:GetAttribute("Health"), bossHpBefore - 50, "boss loses health per hit")
-    M.advance(0.31)
-    M.requestMine(B, boss)
-    eq(boss:GetAttribute("Health"), bossHpBefore - 100, "boss loses health on the second hit")
+    eq(boss:GetAttribute("Health"), bossHpBefore - 50, "boss takes normal damage during the warning")
+    M.advance(Config.BOSS_ORE.TelegraphDuration + 0.05)
+    eq(boss:GetAttribute("WeakPointActive"), true, "boss exposes its weak point after the warning")
+    eq(boss:GetAttribute("BossPhase"), "WeakPoint", "boss phase attribute identifies the exposed weak point")
+    local weakState = M.lastState(B).Boss
+    check(weakState ~= nil and weakState.WeakPointActive == true, "state reports the active weak point")
     firesBefore = #oreBrokenFires()
     M.advance(0.31)
     M.requestMine(B, boss)
@@ -4024,7 +4028,13 @@ local function testBossOre()
     eq(timedBoss:GetAttribute("Health"), 200, "boss starts at scaled health")
     local timedState = M.lastState(D).Boss
     check(timedState ~= nil and timedState.MaxHealth == 200, "state boss max health scales with rebirths")
-    M.advance(59)
+    eq(timedBoss:GetAttribute("BossPhase"), "Telegraph", "scaled boss also starts with a warning")
+    M.advance(Config2.BOSS_ORE.TelegraphDuration + 0.05)
+    eq(timedBoss:GetAttribute("WeakPointActive"), true, "timed boss opens its weak point")
+    M.advance(Config2.BOSS_ORE.WeakPointDuration + 0.05)
+    eq(timedBoss:GetAttribute("WeakPointActive"), false, "weak point closes after its damage window")
+    eq(timedBoss:GetAttribute("BossPhase"), "Telegraph", "boss returns to the warning phase")
+    M.advance(Config2.BOSS_ORE.Duration - Config2.BOSS_ORE.TelegraphDuration - Config2.BOSS_ORE.WeakPointDuration - 1)
     check(mine2:FindFirstChild("BossCore") ~= nil, "boss stays until the time limit")
     M.advance(1.1)
     check(mine2:FindFirstChild("BossCore") == nil, "boss disappears after the time limit")
