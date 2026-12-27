@@ -3413,7 +3413,7 @@ local function createWorld()
     -- 줄마다 좌우 3/4개를 교대해 총 8줄 x 7개(56개) 수량과 깊이별 티어는 유지한다.
     for sideIndex, side in ipairs({-1, 1}) do
         local guide = decor(mineFolder, side == -1 and "MineCenterGuideLeft" or "MineCenterGuideRight",
-            Vector3.new(0.35, 0.05, 164), CFrame.new(side * 5.5, 0.06, -112),
+            Vector3.new(0.35, 0.05, 164), CFrame.new(side * 4.5, 0.06, -112),
             Color3.fromRGB(75, 120, 145), Enum.Material.SmoothPlastic)
         guide.Transparency = 0.45
     end
@@ -3548,7 +3548,7 @@ local function createWorld()
         for _, side in ipairs({-1, 1}) do
             local guide = decor(folder, prefix .. (side == -1 and "CenterGuideLeft" or "CenterGuideRight"),
                 Vector3.new(0.35, 0.05, area.FloorLength - 20),
-                CFrame.new(side * 5.5, 0.06, area.FloorZ), area.LampColor, Enum.Material.SmoothPlastic)
+                CFrame.new(side * 4.5, 0.06, area.FloorZ), area.LampColor, Enum.Material.SmoothPlastic)
             guide.Transparency = 0.5
         end
         for i = 0, area.LampCount - 1 do
