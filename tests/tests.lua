@@ -1453,7 +1453,7 @@ local function testMain()
     eq(d.Rebirths, 1, "rebirth count 1")
     eq(d.RepeatStep, 1, "repeat rebirth quest wraps to 1")
     eq(d.BagCapacity, 30, "bag reset after rebirth")
-    eq(d.PickaxePower, 1, "pickaxe reset after rebirth")
+    eq(d.PickaxePower, 2, "first rebirth starts with pickaxe power 2")
     eq(d.RebirthCoins, 1, "first rebirth gives 1 coin")
     eq(d.Coins, 1000, "repeat rebirth reward 800 + first rebirth achievement 200")
     eq(d.Achievements.Rebirth1, true, "rebirth achievement unlocked")
@@ -2970,14 +2970,18 @@ local function testClient()
     refreshClientState()
     eq(status:FindFirstChild("QuestHint").Text, "보라색 환생 발판에서 길게 누르세요", "rebirth hint returns to the pad hint when ready")
 
-    -- 건너뛴 튜토리얼 뒤 길잡이 버튼으로 현재 목표를 다시 보고 숨길 수 있다.
+    -- 건너뛴 튜토리얼 뒤 길잡이는 보조 메뉴 안에 숨겨져 있다.
     d.TutorialStep = -1
     d.QuestStep = 6
     d.RepeatStep = 1
     d.RepeatProgress = 2
     refreshClientState()
     eq(tutorial.Visible, false, "banner stays hidden after the tutorial is skipped")
-    eq(guideBtn.Visible, true, "guide button appears after the tutorial is skipped")
+    eq(guideBtn.Visible, false, "guide button stays hidden while the optional menu is collapsed")
+    local moreBtn = buttons:FindFirstChild("MoreBtn")
+    check(moreBtn ~= nil, "secondary menu button exists")
+    moreBtn.Activated:Fire()
+    eq(guideBtn.Visible, true, "guide appears after opening the optional menu")
     guideBtn.Activated:Fire()
     eq(tutorial.Visible, true, "guide button reopens the task banner")
     eq(tutorial:FindFirstChild("Text").Text, "지금 할 일: 광물 10개 캐기 (2/10)", "guide banner shows the current repeat quest progress")
