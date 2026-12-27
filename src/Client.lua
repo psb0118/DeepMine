@@ -507,7 +507,7 @@ local bagBtn = makeButton("Bag", "가방", 186, 0, Color3.fromRGB(68, 144, 220),
 for _, quickBtn in ipairs({sellBtn, upgradeBtn, bagBtn}) do
     quickBtn.TextWrapped = true
 end
-local dailyBtn = makeButton("Daily", "일일 보상", 186, 48, Color3.fromRGB(220, 148, 52), Color3.fromRGB(148, 92, 28))
+local dailyBtn = makeButton("Daily", "일일 보상", 0, 48, Color3.fromRGB(220, 148, 52), Color3.fromRGB(148, 92, 28))
 -- 오늘 일일 보상을 아직 받지 않았을 때 버튼 위에 붙는 작은 표시.
 local dailyBadge = Instance.new("TextLabel")
 dailyBadge.Name = "Badge"
@@ -524,15 +524,32 @@ Config.applyKoreanFont(dailyBadge)
 dailyBadge.ZIndex = (dailyBtn.ZIndex or 1) + 1
 dailyBadge.Parent = dailyBtn
 corner(dailyBadge, 8)
-local shopBtn = makeButton("ShopBtn", "상점", 0, 48, Color3.fromRGB(152, 98, 208), Color3.fromRGB(92, 54, 146))
-local achievementsBtn = makeButton("AchievementsBtn", "업적", 93, 48, Color3.fromRGB(68, 154, 176), Color3.fromRGB(38, 100, 120))
+local moreBtn = makeButton("MoreBtn", "메뉴", 93, 48, Color3.fromRGB(92, 130, 158), Color3.fromRGB(50, 78, 104))
+local shopBtn = makeButton("ShopBtn", "상점", 0, 96, Color3.fromRGB(152, 98, 208), Color3.fromRGB(92, 54, 146))
+local achievementsBtn = makeButton("AchievementsBtn", "업적", 93, 96, Color3.fromRGB(68, 154, 176), Color3.fromRGB(38, 100, 120))
 local mineGoalsBtn = makeButton("MineGoalsBtn", "광산 목표", 186, 96, Color3.fromRGB(226, 122, 80), Color3.fromRGB(150, 72, 44))
-local dailyGoalsBtn = makeButton("DailyGoalsBtn", "일일 목표", 0, 96, Color3.fromRGB(70, 168, 152), Color3.fromRGB(34, 104, 94))
--- 튜토리얼을 건너뛴 뒤에도 현재 목표를 다시 볼 수 있는 버튼. 빈칸에 둔다.
-local guideBtn = makeButton("GuideBtn", "길잡이", 93, 96, Color3.fromRGB(72, 180, 204), Color3.fromRGB(34, 106, 128))
-guideBtn.Visible = false
-local specialShopBtn = makeButton("SpecialShopBtn", "특별 상점", 0, 144, Color3.fromRGB(232, 158, 66), Color3.fromRGB(140, 82, 28))
-specialShopBtn.Visible = Config.hasMonetization()
+local dailyGoalsBtn = makeButton("DailyGoalsBtn", "일일 목표", 0, 144, Color3.fromRGB(70, 168, 152), Color3.fromRGB(34, 104, 94))
+local guideBtn = makeButton("GuideBtn", "길잡이", 93, 144, Color3.fromRGB(72, 180, 204), Color3.fromRGB(34, 106, 128))
+local specialShopBtn = makeButton("SpecialShopBtn", "특별 상점", 186, 144, Color3.fromRGB(232, 158, 66), Color3.fromRGB(140, 82, 28))
+local extraMenuExpanded = touchLayout
+local guideAvailable = false
+local function updateExtraMenuVisibility()
+    local expanded = extraMenuExpanded
+    shopBtn.Visible = expanded
+    achievementsBtn.Visible = expanded
+    mineGoalsBtn.Visible = expanded
+    dailyGoalsBtn.Visible = expanded
+    guideBtn.Visible = expanded and guideAvailable
+    specialShopBtn.Visible = expanded and Config.hasMonetization()
+    moreBtn.Visible = not touchLayout
+    setShownText(moreBtn, expanded and pick("메뉴 닫기", "Close") or pick("메뉴", "Menu"))
+end
+updateExtraMenuVisibility()
+moreBtn.Activated:Connect(function()
+    extraMenuExpanded = not extraMenuExpanded
+    updateExtraMenuVisibility()
+    playClick()
+end)
 
 specialShopBtn.Activated:Connect(function()
     playClick()
@@ -566,7 +583,7 @@ if touchLayout then
         playClick()
     end)
     for _, actionButton in ipairs({
-        sellBtn, upgradeBtn, bagBtn, dailyBtn, shopBtn,
+        sellBtn, upgradeBtn, bagBtn, dailyBtn, moreBtn, shopBtn,
         achievementsBtn, mineGoalsBtn, dailyGoalsBtn, guideBtn, specialShopBtn,
     }) do
         actionButton.Activated:Connect(closeMobileMenu)
@@ -620,22 +637,62 @@ task.spawn(function()
     end
 end)
 
+local function nextUpgradeCost(upgrades, stat, current)
+    for _, upgrade in ipairs(upgrades) do
+        if upgrade[stat] > current then return upgrade.Cost end
+    end
+    return nil
+end
+
 local function updateActionButtons(state)
     currentState = state
-    -- 안내 단계와 관계없이 이동 버튼은 항상 해당 발판으로 즉시 이동한다.
-    for _, def in pairs(quickButtons) do
-        setShownText(def.Button, defText(def, "TravelText"))
-        setShown(def.Button, "TextSize", 11)
-        showButtonEnabled(def.Button, true)
+    local inMine = type(state) == "table" and type(state.Area) == "string" and state.Area ~= "Lobby"
+    if inMine then
+        local coins = math.max(0, math.floor(tonumber(state.Coins) or 0))
+        local sellTotal = math.max(0, math.floor(tonumber(state.SellTotal) or 0))
+        setShownText(sellBtn, pick("판매\n%s", "Sell\n%s"):format(formatNumber(sellTotal)))
+        showButtonEnabled(sellBtn, sellTotal > 0)
+
+        local pickCost = nextUpgradeCost(Config.PICKAXE_UPGRADES, "Power", tonumber(state.Power) or 1)
+        if pickCost then
+            setShownText(upgradeBtn, pick("곡괭이\n%s", "Pickaxe\n%s"):format(formatNumber(pickCost)))
+            showButtonEnabled(upgradeBtn, coins >= pickCost)
+        else
+            setShownText(upgradeBtn, pick("곡괭이\n최대", "Pickaxe\nMAX"))
+            showButtonEnabled(upgradeBtn, false)
+        end
+
+        local bagCost = nextUpgradeCost(Config.BAG_UPGRADES, "Capacity", tonumber(state.Capacity) or Config.DEFAULT_DATA.BagCapacity)
+        if bagCost then
+            setShownText(bagBtn, pick("가방\n%s", "Bag\n%s"):format(formatNumber(bagCost)))
+            showButtonEnabled(bagBtn, coins >= bagCost)
+        else
+            setShownText(bagBtn, pick("가방\n최대", "Bag\nMAX"))
+            showButtonEnabled(bagBtn, false)
+        end
+    else
+        for _, def in pairs(quickButtons) do
+            setShownText(def.Button, defText(def, "TravelText"))
+            setShown(def.Button, "TextSize", 11)
+            showButtonEnabled(def.Button, true)
+        end
     end
-    if not state then return end
-    dailyBadge.Visible = state.DailyAvailable == true
+    if state then dailyBadge.Visible = state.DailyAvailable == true end
 end
 
 local function handleQuickAction(station)
-    -- 판매·강화를 대신하지 않고, 해당 발판으로 플레이어를 바로 이동시킨다.
     playClick()
-    remotes:WaitForChild("StateRequest"):FireServer("Travel", station)
+    local inMine = type(currentState) == "table"
+        and type(currentState.Area) == "string" and currentState.Area ~= "Lobby"
+    if not inMine then
+        remotes:WaitForChild("StateRequest"):FireServer("Travel", station)
+    elseif station == "Sell" then
+        remotes:WaitForChild("SellRequest"):FireServer()
+    elseif station == "Pickaxe" then
+        remotes:WaitForChild("UpgradeRequest"):FireServer()
+    elseif station == "Bag" then
+        remotes:WaitForChild("BagUpgradeRequest"):FireServer()
+    end
 end
 
 sellBtn.Activated:Connect(function() handleQuickAction("Sell") end)
@@ -1887,7 +1944,7 @@ applyLanguageUI = function()
     setShownText(mineGoalsBtn, pick("광산 목표", "Mine Goals"))
     setShownText(dailyGoalsBtn, pick("일일 목표", "Daily Goals"))
     setShownText(specialShopBtn, pick("특별 상점", "Special Shop"))
-    specialShopBtn.Visible = Config.hasMonetization()
+    updateExtraMenuVisibility()
     for _, item in ipairs(Config.REBIRTH_SHOP) do
         setShownText(shopRows[item.Id].Name, Config.textFor(item, "Name", language))
     end
@@ -2180,9 +2237,10 @@ function updateTutorial(state)
     elseif not hasQuest then
         guideOpen = false
     end
+    guideAvailable = hasQuest and not activeTutorial
+    updateExtraMenuVisibility()
     local localGuide = not activeTutorial and guideOpen and hasQuest
     if not activeTutorial then
-        if guideBtn.Visible ~= hasQuest then guideBtn.Visible = hasQuest end
         if not localGuide then
             if tutorialShownKey ~= "hidden" then
                 tutorialShownKey = "hidden"
@@ -2190,8 +2248,6 @@ function updateTutorial(state)
             end
             return
         end
-    elseif guideBtn.Visible then
-        guideBtn.Visible = false
     end
     local guideQuest = nil
     if activeTutorial then guideQuest = Config.QUESTS and Config.QUESTS[step + 1] end
