@@ -3318,7 +3318,7 @@ local function testExplorationEvent()
     local wrongPart = eventFolder:FindFirstChild(eventArea .. "ExplorationRune" .. tostring(wrongRune))
     M.placeNear(P, wrongPart.Position + Vector3.new(0, 0, 2))
     runePrompts[wrongRune].Triggered:Fire(P)
-    eq(console:GetAttribute("PuzzleProgress"), 0, "wrong rune resets puzzle progress")
+    eq(clue:GetAttribute("PuzzleProgress"), 0, "wrong rune resets puzzle progress")
 
     for step = 1, 3 do
         local runeIndex = sequence[step]
@@ -3326,7 +3326,7 @@ local function testExplorationEvent()
         M.placeNear(P, runePart.Position + Vector3.new(0, 0, 2))
         runePrompts[runeIndex].Triggered:Fire(P)
     end
-    eq(console:GetAttribute("PuzzleSolved"), true, "correct rune order solves the environmental puzzle")
+    eq(clue:GetAttribute("PuzzleSolved"), true, "correct rune order solves the environmental puzzle")
     eq(branchGate.CanCollide, false, "solving the puzzle opens the reward branch")
     eq(decoyGate.CanCollide, true, "solving the puzzle does not open the decoy branch")
 
