@@ -4493,6 +4493,10 @@ local function enterMineArea(player, area)
         d.Coins += reward
         message = message .. tr(d, "\n첫 방문 보상! +%d 코인", "\nFirst visit reward! +%d coins", reward)
     end
+    -- 이 서버의 탐험 통로가 있는 광산이면 입장 안내에 탐사 장치 위치를 덧붙인다.
+    if explorationEvent and explorationEvent.Area == area.Id and not explorationEvent.Opened then
+        message = message .. tr(d, "\n옆 벽 통로의 탐사 장치를 작동해 보세요.", "\nTry the exploration device in the side passage.")
+    end
     notify(player, message)
     sendState(player)
 end
@@ -12154,6 +12158,12 @@ local function testExplorationEvent()
     d.Rebirths = 5
     -- 이벤트 보상만 검증하도록 광산 첫 방문 보상은 미리 처리된 상태로 둔다.
     d.VisitedMines[eventArea] = true
+    -- 탐험 통로가 없는 다른 광산에는 탐사 장치 안내가 붙지 않는다.
+    local otherArea = eventArea == "Deep" and "Lava" or "Deep"
+    M.triggerPad(otherArea .. "GatePad", P)
+    check(not M.notifyContains(P, "탐사 장치를 작동해 보세요"), "other mines do not hint the exploration device")
+    M.triggerPad(eventArea .. "GatePad", P)
+    check(M.notifyContains(P, "옆 벽 통로의 탐사 장치를 작동해 보세요."), "entering the event mine hints the exploration device")
     M.placeNear(P, Vector3.new(0, 4, 28))
     activate.Triggered:Fire(P)
     eq(gate.CanCollide, true, "distant activation cannot open the gate")

@@ -2049,6 +2049,10 @@ local function enterMineArea(player, area)
         d.Coins += reward
         message = message .. tr(d, "\n첫 방문 보상! +%d 코인", "\nFirst visit reward! +%d coins", reward)
     end
+    -- 이 서버의 탐험 통로가 있는 광산이면 입장 안내에 탐사 장치 위치를 덧붙인다.
+    if explorationEvent and explorationEvent.Area == area.Id and not explorationEvent.Opened then
+        message = message .. tr(d, "\n옆 벽 통로의 탐사 장치를 작동해 보세요.", "\nTry the exploration device in the side passage.")
+    end
     notify(player, message)
     sendState(player)
 end
