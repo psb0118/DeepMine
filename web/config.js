@@ -370,6 +370,14 @@
     return Config.REBIRTH_BASE_COST + Config.REBIRTH_COST_STEP * rebirths;
   };
 
+  Config.rebirthStartingPower = function (rebirths) {
+    const count = Math.max(0, Math.floor(Number(rebirths) || 0));
+    if (count >= 5) return 5;
+    if (count >= 3) return 3;
+    if (count >= 1) return 2;
+    return 1;
+  };
+
   Config.shopItemById = function (id) {
     for (const item of Config.REBIRTH_SHOP) if (item.Id === id) return item;
     return null;
