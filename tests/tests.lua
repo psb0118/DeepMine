@@ -1813,7 +1813,9 @@ local function testMain()
     eq(dJ.RebirthCoins, 15, "offline gain cost 3")
     eq(M.lastNotify(J), "환생 상점 강화 완료! 오프라인 보상 +40%", "offline gain toast")
     dJ.RebirthShop.MiningSpeed = 5
-    local speedBlock = M.oresIn(M.mineFolder())[55]
+    local speedOres = M.oresIn(M.mineFolder())
+    local speedBlock = speedOres[1]
+    if not speedBlock then error("mining-speed test requires an available ore", 0) end
     speedBlock:SetAttribute("Health", 20)
     speedBlock:SetAttribute("MaxHealth", 20)
     M.placeNear(J, speedBlock.Position + Vector3.new(0, 0, 4))
@@ -1908,7 +1910,9 @@ local function testMain()
     dG.Stats.Sold = 0
 
     -- full bag before a hit: auto sell frees space, then mining succeeds
-    local gTarget = M.oresIn(M.mineFolder())[20]
+    local autoSellOres = M.oresIn(M.mineFolder())
+    local gTarget = autoSellOres[1]
+    if not gTarget then error("auto-sell test requires an available ore", 0) end
     gTarget:SetAttribute("OreId", "Stone")
     gTarget:SetAttribute("Health", 1)
     gTarget:SetAttribute("MaxHealth", 1)
@@ -1925,7 +1929,9 @@ local function testMain()
     check(not M.notifyContains(G, "가방이 가득 찼습니다"), "auto sell skips bag full warning")
 
     -- breaking an ore that fills the bag sells the bag including the new ore
-    local gTarget2 = M.oresIn(M.mineFolder())[21]
+    local remainingAutoSellOres = M.oresIn(M.mineFolder())
+    local gTarget2 = remainingAutoSellOres[1]
+    if not gTarget2 then error("auto-sell full-bag test requires a second available ore", 0) end
     gTarget2:SetAttribute("OreId", "Stone")
     gTarget2:SetAttribute("Health", 1)
     gTarget2:SetAttribute("MaxHealth", 1)
@@ -1945,10 +1951,10 @@ local function testMain()
 
     -- without auto sell: full bag blocks mining and warns.
     -- 다른 판매·자동 채굴 테스트와 월드 상태를 공유하지 않도록 새 게임 상태에서 검증한다.
-    freshMain()
+    local _, isolatedDS = freshMain()
     local H = M.joinPlayer("H", 8)
     M.advance(1.05)
-    local dH = DS.Get(H)
+    local dH = isolatedDS.Get(H)
     dH.BagCapacity = 5
     dH.Ores = {Stone = 5}
     local hTarget = M.oresIn(M.mineFolder())[1]
