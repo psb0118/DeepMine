@@ -9812,15 +9812,21 @@ local function testMain()
     contains(M.lastNotify(G), "가방이 가득 차서 자동 판매! 돌 5 → 10 코인", "auto sell toast after filling bag")
     contains(M.lastNotify(G), "일일 목표 완료! 광물 10개 판매하기 (+200 코인)", "auto sell daily goal toast")
 
-    -- without auto sell: full bag blocks mining and warns
+    -- without auto sell: full bag blocks mining and warns.
+    -- Earlier cases intentionally leave players standing on mined slots, so the
+    -- occupancy-aware respawn system may correctly keep those slots empty.
+    -- Start this independent assertion with a fresh mine instead of depending
+    -- on the previous integration cases to have a spare live ore.
+    local _, isolatedDS = freshMain()
     local H = M.joinPlayer("H", 8)
     M.advance(1.05)
-    local dH = DS.Get(H)
+    local dH = isolatedDS.Get(H)
     dH.BagCapacity = 5
     dH.Ores = {Stone = 5}
     local availableOres = M.oresIn(M.mineFolder())
+    eq(#availableOres, 56, "isolated full-bag test starts with a complete ore field")
     local hTarget = availableOres[1]
-    assert(hTarget, "full-bag mining test requires at least one spawned ore")
+    if not hTarget then error("full-bag mining test requires a spawned ore", 0) end
     hTarget:SetAttribute("OreId", "Stone")
     hTarget:SetAttribute("Health", 1)
     hTarget:SetAttribute("MaxHealth", 1)
