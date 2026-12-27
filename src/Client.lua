@@ -431,26 +431,31 @@ refreshBossLabel = function(state)
     if type(boss) == "table" then
         local now = os.time()
         local remaining = math.max(0, math.floor((tonumber(boss.EndsAt) or 0) - now))
-        local firstOpen = tonumber(boss.WeakPointOpensAt) or now
-        local cycle = math.max(1, tonumber(boss.WeakPointCycle) or 12)
-        local duration = math.clamp(tonumber(boss.WeakPointDuration) or 4, 1, cycle)
+        local firstOpen = tonumber(boss.WeakPointOpensAt)
+        local weakText = nil
         local open = false
-        local phaseRemaining
-        if now < firstOpen then
-            phaseRemaining = firstOpen - now
-        else
-            local phase = (now - firstOpen) % cycle
-            open = phase < duration
-            phaseRemaining = open and (duration - phase) or (cycle - phase)
+        if firstOpen then
+            local cycle = math.max(1, tonumber(boss.WeakPointCycle) or 12)
+            local duration = math.clamp(tonumber(boss.WeakPointDuration) or 4, 1, cycle)
+            local phaseRemaining
+            if now < firstOpen then
+                phaseRemaining = firstOpen - now
+            else
+                local phase = (now - firstOpen) % cycle
+                open = phase < duration
+                phaseRemaining = open and (duration - phase) or (cycle - phase)
+            end
+            weakText = open
+                and pick(("약점 노출 %d초"):format(phaseRemaining), ("WEAK POINT %ds"):format(phaseRemaining))
+                or pick(("약점까지 %d초"):format(phaseRemaining), ("WEAK IN %ds"):format(phaseRemaining))
         end
         local bossName = Config.textFor(Config.BOSS_ORE, "Name", language)
-        local weakText = open
-            and pick(("약점 노출 %d초"):format(phaseRemaining), ("WEAK POINT %ds"):format(phaseRemaining))
-            or pick(("약점까지 %d초"):format(phaseRemaining), ("WEAK IN %ds"):format(phaseRemaining))
-        setShownText(bossLabel, pick(
-            ("보스: %s %d초 %d/%d · %s"):format(bossName, remaining, math.floor(tonumber(boss.Health) or 0), math.floor(tonumber(boss.MaxHealth) or 0), weakText),
-            ("Boss: %s %ds %d/%d · %s"):format(bossName, remaining, math.floor(tonumber(boss.Health) or 0), math.floor(tonumber(boss.MaxHealth) or 0), weakText)
-        ))
+        local bossText = pick(
+            ("보스: %s %d초 %d/%d"):format(bossName, remaining, math.floor(tonumber(boss.Health) or 0), math.floor(tonumber(boss.MaxHealth) or 0)),
+            ("Boss: %s %ds %d/%d"):format(bossName, remaining, math.floor(tonumber(boss.Health) or 0), math.floor(tonumber(boss.MaxHealth) or 0))
+        )
+        if weakText then bossText ..= " · " .. weakText end
+        setShownText(bossLabel, bossText)
         local bossBlock = nil
         for _, descendant in ipairs(Workspace:GetDescendants()) do
             if descendant:IsA("BasePart") and descendant:GetAttribute("Boss") == true then
