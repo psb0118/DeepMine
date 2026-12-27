@@ -76,7 +76,8 @@
     Id: "BossCore", Name: "고대 핵", NameEn: "Ancient Core",
     Reward: 5000, HealthBase: 120, HealthPerRebirth: 40,
     SpawnEvery: 20, Duration: 60,
-    Color: "#be5aff", Material: "Neon",
+    TelegraphDuration: 3, WeakPointDuration: 5, WeakPointDamageMultiplier: 2,
+    Color: "#be5aff", TelegraphColor: "#ffae48", WeakPointColor: "#4ae0ff", Material: "Neon",
   };
 
   Config.MINE_AREAS = [
