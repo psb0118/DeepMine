@@ -163,7 +163,7 @@ function simulate(seed, targetRebirths, options) {
       const payout = salePayout(baseAmount, options.doubleCoins === true);
       const bonus = payout - baseAmount;
       if (bonus > 0) game.getData().Coins += bonus;
-      salesRevenue += baseAmount * multiplier;
+      salesRevenue += payout;
       totalSellTrips += 1;
     }
   }
