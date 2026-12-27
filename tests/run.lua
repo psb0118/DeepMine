@@ -168,7 +168,7 @@ local VALID_ENUMS = {
     InfoType = { Asset = true, GamePass = true, Product = true },
     Material = { Basalt = true, Metal = true, Neon = true, Rock = true, Slate = true, SmoothPlastic = true, Wood = true },
     NormalId = { Back = true },
-    PartType = { Ball = true },
+    PartType = { Ball = true, Cylinder = true },
     ProductPurchaseDecision = { NotProcessedYet = true, PurchaseGranted = true },
     RaycastFilterType = { Exclude = true },
     ScreenInsets = { CoreUISafeInsets = true },
@@ -1183,12 +1183,12 @@ Config.DATASTORE_NAME = "DeepMine_PlayerData_V2"
 -- 수익화 상품. 상품 ID는 Creator Hub에서 만든 뒤 채운다. 0이면 해당 상품을 판매하지 않는다.
 -- 스타터 팩과 2배 코인 패스는 게임 패스, 코인 묶음은 개발자 제품이다.
 Config.MONETIZATION = {
-    STARTER_PACK = {PassId = 0, Coins = 2000, RebirthCoins = 1},
-    DOUBLE_COINS = {PassId = 0, Multiplier = 2},
+    STARTER_PACK = {PassId = 2133934544, Coins = 2000, RebirthCoins = 1},
+    DOUBLE_COINS = {PassId = 2133822792, Multiplier = 2},
     COIN_PACKS = {
-        {Id = "Coins1000",  ProductId = 0, Coins = 1000},
-        {Id = "Coins5000",  ProductId = 0, Coins = 5000},
-        {Id = "Coins15000", ProductId = 0, Coins = 15000},
+        {Id = "Coins1000",  ProductId = 3752961615, Coins = 1000},
+        {Id = "Coins5000",  ProductId = 3752962132, Coins = 5000},
+        {Id = "Coins15000", ProductId = 3752962535, Coins = 15000},
     },
 }
 Config.DATA_VERSION = 4
@@ -1206,10 +1206,10 @@ Config.OFFLINE_MAX_SECONDS = 4 * 60 * 60
 Config.OFFLINE_BASE_PER_MINUTE = 2
 Config.OFFLINE_PER_REBIRTH = 3
 
--- 환생: 1회마다 광물 가치 +25%, 비용은 1500 + 1500 * 환생 횟수
+-- 환생: 1회마다 광물 가치 +25%, 비용은 22500 + 22500 * 환생 횟수 (초반 성장 속도 조정)
 Config.REBIRTH_VALUE_BONUS = 0.25
-Config.REBIRTH_BASE_COST = 1500
-Config.REBIRTH_COST_STEP = 1500
+Config.REBIRTH_BASE_COST = 22500
+Config.REBIRTH_COST_STEP = 22500
 
 -- 환생 상점: 환생 코인으로 사는 영구 혜택 (레벨당 효과)
 Config.BASE_WALK_SPEED = 16
@@ -1395,10 +1395,10 @@ Config.DEFAULT_DATA = {
 }
 
 Config.PICKAXE_UPGRADES = {
-    {Power = 2, Cost = 50},
-    {Power = 3, Cost = 150},
-    {Power = 5, Cost = 400},
-    {Power = 8, Cost = 1000},
+    {Power = 2, Cost = 600},
+    {Power = 3, Cost = 1800},
+    {Power = 5, Cost = 4800},
+    {Power = 8, Cost = 12000},
 }
 
 -- HUD에 보여 주는 곡괭이 단계 이름. Power 오름차순이다.
@@ -1512,6 +1512,16 @@ end
 
 function Config.rebirthCost(rebirths)
     return Config.REBIRTH_BASE_COST + Config.REBIRTH_COST_STEP * rebirths
+end
+
+-- 환생 후 시작 곡괭이: 진행 단계에 따라 조금씩 높이고, 공격력 5에서 상한을 둔다.
+-- 신규 저장 필드가 아니므로 기존 저장 데이터와 호환된다.
+function Config.rebirthStartingPower(rebirths)
+    local count = math.max(0, math.floor(tonumber(rebirths) or 0))
+    if count >= 5 then return 5 end
+    if count >= 3 then return 3 end
+    if count >= 1 then return 2 end
+    return 1
 end
 
 function Config.shopItemById(id)
@@ -3385,7 +3395,7 @@ local function rebirth(player)
     local coinReward = d.Rebirths + Config.SHOP_REBIRTH_BONUS_PER_LEVEL * d.RebirthShop.RebirthGain
     d.RebirthCoins += coinReward
     d.Coins = 0
-    d.PickaxePower = 1
+    d.PickaxePower = Config.rebirthStartingPower(d.Rebirths)
     d.BagCapacity = Config.DEFAULT_DATA.BagCapacity
     table.clear(d.Ores)
     updateTool(player)
@@ -3451,7 +3461,7 @@ end
 
 -- 채굴 ------------------------------------------------------
 
-local createOre, respawnOre
+local createOre, respawnOre, chooseOre
 
 -- 맞아서 체력이 줄어든 광물 위에 체력 바를 보여 준다. (체력 바는 createOre에서 함께 만든다)
 -- 체력 비율에 맞춰 막대 색을 바꾼다. (초록 → 노랑 → 빨강)
@@ -3672,6 +3682,7 @@ end
 local function breakNormalOre(player, d, block, ore, area, combo)
     local pos = block.Position
     local oreFolder = block.Parent
+    local respawnMaxDepth = tonumber(block:GetAttribute("RespawnMaxDepth")) or ore.Depth
     local areaId = normalizeMineAreaId(area and area.Id)
     -- 행운: 가방에 자리가 있으면 확률로 광물을 하나 더 받는다.
     local gained = 1
@@ -3712,7 +3723,7 @@ local function breakNormalOre(player, d, block, ore, area, combo)
     Remotes.OreBroken:FireAllClients(ore.Id, pos, gained, combo or 1)
     removeOreBlock(oreFolder, block)
     block:Destroy()
-    return gained, actionMsg, pos, oreFolder
+    return gained, actionMsg, pos, oreFolder, respawnMaxDepth
 end
 
 -- 광물을 한 번 친다. 실제로 친 경우 true, 쿨다운·가방 가득 참 등으로 못 친 경우 false를 돌려준다.
@@ -3797,17 +3808,17 @@ local function mineBlock(player, block, ore, swingResult)
         local combo = 1 + #extraList
         local totalGained = 0
         local messages = {}
-        local gained, actionMsg, primaryPos, primaryFolder = breakNormalOre(player, d, block, ore, area, combo)
+        local gained, actionMsg, primaryPos, primaryFolder, primaryMaxDepth = breakNormalOre(player, d, block, ore, area, combo)
         totalGained += gained
         if actionMsg then messages[#messages + 1] = actionMsg end
-        local respawns = {{Ore = ore, Pos = primaryPos, Folder = primaryFolder}}
+        local respawns = {{Ore = ore, Pos = primaryPos, Folder = primaryFolder, MaxDepth = primaryMaxDepth}}
         for _, entry in ipairs(extraList) do
             if autoSellIfFull(player, d) then break end
             if countOres(d) >= d.BagCapacity then break end
-            local eg, emsg, epos, efolder = breakNormalOre(player, d, entry.Block, entry.Ore, area, combo)
+            local eg, emsg, epos, efolder, emaxDepth = breakNormalOre(player, d, entry.Block, entry.Ore, area, combo)
             totalGained += eg
             if emsg then messages[#messages + 1] = emsg end
-            respawns[#respawns + 1] = {Ore = entry.Ore, Pos = epos, Folder = efolder}
+            respawns[#respawns + 1] = {Ore = entry.Ore, Pos = epos, Folder = efolder, MaxDepth = emaxDepth}
         end
         local areaId = normalizeMineAreaId(area and area.Id)
         local combined = #messages > 0 and table.concat(messages, "\n") or nil
@@ -3822,7 +3833,7 @@ local function mineBlock(player, block, ore, swingResult)
             sendState(player)
         end
         for _, r in ipairs(respawns) do
-            respawnOre(r.Ore, r.Pos, r.Folder)
+            respawnOre(r.Ore, r.Pos, r.Folder, r.MaxDepth)
         end
     else
         updateHealthBar(block, hp, maxHp)
@@ -3830,7 +3841,7 @@ local function mineBlock(player, block, ore, swingResult)
     return true
 end
 
-respawnOre = function(ore, position, folder)
+respawnOre = function(ore, position, folder, maxDepth)
     task.spawn(function()
         task.wait(Config.ORE_RESPAWN_SECONDS)
         -- 플레이어가 자리를 계속 차지하면 밀어내지 않고 비킬 때까지 기다린다.
@@ -3866,18 +3877,23 @@ respawnOre = function(ore, position, folder)
             task.wait(1.5)
         end
         if folder and folder.Parent then
-            createOre(ore, position, folder)
+            local area = areaByFolder[folder]
+            local minDepth = area and area.MinDepth or 0
+            local slotMaxDepth = tonumber(maxDepth) or ore.Depth
+            local replacement = chooseOre(minDepth, slotMaxDepth, area and area.BiasOres, ore.Id)
+            createOre(replacement, position, folder, slotMaxDepth)
         end
     end)
 end
 
-createOre = function(ore, position, folder)
+createOre = function(ore, position, folder, maxDepth)
     local parentFolder = folder or mineFolder
-    -- OreId를 먼저 붙인 뒤 폴더에 넣는다. 클라이언트 탐색 캐시가 추가 신호만으로 광물을 알아보게 하기 위해서다.
+    -- 기존 채굴 판정과 히트박스를 지키고, 광물 종류의 색상·재질만 적용한다.
     local block = part(nil, ore.Id, Vector3.new(6, 6, 6), CFrame.new(position), ore.Color, ore.Material)
-    -- 광석은 벽처럼 충돌하지만 Touch 이벤트는 사용하지 않으므로 불필요한 접촉 처리를 끈다.
+    -- 광물 캐시 속성과 함께 슬롯의 최대 깊이를 저장한다. 저장 데이터에는 추가되지 않는다.
     block.CanTouch = false
     block:SetAttribute("OreId", ore.Id)
+    block:SetAttribute("RespawnMaxDepth", tonumber(maxDepth) or ore.Depth)
     block:SetAttribute("Health", ore.Health)
     block:SetAttribute("MaxHealth", ore.Health)
     block.Parent = parentFolder
@@ -3948,10 +3964,10 @@ local function startAutoMine(player)
     end)
 end
 
-local function chooseOre(minDepth, maxDepth, biasOres)
+chooseOre = function(minDepth, maxDepth, biasOres, excludeOreId)
     local pool, chances, total = {}, {}, 0
     for _, ore in ipairs(Config.ORES) do
-        if ore.Depth >= minDepth and ore.Depth <= maxDepth then
+        if ore.Depth >= minDepth and ore.Depth <= maxDepth and ore.Id ~= excludeOreId then
             pool[#pool + 1] = ore
             local chance = ore.Chance
             if biasOres and biasOres[ore.Id] then
@@ -3961,14 +3977,15 @@ local function chooseOre(minDepth, maxDepth, biasOres)
             total += chance
         end
     end
-    if total <= 0 then return Config.ORES[1] end
+    if total <= 0 then
+        if excludeOreId then return chooseOre(minDepth, maxDepth, biasOres, nil) end
+        return Config.ORES[1]
+    end
     local roll = rng:NextNumber(0, total)
     local sum = 0
     for i, ore in ipairs(pool) do
         sum += chances[i]
-        if roll <= sum then
-            return ore
-        end
+        if roll <= sum then return ore end
     end
     return pool[1]
 end
@@ -4017,18 +4034,21 @@ end
 -- 발판 프롬프트를 받아들이는 최대 거리. 실제 활성 거리(10)보다 여유를 둔다.
 local STATION_MAX_DISTANCE = 16
 
--- 발판을 처음 이용한 순간을 기억하고, 화면 버튼 잠금을 풀기 위해 상태를 보낸다.
+local function markStationUsed(player, stationId)
+    local used = stationsUsed[player]
+    if not used then
+        used = {}
+        stationsUsed[player] = used
+    end
+    if not used[stationId] then
+        used[stationId] = true
+        sendState(player)
+    end
+end
+
 local function markStation(stationId, action)
     return function(player)
-        local used = stationsUsed[player]
-        if not used then
-            used = {}
-            stationsUsed[player] = used
-        end
-        if not used[stationId] then
-            used[stationId] = true
-            sendState(player)
-        end
+        markStationUsed(player, stationId)
         action(player)
     end
 end
@@ -4479,7 +4499,7 @@ local function createWorld()
         local z = -36 - row * 12
         for col = -3, 3 do
             local ore = chooseOre(0, tier)
-            createOre(ore, Vector3.new(col * 8, 3, z))
+            createOre(ore, Vector3.new(col * 8, 3, z), nil, tier)
         end
     end
 
@@ -4627,7 +4647,7 @@ local function createWorld()
             local tier = area.TierBase + math.floor(row / area.TierRowDiv)
             local z = area.OreStartZ - row * math.min(area.OreRowStep, 12)
             for col = -2, 2 do
-                createOre(chooseOre(area.MinDepth, tier, area.BiasOres), Vector3.new(col * 8, 3, z), folder)
+                createOre(chooseOre(area.MinDepth, tier, area.BiasOres), Vector3.new(col * 8, 3, z), folder, tier)
             end
         end
         mineAreas[#mineAreas + 1] = {Def = area, Folder = folder}
@@ -4876,7 +4896,9 @@ local function allowActionRequest(player, actionId)
 end
 
 Remotes.SellRequest.OnServerEvent:Connect(function(player)
-    if not DataService.Get(player) or not allowActionRequest(player, "Sell") then return end
+    if not DataService.Get(player) or currentAreaId(player) == "Lobby"
+        or not allowActionRequest(player, "Sell") then return end
+    markStationUsed(player, "Sell")
     -- 자동 판매 여부는 서버 내부 조건으로만 결정한다. 클라이언트 인자를 신뢰하지 않는다.
     sell(player, false)
 end)
@@ -4950,11 +4972,15 @@ Remotes.StateRequest.OnServerEvent:Connect(function(player, action, payload)
     sendState(player)
 end)
 Remotes.UpgradeRequest.OnServerEvent:Connect(function(player)
-    if not DataService.Get(player) or not allowActionRequest(player, "PickaxeUpgrade") then return end
+    if not DataService.Get(player) or currentAreaId(player) == "Lobby"
+        or not allowActionRequest(player, "PickaxeUpgrade") then return end
+    markStationUsed(player, "Pickaxe")
     upgradePickaxe(player)
 end)
 Remotes.BagUpgradeRequest.OnServerEvent:Connect(function(player)
-    if not DataService.Get(player) or not allowActionRequest(player, "BagUpgrade") then return end
+    if not DataService.Get(player) or currentAreaId(player) == "Lobby"
+        or not allowActionRequest(player, "BagUpgrade") then return end
+    markStationUsed(player, "Bag")
     upgradeBag(player)
 end)
 Remotes.ShopRequest.OnServerEvent:Connect(function(player, itemId)
@@ -5635,7 +5661,7 @@ local bagBtn = makeButton("Bag", "가방", 186, 0, Color3.fromRGB(68, 144, 220),
 for _, quickBtn in ipairs({sellBtn, upgradeBtn, bagBtn}) do
     quickBtn.TextWrapped = true
 end
-local dailyBtn = makeButton("Daily", "일일 보상", 186, 48, Color3.fromRGB(220, 148, 52), Color3.fromRGB(148, 92, 28))
+local dailyBtn = makeButton("Daily", "일일 보상", 0, 48, Color3.fromRGB(220, 148, 52), Color3.fromRGB(148, 92, 28))
 -- 오늘 일일 보상을 아직 받지 않았을 때 버튼 위에 붙는 작은 표시.
 local dailyBadge = Instance.new("TextLabel")
 dailyBadge.Name = "Badge"
@@ -5652,15 +5678,37 @@ Config.applyKoreanFont(dailyBadge)
 dailyBadge.ZIndex = (dailyBtn.ZIndex or 1) + 1
 dailyBadge.Parent = dailyBtn
 corner(dailyBadge, 8)
-local shopBtn = makeButton("ShopBtn", "상점", 0, 48, Color3.fromRGB(152, 98, 208), Color3.fromRGB(92, 54, 146))
-local achievementsBtn = makeButton("AchievementsBtn", "업적", 93, 48, Color3.fromRGB(68, 154, 176), Color3.fromRGB(38, 100, 120))
+makeButton("MoreBtn", "메뉴", 93, 48, Color3.fromRGB(92, 130, 158), Color3.fromRGB(50, 78, 104))
+buttons:SetAttribute("SecondaryMenuExpanded", touchLayout)
+buttons:SetAttribute("GuideAvailable", false)
+local shopBtn = makeButton("ShopBtn", "상점", 0, 96, Color3.fromRGB(152, 98, 208), Color3.fromRGB(92, 54, 146))
+local achievementsBtn = makeButton("AchievementsBtn", "업적", 93, 96, Color3.fromRGB(68, 154, 176), Color3.fromRGB(38, 100, 120))
 local mineGoalsBtn = makeButton("MineGoalsBtn", "광산 목표", 186, 96, Color3.fromRGB(226, 122, 80), Color3.fromRGB(150, 72, 44))
-local dailyGoalsBtn = makeButton("DailyGoalsBtn", "일일 목표", 0, 96, Color3.fromRGB(70, 168, 152), Color3.fromRGB(34, 104, 94))
--- 튜토리얼을 건너뛴 뒤에도 현재 목표를 다시 볼 수 있는 버튼. 빈칸에 둔다.
-local guideBtn = makeButton("GuideBtn", "길잡이", 93, 96, Color3.fromRGB(72, 180, 204), Color3.fromRGB(34, 106, 128))
+local dailyGoalsBtn = makeButton("DailyGoalsBtn", "일일 목표", 0, 144, Color3.fromRGB(70, 168, 152), Color3.fromRGB(34, 104, 94))
+local guideBtn = makeButton("GuideBtn", "길잡이", 93, 144, Color3.fromRGB(72, 180, 204), Color3.fromRGB(34, 106, 128))
+local specialShopBtn = makeButton("SpecialShopBtn", "특별 상점", 186, 144, Color3.fromRGB(232, 158, 66), Color3.fromRGB(140, 82, 28))
+shopBtn.Visible = touchLayout
+achievementsBtn.Visible = touchLayout
+mineGoalsBtn.Visible = touchLayout
+dailyGoalsBtn.Visible = touchLayout
 guideBtn.Visible = false
-local specialShopBtn = makeButton("SpecialShopBtn", "특별 상점", 0, 144, Color3.fromRGB(232, 158, 66), Color3.fromRGB(140, 82, 28))
-specialShopBtn.Visible = Config.hasMonetization()
+specialShopBtn.Visible = touchLayout and Config.hasMonetization()
+buttons:FindFirstChild("MoreBtn").Visible = not touchLayout
+setShownText(buttons:FindFirstChild("MoreBtn"),
+    touchLayout and pick("메뉴 닫기", "Close") or pick("메뉴", "Menu"))
+buttons:FindFirstChild("MoreBtn").Activated:Connect(function()
+    local expanded = not (buttons:GetAttribute("SecondaryMenuExpanded") == true)
+    buttons:SetAttribute("SecondaryMenuExpanded", expanded)
+    shopBtn.Visible = expanded
+    achievementsBtn.Visible = expanded
+    mineGoalsBtn.Visible = expanded
+    dailyGoalsBtn.Visible = expanded
+    guideBtn.Visible = expanded and buttons:GetAttribute("GuideAvailable") == true
+    specialShopBtn.Visible = expanded and Config.hasMonetization()
+    setShownText(buttons:FindFirstChild("MoreBtn"),
+        expanded and pick("메뉴 닫기", "Close") or pick("메뉴", "Menu"))
+    playClick()
+end)
 
 specialShopBtn.Activated:Connect(function()
     playClick()
@@ -5694,7 +5742,7 @@ if touchLayout then
         playClick()
     end)
     for _, actionButton in ipairs({
-        sellBtn, upgradeBtn, bagBtn, dailyBtn, shopBtn,
+        sellBtn, upgradeBtn, bagBtn, dailyBtn, buttons:FindFirstChild("MoreBtn"), shopBtn,
         achievementsBtn, mineGoalsBtn, dailyGoalsBtn, guideBtn, specialShopBtn,
     }) do
         actionButton.Activated:Connect(closeMobileMenu)
@@ -5749,21 +5797,60 @@ task.spawn(function()
 end)
 
 local function updateActionButtons(state)
-    currentState = state
-    -- 안내 단계와 관계없이 이동 버튼은 항상 해당 발판으로 즉시 이동한다.
-    for _, def in pairs(quickButtons) do
-        setShownText(def.Button, defText(def, "TravelText"))
-        setShown(def.Button, "TextSize", 11)
-        showButtonEnabled(def.Button, true)
+    local function nextUpgradeCost(upgrades, stat, current)
+        for _, upgrade in ipairs(upgrades) do
+            if upgrade[stat] > current then return upgrade.Cost end
+        end
+        return nil
     end
-    if not state then return end
-    dailyBadge.Visible = state.DailyAvailable == true
+    currentState = state
+    local inMine = type(state) == "table" and type(state.Area) == "string" and state.Area ~= "Lobby"
+    if inMine then
+        local coins = math.max(0, math.floor(tonumber(state.Coins) or 0))
+        local sellTotal = math.max(0, math.floor(tonumber(state.SellTotal) or 0))
+        setShownText(sellBtn, pick("판매\n%s", "Sell\n%s"):format(formatNumber(sellTotal)))
+        showButtonEnabled(sellBtn, sellTotal > 0)
+
+        local pickCost = nextUpgradeCost(Config.PICKAXE_UPGRADES, "Power", tonumber(state.Power) or 1)
+        if pickCost then
+            setShownText(upgradeBtn, pick("곡괭이\n%s", "Pickaxe\n%s"):format(formatNumber(pickCost)))
+            showButtonEnabled(upgradeBtn, coins >= pickCost)
+        else
+            setShownText(upgradeBtn, pick("곡괭이\n최대", "Pickaxe\nMAX"))
+            showButtonEnabled(upgradeBtn, false)
+        end
+
+        local bagCost = nextUpgradeCost(Config.BAG_UPGRADES, "Capacity", tonumber(state.Capacity) or Config.DEFAULT_DATA.BagCapacity)
+        if bagCost then
+            setShownText(bagBtn, pick("가방\n%s", "Bag\n%s"):format(formatNumber(bagCost)))
+            showButtonEnabled(bagBtn, coins >= bagCost)
+        else
+            setShownText(bagBtn, pick("가방\n최대", "Bag\nMAX"))
+            showButtonEnabled(bagBtn, false)
+        end
+    else
+        for _, def in pairs(quickButtons) do
+            setShownText(def.Button, defText(def, "TravelText"))
+            setShown(def.Button, "TextSize", 11)
+            showButtonEnabled(def.Button, true)
+        end
+    end
+    if state then dailyBadge.Visible = state.DailyAvailable == true end
 end
 
 local function handleQuickAction(station)
-    -- 판매·강화를 대신하지 않고, 해당 발판으로 플레이어를 바로 이동시킨다.
     playClick()
-    remotes:WaitForChild("StateRequest"):FireServer("Travel", station)
+    local inMine = type(currentState) == "table"
+        and type(currentState.Area) == "string" and currentState.Area ~= "Lobby"
+    if not inMine then
+        remotes:WaitForChild("StateRequest"):FireServer("Travel", station)
+    elseif station == "Sell" then
+        remotes:WaitForChild("SellRequest"):FireServer()
+    elseif station == "Pickaxe" then
+        remotes:WaitForChild("UpgradeRequest"):FireServer()
+    elseif station == "Bag" then
+        remotes:WaitForChild("BagUpgradeRequest"):FireServer()
+    end
 end
 
 sellBtn.Activated:Connect(function() handleQuickAction("Sell") end)
@@ -7015,7 +7102,9 @@ applyLanguageUI = function()
     setShownText(mineGoalsBtn, pick("광산 목표", "Mine Goals"))
     setShownText(dailyGoalsBtn, pick("일일 목표", "Daily Goals"))
     setShownText(specialShopBtn, pick("특별 상점", "Special Shop"))
-    specialShopBtn.Visible = Config.hasMonetization()
+    setShownText(buttons:FindFirstChild("MoreBtn"),
+        (buttons:GetAttribute("SecondaryMenuExpanded") == true)
+            and pick("메뉴 닫기", "Close") or pick("메뉴", "Menu"))
     for _, item in ipairs(Config.REBIRTH_SHOP) do
         setShownText(shopRows[item.Id].Name, Config.textFor(item, "Name", language))
     end
@@ -7246,8 +7335,42 @@ tutorialText.TextWrapped = false
 tutorialText.TextTruncate = Enum.TextTruncate.AtEnd
 tutorialText.TextYAlignment = Enum.TextYAlignment.Center
 
-tutorialShownKey = nil
 tutorialSkip = makeSmallButton(tutorialFrame, "Skip", "건너뛰기", 318, 11, 90, 24)
+
+-- 초반 곡괭이 강화 안내가 좌측 상태창과 겹치지 않도록 화면 폭에 따라 배치한다.
+local function updateTutorialLayout()
+    local camera = workspace.CurrentCamera
+    local viewport = camera and camera.ViewportSize
+    local width = viewport and viewport.X or 1280
+    local height = viewport and viewport.Y or 720
+    local frameWidth
+    if width >= 988 then
+        tutorialFrame.AnchorPoint = Vector2.new(0.5, 0)
+        tutorialFrame.Position = UDim2.new(0.5, 0, 0, 8)
+        frameWidth = 420
+    elseif width >= 560 then
+        tutorialFrame.AnchorPoint = Vector2.new(0, 0)
+        tutorialFrame.Position = UDim2.fromOffset(296, 96)
+        frameWidth = math.max(260, math.min(420, width - 308))
+    else
+        tutorialFrame.AnchorPoint = Vector2.new(0, 0)
+        tutorialFrame.Position = UDim2.fromOffset(12, touchLayout and 270 or 450)
+        frameWidth = math.max(260, width - 24)
+        if height < 510 and not touchLayout then
+            tutorialFrame.Position = UDim2.fromOffset(12, math.max(8, height - 56))
+        end
+    end
+    tutorialFrame.Size = UDim2.fromOffset(frameWidth, 46)
+    tutorialText.Size = UDim2.fromOffset(math.max(120, frameWidth - 120), 34)
+    tutorialSkip.Position = UDim2.fromOffset(frameWidth - 102, 11)
+end
+
+updateTutorialLayout()
+local tutorialCamera = workspace.CurrentCamera
+if tutorialCamera then
+    tutorialCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateTutorialLayout)
+end
+tutorialShownKey = nil
 tutorialSkip.Activated:Connect(function()
     playClick()
     local step = currentState and currentState.TutorialStep
@@ -7274,9 +7397,11 @@ function updateTutorial(state)
     elseif not hasQuest then
         guideOpen = false
     end
+    buttons:SetAttribute("GuideAvailable", hasQuest and not activeTutorial)
+    guideBtn.Visible = buttons:GetAttribute("SecondaryMenuExpanded") == true
+        and buttons:GetAttribute("GuideAvailable") == true
     local localGuide = not activeTutorial and guideOpen and hasQuest
     if not activeTutorial then
-        if guideBtn.Visible ~= hasQuest then guideBtn.Visible = hasQuest end
         if not localGuide then
             if tutorialShownKey ~= "hidden" then
                 tutorialShownKey = "hidden"
@@ -7284,8 +7409,6 @@ function updateTutorial(state)
             end
             return
         end
-    elseif guideBtn.Visible then
-        guideBtn.Visible = false
     end
     local guideQuest = nil
     if activeTutorial then guideQuest = Config.QUESTS and Config.QUESTS[step + 1] end
@@ -7985,7 +8108,7 @@ local function testConfig()
 
     eq(Config.DATA_VERSION, 4, "DATA_VERSION is 4")
     eq(Config.DATASTORE_NAME, "DeepMine_PlayerData_V2", "datastore name is kept")
-    local pickCosts = {50, 150, 400, 1000}
+    local pickCosts = {600, 1800, 4800, 12000}
     local pickPowers = {2, 3, 5, 8}
     for i, u in ipairs(Config.PICKAXE_UPGRADES) do
         eq(u.Cost, pickCosts[i], "pickaxe cost " .. i)
@@ -8021,9 +8144,16 @@ local function testConfig()
         eq(u.Cost, bagCosts[i], "bag cost " .. i)
         eq(u.Capacity, bagCaps[i], "bag capacity " .. i)
     end
-    eq(Config.rebirthCost(0), 1500, "first rebirth cost")
-    eq(Config.rebirthCost(1), 3000, "second rebirth cost")
-    eq(Config.rebirthCost(2), 4500, "third rebirth cost")
+    eq(Config.rebirthCost(0), 22500, "first rebirth cost")
+    eq(Config.rebirthCost(1), 45000, "second rebirth cost")
+    eq(Config.rebirthCost(2), 67500, "third rebirth cost")
+    eq(Config.rebirthStartingPower(0), 1, "new players keep base pickaxe")
+    eq(Config.rebirthStartingPower(1), 2, "first rebirth starts at power 2")
+    eq(Config.rebirthStartingPower(2), 2, "second rebirth keeps power 2")
+    eq(Config.rebirthStartingPower(3), 3, "third rebirth starts at power 3")
+    eq(Config.rebirthStartingPower(4), 3, "fourth rebirth keeps power 3")
+    eq(Config.rebirthStartingPower(5), 5, "fifth rebirth starts at power 5")
+    eq(Config.rebirthStartingPower(10), 5, "late rebirth power is capped at 5")
 
     eq(#Config.ORES, 12, "12 ore types")
     local ids = {}
@@ -9017,6 +9147,19 @@ local function testFunnelLogging()
     M.time = 1800000000
     local A = M.joinPlayer("FunnelA", 301)
     M.advance(1.05)
+    -- 광산 안 퀵 버튼 RemoteEvent는 로비에서 직접 호출해도 실행되지 않는다.
+    local lobbyData = DS.Get(A)
+    lobbyData.Ores.Stone = 1
+    lobbyData.Coins = 100000
+    M.remote("SellRequest").OnServerEvent:Fire(A)
+    M.remote("UpgradeRequest").OnServerEvent:Fire(A)
+    M.remote("BagUpgradeRequest").OnServerEvent:Fire(A)
+    eq(lobbyData.Ores.Stone, 1, "direct sell is rejected in the lobby")
+    eq(lobbyData.Stats.Sold, 0, "lobby sell does not increase sold stats")
+    eq(lobbyData.PickaxePower, 1, "direct pickaxe upgrade is rejected in the lobby")
+    eq(lobbyData.BagCapacity, Config.DEFAULT_DATA.BagCapacity, "direct bag upgrade is rejected in the lobby")
+    lobbyData.Ores = {}
+    lobbyData.Coins = 0
     eq(#M.printsWith("FunnelA | funnel=join"), 1, "funnel logs player join once")
     local joinLine = M.printsWith("FunnelA | funnel=join")[1]
     contains(joinLine, "funnel=join | seconds=0 | total_seconds=0 | tutorial=Mine | quest=Mine | rebirths=0 | coins=0", "funnel join shows starting stage")
@@ -9057,8 +9200,10 @@ local function testFunnelLogging()
     eq(#questSellLines, 1, "funnel logs guide quest Sell")
     contains(questSellLines[1], "tutorial=Pickaxe | quest=Pickaxe", "funnel quest Sell log shows next stage")
 
+    DS.Get(A).Coins = Config.PICKAXE_UPGRADES[1].Cost
     M.remote("UpgradeRequest").OnServerEvent:Fire(A)
     eq(#M.printsWith("FunnelA | funnel=quest_Pickaxe"), 1, "funnel logs guide quest Pickaxe")
+    DS.Get(A).Coins = Config.BAG_UPGRADES[1].Cost
     M.remote("BagUpgradeRequest").OnServerEvent:Fire(A)
     eq(#M.printsWith("FunnelA | funnel=quest_Bag"), 1, "funnel logs guide quest Bag")
 
@@ -9068,6 +9213,7 @@ local function testFunnelLogging()
     M.placeNear(A, Vector3.new(0, 4, 28))
     M.triggerPad("RebirthPad", A)
     eq(d.Rebirths, 1, "funnel player reborns")
+    eq(d.PickaxePower, 2, "first rebirth gives a pickaxe head start")
     local questRebirthLines = M.printsWith("FunnelA | funnel=quest_Rebirth")
     eq(#questRebirthLines, 1, "funnel logs guide quest Rebirth")
     contains(questRebirthLines[1], "tutorial=Done | quest=Done", "funnel last quest log shows completed guide")
@@ -9315,12 +9461,12 @@ local function testMain()
 
     -- repeat rebirth quest completes on rebirth and wraps to 1
     d.PickaxePower = 8
-    d.Coins = 2000
+    d.Coins = Config.rebirthCost(0)
     M.triggerPad("RebirthPad", A)
     eq(d.Rebirths, 1, "rebirth count 1")
     eq(d.RepeatStep, 1, "repeat rebirth quest wraps to 1")
     eq(d.BagCapacity, 30, "bag reset after rebirth")
-    eq(d.PickaxePower, 1, "pickaxe reset after rebirth")
+    eq(d.PickaxePower, 2, "first rebirth starts with pickaxe power 2")
     eq(d.RebirthCoins, 1, "first rebirth gives 1 coin")
     eq(d.Coins, 1000, "repeat rebirth reward 800 + first rebirth achievement 200")
     eq(d.Achievements.Rebirth1, true, "rebirth achievement unlocked")
@@ -9384,7 +9530,7 @@ local function testMain()
     eq(d.Coins, 2920, "coins unchanged when Shop1 already granted")
     eq(M.lastNotify(A), "환생 상점 강화 완료! 채굴 거리 +3", "reach toast")
     hit(A, reachTarget)
-    eq(reachTarget:GetAttribute("Health"), reachHp - 1, "ore at 30 studs reachable after Reach 1")
+    eq(reachTarget:GetAttribute("Health"), reachHp - d.PickaxePower, "ore at 30 studs reachable after Reach 1")
     M.remote("ShopRequest").OnServerEvent:Fire(A, "Reach")
     eq(d.RebirthShop.Reach, 2, "reach bought level 2")
     eq(d.RebirthCoins, 2, "reach level 2 cost 5")
@@ -9414,7 +9560,7 @@ local function testMain()
     local now = M.Scheduler.now
     local nextWake = (math.floor((now + 0.0001) / 3) + 1) * 3
     M.advance(nextWake - now + 0.05)
-    eq(autoTarget:GetAttribute("Health"), autoHp - 1, "auto mine hits nearest ore once per interval")
+    eq(autoTarget:GetAttribute("Health"), autoHp - d.PickaxePower, "auto mine hits nearest ore once per interval")
     -- bag full without auto sell: auto mine pauses silently
     local savedOres = d.Ores
     d.Ores = {Stone = d.BagCapacity}
@@ -9441,14 +9587,14 @@ local function testMain()
     eq(d.RebirthCoins, 46, "rebirth gain cost 4")
     eq(M.lastNotify(A), "환생 상점 강화 완료! 환생 코인 +1개", "rebirth gain toast")
     d.PickaxePower = 8
-    d.Coins = 5000
+    d.Coins = Config.rebirthCost(1)
     M.placeNear(A, Vector3.new(0, 4, 28))
     M.triggerPad("RebirthPad", A)
     eq(d.Rebirths, 2, "second rebirth")
     eq(d.RebirthCoins, 49, "second rebirth gives 2 + 1 gain coin")
     eq(d.Coins, 0, "second rebirth resets coins with no new achievement")
     approx(M.lastState(A).Multiplier, 1.5, "multiplier after second rebirth")
-    eq(d.PickaxePower, 1, "power reset after second rebirth")
+    eq(d.PickaxePower, 2, "second rebirth keeps the power 2 starting pickaxe")
     contains(M.lastNotify(A), "환생 완료! 2회차 · 광물 가치 +50% · 환생 코인 +3", "second rebirth toast")
 
     -- B: locks, deep mine, daily streak
@@ -9477,9 +9623,9 @@ local function testMain()
     dB.PickaxePower = 8
     dB.Coins = 0
     M.triggerPad("RebirthPad", B)
-    contains(M.lastNotify(B), "코인이 부족합니다. 필요 1500 / 보유 0", "rebirth needs coins")
+    contains(M.lastNotify(B), "코인이 부족합니다. 필요 22500 / 보유 0", "rebirth needs coins")
     eq(dB.Rebirths, 0, "B not reborn without coins")
-    dB.Coins = 1500
+    dB.Coins = Config.rebirthCost(0)
     M.triggerPad("RebirthPad", B)
     eq(dB.Rebirths, 1, "B reborn")
     eq(dB.Coins, 200, "B gets first rebirth achievement")
@@ -9502,7 +9648,7 @@ local function testMain()
     local deepHp = deepTarget:GetAttribute("Health")
     M.placeNear(B, deepTarget.Position + Vector3.new(0, 0, 4))
     hit(B, deepTarget)
-    eq(deepTarget:GetAttribute("Health"), deepHp - 1, "deep ore can be mined")
+    eq(deepTarget:GetAttribute("Health"), deepHp - dB.PickaxePower, "deep ore can be mined")
     deepTarget:SetAttribute("Health", 1)
     hit(B, deepTarget)
     eq(dB.Ores[deepOreId], 1, "deep ore goes to bag")
@@ -9680,7 +9826,9 @@ local function testMain()
     eq(dJ.RebirthCoins, 15, "offline gain cost 3")
     eq(M.lastNotify(J), "환생 상점 강화 완료! 오프라인 보상 +40%", "offline gain toast")
     dJ.RebirthShop.MiningSpeed = 5
-    local speedBlock = M.oresIn(M.mineFolder())[55]
+    local speedOres = M.oresIn(M.mineFolder())
+    local speedBlock = speedOres[1]
+    if not speedBlock then error("mining-speed test requires an available ore", 0) end
     speedBlock:SetAttribute("Health", 20)
     speedBlock:SetAttribute("MaxHealth", 20)
     M.placeNear(J, speedBlock.Position + Vector3.new(0, 0, 4))
@@ -9775,7 +9923,9 @@ local function testMain()
     dG.Stats.Sold = 0
 
     -- full bag before a hit: auto sell frees space, then mining succeeds
-    local gTarget = M.oresIn(M.mineFolder())[20]
+    local autoSellOres = M.oresIn(M.mineFolder())
+    local gTarget = autoSellOres[1]
+    if not gTarget then error("auto-sell test requires an available ore", 0) end
     gTarget:SetAttribute("OreId", "Stone")
     gTarget:SetAttribute("Health", 1)
     gTarget:SetAttribute("MaxHealth", 1)
@@ -9792,9 +9942,9 @@ local function testMain()
     check(not M.notifyContains(G, "가방이 가득 찼습니다"), "auto sell skips bag full warning")
 
     -- breaking an ore that fills the bag sells the bag including the new ore
-    local remainingOres = M.oresIn(M.mineFolder())
-    local gTarget2 = remainingOres[1]
-    assert(gTarget2, "auto-sell full-bag test requires a remaining spawned ore")
+    local remainingAutoSellOres = M.oresIn(M.mineFolder())
+    local gTarget2 = remainingAutoSellOres[1]
+    if not gTarget2 then error("auto-sell full-bag test requires a second available ore", 0) end
     gTarget2:SetAttribute("OreId", "Stone")
     gTarget2:SetAttribute("Health", 1)
     gTarget2:SetAttribute("MaxHealth", 1)
@@ -9813,20 +9963,14 @@ local function testMain()
     contains(M.lastNotify(G), "일일 목표 완료! 광물 10개 판매하기 (+200 코인)", "auto sell daily goal toast")
 
     -- without auto sell: full bag blocks mining and warns.
-    -- Earlier cases intentionally leave players standing on mined slots, so the
-    -- occupancy-aware respawn system may correctly keep those slots empty.
-    -- Start this independent assertion with a fresh mine instead of depending
-    -- on the previous integration cases to have a spare live ore.
+    -- 다른 판매·자동 채굴 테스트와 월드 상태를 공유하지 않도록 새 게임 상태에서 검증한다.
     local _, isolatedDS = freshMain()
     local H = M.joinPlayer("H", 8)
     M.advance(1.05)
     local dH = isolatedDS.Get(H)
     dH.BagCapacity = 5
     dH.Ores = {Stone = 5}
-    local availableOres = M.oresIn(M.mineFolder())
-    eq(#availableOres, 56, "isolated full-bag test starts with a complete ore field")
-    local hTarget = availableOres[1]
-    if not hTarget then error("full-bag mining test requires a spawned ore", 0) end
+    local hTarget = M.oresIn(M.mineFolder())[1]
     hTarget:SetAttribute("OreId", "Stone")
     hTarget:SetAttribute("Health", 1)
     hTarget:SetAttribute("MaxHealth", 1)
@@ -10838,7 +10982,7 @@ local function testClient()
     d.PickaxePower = 1
     d.Rebirths = 0
     refreshClientState()
-    eq(status:FindFirstChild("QuestHint").Text, "환생까지 1,500 코인 남음", "rebirth hint shows remaining coins")
+    eq(status:FindFirstChild("QuestHint").Text, "환생까지 22,500 코인 남음", "rebirth hint shows remaining coins")
     eq(M.lastState(C).DailyAvailable, true, "state reports an unclaimed daily reward")
     d.Coins = Config.rebirthCost(0)
     refreshClientState()
@@ -10847,14 +10991,18 @@ local function testClient()
     refreshClientState()
     eq(status:FindFirstChild("QuestHint").Text, "보라색 환생 발판에서 길게 누르세요", "rebirth hint returns to the pad hint when ready")
 
-    -- 건너뛴 튜토리얼 뒤 길잡이 버튼으로 현재 목표를 다시 보고 숨길 수 있다.
+    -- 건너뛴 튜토리얼 뒤 길잡이는 보조 메뉴 안에 숨겨져 있다.
     d.TutorialStep = -1
     d.QuestStep = 6
     d.RepeatStep = 1
     d.RepeatProgress = 2
     refreshClientState()
     eq(tutorial.Visible, false, "banner stays hidden after the tutorial is skipped")
-    eq(guideBtn.Visible, true, "guide button appears after the tutorial is skipped")
+    eq(guideBtn.Visible, false, "guide button stays hidden while the optional menu is collapsed")
+    local moreBtn = buttons:FindFirstChild("MoreBtn")
+    check(moreBtn ~= nil, "secondary menu button exists")
+    moreBtn.Activated:Fire()
+    eq(guideBtn.Visible, true, "guide appears after opening the optional menu")
     guideBtn.Activated:Fire()
     eq(tutorial.Visible, true, "guide button reopens the task banner")
     eq(tutorial:FindFirstChild("Text").Text, "지금 할 일: 광물 10개 캐기 (2/10)", "guide banner shows the current repeat quest progress")
@@ -11846,12 +11994,12 @@ local function testDailyGoals()
     contains(M.lastNotify(P), "일일 목표 완료! 광물 10개 판매하기 (+200 코인)", "daily sell goal toast")
 
     -- pickaxe upgrade completes the daily upgrade goal
-    d.Coins = 100
+    d.Coins = Config.PICKAXE_UPGRADES[1].Cost
     d.PickaxePower = 1
     M.remote("UpgradeRequest").OnServerEvent:Fire(P)
     eq(d.PickaxePower, 2, "pickaxe upgraded for daily goal")
     eq(d.DailyGoals.DailyUpgrade, 1, "daily upgrade goal complete")
-    eq(d.Coins, 150, "pickaxe cost 50 then daily upgrade pays 100")
+    eq(d.Coins, 100, "pickaxe cost 600 then daily upgrade pays 100")
     contains(M.lastNotify(P), "일일 목표 완료! 곡괭이 또는 가방 1회 강화 (+100 코인)", "daily upgrade goal toast")
 
     -- bag upgrade also counts for the daily upgrade goal
@@ -11945,6 +12093,7 @@ local function testOreSearch()
 
     -- a respawned ore returns to the search and can be hit again
     local respawnPos = second.Position
+    local originalOreId = second:GetAttribute("OreId")
     second:SetAttribute("Health", 1)
     M.placeNear(S, respawnPos + Vector3.new(0, 0, 4))
     M.advance(3.05)
@@ -11956,10 +12105,13 @@ local function testOreSearch()
         if (block.Position - respawnPos).Magnitude < 0.01 then respawned = block break end
     end
     check(respawned ~= nil, "ore respawns at its old position")
-    eq(respawned:GetAttribute("Health"), 3, "respawned ore has full health")
+    local respawnedDef = Config.oreById(respawned:GetAttribute("OreId"))
+    eq(respawned:GetAttribute("Health"), respawnedDef.Health, "respawned ore has its own full health")
+    check(respawned:GetAttribute("OreId") ~= originalOreId, "respawn chooses a different ore in the same depth band")
+    eq(respawned:GetAttribute("RespawnMaxDepth"), 0, "respawn keeps the original slot depth")
     M.placeNear(S, respawnPos + Vector3.new(0, 0, 4))
     M.advance(3.05)
-    check(respawned:GetAttribute("Health") < 3, "auto mine finds the respawned ore again")
+    check(respawned:GetAttribute("Health") < respawnedDef.Health, "auto mine finds the respawned ore again")
 
     -- locked mines are not scanned; unlocking lets auto mine hit the deep ore
     local U = M.joinPlayer("U", 92)
@@ -11985,6 +12137,7 @@ local function testOreRespawnOccupancy()
     M.advance(1.05)
     local target = M.oresIn(M.mineFolder())[1]
     local position = target.Position
+    local originalOreId = target:GetAttribute("OreId")
     target:SetAttribute("Health", 1)
     M.placeNear(P, position + Vector3.new(0, 0, 4))
     M.remote("MineRequest").OnServerEvent:Fire(P, target)
@@ -12005,7 +12158,10 @@ local function testOreRespawnOccupancy()
         if (block.Position - position).Magnitude < 0.01 then respawned = block break end
     end
     check(respawned ~= nil, "ore respawns after player clears the slot")
-    eq(respawned:GetAttribute("Health"), 3, "respawned ore starts at full health")
+    local respawnedDef = Config.oreById(respawned:GetAttribute("OreId"))
+    eq(respawned:GetAttribute("Health"), respawnedDef.Health, "respawned ore starts at its type's full health")
+    check(respawned:GetAttribute("OreId") ~= originalOreId, "respawn changes type when alternatives exist")
+    eq(respawned:GetAttribute("RespawnMaxDepth"), 0, "respawned ore retains its depth band")
 end
 
 local function testRemoteValidation()
@@ -12303,10 +12459,10 @@ local function testLanguage()
     M.remote("SellRequest").OnServerEvent:Fire(P)
     lastIs("No ores to sell.", "English empty sell notification")
     M.remote("UpgradeRequest").OnServerEvent:Fire(P)
-    lastIs("Not enough coins. Need 50 / have 0", "English pickaxe coin shortage")
+    lastIs("Not enough coins. Need 600 / have 0", "English pickaxe coin shortage")
     M.remote("BagUpgradeRequest").OnServerEvent:Fire(P)
     lastIs("Not enough coins. Need 100 / have 0", "English bag coin shortage")
-    d.Coins = 50
+    d.Coins = Config.PICKAXE_UPGRADES[1].Cost
     M.remote("UpgradeRequest").OnServerEvent:Fire(P)
     check(string.find(M.lastNotify(P), "Pickaxe upgraded! Power 2", 1, true) ~= nil, "English pickaxe upgrade notification")
     d.PickaxePower = Config.maxPickaxePower()
@@ -12594,7 +12750,7 @@ local function testLanguage()
     dc.Rebirths = 0
     M.advance(0.55)
     sendState()
-    eq(status:FindFirstChild("QuestHint").Text, "1,500 coins to rebirth", "English rebirth hint shows remaining coins")
+    eq(status:FindFirstChild("QuestHint").Text, "22,500 coins to rebirth", "English rebirth hint shows remaining coins")
     dc.Coins = Config.rebirthCost(0)
     M.advance(0.55)
     sendState()
@@ -13658,23 +13814,29 @@ end
 local function testMonetizationConfig()
     local Config = freshServices()
     local m = Config.MONETIZATION
-    eq(m.STARTER_PACK.PassId, 0, "starter pack pass ID defaults to 0")
+    eq(m.STARTER_PACK.PassId, 2133934544, "starter pack pass ID is configured")
     eq(m.STARTER_PACK.Coins, 2000, "starter pack grants 2000 coins")
     eq(m.STARTER_PACK.RebirthCoins, 1, "starter pack grants 1 rebirth coin")
-    eq(m.DOUBLE_COINS.PassId, 0, "double coins pass ID defaults to 0")
+    eq(m.DOUBLE_COINS.PassId, 2133822792, "double coins pass ID is configured")
     eq(m.DOUBLE_COINS.Multiplier, 2, "double coins multiplier is 2")
     eq(#m.COIN_PACKS, 3, "there are three coin packs")
     eq(m.COIN_PACKS[1].Id, "Coins1000", "small coin pack ID")
+    eq(m.COIN_PACKS[1].ProductId, 3752961615, "small coin pack product ID is configured")
     eq(m.COIN_PACKS[1].Coins, 1000, "small coin pack is 1000 coins")
+    eq(m.COIN_PACKS[2].ProductId, 3752962132, "medium coin pack product ID is configured")
     eq(m.COIN_PACKS[2].Coins, 5000, "medium coin pack is 5000 coins")
+    eq(m.COIN_PACKS[3].ProductId, 3752962535, "large coin pack product ID is configured")
     eq(m.COIN_PACKS[3].Coins, 15000, "large coin pack is 15000 coins")
-    for _, pack in ipairs(m.COIN_PACKS) do
-        eq(pack.ProductId, 0, pack.Id .. " product ID defaults to 0")
-    end
     eq(Config.DEFAULT_DATA.StarterPackGranted, false, "starter pack flag defaults to false")
-    eq(Config.hasMonetization(), false, "monetization is off when all IDs are 0")
+    eq(Config.hasMonetization(), true, "configured IDs enable monetization")
     eq(Config.coinPackByProductId(0), nil, "product ID 0 matches no coin pack")
     eq(Config.coinPackByProductId(nil), nil, "nil product ID matches no coin pack")
+    local starterId, doubleId = m.STARTER_PACK.PassId, m.DOUBLE_COINS.PassId
+    local packIds = {m.COIN_PACKS[1].ProductId, m.COIN_PACKS[2].ProductId, m.COIN_PACKS[3].ProductId}
+    m.STARTER_PACK.PassId = 0
+    m.DOUBLE_COINS.PassId = 0
+    for _, pack in ipairs(m.COIN_PACKS) do pack.ProductId = 0 end
+    eq(Config.hasMonetization(), false, "monetization is off when all IDs are 0")
     m.STARTER_PACK.PassId = 11
     eq(Config.hasMonetization(), true, "starter pack ID enables monetization")
     m.STARTER_PACK.PassId = 0
@@ -13686,8 +13848,9 @@ local function testMonetizationConfig()
     eq(Config.coinPackByProductId(502), m.COIN_PACKS[2], "coin pack is found by product ID")
     eq(Config.coinPackByProductId("502"), m.COIN_PACKS[2], "string product ID finds the coin pack")
     eq(Config.coinPackByProductId(999), nil, "unknown product ID matches no coin pack")
-    m.COIN_PACKS[2].ProductId = 0
-    eq(Config.hasMonetization(), false, "monetization is off again after resetting IDs")
+    m.STARTER_PACK.PassId, m.DOUBLE_COINS.PassId = starterId, doubleId
+    for i, pack in ipairs(m.COIN_PACKS) do pack.ProductId = packIds[i] end
+    eq(Config.hasMonetization(), true, "restoring configured IDs enables monetization")
 end
 
 local function testStarterPackGrantDataService()
@@ -13785,6 +13948,9 @@ end
 
 local function testMonetizationDefaultOff()
     local Config, DS = freshMain()
+    Config.MONETIZATION.STARTER_PACK.PassId = 0
+    Config.MONETIZATION.DOUBLE_COINS.PassId = 0
+    for _, pack in ipairs(Config.MONETIZATION.COIN_PACKS) do pack.ProductId = 0 end
     M.time = 1800000000
     local P = M.joinPlayer("NoShop", 310)
     M.advance(1.05)
@@ -14019,6 +14185,9 @@ end
 
 local function testSpecialShopHiddenWithoutIds()
     local Config, DS = freshMain()
+    Config.MONETIZATION.STARTER_PACK.PassId = 0
+    Config.MONETIZATION.DOUBLE_COINS.PassId = 0
+    for _, pack in ipairs(Config.MONETIZATION.COIN_PACKS) do pack.ProductId = 0 end
     M.time = 1800000000
     local P = M.joinPlayer("HiddenShop", 340)
     M.advance(1.05)
