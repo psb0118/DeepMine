@@ -1949,7 +1949,7 @@ local function testMain()
     local dH = DS.Get(H)
     dH.BagCapacity = 5
     dH.Ores = {Stone = 5}
-    local hTarget = M.oresIn(M.mineFolder())[25]
+    local hTarget = M.oresIn(M.mineFolder())[1]
     hTarget:SetAttribute("OreId", "Stone")
     hTarget:SetAttribute("Health", 1)
     hTarget:SetAttribute("MaxHealth", 1)
