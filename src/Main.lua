@@ -550,6 +550,9 @@ local function sendState(player)
             EndsAt = bossState.ExpiresAt,
             Health = bossState.Block:GetAttribute("Health") or 0,
             MaxHealth = bossState.MaxHealth or 0,
+            WeakPointOpensAt = bossState.WeakPointOpensAt,
+            WeakPointCycle = Config.BOSS_ORE.WeakPointCycle,
+            WeakPointDuration = Config.BOSS_ORE.WeakPointDuration,
         } or nil,
         DailyAvailable = (d.LastDaily or 0) < Config.dayNumber(os.time()),
     })
@@ -1158,6 +1161,16 @@ local function sendStateAll()
     end
 end
 
+-- 약점은 일정 간격으로 짧게 열린다. 서버 시간으로 판정해 클라이언트 조작을 막는다.
+local function bossWeakPointOpen(state, now)
+    if not state then return false end
+    local firstOpen = tonumber(state.WeakPointOpensAt) or math.huge
+    if now < firstOpen then return false end
+    local cycle = math.max(1, tonumber(Config.BOSS_ORE.WeakPointCycle) or 12)
+    local duration = math.clamp(tonumber(Config.BOSS_ORE.WeakPointDuration) or 4, 1, cycle)
+    return (now - firstOpen) % cycle < duration
+end
+
 -- 보스 광물: 일정 수를 캐면 그 자리에 제한 시간 동안 나타난다.
 local function spawnBoss(player, d, areaId, position, folder)
     if bossState then return nil end
@@ -1175,7 +1188,14 @@ local function spawnBoss(player, d, areaId, position, folder)
     addHealthBar(block, maxHp, true)
     bossToken += 1
     local token = bossToken
-    bossState = {Block = block, Area = normalizeMineAreaId(areaId), ExpiresAt = os.time() + def.Duration, MaxHealth = maxHp, Token = token}
+    bossState = {
+        Block = block,
+        Area = normalizeMineAreaId(areaId),
+        ExpiresAt = os.time() + def.Duration,
+        MaxHealth = maxHp,
+        WeakPointOpensAt = os.time() + def.WeakPointFirstDelay,
+        Token = token,
+    }
     notifyAreaPlayers(function(data, lang)
         local name = Config.textFor(def, "Name", lang)
         local title = mineAreaTitle(data, bossState.Area)
@@ -1331,7 +1351,12 @@ local function mineBlock(player, block, ore, swingResult)
     local maxHp = block:GetAttribute("MaxHealth")
     if type(hp) ~= "number" or type(maxHp) ~= "number" then return false end
     lastMine[player] = now
-    hp -= d.PickaxePower
+    local damage = d.PickaxePower
+    if ore.Id == Config.BOSS_ORE.Id and bossState and bossState.Block == block
+        and bossWeakPointOpen(bossState, os.time()) then
+        damage *= Config.BOSS_ORE.WeakPointDamageMultiplier
+    end
+    hp -= damage
     block:SetAttribute("Health", hp)
     if swingResult then
         -- 서버가 타격을 확정한 뒤에만 공격자 클라이언트에 결과를 보낸다. 거절된 휘두름에는 효과가 나지 않는다.
