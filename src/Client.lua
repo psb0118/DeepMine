@@ -524,30 +524,32 @@ Config.applyKoreanFont(dailyBadge)
 dailyBadge.ZIndex = (dailyBtn.ZIndex or 1) + 1
 dailyBadge.Parent = dailyBtn
 corner(dailyBadge, 8)
-local moreBtn = makeButton("MoreBtn", "메뉴", 93, 48, Color3.fromRGB(92, 130, 158), Color3.fromRGB(50, 78, 104))
+local secondaryMenu = {
+    More = makeButton("MoreBtn", "메뉴", 93, 48, Color3.fromRGB(92, 130, 158), Color3.fromRGB(50, 78, 104)),
+    Expanded = touchLayout,
+    GuideAvailable = false,
+}
 local shopBtn = makeButton("ShopBtn", "상점", 0, 96, Color3.fromRGB(152, 98, 208), Color3.fromRGB(92, 54, 146))
 local achievementsBtn = makeButton("AchievementsBtn", "업적", 93, 96, Color3.fromRGB(68, 154, 176), Color3.fromRGB(38, 100, 120))
 local mineGoalsBtn = makeButton("MineGoalsBtn", "광산 목표", 186, 96, Color3.fromRGB(226, 122, 80), Color3.fromRGB(150, 72, 44))
 local dailyGoalsBtn = makeButton("DailyGoalsBtn", "일일 목표", 0, 144, Color3.fromRGB(70, 168, 152), Color3.fromRGB(34, 104, 94))
 local guideBtn = makeButton("GuideBtn", "길잡이", 93, 144, Color3.fromRGB(72, 180, 204), Color3.fromRGB(34, 106, 128))
 local specialShopBtn = makeButton("SpecialShopBtn", "특별 상점", 186, 144, Color3.fromRGB(232, 158, 66), Color3.fromRGB(140, 82, 28))
-local extraMenuExpanded = touchLayout
-local guideAvailable = false
-local function updateExtraMenuVisibility()
-    local expanded = extraMenuExpanded
+secondaryMenu.Refresh = function()
+    local expanded = secondaryMenu.Expanded
     shopBtn.Visible = expanded
     achievementsBtn.Visible = expanded
     mineGoalsBtn.Visible = expanded
     dailyGoalsBtn.Visible = expanded
-    guideBtn.Visible = expanded and guideAvailable
+    guideBtn.Visible = expanded and secondaryMenu.GuideAvailable
     specialShopBtn.Visible = expanded and Config.hasMonetization()
-    moreBtn.Visible = not touchLayout
-    setShownText(moreBtn, expanded and pick("메뉴 닫기", "Close") or pick("메뉴", "Menu"))
+    secondaryMenu.More.Visible = not touchLayout
+    setShownText(secondaryMenu.More, expanded and pick("메뉴 닫기", "Close") or pick("메뉴", "Menu"))
 end
-updateExtraMenuVisibility()
-moreBtn.Activated:Connect(function()
-    extraMenuExpanded = not extraMenuExpanded
-    updateExtraMenuVisibility()
+secondaryMenu.Refresh()
+secondaryMenu.More.Activated:Connect(function()
+    secondaryMenu.Expanded = not secondaryMenu.Expanded
+    secondaryMenu.Refresh()
     playClick()
 end)
 
@@ -583,7 +585,7 @@ if touchLayout then
         playClick()
     end)
     for _, actionButton in ipairs({
-        sellBtn, upgradeBtn, bagBtn, dailyBtn, moreBtn, shopBtn,
+        sellBtn, upgradeBtn, bagBtn, dailyBtn, secondaryMenu.More, shopBtn,
         achievementsBtn, mineGoalsBtn, dailyGoalsBtn, guideBtn, specialShopBtn,
     }) do
         actionButton.Activated:Connect(closeMobileMenu)
@@ -637,14 +639,13 @@ task.spawn(function()
     end
 end)
 
-local function nextUpgradeCost(upgrades, stat, current)
-    for _, upgrade in ipairs(upgrades) do
-        if upgrade[stat] > current then return upgrade.Cost end
-    end
-    return nil
-end
-
 local function updateActionButtons(state)
+    local function nextUpgradeCost(upgrades, stat, current)
+        for _, upgrade in ipairs(upgrades) do
+            if upgrade[stat] > current then return upgrade.Cost end
+        end
+        return nil
+    end
     currentState = state
     local inMine = type(state) == "table" and type(state.Area) == "string" and state.Area ~= "Lobby"
     if inMine then
@@ -1944,7 +1945,7 @@ applyLanguageUI = function()
     setShownText(mineGoalsBtn, pick("광산 목표", "Mine Goals"))
     setShownText(dailyGoalsBtn, pick("일일 목표", "Daily Goals"))
     setShownText(specialShopBtn, pick("특별 상점", "Special Shop"))
-    updateExtraMenuVisibility()
+    secondaryMenu.Refresh()
     for _, item in ipairs(Config.REBIRTH_SHOP) do
         setShownText(shopRows[item.Id].Name, Config.textFor(item, "Name", language))
     end
@@ -2237,8 +2238,8 @@ function updateTutorial(state)
     elseif not hasQuest then
         guideOpen = false
     end
-    guideAvailable = hasQuest and not activeTutorial
-    updateExtraMenuVisibility()
+    secondaryMenu.GuideAvailable = hasQuest and not activeTutorial
+    secondaryMenu.Refresh()
     local localGuide = not activeTutorial and guideOpen and hasQuest
     if not activeTutorial then
         if not localGuide then
