@@ -17,6 +17,7 @@ local mineAreas = {} -- 환생 횟수로 열리는 광산들: {Def = ..., Folder
 local areaByFolder = {}
 local oreBlocks = {} -- 폴더별로 살아 있는 광물 블록만 모아 둔다 (자동 채굴 탐색용)
 local lastMine = {}
+local wavePenaltyUntil = {} -- 보스 에너지 파동에 맞은 플레이어의 채굴 제한 종료 시각
 local bossState = nil -- 지금 살아 있는 보스 광물 (이름, 체력, 만료 시각)
 local explorationEvent = nil -- 서버마다 한 곳에만 생성되는 탐험 이벤트
 local explorationClaims = {} -- 플레이어별 이번 서버 탐험 보상 수령 여부
@@ -131,6 +132,7 @@ local function clearPlayerRuntime(player)
     movementCheckpoints[player] = nil
     stationsUsed[player] = nil
     bossCharge[player] = nil
+    wavePenaltyUntil[player] = nil
     explorationClaims[player] = nil
     stateRequestBuckets[player] = nil
     actionRequestBuckets[player] = nil
@@ -1161,7 +1163,78 @@ local function sendStateAll()
     end
 end
 
--- 보스의 약점 주기를 서버가 관리한다. 클라이언트 표시는 서버가 확정한 속성과 상태만 사용한다.
+-- 보스 에너지 파동: 바닥에 실제 피해 반경과 같은 경고 원을 세운다.
+local BOSS_WAVE_RING_PREFIX = "BossWaveRing"
+local BOSS_WAVE_RING_PARTS = 32
+local BOSS_WAVE_FLASH_SECONDS = 0.3
+
+local function clearBossWaveRing(block, flash)
+    if not block then return end
+    local markers = {}
+    for _, child in ipairs(block:GetChildren()) do
+        if string.sub(child.Name, 1, #BOSS_WAVE_RING_PREFIX) == BOSS_WAVE_RING_PREFIX then
+            markers[#markers + 1] = child
+        end
+    end
+    for _, marker in ipairs(markers) do
+        if flash then
+            marker.Color = Config.BOSS_ORE.WeakPointColor
+            task.delay(BOSS_WAVE_FLASH_SECONDS, function()
+                if marker.Parent then marker:Destroy() end
+            end)
+        else
+            marker:Destroy()
+        end
+    end
+end
+
+local function showBossWaveRing(block)
+    clearBossWaveRing(block, false)
+    local def = Config.BOSS_ORE
+    local radius = math.max(1, tonumber(def.WaveRadius) or 16)
+    local center = block.Position
+    for i = 1, BOSS_WAVE_RING_PARTS do
+        local angle = (i - 1) * (2 * math.pi / BOSS_WAVE_RING_PARTS)
+        local x = center.X + math.cos(angle) * radius
+        local z = center.Z + math.sin(angle) * radius
+        decor(block, BOSS_WAVE_RING_PREFIX .. tostring(i), Vector3.new(2.4, 0.12, 2.4),
+            CFrame.new(x, 0.12, z), def.TelegraphColor, Enum.Material.Neon)
+    end
+end
+
+local function playerInBossWave(player, areaId, center, radius)
+    if currentAreaId(player) ~= areaId then return false end
+    local char = player.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    if not hrp then return false end
+    local dx = hrp.Position.X - center.X
+    local dz = hrp.Position.Z - center.Z
+    return dx * dx + dz * dz <= radius * radius
+end
+
+-- 파동 순간 서버가 위치를 판정한다. 맞은 플레이어만 짧게 채굴하지 못한다.
+local function resolveBossEnergyWave(current)
+    local def = Config.BOSS_ORE
+    local radius = math.max(1, tonumber(def.WaveRadius) or 16)
+    local penalty = math.max(0, math.floor(tonumber(def.WavePenaltyDuration) or 0))
+    local block = current.Block
+    local center = block.Position
+    local now = os.clock()
+    local hitPlayers = {}
+    if penalty > 0 then
+        for _, p in ipairs(Players:GetPlayers()) do
+            local data = DataService.Get(p)
+            if data and p.Parent and playerInBossWave(p, current.Area, center, radius) then
+                wavePenaltyUntil[p] = math.max(wavePenaltyUntil[p] or 0, now + penalty)
+                hitPlayers[#hitPlayers + 1] = p
+            end
+        end
+    end
+    clearBossWaveRing(block, true)
+    return hitPlayers
+end
+
+-- 보스의 약점 주기와 에너지 파동을 서버가 관리한다. 클라이언트 표시는 서버가 확정한 속성과 상태만 사용한다.
 local function setBossPhase(token, weakPointActive)
     if not bossState or bossState.Token ~= token then return end
     local current = bossState
@@ -1176,18 +1249,36 @@ local function setBossPhase(token, weakPointActive)
     block:SetAttribute("WeakPointActive", weakPointActive)
     block.Color = weakPointActive and def.WeakPointColor or def.TelegraphColor
     block.Material = Enum.Material.Neon
+    if not weakPointActive then showBossWaveRing(block) end
     notifyAreaPlayers(function(data, lang)
         if weakPointActive then
             if lang == "en" then return "Ancient Core weak point exposed! Mine now for double damage!" end
             return "고대 핵의 약점이 열렸습니다! 지금 채굴하면 피해량 2배!"
         end
-        if lang == "en" then return "Ancient Core is gathering energy. Its weak point opens soon!" end
-        return "고대 핵이 에너지를 모읍니다. 잠시 후 약점이 열립니다!"
+        if lang == "en" then return "Ancient Core is charging an energy wave! Move outside the orange ring!" end
+        return "고대 핵이 에너지 파동을 모읍니다! 주황색 범위 밖으로 피하세요!"
     end)
     sendStateAll()
     task.delay(duration, function()
         if not bossState or bossState.Token ~= token then return end
-        setBossPhase(token, not weakPointActive)
+        if weakPointActive then
+            if bossState.Phase ~= "WeakPoint" then return end
+            setBossPhase(token, false)
+            return
+        end
+        if bossState.Phase ~= "Telegraph" or bossState.Block ~= block then return end
+        local hitPlayers = resolveBossEnergyWave(bossState)
+        if not bossState or bossState.Token ~= token then return end
+        setBossPhase(token, true)
+        local penalty = math.max(0, math.floor(tonumber(def.WavePenaltyDuration) or 0))
+        for _, hitPlayer in ipairs(hitPlayers) do
+            local data = DataService.Get(hitPlayer)
+            if data and hitPlayer.Parent then
+                notify(hitPlayer, tr(data,
+                    "에너지 파동에 휩쓸렸습니다! %d초 동안 채굴할 수 없습니다.",
+                    "Caught by the energy wave! Mining disabled for %ds.", penalty))
+            end
+        end
     end)
 end
 
@@ -1209,7 +1300,7 @@ local function spawnBoss(player, d, areaId, position, folder)
     bossToken += 1
     local token = bossToken
     bossState = {Block = block, Area = normalizeMineAreaId(areaId), ExpiresAt = os.time() + def.Duration, MaxHealth = maxHp, Token = token}
-    setBossPhase(token, false)
+    block:SetAttribute("WaveRadius", def.WaveRadius)
     notifyAreaPlayers(function(data, lang)
         local name = Config.textFor(def, "Name", lang)
         local title = mineAreaTitle(data, bossState.Area)
@@ -1218,6 +1309,7 @@ local function spawnBoss(player, d, areaId, position, folder)
         end
         return ("보스 광물 출현! %s에 %s이(가) 나타났습니다. 제한 시간 %d초"):format(title, name, def.Duration)
     end)
+    setBossPhase(token, false)
     task.delay(def.Duration, function()
         if not bossState or bossState.Token ~= token then return end
         local expired = bossState
@@ -1345,6 +1437,10 @@ local function mineBlock(player, block, ore, swingResult)
     -- 환생 횟수가 모자란 광산의 광물은 캐지 못한다. (요청·프롬프트·자동 채굴 모두 이 검사를 거친다)
     local area = areaByFolder[block.Parent]
     if area and d.Rebirths < area.Required then return false end
+    if wavePenaltyUntil[player] then
+        if os.clock() < wavePenaltyUntil[player] then return false end
+        wavePenaltyUntil[player] = nil
+    end
     local now = os.clock()
     if now - (lastMine[player] or 0) < Config.mineCooldown(d.RebirthShop and d.RebirthShop.MiningSpeed or 0) then return false end
     local char = player.Character

@@ -1274,7 +1274,12 @@ Config.BOSS_ORE = {
     Id = "BossCore", Name = "고대 핵", NameEn = "Ancient Core",
     Reward = 5000, HealthBase = 120, HealthPerRebirth = 40,
     SpawnEvery = 20, Duration = 60,
-    Color = Color3.fromRGB(190, 90, 255), Material = Enum.Material.Neon,
+    TelegraphDuration = 3, WeakPointDuration = 5, WeakPointDamageMultiplier = 2,
+    WaveRadius = 16, WavePenaltyDuration = 2,
+    Color = Color3.fromRGB(190, 90, 255),
+    TelegraphColor = Color3.fromRGB(255, 174, 72),
+    WeakPointColor = Color3.fromRGB(74, 224, 255),
+    Material = Enum.Material.Neon,
 }
 
 -- HUD의 현재 위치·광물 안내에 쓰는 광산 목록. MinDepth~MaxDepth 광물이 나온다.
@@ -2446,7 +2451,10 @@ local mineAreas = {} -- 환생 횟수로 열리는 광산들: {Def = ..., Folder
 local areaByFolder = {}
 local oreBlocks = {} -- 폴더별로 살아 있는 광물 블록만 모아 둔다 (자동 채굴 탐색용)
 local lastMine = {}
+local wavePenaltyUntil = {} -- 보스 에너지 파동에 맞은 플레이어의 채굴 제한 종료 시각
 local bossState = nil -- 지금 살아 있는 보스 광물 (이름, 체력, 만료 시각)
+local explorationEvent = nil -- 서버마다 한 곳에만 생성되는 탐험 이벤트
+local explorationClaims = {} -- 플레이어별 이번 서버 탐험 보상 수령 여부
 local bossToken = 0
 local bossCharge = {} -- 플레이어별로 보스 광물이 나타나기까지 캔 광물 수
 local shownArea = {} -- HUD에 마지막으로 보낸 현재 위치 Id
@@ -2558,6 +2566,8 @@ local function clearPlayerRuntime(player)
     movementCheckpoints[player] = nil
     stationsUsed[player] = nil
     bossCharge[player] = nil
+    wavePenaltyUntil[player] = nil
+    explorationClaims[player] = nil
     stateRequestBuckets[player] = nil
     actionRequestBuckets[player] = nil
     doubleCoinsActive[player] = nil
@@ -2976,6 +2986,9 @@ local function sendState(player)
             EndsAt = bossState.ExpiresAt,
             Health = bossState.Block:GetAttribute("Health") or 0,
             MaxHealth = bossState.MaxHealth or 0,
+            Phase = bossState.Phase or "Telegraph",
+            PhaseEndsAt = bossState.PhaseEndsAt or 0,
+            WeakPointActive = bossState.WeakPointActive == true,
         } or nil,
         DailyAvailable = (d.LastDaily or 0) < Config.dayNumber(os.time()),
     })
@@ -3584,6 +3597,125 @@ local function sendStateAll()
     end
 end
 
+-- 보스 에너지 파동: 바닥에 실제 피해 반경과 같은 경고 원을 세운다.
+local BOSS_WAVE_RING_PREFIX = "BossWaveRing"
+local BOSS_WAVE_RING_PARTS = 32
+local BOSS_WAVE_FLASH_SECONDS = 0.3
+
+local function clearBossWaveRing(block, flash)
+    if not block then return end
+    local markers = {}
+    for _, child in ipairs(block:GetChildren()) do
+        if string.sub(child.Name, 1, #BOSS_WAVE_RING_PREFIX) == BOSS_WAVE_RING_PREFIX then
+            markers[#markers + 1] = child
+        end
+    end
+    for _, marker in ipairs(markers) do
+        if flash then
+            marker.Color = Config.BOSS_ORE.WeakPointColor
+            task.delay(BOSS_WAVE_FLASH_SECONDS, function()
+                if marker.Parent then marker:Destroy() end
+            end)
+        else
+            marker:Destroy()
+        end
+    end
+end
+
+local function showBossWaveRing(block)
+    clearBossWaveRing(block, false)
+    local def = Config.BOSS_ORE
+    local radius = math.max(1, tonumber(def.WaveRadius) or 16)
+    local center = block.Position
+    for i = 1, BOSS_WAVE_RING_PARTS do
+        local angle = (i - 1) * (2 * math.pi / BOSS_WAVE_RING_PARTS)
+        local x = center.X + math.cos(angle) * radius
+        local z = center.Z + math.sin(angle) * radius
+        decor(block, BOSS_WAVE_RING_PREFIX .. tostring(i), Vector3.new(2.4, 0.12, 2.4),
+            CFrame.new(x, 0.12, z), def.TelegraphColor, Enum.Material.Neon)
+    end
+end
+
+local function playerInBossWave(player, areaId, center, radius)
+    if currentAreaId(player) ~= areaId then return false end
+    local char = player.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    if not hrp then return false end
+    local dx = hrp.Position.X - center.X
+    local dz = hrp.Position.Z - center.Z
+    return dx * dx + dz * dz <= radius * radius
+end
+
+-- 파동 순간 서버가 위치를 판정한다. 맞은 플레이어만 짧게 채굴하지 못한다.
+local function resolveBossEnergyWave(current)
+    local def = Config.BOSS_ORE
+    local radius = math.max(1, tonumber(def.WaveRadius) or 16)
+    local penalty = math.max(0, math.floor(tonumber(def.WavePenaltyDuration) or 0))
+    local block = current.Block
+    local center = block.Position
+    local now = os.clock()
+    local hitPlayers = {}
+    if penalty > 0 then
+        for _, p in ipairs(Players:GetPlayers()) do
+            local data = DataService.Get(p)
+            if data and p.Parent and playerInBossWave(p, current.Area, center, radius) then
+                wavePenaltyUntil[p] = math.max(wavePenaltyUntil[p] or 0, now + penalty)
+                hitPlayers[#hitPlayers + 1] = p
+            end
+        end
+    end
+    clearBossWaveRing(block, true)
+    return hitPlayers
+end
+
+-- 보스의 약점 주기와 에너지 파동을 서버가 관리한다. 클라이언트 표시는 서버가 확정한 속성과 상태만 사용한다.
+local function setBossPhase(token, weakPointActive)
+    if not bossState or bossState.Token ~= token then return end
+    local current = bossState
+    local block = current.Block
+    if not block or not block.Parent then return end
+    local def = Config.BOSS_ORE
+    local duration = weakPointActive and def.WeakPointDuration or def.TelegraphDuration
+    current.WeakPointActive = weakPointActive
+    current.Phase = weakPointActive and "WeakPoint" or "Telegraph"
+    current.PhaseEndsAt = os.time() + duration
+    block:SetAttribute("BossPhase", current.Phase)
+    block:SetAttribute("WeakPointActive", weakPointActive)
+    block.Color = weakPointActive and def.WeakPointColor or def.TelegraphColor
+    block.Material = Enum.Material.Neon
+    if not weakPointActive then showBossWaveRing(block) end
+    notifyAreaPlayers(function(data, lang)
+        if weakPointActive then
+            if lang == "en" then return "Ancient Core weak point exposed! Mine now for double damage!" end
+            return "고대 핵의 약점이 열렸습니다! 지금 채굴하면 피해량 2배!"
+        end
+        if lang == "en" then return "Ancient Core is charging an energy wave! Move outside the orange ring!" end
+        return "고대 핵이 에너지 파동을 모읍니다! 주황색 범위 밖으로 피하세요!"
+    end)
+    sendStateAll()
+    task.delay(duration, function()
+        if not bossState or bossState.Token ~= token then return end
+        if weakPointActive then
+            if bossState.Phase ~= "WeakPoint" then return end
+            setBossPhase(token, false)
+            return
+        end
+        if bossState.Phase ~= "Telegraph" or bossState.Block ~= block then return end
+        local hitPlayers = resolveBossEnergyWave(bossState)
+        if not bossState or bossState.Token ~= token then return end
+        setBossPhase(token, true)
+        local penalty = math.max(0, math.floor(tonumber(def.WavePenaltyDuration) or 0))
+        for _, hitPlayer in ipairs(hitPlayers) do
+            local data = DataService.Get(hitPlayer)
+            if data and hitPlayer.Parent then
+                notify(hitPlayer, tr(data,
+                    "에너지 파동에 휩쓸렸습니다! %d초 동안 채굴할 수 없습니다.",
+                    "Caught by the energy wave! Mining disabled for %ds.", penalty))
+            end
+        end
+    end)
+end
+
 -- 보스 광물: 일정 수를 캐면 그 자리에 제한 시간 동안 나타난다.
 local function spawnBoss(player, d, areaId, position, folder)
     if bossState then return nil end
@@ -3602,6 +3734,7 @@ local function spawnBoss(player, d, areaId, position, folder)
     bossToken += 1
     local token = bossToken
     bossState = {Block = block, Area = normalizeMineAreaId(areaId), ExpiresAt = os.time() + def.Duration, MaxHealth = maxHp, Token = token}
+    block:SetAttribute("WaveRadius", def.WaveRadius)
     notifyAreaPlayers(function(data, lang)
         local name = Config.textFor(def, "Name", lang)
         local title = mineAreaTitle(data, bossState.Area)
@@ -3610,6 +3743,7 @@ local function spawnBoss(player, d, areaId, position, folder)
         end
         return ("보스 광물 출현! %s에 %s이(가) 나타났습니다. 제한 시간 %d초"):format(title, name, def.Duration)
     end)
+    setBossPhase(token, false)
     task.delay(def.Duration, function()
         if not bossState or bossState.Token ~= token then return end
         local expired = bossState
@@ -3737,6 +3871,10 @@ local function mineBlock(player, block, ore, swingResult)
     -- 환생 횟수가 모자란 광산의 광물은 캐지 못한다. (요청·프롬프트·자동 채굴 모두 이 검사를 거친다)
     local area = areaByFolder[block.Parent]
     if area and d.Rebirths < area.Required then return false end
+    if wavePenaltyUntil[player] then
+        if os.clock() < wavePenaltyUntil[player] then return false end
+        wavePenaltyUntil[player] = nil
+    end
     local now = os.clock()
     if now - (lastMine[player] or 0) < Config.mineCooldown(d.RebirthShop and d.RebirthShop.MiningSpeed or 0) then return false end
     local char = player.Character
@@ -3757,7 +3895,11 @@ local function mineBlock(player, block, ore, swingResult)
     local maxHp = block:GetAttribute("MaxHealth")
     if type(hp) ~= "number" or type(maxHp) ~= "number" then return false end
     lastMine[player] = now
-    hp -= d.PickaxePower
+    local damage = d.PickaxePower
+    if ore.Id == Config.BOSS_ORE.Id and bossState and bossState.Block == block and bossState.WeakPointActive then
+        damage *= Config.BOSS_ORE.WeakPointDamageMultiplier
+    end
+    hp -= damage
     block:SetAttribute("Health", hp)
     if swingResult then
         -- 서버가 타격을 확정한 뒤에만 공격자 클라이언트에 결과를 보낸다. 거절된 휘두름에는 효과가 나지 않는다.
@@ -4109,6 +4251,7 @@ local AREA_DEFS = {
         OreStartZ = -392, OreRows = 6, OreRowStep = 16, TierBase = 4, TierRowDiv = 2, MinDepth = 4,
         BiasOres = {Obsidian = true, Ruby = true},
         Treasure = {Z = -374, Side = 1},
+        ExplorationZ = -434,
     },
     {
         Id = "Lava", FolderName = "LavaMine", GateName = "LavaGate", Title = "용암 광산", TitleEn = "Lava Mine", Required = 3,
@@ -4122,6 +4265,7 @@ local AREA_DEFS = {
         OreStartZ = -616, OreRows = 4, OreRowStep = 16, TierBase = 7, TierRowDiv = 2, MinDepth = 7,
         BiasOres = {Magma = true, Prism = true},
         Treasure = {Z = -602, Side = -1},
+        ExplorationZ = -634,
     },
     {
         Id = "Frost", FolderName = "FrostMine", GateName = "FrostGate", Title = "빙하 광산", TitleEn = "Frost Mine", Required = 5,
@@ -4135,6 +4279,7 @@ local AREA_DEFS = {
         OreStartZ = -856, OreRows = 4, OreRowStep = 16, TierBase = 9, TierRowDiv = 8, MinDepth = 9,
         BiasOres = {Sapphire = true, StarStone = true},
         Treasure = {Z = -846, Side = 1},
+        ExplorationZ = -870,
     },
 }
  
@@ -4188,6 +4333,17 @@ local function isPlayablePosition(position)
                 if sideDistance >= 34.5
                     and sideDistance <= 54.5
                     and math.abs(position.Z - treasure.Z) <= 8.5 then
+                    return true
+                end
+            end
+
+            -- 탐험 이벤트 방은 해당 서버에서 문을 연 뒤에만 이동할 수 있다.
+            local event = explorationEvent
+            if event and event.Area == area.Id and event.Opened then
+                local sideDistance = position.X * event.Side
+                if sideDistance >= 34.5
+                    and sideDistance <= 54.5
+                    and math.abs(position.Z - event.Z) <= 8.5 then
                     return true
                 end
             end
@@ -4285,6 +4441,291 @@ local function makeTreasureRoom(folder, area, prefix, side, z0)
     end)
 end
 
+
+-- 서버마다 무작위로 선택된 광산에만 나타나는 탐험 통로.
+-- 통로 개방은 서버 전체에 공유하고, 코인 보상은 플레이어당 이번 서버에서 한 번만 지급한다.
+local function makeExplorationRoom(folder, area, prefix, side, z0, event)
+    local roomX = side * 45
+    part(folder, prefix .. "ExplorationFloor", Vector3.new(18, 2, 18),
+        CFrame.new(roomX, -1, z0), area.FloorColor, Enum.Material.Basalt)
+    part(folder, prefix .. "ExplorationDoorSill", Vector3.new(1, 2, 8),
+        CFrame.new(side * 35.5, -1, z0), area.FloorColor, Enum.Material.Basalt)
+    part(folder, prefix .. "ExplorationOuterWall", Vector3.new(2, 26, 18),
+        CFrame.new(side * 55, 12, z0), area.WallColor, Enum.Material.Rock)
+    part(folder, prefix .. "ExplorationWallFront", Vector3.new(18, 26, 2),
+        CFrame.new(roomX, 12, z0 + 10), area.WallColor, Enum.Material.Rock)
+    part(folder, prefix .. "ExplorationWallBack", Vector3.new(18, 26, 2),
+        CFrame.new(roomX, 12, z0 - 10), area.WallColor, Enum.Material.Rock)
+    part(folder, prefix .. "ExplorationCeiling", Vector3.new(18, 3, 18),
+        CFrame.new(roomX, 25.5, z0), area.CeilingColor, Enum.Material.Rock)
+
+    local lamp = part(folder, prefix .. "ExplorationLamp", Vector3.new(1.5, 0.4, 6),
+        CFrame.new(roomX, 23.75, z0), area.LampColor, Enum.Material.Neon)
+    local light = Instance.new("PointLight")
+    light.Color = area.LightColor
+    light.Brightness = 1.8
+    light.Range = 24
+    light.Shadows = false
+    light.Parent = lamp
+
+    part(folder, prefix .. "ExplorationPath", Vector3.new(14, 0.1, 1.4),
+        CFrame.new(side * 29, 0.06, z0), area.LampColor, Enum.Material.Neon)
+
+    local gate = part(folder, prefix .. "ExplorationGate", Vector3.new(1.2, 8, 8),
+        CFrame.new(side * 36, 4, z0), area.SignColor, Enum.Material.Neon)
+    gate.CanCollide = true
+    gate.CanTouch = false
+    event.Gate = gate
+
+    -- 방 안에서 길이 두 갈래로 나뉜다. 가운데 벽이 길을 분리하고,
+    -- 룬 순서를 맞히면 보상 쪽 통로만 열린다.
+    local divider = part(folder, prefix .. "ExplorationBranchDivider", Vector3.new(10, 8, 1),
+        CFrame.new(side * 49.5, 4, z0), area.WallColor, Enum.Material.Rock)
+    event.BranchDivider = divider
+
+    local rewardBranchGate = part(folder, prefix .. "ExplorationRewardBranchGate", Vector3.new(1.2, 8, 10),
+        CFrame.new(side * 52.5, 4, z0 + event.BranchSide * 5), area.SignColor, Enum.Material.Neon)
+    rewardBranchGate.CanTouch = false
+    rewardBranchGate.CanCollide = true
+    event.BranchGate = rewardBranchGate
+
+    local decoyBranchGate = part(folder, prefix .. "ExplorationDecoyBranchGate", Vector3.new(1.2, 8, 10),
+        CFrame.new(side * 52.5, 4, z0 - event.BranchSide * 5), area.WallColor, Enum.Material.Rock)
+    decoyBranchGate.CanTouch = false
+    decoyBranchGate.CanCollide = true
+    event.DecoyGate = decoyBranchGate
+
+    for _, branchSide in ipairs({-1, 1}) do
+        part(folder, prefix .. "ExplorationBranchPath" .. tostring(branchSide), Vector3.new(10, 0.12, 1.6),
+            CFrame.new(side * 48.5, 0.08, z0 + branchSide * 5), area.LampColor, Enum.Material.Neon)
+    end
+
+    local clueBoard = part(folder, prefix .. "ExplorationRuneClue", Vector3.new(1, 3.5, 5),
+        CFrame.new(side * 43, 5.2, z0), area.WallColor, Enum.Material.Metal)
+    local roman = {"I", "II", "III"}
+    local sequence = event.PuzzleSequence or {1, 2, 3}
+    clueBoard:SetAttribute("PuzzleOrder1", sequence[1])
+    clueBoard:SetAttribute("PuzzleOrder2", sequence[2])
+    clueBoard:SetAttribute("PuzzleOrder3", sequence[3])
+    local clueGui = Instance.new("BillboardGui")
+    clueGui.Name = "ExplorationRuneClueGui"
+    clueGui.Size = UDim2.fromOffset(260, 82)
+    clueGui.StudsOffset = Vector3.new(0, 2.8, 0)
+    clueGui.AlwaysOnTop = true
+    clueGui.Adornee = clueBoard
+    clueGui.Parent = clueBoard
+    local clueText = Instance.new("TextLabel")
+    clueText.Name = "ExplorationRuneClueText"
+    clueText.Size = UDim2.fromScale(1, 1)
+    clueText.BackgroundTransparency = 1
+    clueText.TextColor3 = area.LampColor
+    clueText.TextScaled = true
+    clueText.TextWrapped = true
+    local clueOrderText = "룬 순서 / RUNE ORDER\n" .. roman[sequence[1]] .. "  →  " .. roman[sequence[2]] .. "  →  " .. roman[sequence[3]]
+    clueText.Text = clueOrderText .. "\n공명 / ALIGNED: 0/3"
+    clueText.Parent = clueGui
+
+    local runePrompts = {}
+    local runeParts = {}
+    local runeGlows = {}
+    local runeLights = {}
+    local function updateRuneVisuals(progress, solved)
+        local activeColor = Color3.fromRGB(78, 224, 151)
+        for runeIndex = 1, 3 do
+            local active = false
+            for step = 1, progress do
+                if sequence[step] == runeIndex then
+                    active = true
+                    break
+                end
+            end
+            local rune = runeParts[runeIndex]
+            local glow = runeGlows[runeIndex]
+            local runeLight = runeLights[runeIndex]
+            rune:SetAttribute("PuzzleActivated", active)
+            rune.Material = active and Enum.Material.Neon or Enum.Material.Metal
+            rune.Color = active and activeColor or area.WallColor
+            glow.Color = active and activeColor or area.LampColor
+            runeLight.Color = active and activeColor or area.LightColor
+            runeLight.Brightness = active and 2.4 or 0.7
+        end
+        local status = solved and "완료 / COMPLETE" or ("공명 / ALIGNED: " .. tostring(progress) .. "/3")
+        clueText.Text = clueOrderText .. "\n" .. status
+    end
+    for runeIndex, zOffset in ipairs({-5, 0, 5}) do
+        local rune = part(folder, prefix .. "ExplorationRune" .. tostring(runeIndex), Vector3.new(2, 1.6, 2),
+            CFrame.new(side * 41.5, 0.8, z0 + zOffset), area.WallColor, Enum.Material.Metal)
+        local runeGlow = decor(folder, prefix .. "ExplorationRuneGlow" .. tostring(runeIndex), Vector3.new(1.3, 0.25, 1.3),
+            CFrame.new(side * 41.5, 1.75, z0 + zOffset), area.LampColor, Enum.Material.Neon)
+        local runeLight = Instance.new("PointLight")
+        runeLight.Color = area.LightColor
+        runeLight.Brightness = 0.7
+        runeLight.Range = 9
+        runeLight.Parent = runeGlow
+
+        local runePrompt = Instance.new("ProximityPrompt")
+        runePrompt.Name = "ExplorationRunePrompt" .. tostring(runeIndex)
+        runePrompt.ActionText = "공명시키기"
+        runePrompt.ObjectText = "룬 " .. tostring(runeIndex)
+        runePrompt.HoldDuration = 0.35
+        runePrompt.MaxActivationDistance = 8
+        runePrompt.RequiresLineOfSight = false
+        runePrompt.Parent = rune
+        runePrompts[runeIndex] = runePrompt
+        runeParts[runeIndex] = rune
+        runeGlows[runeIndex] = runeGlow
+        runeLights[runeIndex] = runeLight
+        rune:SetAttribute("PuzzleActivated", false)
+
+        runePrompt.Triggered:Connect(function(player)
+            local d = DataService.Get(player)
+            if not d then return end
+            if d.Rebirths < area.Required then return end
+            if not event.Opened then
+                notify(player, tr(d, "먼저 탐사 장치를 작동해야 합니다.", "Activate the exploration console first."))
+                return
+            end
+            if event.PuzzleSolved then
+                notify(player, tr(d, "룬 장치가 이미 활성화되었습니다.", "The rune mechanism is already active."))
+                return
+            end
+            local char = player.Character
+            local hrp = char and char:FindFirstChild("HumanoidRootPart")
+            if not hrp or (hrp.Position - rune.Position).Magnitude > 12 then return end
+
+            local expectedRune = sequence[event.PuzzleProgress + 1]
+            if runeIndex ~= expectedRune then
+                event.PuzzleProgress = 0
+                clueBoard:SetAttribute("PuzzleProgress", 0)
+                updateRuneVisuals(0, false)
+                notify(player, tr(d, "순서가 틀렸습니다. 단서를 다시 확인하세요.", "Wrong order. Check the clue and try again."))
+                return
+            end
+
+            event.PuzzleProgress += 1
+            clueBoard:SetAttribute("PuzzleProgress", event.PuzzleProgress)
+            if event.PuzzleProgress >= #sequence then
+                event.PuzzleSolved = true
+                clueBoard:SetAttribute("PuzzleSolved", true)
+                updateRuneVisuals(event.PuzzleProgress, true)
+                rewardBranchGate.CanCollide = false
+                rewardBranchGate.Transparency = 1
+                for _, other in ipairs(Players:GetPlayers()) do
+                    local otherData = DataService.Get(other)
+                    if otherData then
+                        notify(other, tr(otherData,
+                            "룬 퍼즐 해결! 보상 분기 통로가 열렸습니다.",
+                            "Rune puzzle solved! The reward branch is open."))
+                    end
+                end
+            else
+                updateRuneVisuals(event.PuzzleProgress, false)
+                notify(player, tr(d, "룬 공명 %d/3. 다음 룬을 찾으세요.",
+                    "Rune aligned %d/3. Find the next rune.", event.PuzzleProgress))
+            end
+        end)
+    end
+
+    clueBoard:SetAttribute("PuzzleProgress", 0)
+    clueBoard:SetAttribute("PuzzleSolved", false)
+
+    local console = part(folder, prefix .. "ExplorationConsole", Vector3.new(2.4, 3, 1.8),
+        CFrame.new(side * 29, 1.5, z0 + 5), area.WallColor, Enum.Material.Metal)
+    local consoleGlow = decor(folder, prefix .. "ExplorationConsoleGlow", Vector3.new(1.8, 0.25, 1.2),
+        CFrame.new(side * 29, 3.15, z0 + 5), area.LampColor, Enum.Material.Neon)
+    local consoleLight = Instance.new("PointLight")
+    consoleLight.Color = area.LightColor
+    consoleLight.Brightness = 1
+    consoleLight.Range = 12
+    consoleLight.Parent = consoleGlow
+
+    local activate = Instance.new("ProximityPrompt")
+    activate.Name = "ExplorationPrompt"
+    activate.ActionText = "작동하기"
+    activate.ObjectText = "탐사 장치"
+    activate.HoldDuration = 0.6
+    activate.MaxActivationDistance = 10
+    activate.RequiresLineOfSight = false
+    activate.Parent = console
+    activate.Triggered:Connect(function(player)
+        local d = DataService.Get(player)
+        if not d then return end
+        if d.Rebirths < area.Required then
+            notify(player, tr(d, "%s은 환생 %d회 후에 탐험할 수 있습니다.",
+                "%s exploration unlocks after %d rebirths.", textOf(area, "Title", d), area.Required))
+            return
+        end
+        local char = player.Character
+        local hrp = char and char:FindFirstChild("HumanoidRootPart")
+        if not hrp or (hrp.Position - console.Position).Magnitude > 14 then return end
+        if event.Opened then
+            notify(player, tr(d, "탐험 통로가 이미 열려 있습니다.", "The exploration passage is already open."))
+            return
+        end
+
+        event.Opened = true
+        gate.CanCollide = false
+        gate.Transparency = 1
+        for _, other in ipairs(Players:GetPlayers()) do
+            local otherData = DataService.Get(other)
+            if otherData then
+                notify(other, tr(otherData,
+                    "비밀 통로가 열렸습니다! 룬 순서를 맞혀 보상 분기 길을 여세요.",
+                    "The secret passage is open! Solve the rune order to unlock the reward branch."))
+            end
+        end
+    end)
+
+    local chestPosition = Vector3.new(side * 48, 1.3, z0 + event.BranchSide * 5)
+    local chest = part(folder, prefix .. "ExplorationReward", Vector3.new(4, 2.6, 3),
+        CFrame.new(chestPosition), Color3.fromRGB(75, 170, 190), Enum.Material.Metal)
+    local lid = part(folder, prefix .. "ExplorationRewardLid", Vector3.new(4.3, 0.9, 3.3),
+        CFrame.new(chestPosition + Vector3.new(0, 1.75, 0)), area.LampColor, Enum.Material.Neon)
+    local rewardLight = Instance.new("PointLight")
+    rewardLight.Color = area.LightColor
+    rewardLight.Brightness = 1.5
+    rewardLight.Range = 16
+    rewardLight.Shadows = false
+    rewardLight.Parent = lid
+
+    local claim = Instance.new("ProximityPrompt")
+    claim.Name = "ExplorationRewardPrompt"
+    claim.ActionText = "수령하기"
+    claim.ObjectText = "탐험 보상"
+    claim.HoldDuration = 0.8
+    claim.MaxActivationDistance = 10
+    claim.RequiresLineOfSight = false
+    claim.Parent = chest
+    claim.Triggered:Connect(function(player)
+        local d = DataService.Get(player)
+        if not d then return end
+        if not event.Opened then
+            notify(player, tr(d, "먼저 탐사 장치를 작동해야 합니다.", "Activate the exploration console first."))
+            return
+        end
+        if not event.PuzzleSolved then
+            notify(player, tr(d, "먼저 룬 퍼즐을 해결해 보상 길을 여세요.", "Solve the rune puzzle to open the reward path first."))
+            return
+        end
+        if d.Rebirths < area.Required then return end
+        local char = player.Character
+        local hrp = char and char:FindFirstChild("HumanoidRootPart")
+        if not hrp then return end
+        local sideDistance = hrp.Position.X * side
+        local branchDistance = (hrp.Position.Z - z0) * event.BranchSide
+        if sideDistance < 44 or sideDistance > 54.5 or branchDistance < 1 or branchDistance > 9 then return end
+        if explorationClaims[player] then
+            notify(player, tr(d, "이번 서버에서 탐험 보상을 이미 받았습니다.",
+                "You already claimed this server's exploration reward."))
+            return
+        end
+        explorationClaims[player] = true
+        d.Coins += event.Reward
+        notifyAction(player, tr(d, "탐험 보상 획득! +%d 코인", "Exploration reward claimed! +%d coins", event.Reward))
+        sendState(player)
+    end)
+end
+
 local function formatDuration(seconds, lang)
     local english = Config.normalizeLanguage(lang) == "en"
     local minutes = math.max(1, math.floor(seconds / 60))
@@ -4335,6 +4776,23 @@ local function createWorld()
     local old = Workspace:FindFirstChild("DeepMineWorld")
     if old then old:Destroy() end
     table.clear(oreBlocks)
+    table.clear(explorationClaims)
+    local selectedArea = AREA_DEFS[math.floor(rng:NextNumber(1, #AREA_DEFS + 1))]
+    explorationEvent = {
+        Area = selectedArea.Id,
+        Side = -(selectedArea.Treasure and selectedArea.Treasure.Side or 1),
+        Z = selectedArea.ExplorationZ or selectedArea.FloorZ,
+        Opened = false,
+        Reward = math.max(100, math.floor((Config.MINE_TREASURES[selectedArea.Id].Reward or 400) * 0.25)),
+        PuzzleSequence = ({
+            Deep = {2, 1, 3},
+            Lava = {3, 1, 2},
+            Frost = {1, 3, 2},
+        })[selectedArea.Id],
+        PuzzleProgress = 0,
+        PuzzleSolved = false,
+        BranchSide = (selectedArea.Id == "Lava") and -1 or 1,
+    }
     local world = Instance.new("Folder")
     world.Name = "DeepMineWorld"
     world.Parent = Workspace
@@ -4527,12 +4985,19 @@ local function createWorld()
         local frontEdge = area.FloorZ + half
         local backEdge = area.FloorZ - half
         part(folder, prefix .. "Floor", Vector3.new(70, 2, area.FloorLength), CFrame.new(0, -1, area.FloorZ), area.FloorColor, Enum.Material.Basalt)
-        -- 보물 방이 있는 쪽 벽은 입구만큼 나눠 만들고, 나머지 벽은 한 덩어리로 만든다.
+        -- 보물방과 이번 서버의 탐험방 입구만 벽을 나누고, 나머지는 기존 벽을 유지한다.
         local treasure = area.Treasure
+        local event = explorationEvent and explorationEvent.Area == area.Id and explorationEvent or nil
         for _, side in ipairs({-1, 1}) do
             local wallName = (side < 0) and (prefix .. "WallWest") or (prefix .. "WallEast")
+            local opening = nil
             if treasure and treasure.Side == side then
-                local z0 = treasure.Z
+                opening = treasure
+            elseif event and event.Side == side then
+                opening = event
+            end
+            if opening then
+                local z0 = opening.Z
                 local doorHalf = 4
                 local frontLen = frontEdge - (z0 + doorHalf)
                 local backLen = (z0 - doorHalf) - backEdge
@@ -4546,48 +5011,59 @@ local function createWorld()
         if treasure then
             makeTreasureRoom(folder, area, prefix, treasure.Side, treasure.Z)
         end
+        if event then
+            makeExplorationRoom(folder, area, prefix, event.Side, event.Z, event)
+        end
         part(folder, prefix .. "Ceiling", Vector3.new(74, 3, area.FloorLength), CFrame.new(0, 25.5, area.FloorZ), area.CeilingColor, Enum.Material.Rock)
         part(folder, prefix .. "BackWall", Vector3.new(74, 26, 2), CFrame.new(0, 12, backEdge - 1), area.WallColor, Enum.Material.Rock)
         part(folder, prefix .. "FrontWall", Vector3.new(74, 26, 2), CFrame.new(0, 12, frontEdge - 1), area.WallColor, Enum.Material.Rock)
 
-        -- 통로 양옆 경계를 높게 연장한다. 보물방 입구는 기존 폭을 유지한다.
+        -- 보물방과 탐험방의 문 폭만 경계벽을 비운다.
         for _, side in ipairs({-1, 1}) do
             local boundaryX = side * 35.5
+            local opening = nil
+            local boundaryPrefix = prefix .. "Boundary"
             if treasure and treasure.Side == side then
-                local z0 = treasure.Z
+                opening = treasure
+            elseif event and event.Side == side then
+                opening = event
+                boundaryPrefix = prefix .. "ExplorationBoundary"
+            end
+            if opening then
+                local z0 = opening.Z
                 local doorHalf = 4.5
                 local frontLen = frontEdge - (z0 + doorHalf)
                 local backLen = (z0 - doorHalf) - backEdge
                 invisibleBarrier(
                     folder,
-                    prefix .. "BoundarySideFront",
+                    boundaryPrefix .. "SideFront",
                     Vector3.new(1, 100, frontLen),
                     CFrame.new(boundaryX, 40, (frontEdge + z0 + doorHalf) / 2)
                 )
                 invisibleBarrier(
                     folder,
-                    prefix .. "BoundarySideBack",
+                    boundaryPrefix .. "SideBack",
                     Vector3.new(1, 100, backLen),
                     CFrame.new(boundaryX, 40, (z0 - doorHalf + backEdge) / 2)
                 )
-                -- 보물방 바깥쪽과 앞뒤 벽도 위로 넘어갈 수 없게 한다.
+                local roomPrefix = (opening == treasure) and "Treasure" or "Exploration"
                 invisibleBarrier(
                     folder,
-                    prefix .. "BoundaryTreasureOuter",
-                    Vector3.new(1, 100, 18),
+                    boundaryPrefix .. roomPrefix .. "Outer",
+                    Vector3.new(1, 100, 20),
                     CFrame.new(side * 55, 40, z0)
                 )
                 invisibleBarrier(
                     folder,
-                    prefix .. "BoundaryTreasureFront",
-                    Vector3.new(18, 100, 1),
-                    CFrame.new(side * 45, 40, z0 + 9)
+                    boundaryPrefix .. roomPrefix .. "Front",
+                    Vector3.new(20, 100, 1),
+                    CFrame.new(side * 45, 40, z0 + 10)
                 )
                 invisibleBarrier(
                     folder,
-                    prefix .. "BoundaryTreasureBack",
-                    Vector3.new(18, 100, 1),
-                    CFrame.new(side * 45, 40, z0 - 9)
+                    boundaryPrefix .. roomPrefix .. "Back",
+                    Vector3.new(20, 100, 1),
+                    CFrame.new(side * 45, 40, z0 - 10)
                 )
             else
                 invisibleBarrier(
@@ -5604,12 +6080,15 @@ refreshBossLabel = function(state)
     state = state or currentState
     local boss = type(state) == "table" and state.Boss or nil
     if type(boss) == "table" then
-        local remaining = math.max(0, math.floor((tonumber(boss.EndsAt) or 0) - os.time()))
-        local bossName = Config.textFor(Config.BOSS_ORE, "Name", language)
+        local phaseRemaining = math.max(0, math.floor((tonumber(boss.PhaseEndsAt) or 0) - os.time()))
+        local hp = math.floor(tonumber(boss.Health) or 0)
+        local maxHp = math.floor(tonumber(boss.MaxHealth) or 0)
         if language == "en" then
-            setShownText(bossLabel, ("Boss: %s %ds %d/%d"):format(bossName, remaining, math.floor(tonumber(boss.Health) or 0), math.floor(tonumber(boss.MaxHealth) or 0)))
+            local phaseText = boss.WeakPointActive and ("WEAK " .. phaseRemaining .. "s") or ("WAVE IN " .. phaseRemaining .. "s")
+            setShownText(bossLabel, ("%s · %d/%d"):format(phaseText, hp, maxHp))
         else
-            setShownText(bossLabel, ("보스: %s %d초 %d/%d"):format(bossName, remaining, math.floor(tonumber(boss.Health) or 0), math.floor(tonumber(boss.MaxHealth) or 0)))
+            local phaseText = boss.WeakPointActive and ("약점 개방 " .. phaseRemaining .. "초") or ("파동 예고 " .. phaseRemaining .. "초")
+            setShownText(bossLabel, ("%s · %d/%d"):format(phaseText, hp, maxHp))
         end
         bossLabel.Visible = true
     else
@@ -6763,6 +7242,14 @@ local WORLD_EN = {
     ["들어가기"] = "Enter",
     ["열기"] = "Open",
     ["숨은 보물상자"] = "Hidden Treasure",
+    ["작동하기"] = "Activate",
+    ["탐사 장치"] = "Exploration Device",
+    ["공명시키기"] = "Align",
+    ["룬 1"] = "Rune 1",
+    ["룬 2"] = "Rune 2",
+    ["룬 3"] = "Rune 3",
+    ["수령하기"] = "Claim",
+    ["탐험 보상"] = "Exploration Reward",
     ["나가기"] = "Exit",
     ["로비"] = "Lobby",
     ["채굴"] = "Mine",
@@ -8367,6 +8854,8 @@ local function testConfig()
     eq(Config.BOSS_ORE.HealthBase, 120, "boss ore base health")
     eq(Config.BOSS_ORE.SpawnEvery, 20, "boss ore spawn interval")
     eq(Config.BOSS_ORE.Duration, 60, "boss ore time limit")
+    eq(Config.BOSS_ORE.WaveRadius, 16, "boss wave radius")
+    eq(Config.BOSS_ORE.WavePenaltyDuration, 2, "boss wave mining penalty duration")
     eq(Config.DEFAULT_DATA.DailyGoalDay, 0, "DEFAULT_DATA daily goal day")
     eq(next(Config.DEFAULT_DATA.DailyGoals), nil, "DEFAULT_DATA starts with no daily goals")
 
@@ -11173,15 +11662,15 @@ local function testClient()
     -- 보스 HUD는 남은 시간과 체력을 게임 시계 기준으로 표시한다.
     M.time = 1800000000
     local bossState = M.lastState(C)
-    bossState.Boss = {Active = true, Area = "Mine", EndsAt = M.time + 60, Health = 120, MaxHealth = 120}
+    bossState.Boss = {Active = true, Area = "Mine", EndsAt = M.time + 60, Phase = "Telegraph", PhaseEndsAt = M.time + 3, WeakPointActive = false, Health = 120, MaxHealth = 120}
     M.remote("StateUpdate"):FireClient(C, bossState)
     eq(status:FindFirstChild("Boss").Visible, true, "boss HUD visible while boss is active")
-    eq(status:FindFirstChild("Boss").Text, "보스: 고대 핵 60초 120/120", "boss HUD shows remaining time and health")
-    M.time = M.time + 10
+    eq(status:FindFirstChild("Boss").Text, "파동 예고 3초 · 120/120", "boss HUD shows telegraph countdown and health")
+    M.time = M.time + 2
     bossState = M.lastState(C)
-    bossState.Boss = {Active = true, Area = "Mine", EndsAt = 1800000060, Health = 90, MaxHealth = 120}
+    bossState.Boss = {Active = true, Area = "Mine", EndsAt = 1800000060, Phase = "WeakPoint", PhaseEndsAt = 1800000013, WeakPointActive = true, Health = 90, MaxHealth = 120}
     M.remote("StateUpdate"):FireClient(C, bossState)
-    eq(status:FindFirstChild("Boss").Text, "보스: 고대 핵 50초 90/120", "boss HUD countdown uses game clock and health")
+    eq(status:FindFirstChild("Boss").Text, "약점 개방 11초 · 90/120", "boss HUD shows weak point countdown and health")
     bossState.Boss = nil
     M.remote("StateUpdate"):FireClient(C, bossState)
     eq(status:FindFirstChild("Boss").Visible, false, "boss HUD hidden when boss is gone")
@@ -11294,6 +11783,132 @@ local function testTreasures()
     openChest(frostChest, T2)
     eq(dT2.Coins, coinsBefore, "rejoin does not pay treasure again")
     eq(M.lastNotify(T2), "이미 열어 본 보물상자입니다.", "rejoin repeat toast")
+end
+
+
+-- 서버별 무작위 탐험 이벤트 ------------------------------------------
+local function testExplorationEvent()
+    local Config, DS = freshMain()
+    local folders = {
+        {Id = "Deep", Folder = M.deepFolder()},
+        {Id = "Lava", Folder = M.lavaFolder()},
+        {Id = "Frost", Folder = M.frostFolder()},
+    }
+    local eventArea, eventFolder
+    local eventCount = 0
+    for _, entry in ipairs(folders) do
+        if entry.Folder:FindFirstChild(entry.Id .. "ExplorationConsole") then
+            eventCount += 1
+            eventArea, eventFolder = entry.Id, entry.Folder
+        end
+    end
+    eq(eventCount, 1, "exactly one mine gets a server exploration event")
+    local console = eventFolder and eventFolder:FindFirstChild(eventArea .. "ExplorationConsole")
+    local gate = eventFolder and eventFolder:FindFirstChild(eventArea .. "ExplorationGate")
+    local reward = eventFolder and eventFolder:FindFirstChild(eventArea .. "ExplorationReward")
+    local branchGate = eventFolder and eventFolder:FindFirstChild(eventArea .. "ExplorationRewardBranchGate")
+    local decoyGate = eventFolder and eventFolder:FindFirstChild(eventArea .. "ExplorationDecoyBranchGate")
+    local clue = eventFolder and eventFolder:FindFirstChild(eventArea .. "ExplorationRuneClue")
+    check(console and gate and reward and branchGate and decoyGate and clue,
+        "exploration console, entrance gate, two branches, clue and reward chest exist")
+    check(eventFolder:FindFirstChild(eventArea .. "ExplorationPath") ~= nil, "exploration path is marked with light")
+    check(eventFolder:FindFirstChild(eventArea .. "ExplorationBranchDivider") ~= nil, "branch divider separates both routes")
+    eq(gate.CanCollide, true, "exploration entrance starts closed")
+    eq(branchGate.CanCollide, true, "reward branch starts locked")
+    eq(decoyGate.CanCollide, true, "decoy branch stays blocked")
+    local activate = console:FindFirstChild("ExplorationPrompt")
+    local claim = reward:FindFirstChild("ExplorationRewardPrompt")
+    local runePrompts = {}
+    for runeIndex = 1, 3 do
+        local rune = eventFolder:FindFirstChild(eventArea .. "ExplorationRune" .. tostring(runeIndex))
+        runePrompts[runeIndex] = rune and rune:FindFirstChild("ExplorationRunePrompt" .. tostring(runeIndex))
+    end
+    check(activate and claim and runePrompts[1] and runePrompts[2] and runePrompts[3],
+        "exploration console, reward and all three rune prompts exist")
+    local sequence = {
+        clue:GetAttribute("PuzzleOrder1"),
+        clue:GetAttribute("PuzzleOrder2"),
+        clue:GetAttribute("PuzzleOrder3"),
+    }
+    check(sequence[1] and sequence[2] and sequence[3], "the visible clue exposes the rune order")
+
+    local P = M.joinPlayer("Explore", 93)
+    M.advance(1.05)
+    local d = DS.Get(P)
+    d.Rebirths = 5
+    -- 이벤트 보상만 검증하도록 광산 첫 방문 보상은 미리 처리된 상태로 둔다.
+    d.VisitedMines[eventArea] = true
+    M.placeNear(P, Vector3.new(0, 4, 28))
+    activate.Triggered:Fire(P)
+    eq(gate.CanCollide, true, "distant activation cannot open the gate")
+
+    M.placeNear(P, console.Position + Vector3.new(0, 0, 3))
+    activate.Triggered:Fire(P)
+    eq(gate.CanCollide, false, "nearby activation opens the server-wide entrance")
+    eq(gate.Transparency, 1, "opened entrance becomes invisible")
+    local expectedReward = math.max(100, math.floor(Config.MINE_TREASURES[eventArea].Reward * 0.25))
+    local coinsBeforePuzzle = d.Coins
+    M.placeNear(P, reward.Position + Vector3.new(0, 0, 2))
+    claim.Triggered:Fire(P)
+    eq(d.Coins, coinsBeforePuzzle, "reward cannot be claimed before the rune puzzle")
+
+    M.placeNear(P, Vector3.new(0, 4, 28))
+    runePrompts[sequence[1]].Triggered:Fire(P)
+    eq(clue:GetAttribute("PuzzleProgress"), 0, "distant rune activation is rejected")
+
+    local firstRune = sequence[1]
+    local firstPart = eventFolder:FindFirstChild(eventArea .. "ExplorationRune" .. tostring(firstRune))
+    M.placeNear(P, firstPart.Position + Vector3.new(0, 0, 2))
+    runePrompts[firstRune].Triggered:Fire(P)
+    eq(clue:GetAttribute("PuzzleProgress"), 1, "first correct rune advances puzzle progress")
+    eq(firstPart:GetAttribute("PuzzleActivated"), true, "correct rune receives an activated visual state")
+    eq(firstPart.Material, Enum.Material.Neon, "activated rune glows with neon material")
+    local clueGui = clue:FindFirstChild("ExplorationRuneClueGui")
+    local clueText = clueGui and clueGui:FindFirstChild("ExplorationRuneClueText")
+    contains(clueText and clueText.Text or "", "1/3", "clue board displays live puzzle progress")
+
+    M.placeNear(P, firstPart.Position + Vector3.new(0, 0, 2))
+    runePrompts[firstRune].Triggered:Fire(P)
+    eq(clue:GetAttribute("PuzzleProgress"), 0, "wrong rune resets puzzle progress")
+    eq(firstPart:GetAttribute("PuzzleActivated"), false, "wrong order clears activated rune state")
+    eq(firstPart.Material, Enum.Material.Metal, "wrong order restores inactive rune material")
+    contains(clueText and clueText.Text or "", "0/3", "clue board resets its progress display")
+
+    for step = 1, 3 do
+        local runeIndex = sequence[step]
+        local runePart = eventFolder:FindFirstChild(eventArea .. "ExplorationRune" .. tostring(runeIndex))
+        M.placeNear(P, runePart.Position + Vector3.new(0, 0, 2))
+        runePrompts[runeIndex].Triggered:Fire(P)
+        eq(runePart:GetAttribute("PuzzleActivated"), true, "each correctly entered rune lights up")
+    end
+    eq(clue:GetAttribute("PuzzleSolved"), true, "correct rune order solves the environmental puzzle")
+    eq(branchGate.CanCollide, false, "solving the puzzle opens the reward branch")
+    eq(decoyGate.CanCollide, true, "solving the puzzle does not open the decoy branch")
+
+    local coinsBeforeWrongBranch = d.Coins
+    M.placeNear(P, decoyGate.Position + Vector3.new(-4 * eventFolder:FindFirstChild(eventArea .. "ExplorationRewardBranchGate").Position.X / math.abs(eventFolder:FindFirstChild(eventArea .. "ExplorationRewardBranchGate").Position.X), 0, 0))
+    claim.Triggered:Fire(P)
+    eq(d.Coins, coinsBeforeWrongBranch, "reward cannot be claimed from the blocked branch")
+
+    local coinsBefore = d.Coins
+    M.placeNear(P, reward.Position + Vector3.new(0, 0, (reward.Position.Z - clue.Position.Z) > 0 and 2 or -2))
+    claim.Triggered:Fire(P)
+    check(d.Coins >= coinsBefore + expectedReward, "exploration chest grants at least its configured reward")
+    local coinsAfterClaim = d.Coins
+    claim.Triggered:Fire(P)
+    eq(d.Coins, coinsAfterClaim, "one player cannot claim the same server event twice")
+
+    local Q = M.joinPlayer("Explore2", 94)
+    M.advance(1.05)
+    local qd = DS.Get(Q)
+    qd.Rebirths = 5
+    local secondCoinsBefore = qd.Coins
+    M.placeNear(Q, reward.Position + Vector3.new(0, 0, (reward.Position.Z - clue.Position.Z) > 0 and 2 or -2))
+    claim.Triggered:Fire(Q)
+    check(qd.Coins >= secondCoinsBefore + expectedReward, "another player can claim the shared event reward once")
+    local secondCoinsAfterClaim = qd.Coins
+    claim.Triggered:Fire(Q)
+    eq(qd.Coins, secondCoinsAfterClaim, "second player also has a one-claim limit")
 end
 
 -- 광산별 목표 ----------------------------------------------------
@@ -11873,9 +12488,12 @@ local function testBossOre()
         eq(bossStateData.Health, 120, "state boss health")
         eq(bossStateData.MaxHealth, 120, "state boss max health")
         check(bossStateData.EndsAt ~= nil and bossStateData.EndsAt > 0, "state boss end time")
+        eq(bossStateData.Phase, "Telegraph", "boss starts with a telegraphed weak point")
+        eq(bossStateData.WeakPointActive, false, "weak point is closed during telegraph")
     end
-    eq(M.lastNotify(B), "보스 광물 출현! 일반 광산에 고대 핵이(가) 나타났습니다. 제한 시간 60초", "boss spawn toast")
+    check(M.notifyContains(B, "보스 광물 출현! 일반 광산에 고대 핵"), "boss spawn toast")
     check(M.notifyContains(C, "보스 광물 출현! 일반 광산에 고대 핵"), "other players see the boss spawn toast")
+    check(M.notifyContains(B, "고대 핵이 에너지 파동을 모읍니다! 주황색 범위 밖으로 피하세요!"), "boss spawn announces the wave warning")
 
     for i = 21, #blocks do
         blocks[i].Position = Vector3.new(400 + i * 20, 3, 0)
@@ -11902,10 +12520,15 @@ local function testBossOre()
     M.placeNear(B, boss.Position + Vector3.new(0, 0, 6))
     M.advance(0.31)
     M.requestMine(B, boss)
-    eq(boss:GetAttribute("Health"), bossHpBefore - 50, "boss loses health per hit")
-    M.advance(0.31)
-    M.requestMine(B, boss)
-    eq(boss:GetAttribute("Health"), bossHpBefore - 100, "boss loses health on the second hit")
+    eq(boss:GetAttribute("Health"), bossHpBefore - 50, "boss takes normal damage during the warning")
+    -- 경고 원 밖으로 이동하면 파동에 맞지 않는다.
+    M.placeNear(B, boss.Position + Vector3.new(0, 0, -18))
+    M.advance(Config.BOSS_ORE.TelegraphDuration + 0.05)
+    check(not M.notifyContains(B, "에너지 파동에 휩쓸렸습니다"), "player outside the warning ring avoids the wave")
+    eq(boss:GetAttribute("WeakPointActive"), true, "boss exposes its weak point after the warning")
+    eq(boss:GetAttribute("BossPhase"), "WeakPoint", "boss phase attribute identifies the exposed weak point")
+    local weakState = M.lastState(B).Boss
+    check(weakState ~= nil and weakState.WeakPointActive == true, "state reports the active weak point")
     firesBefore = #oreBrokenFires()
     M.advance(0.31)
     M.requestMine(B, boss)
@@ -11947,13 +12570,157 @@ local function testBossOre()
     eq(timedBoss:GetAttribute("Health"), 200, "boss starts at scaled health")
     local timedState = M.lastState(D).Boss
     check(timedState ~= nil and timedState.MaxHealth == 200, "state boss max health scales with rebirths")
-    M.advance(59)
+    eq(timedBoss:GetAttribute("BossPhase"), "Telegraph", "scaled boss also starts with a warning")
+    M.advance(Config2.BOSS_ORE.TelegraphDuration + 0.05)
+    eq(timedBoss:GetAttribute("WeakPointActive"), true, "timed boss opens its weak point")
+    M.advance(Config2.BOSS_ORE.WeakPointDuration + 0.05)
+    eq(timedBoss:GetAttribute("WeakPointActive"), false, "weak point closes after its damage window")
+    eq(timedBoss:GetAttribute("BossPhase"), "Telegraph", "boss returns to the warning phase")
+    M.advance(Config2.BOSS_ORE.Duration - Config2.BOSS_ORE.TelegraphDuration - Config2.BOSS_ORE.WeakPointDuration - 1)
     check(mine2:FindFirstChild("BossCore") ~= nil, "boss stays until the time limit")
     M.advance(1.1)
     check(mine2:FindFirstChild("BossCore") == nil, "boss disappears after the time limit")
     eq(timedBoss.Parent, nil, "expired boss block is destroyed")
     eq(M.lastState(D).Boss, nil, "state clears the expired boss")
     check(M.notifyContains(D, "일반 광산의 보스 광물이 사라졌습니다."), "boss expiry toast")
+end
+
+local function bossWaveRingParts(boss)
+    local out = {}
+    for _, child in ipairs(boss:GetChildren()) do
+        if string.sub(child.Name, 1, 12) == "BossWaveRing" then out[#out + 1] = child end
+    end
+    return out
+end
+
+local function prepareWaveBoss(player, DS, Config)
+    local d = DS.Get(player)
+    isolateRewards(player, d, Config)
+    completeDailyGoals(d, Config)
+    local mine = M.mineFolder()
+    local blocks = M.oresIn(mine)
+    check(#blocks >= 21, "main mine has enough ores for the wave test")
+    for i = 1, 20 do
+        local block = blocks[i]
+        block:SetAttribute("OreId", "Stone")
+        block:SetAttribute("Health", 1)
+        block:SetAttribute("MaxHealth", 1)
+        strike(player, block)
+    end
+    return d, mine, blocks, mine:FindFirstChild("BossCore")
+end
+
+local function testBossEnergyWave()
+    -- 1) 경고 원, 안쪽 피격, 바깥 안전, 2초 뒤 회복
+    local Config, DS = freshMain()
+    M.time = 1800000000
+    local A = M.joinPlayer("WaveInsideA", 644)
+    local B = M.joinPlayer("WaveOutside", 645)
+    local C = M.joinPlayer("WaveInsideB", 646)
+    M.advance(1.05)
+    for _, p in ipairs({A, B, C}) do
+        local data = DS.Get(p)
+        isolateRewards(p, data, Config)
+        completeDailyGoals(data, Config)
+    end
+    local dA, mine, blocks, boss = prepareWaveBoss(A, DS, Config)
+    check(boss ~= nil, "boss appears for the energy wave test")
+    if not boss then return end
+    -- 보스 출현 뒤에 공격력을 올려 정확히 20개째에 보스가 나타난 타임라인을 유지한다.
+    dA.PickaxePower = 5
+    DS.Get(B).PickaxePower = 5
+    DS.Get(C).PickaxePower = 5
+    eq(boss:GetAttribute("WaveRadius"), Config.BOSS_ORE.WaveRadius, "boss exposes its wave radius")
+    local ring = bossWaveRingParts(boss)
+    eq(#ring, 32, "boss wave warning ring has 32 markers")
+    for _, marker in ipairs(ring) do
+        local dx = marker.Position.X - boss.Position.X
+        local dz = marker.Position.Z - boss.Position.Z
+        check(math.abs(math.sqrt(dx * dx + dz * dz) - Config.BOSS_ORE.WaveRadius) < 0.01,
+            "warning ring matches the wave radius")
+        eq(marker.CanCollide, false, "warning ring does not block movement")
+        eq(marker.CanTouch, false, "warning ring does not trigger touches")
+        eq(marker.CanQuery, false, "warning ring does not block mining line of sight")
+        eq(marker.Material, Enum.Material.Neon, "warning ring uses a bright material")
+    end
+    M.placeNear(A, boss.Position + Vector3.new(0, 0, 4))
+    M.placeNear(C, boss.Position + Vector3.new(0, 0, -5))
+    M.placeNear(B, boss.Position + Vector3.new(0, 0, -18))
+    local hpBefore = boss:GetAttribute("Health")
+    local weakDamage = 5 * Config.BOSS_ORE.WeakPointDamageMultiplier
+    M.advance(Config.BOSS_ORE.TelegraphDuration + 0.05)
+    eq(boss:GetAttribute("WeakPointActive"), true, "wave resolves into the weak point phase")
+    check(M.notifyContains(A, "에너지 파동에 휩쓸렸습니다! 2초 동안 채굴할 수 없습니다."), "player inside the ring is caught")
+    check(M.notifyContains(C, "에너지 파동에 휩쓸렸습니다! 2초 동안 채굴할 수 없습니다."), "second player inside the ring is caught")
+    check(not M.notifyContains(B, "에너지 파동에 휩쓸렸습니다"), "player outside the ring avoids the wave")
+    check(M.notifyContains(B, "고대 핵의 약점이 열렸습니다"), "safe player sees the weak point opening")
+    local flash = bossWaveRingParts(boss)
+    eq(#flash, 32, "warning ring stays briefly as the wave flash")
+    eq(flash[1].Color, Config.BOSS_ORE.WeakPointColor, "wave flash recolors the ring")
+    M.advance(0.31)
+    M.requestMine(A, boss)
+    eq(boss:GetAttribute("Health"), hpBefore, "caught player cannot mine during the penalty")
+    eq(#bossWaveRingParts(boss), 0, "wave flash is removed after a short flash")
+    M.advance(0.31)
+    M.requestMine(B, boss)
+    eq(boss:GetAttribute("Health"), hpBefore - weakDamage, "safe player can mine the weak point immediately")
+    M.advance(Config.BOSS_ORE.WavePenaltyDuration)
+    M.advance(0.31)
+    M.placeNear(A, boss.Position + Vector3.new(0, 0, 6))
+    M.requestMine(A, boss)
+    eq(boss:GetAttribute("Health"), hpBefore - weakDamage * 2, "caught player can mine again after the penalty expires")
+    M.advance(2.5)
+    eq(boss:GetAttribute("BossPhase"), "Telegraph", "boss starts the next warning after the weak point")
+    eq(#bossWaveRingParts(boss), 32, "next warning ring is created for the next wave")
+
+    -- 2) 경고 중 보스를 처치하면 예약된 파동이 취소된다.
+    local Config2, DS2 = freshMain()
+    M.time = 1800000000
+    local K = M.joinPlayer("WaveCancel", 647)
+    M.advance(1.05)
+    local dK, mine2, blocks2, boss2 = prepareWaveBoss(K, DS2, Config2)
+    check(boss2 ~= nil, "boss appears for the defeat cancellation test")
+    if not boss2 then return end
+    dK.PickaxePower = 60
+    M.placeNear(K, boss2.Position + Vector3.new(0, 0, 6))
+    M.advance(0.31)
+    M.requestMine(K, boss2)
+    M.advance(0.31)
+    M.requestMine(K, boss2)
+    eq(boss2.Parent, nil, "boss is defeated before the wave resolves")
+    M.advance(Config2.BOSS_ORE.TelegraphDuration + 0.1)
+    check(not M.notifyContains(K, "에너지 파동에 휩쓸렸습니다"), "defeated boss cancels its pending wave")
+    local normal = blocks2[21]
+    normal:SetAttribute("OreId", "Stone")
+    normal:SetAttribute("Health", 1)
+    normal:SetAttribute("MaxHealth", 1)
+    M.placeNear(K, normal.Position + Vector3.new(0, 0, 4))
+    M.advance(0.31)
+    M.requestMine(K, normal)
+    eq(normal.Parent, nil, "mining works normally after a cancelled wave")
+
+    -- 3) 파동이 오기 전에 보스 시간이 끝나도 예약된 파동이 남지 않는다.
+    local Config3, DS3 = freshMain()
+    M.time = 1800000000
+    Config3.BOSS_ORE.Duration = 2
+    local E = M.joinPlayer("WaveExpire", 648)
+    M.advance(1.05)
+    local dE, mine3, blocks3, boss3 = prepareWaveBoss(E, DS3, Config3)
+    check(boss3 ~= nil, "boss appears for the expiry cancellation test")
+    if not boss3 then return end
+    M.advance(Config3.BOSS_ORE.Duration + 0.1)
+    eq(boss3.Parent, nil, "boss expires before its delayed wave")
+    eq(M.lastState(E).Boss, nil, "state clears the boss before its delayed wave")
+    M.advance(Config3.BOSS_ORE.TelegraphDuration + 0.1)
+    check(not M.notifyContains(E, "에너지 파동에 휩쓸렸습니다"), "expired boss cancels its pending wave")
+    local normal3 = blocks3[21]
+    normal3:SetAttribute("OreId", "Stone")
+    normal3:SetAttribute("Health", 1)
+    normal3:SetAttribute("MaxHealth", 1)
+    M.placeNear(E, normal3.Position + Vector3.new(0, 0, 4))
+    M.advance(0.31)
+    M.requestMine(E, normal3)
+    eq(normal3.Parent, nil, "mining works normally after an expired wave")
 end
 
 -- 일일 목표 ----------------------------------------------------
@@ -14693,12 +15460,14 @@ testActionRequestRateLimit()
 testMovementSanity()
 testTutorial()
 testTreasures()
+testExplorationEvent()
 testMineGoals()
 testDiscoveryRecords()
 testMultiBreak()
 testMineGoalStages()
 testDailyAreaRotation()
 testBossOre()
+testBossEnergyWave()
 testDailyGoals()
 testDailyStreakLoop()
 testOreSearch()

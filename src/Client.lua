@@ -432,10 +432,10 @@ refreshBossLabel = function(state)
         local hp = math.floor(tonumber(boss.Health) or 0)
         local maxHp = math.floor(tonumber(boss.MaxHealth) or 0)
         if language == "en" then
-            local phaseText = boss.WeakPointActive and ("WEAK " .. phaseRemaining .. "s") or ("CHARGING " .. phaseRemaining .. "s")
+            local phaseText = boss.WeakPointActive and ("WEAK " .. phaseRemaining .. "s") or ("WAVE IN " .. phaseRemaining .. "s")
             setShownText(bossLabel, ("%s · %d/%d"):format(phaseText, hp, maxHp))
         else
-            local phaseText = boss.WeakPointActive and ("약점 개방 " .. phaseRemaining .. "초") or ("공격 예고 " .. phaseRemaining .. "초")
+            local phaseText = boss.WeakPointActive and ("약점 개방 " .. phaseRemaining .. "초") or ("파동 예고 " .. phaseRemaining .. "초")
             setShownText(bossLabel, ("%s · %d/%d"):format(phaseText, hp, maxHp))
         end
         bossLabel.Visible = true

@@ -318,6 +318,8 @@ local function testConfig()
     eq(Config.BOSS_ORE.HealthBase, 120, "boss ore base health")
     eq(Config.BOSS_ORE.SpawnEvery, 20, "boss ore spawn interval")
     eq(Config.BOSS_ORE.Duration, 60, "boss ore time limit")
+    eq(Config.BOSS_ORE.WaveRadius, 16, "boss wave radius")
+    eq(Config.BOSS_ORE.WavePenaltyDuration, 2, "boss wave mining penalty duration")
     eq(Config.DEFAULT_DATA.DailyGoalDay, 0, "DEFAULT_DATA daily goal day")
     eq(next(Config.DEFAULT_DATA.DailyGoals), nil, "DEFAULT_DATA starts with no daily goals")
 
@@ -3127,7 +3129,7 @@ local function testClient()
     bossState.Boss = {Active = true, Area = "Mine", EndsAt = M.time + 60, Phase = "Telegraph", PhaseEndsAt = M.time + 3, WeakPointActive = false, Health = 120, MaxHealth = 120}
     M.remote("StateUpdate"):FireClient(C, bossState)
     eq(status:FindFirstChild("Boss").Visible, true, "boss HUD visible while boss is active")
-    eq(status:FindFirstChild("Boss").Text, "공격 예고 3초 · 120/120", "boss HUD shows telegraph countdown and health")
+    eq(status:FindFirstChild("Boss").Text, "파동 예고 3초 · 120/120", "boss HUD shows telegraph countdown and health")
     M.time = M.time + 2
     bossState = M.lastState(C)
     bossState.Boss = {Active = true, Area = "Mine", EndsAt = 1800000060, Phase = "WeakPoint", PhaseEndsAt = 1800000013, WeakPointActive = true, Health = 90, MaxHealth = 120}
@@ -3953,8 +3955,9 @@ local function testBossOre()
         eq(bossStateData.Phase, "Telegraph", "boss starts with a telegraphed weak point")
         eq(bossStateData.WeakPointActive, false, "weak point is closed during telegraph")
     end
-    eq(M.lastNotify(B), "보스 광물 출현! 일반 광산에 고대 핵이(가) 나타났습니다. 제한 시간 60초", "boss spawn toast")
+    check(M.notifyContains(B, "보스 광물 출현! 일반 광산에 고대 핵"), "boss spawn toast")
     check(M.notifyContains(C, "보스 광물 출현! 일반 광산에 고대 핵"), "other players see the boss spawn toast")
+    check(M.notifyContains(B, "고대 핵이 에너지 파동을 모읍니다! 주황색 범위 밖으로 피하세요!"), "boss spawn announces the wave warning")
 
     for i = 21, #blocks do
         blocks[i].Position = Vector3.new(400 + i * 20, 3, 0)
@@ -3982,7 +3985,10 @@ local function testBossOre()
     M.advance(0.31)
     M.requestMine(B, boss)
     eq(boss:GetAttribute("Health"), bossHpBefore - 50, "boss takes normal damage during the warning")
+    -- 경고 원 밖으로 이동하면 파동에 맞지 않는다.
+    M.placeNear(B, boss.Position + Vector3.new(0, 0, -18))
     M.advance(Config.BOSS_ORE.TelegraphDuration + 0.05)
+    check(not M.notifyContains(B, "에너지 파동에 휩쓸렸습니다"), "player outside the warning ring avoids the wave")
     eq(boss:GetAttribute("WeakPointActive"), true, "boss exposes its weak point after the warning")
     eq(boss:GetAttribute("BossPhase"), "WeakPoint", "boss phase attribute identifies the exposed weak point")
     local weakState = M.lastState(B).Boss
@@ -4041,6 +4047,144 @@ local function testBossOre()
     eq(timedBoss.Parent, nil, "expired boss block is destroyed")
     eq(M.lastState(D).Boss, nil, "state clears the expired boss")
     check(M.notifyContains(D, "일반 광산의 보스 광물이 사라졌습니다."), "boss expiry toast")
+end
+
+local function bossWaveRingParts(boss)
+    local out = {}
+    for _, child in ipairs(boss:GetChildren()) do
+        if string.sub(child.Name, 1, 12) == "BossWaveRing" then out[#out + 1] = child end
+    end
+    return out
+end
+
+local function prepareWaveBoss(player, DS, Config)
+    local d = DS.Get(player)
+    isolateRewards(player, d, Config)
+    completeDailyGoals(d, Config)
+    local mine = M.mineFolder()
+    local blocks = M.oresIn(mine)
+    check(#blocks >= 21, "main mine has enough ores for the wave test")
+    for i = 1, 20 do
+        local block = blocks[i]
+        block:SetAttribute("OreId", "Stone")
+        block:SetAttribute("Health", 1)
+        block:SetAttribute("MaxHealth", 1)
+        strike(player, block)
+    end
+    return d, mine, blocks, mine:FindFirstChild("BossCore")
+end
+
+local function testBossEnergyWave()
+    -- 1) 경고 원, 안쪽 피격, 바깥 안전, 2초 뒤 회복
+    local Config, DS = freshMain()
+    M.time = 1800000000
+    local A = M.joinPlayer("WaveInsideA", 644)
+    local B = M.joinPlayer("WaveOutside", 645)
+    local C = M.joinPlayer("WaveInsideB", 646)
+    M.advance(1.05)
+    for _, p in ipairs({A, B, C}) do
+        local data = DS.Get(p)
+        isolateRewards(p, data, Config)
+        completeDailyGoals(data, Config)
+    end
+    local dA, mine, blocks, boss = prepareWaveBoss(A, DS, Config)
+    check(boss ~= nil, "boss appears for the energy wave test")
+    if not boss then return end
+    -- 보스 출현 뒤에 공격력을 올려 정확히 20개째에 보스가 나타난 타임라인을 유지한다.
+    dA.PickaxePower = 5
+    DS.Get(B).PickaxePower = 5
+    DS.Get(C).PickaxePower = 5
+    eq(boss:GetAttribute("WaveRadius"), Config.BOSS_ORE.WaveRadius, "boss exposes its wave radius")
+    local ring = bossWaveRingParts(boss)
+    eq(#ring, 32, "boss wave warning ring has 32 markers")
+    for _, marker in ipairs(ring) do
+        local dx = marker.Position.X - boss.Position.X
+        local dz = marker.Position.Z - boss.Position.Z
+        check(math.abs(math.sqrt(dx * dx + dz * dz) - Config.BOSS_ORE.WaveRadius) < 0.01,
+            "warning ring matches the wave radius")
+        eq(marker.CanCollide, false, "warning ring does not block movement")
+        eq(marker.CanTouch, false, "warning ring does not trigger touches")
+        eq(marker.CanQuery, false, "warning ring does not block mining line of sight")
+        eq(marker.Material, Enum.Material.Neon, "warning ring uses a bright material")
+    end
+    M.placeNear(A, boss.Position + Vector3.new(0, 0, 4))
+    M.placeNear(C, boss.Position + Vector3.new(0, 0, -5))
+    M.placeNear(B, boss.Position + Vector3.new(0, 0, -18))
+    local hpBefore = boss:GetAttribute("Health")
+    local weakDamage = 5 * Config.BOSS_ORE.WeakPointDamageMultiplier
+    M.advance(Config.BOSS_ORE.TelegraphDuration + 0.05)
+    eq(boss:GetAttribute("WeakPointActive"), true, "wave resolves into the weak point phase")
+    check(M.notifyContains(A, "에너지 파동에 휩쓸렸습니다! 2초 동안 채굴할 수 없습니다."), "player inside the ring is caught")
+    check(M.notifyContains(C, "에너지 파동에 휩쓸렸습니다! 2초 동안 채굴할 수 없습니다."), "second player inside the ring is caught")
+    check(not M.notifyContains(B, "에너지 파동에 휩쓸렸습니다"), "player outside the ring avoids the wave")
+    check(M.notifyContains(B, "고대 핵의 약점이 열렸습니다"), "safe player sees the weak point opening")
+    local flash = bossWaveRingParts(boss)
+    eq(#flash, 32, "warning ring stays briefly as the wave flash")
+    eq(flash[1].Color, Config.BOSS_ORE.WeakPointColor, "wave flash recolors the ring")
+    M.advance(0.31)
+    M.requestMine(A, boss)
+    eq(boss:GetAttribute("Health"), hpBefore, "caught player cannot mine during the penalty")
+    eq(#bossWaveRingParts(boss), 0, "wave flash is removed after a short flash")
+    M.advance(0.31)
+    M.requestMine(B, boss)
+    eq(boss:GetAttribute("Health"), hpBefore - weakDamage, "safe player can mine the weak point immediately")
+    M.advance(Config.BOSS_ORE.WavePenaltyDuration)
+    M.advance(0.31)
+    M.placeNear(A, boss.Position + Vector3.new(0, 0, 6))
+    M.requestMine(A, boss)
+    eq(boss:GetAttribute("Health"), hpBefore - weakDamage * 2, "caught player can mine again after the penalty expires")
+    M.advance(2.5)
+    eq(boss:GetAttribute("BossPhase"), "Telegraph", "boss starts the next warning after the weak point")
+    eq(#bossWaveRingParts(boss), 32, "next warning ring is created for the next wave")
+
+    -- 2) 경고 중 보스를 처치하면 예약된 파동이 취소된다.
+    local Config2, DS2 = freshMain()
+    M.time = 1800000000
+    local K = M.joinPlayer("WaveCancel", 647)
+    M.advance(1.05)
+    local dK, mine2, blocks2, boss2 = prepareWaveBoss(K, DS2, Config2)
+    check(boss2 ~= nil, "boss appears for the defeat cancellation test")
+    if not boss2 then return end
+    dK.PickaxePower = 60
+    M.placeNear(K, boss2.Position + Vector3.new(0, 0, 6))
+    M.advance(0.31)
+    M.requestMine(K, boss2)
+    M.advance(0.31)
+    M.requestMine(K, boss2)
+    eq(boss2.Parent, nil, "boss is defeated before the wave resolves")
+    M.advance(Config2.BOSS_ORE.TelegraphDuration + 0.1)
+    check(not M.notifyContains(K, "에너지 파동에 휩쓸렸습니다"), "defeated boss cancels its pending wave")
+    local normal = blocks2[21]
+    normal:SetAttribute("OreId", "Stone")
+    normal:SetAttribute("Health", 1)
+    normal:SetAttribute("MaxHealth", 1)
+    M.placeNear(K, normal.Position + Vector3.new(0, 0, 4))
+    M.advance(0.31)
+    M.requestMine(K, normal)
+    eq(normal.Parent, nil, "mining works normally after a cancelled wave")
+
+    -- 3) 파동이 오기 전에 보스 시간이 끝나도 예약된 파동이 남지 않는다.
+    local Config3, DS3 = freshMain()
+    M.time = 1800000000
+    Config3.BOSS_ORE.Duration = 2
+    local E = M.joinPlayer("WaveExpire", 648)
+    M.advance(1.05)
+    local dE, mine3, blocks3, boss3 = prepareWaveBoss(E, DS3, Config3)
+    check(boss3 ~= nil, "boss appears for the expiry cancellation test")
+    if not boss3 then return end
+    M.advance(Config3.BOSS_ORE.Duration + 0.1)
+    eq(boss3.Parent, nil, "boss expires before its delayed wave")
+    eq(M.lastState(E).Boss, nil, "state clears the boss before its delayed wave")
+    M.advance(Config3.BOSS_ORE.TelegraphDuration + 0.1)
+    check(not M.notifyContains(E, "에너지 파동에 휩쓸렸습니다"), "expired boss cancels its pending wave")
+    local normal3 = blocks3[21]
+    normal3:SetAttribute("OreId", "Stone")
+    normal3:SetAttribute("Health", 1)
+    normal3:SetAttribute("MaxHealth", 1)
+    M.placeNear(E, normal3.Position + Vector3.new(0, 0, 4))
+    M.advance(0.31)
+    M.requestMine(E, normal3)
+    eq(normal3.Parent, nil, "mining works normally after an expired wave")
 end
 
 -- 일일 목표 ----------------------------------------------------
@@ -6787,6 +6931,7 @@ testMultiBreak()
 testMineGoalStages()
 testDailyAreaRotation()
 testBossOre()
+testBossEnergyWave()
 testDailyGoals()
 testDailyStreakLoop()
 testOreSearch()

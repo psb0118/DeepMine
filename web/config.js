@@ -77,6 +77,7 @@
     Reward: 5000, HealthBase: 120, HealthPerRebirth: 40,
     SpawnEvery: 20, Duration: 60,
     TelegraphDuration: 3, WeakPointDuration: 5, WeakPointDamageMultiplier: 2,
+    WaveRadius: 16, WavePenaltyDuration: 2,
     Color: "#be5aff", TelegraphColor: "#ffae48", WeakPointColor: "#4ae0ff", Material: "Neon",
   };
 

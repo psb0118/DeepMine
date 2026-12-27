@@ -95,6 +95,7 @@ Config.BOSS_ORE = {
     Reward = 5000, HealthBase = 120, HealthPerRebirth = 40,
     SpawnEvery = 20, Duration = 60,
     TelegraphDuration = 3, WeakPointDuration = 5, WeakPointDamageMultiplier = 2,
+    WaveRadius = 16, WavePenaltyDuration = 2,
     Color = Color3.fromRGB(190, 90, 255),
     TelegraphColor = Color3.fromRGB(255, 174, 72),
     WeakPointColor = Color3.fromRGB(74, 224, 255),
