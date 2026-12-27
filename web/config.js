@@ -367,6 +367,11 @@
     for (const upgrade of Config.PICKAXE_UPGRADES) if (upgrade.Power > best) best = upgrade.Power;
     return best;
   };
+  Config.maxBagCapacity = function () {
+    let best = 0;
+    for (const upgrade of Config.BAG_UPGRADES) if (upgrade.Capacity > best) best = upgrade.Capacity;
+    return best;
+  };
 
   Config.rebirthCost = function (rebirths) {
     return Config.REBIRTH_BASE_COST + Config.REBIRTH_COST_STEP * rebirths;

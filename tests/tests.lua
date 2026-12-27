@@ -3010,6 +3010,21 @@ local function testClient()
     refreshClientState()
     eq(status:FindFirstChild("QuestHint").Text, "보라색 환생 발판에서 길게 누르세요", "rebirth hint returns to the pad hint when ready")
 
+    -- 반복 강화 목표에서 곡괭이와 가방이 모두 최고 단계이면 환생을 안내한다.
+    local savedBagForHint = d.BagCapacity
+    d.QuestStep = #Config.QUESTS + 1
+    d.RepeatStep = 5
+    d.RepeatProgress = 0
+    d.TutorialStep = -1
+    d.PickaxePower = Config.maxPickaxePower()
+    d.BagCapacity = Config.maxBagCapacity()
+    refreshClientState()
+    eq(status:FindFirstChild("QuestHint").Text, "둘 다 최고 단계 · 환생 후 다시 강화", "repeat upgrade hint points to rebirth at max gear")
+    d.BagCapacity = 50
+    refreshClientState()
+    eq(status:FindFirstChild("QuestHint").Text, "노란색 곡괭이 강화 발판이나 퀵 버튼을 이용하세요", "repeat upgrade hint returns to the pad hint when an upgrade remains")
+    d.BagCapacity = savedBagForHint
+
     -- 건너뛴 튜토리얼 뒤 길잡이는 보조 메뉴 안에 숨겨져 있다.
     d.TutorialStep = -1
     d.QuestStep = 6

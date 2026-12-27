@@ -351,6 +351,16 @@ function Config.maxPickaxePower()
     return best
 end
 
+function Config.maxBagCapacity()
+    local best = 0
+    for _, upgrade in ipairs(Config.BAG_UPGRADES) do
+        if upgrade.Capacity &gt; best then
+            best = upgrade.Capacity
+        end
+    end
+    return best
+end
+
 function Config.rebirthCost(rebirths)
     return Config.REBIRTH_BASE_COST + Config.REBIRTH_COST_STEP * rebirths
 end
@@ -7135,6 +7145,14 @@ end
 -- 환생 목표에서는 지금 부족한 조건을 한 줄로 알려 준다.
 local function questHintText(quest, state)
     if type(quest) ~= "table" then return "" end
+    -- 반복 강화 목표에서 곡괭이와 가방이 모두 최고 단계이면 환생 뒤에 다시 강화할 수 있다고 알려 준다.
+    if quest.Id == "Pickaxe" and quest.Repeat and type(state) == "table" then
+        local power = math.floor(tonumber(state.Power) or 0)
+        local capacity = math.floor(tonumber(state.Capacity) or 0)
+        if power &gt;= Config.maxPickaxePower() and capacity &gt;= Config.maxBagCapacity() then
+            return pick("둘 다 최고 단계 · 환생 후 다시 강화", "Both maxed · Rebirth to upgrade")
+        end
+    end
     if quest.Id ~= "Rebirth" then return quest.Hint or "" end
     local rebirths = math.floor(tonumber(type(state) == "table" and state.Rebirths or 0) or 0)
     local coins = math.floor(tonumber(type(state) == "table" and state.Coins or 0) or 0)

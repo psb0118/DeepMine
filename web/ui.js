@@ -265,7 +265,13 @@
         };
       }
       let hint = quest.Hint;
-      if (quest.Id === "Rebirth") {
+      if (quest.Id === "Pickaxe" && quest.Repeat === true && state) {
+        const power = Math.floor(Number(luaOr(state.Power, 0)) || 0);
+        const capacity = Math.floor(Number(luaOr(state.Capacity, 0)) || 0);
+        if (power >= Config.maxPickaxePower() && capacity >= Config.maxBagCapacity()) {
+          hint = pickLang(lang, "둘 다 최고 단계 · 환생 후 다시 강화", "Both maxed · Rebirth to upgrade");
+        }
+      } else if (quest.Id === "Rebirth") {
         const rebirths = Math.max(0, Math.floor(Number(luaOr(state && state.Rebirths, 0)) || 0));
         const coins = Math.max(0, Math.floor(Number(luaOr(state && state.Coins, 0)) || 0));
         const power = Math.floor(Number(luaOr(state && state.Power, DEFAULTS.PickaxePower)) || DEFAULTS.PickaxePower);

@@ -1518,6 +1518,16 @@ function Config.maxPickaxePower()
     return best
 end
 
+function Config.maxBagCapacity()
+    local best = 0
+    for _, upgrade in ipairs(Config.BAG_UPGRADES) do
+        if upgrade.Capacity > best then
+            best = upgrade.Capacity
+        end
+    end
+    return best
+end
+
 function Config.rebirthCost(rebirths)
     return Config.REBIRTH_BASE_COST + Config.REBIRTH_COST_STEP * rebirths
 end
@@ -7691,6 +7701,14 @@ end
 -- 환생 목표에서는 지금 부족한 조건을 한 줄로 알려 준다.
 local function questHintText(quest, state)
     if type(quest) ~= "table" then return "" end
+    -- 반복 강화 목표에서 곡괭이와 가방이 모두 최고 단계이면 환생 뒤에 다시 강화할 수 있다고 알려 준다.
+    if quest.Id == "Pickaxe" and quest.Repeat and type(state) == "table" then
+        local power = math.floor(tonumber(state.Power) or 0)
+        local capacity = math.floor(tonumber(state.Capacity) or 0)
+        if power >= Config.maxPickaxePower() and capacity >= Config.maxBagCapacity() then
+            return pick("둘 다 최고 단계 · 환생 후 다시 강화", "Both maxed · Rebirth to upgrade")
+        end
+    end
     if quest.Id ~= "Rebirth" then return quest.Hint or "" end
     local rebirths = math.floor(tonumber(type(state) == "table" and state.Rebirths or 0) or 0)
     local coins = math.floor(tonumber(type(state) == "table" and state.Coins or 0) or 0)
@@ -11750,6 +11768,21 @@ local function testClient()
     d.PickaxePower = Config.maxPickaxePower()
     refreshClientState()
     eq(status:FindFirstChild("QuestHint").Text, "보라색 환생 발판에서 길게 누르세요", "rebirth hint returns to the pad hint when ready")
+
+    -- 반복 강화 목표에서 곡괭이와 가방이 모두 최고 단계이면 환생을 안내한다.
+    local savedBagForHint = d.BagCapacity
+    d.QuestStep = #Config.QUESTS + 1
+    d.RepeatStep = 5
+    d.RepeatProgress = 0
+    d.TutorialStep = -1
+    d.PickaxePower = Config.maxPickaxePower()
+    d.BagCapacity = Config.maxBagCapacity()
+    refreshClientState()
+    eq(status:FindFirstChild("QuestHint").Text, "둘 다 최고 단계 · 환생 후 다시 강화", "repeat upgrade hint points to rebirth at max gear")
+    d.BagCapacity = 50
+    refreshClientState()
+    eq(status:FindFirstChild("QuestHint").Text, "노란색 곡괭이 강화 발판이나 퀵 버튼을 이용하세요", "repeat upgrade hint returns to the pad hint when an upgrade remains")
+    d.BagCapacity = savedBagForHint
 
     -- 건너뛴 튜토리얼 뒤 길잡이는 보조 메뉴 안에 숨겨져 있다.
     d.TutorialStep = -1

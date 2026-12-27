@@ -605,6 +605,15 @@ const localQuest = { Text: "광물 10개 캐기", Count: 10, Progress: 2, Repeat
 eq(Ui.tutorial({ TutorialStep: -1, Quest: localQuest }, "ko", false), null, "skipped tutorial stays hidden while guide is closed");
 eq(Ui.tutorial({ TutorialStep: -1, Quest: localQuest }, "ko", true), "지금 할 일: 광물 10개 캐기 (2/10)", "local guide shows the current repeat quest and progress");
 eq(Ui.tutorial({ TutorialStep: -1, Quest: { Text: "Mine 10 ores", Count: 10, Progress: 3, Repeat: true } }, "en", true), "To do: Mine 10 ores (3/10)", "English local guide shows the current quest and progress");
+{
+  const upgradeRepeat = { Id: "Pickaxe", Repeat: true, Text: "곡괭이 또는 가방 강화하기", Hint: "노란색 곡괭이 강화 발판이나 퀵 버튼을 이용하세요", Progress: 0, Count: 1, Reward: 450, Label: "반복 목표 5 / 6" };
+  const maxState = { Power: Config.maxPickaxePower(), Capacity: Config.maxBagCapacity() };
+  const maxKo = Ui.quest(upgradeRepeat, maxState, "ko");
+  eq(maxKo.hint, lit("둘 다 최고 단계 · 환생 후 다시 강화"), "max gear repeat upgrade hint matches Client.lua");
+  eq(Ui.quest(upgradeRepeat, maxState, "en").hint, "Both maxed · Rebirth to upgrade", "English max gear repeat upgrade hint");
+  eq(Ui.quest(upgradeRepeat, { Power: Config.maxPickaxePower(), Capacity: 50 }, "ko").hint, upgradeRepeat.Hint, "repeat upgrade hint keeps the pad hint when an upgrade remains");
+  eq(Ui.quest({ Id: "Pickaxe", Text: "곡괭이 강화하기", Hint: "노란색 곡괭이 강화 발판을 이용하세요", Progress: 0, Count: 1, Reward: 200 }, maxState, "ko").hint, "노란색 곡괭이 강화 발판을 이용하세요", "tutorial pickaxe quest keeps its hint at max gear");
+}
 eq(Ui.tutorial({ TutorialStep: -1, Quest: { Text: "환생하기", Count: 1 } }, "ko", true), "지금 할 일: 환생하기", "local guide hides single-count progress");
 eq(Ui.tutorial({ TutorialStep: -1 }, "ko", true), null, "local guide hides without a quest");
 check(/TextWrapped = false/.test(clientLua), "Client.lua keeps the task banner on one line");

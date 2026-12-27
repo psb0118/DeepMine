@@ -338,6 +338,16 @@ function Config.maxPickaxePower()
     return best
 end
 
+function Config.maxBagCapacity()
+    local best = 0
+    for _, upgrade in ipairs(Config.BAG_UPGRADES) do
+        if upgrade.Capacity > best then
+            best = upgrade.Capacity
+        end
+    end
+    return best
+end
+
 function Config.rebirthCost(rebirths)
     return Config.REBIRTH_BASE_COST + Config.REBIRTH_COST_STEP * rebirths
 end
