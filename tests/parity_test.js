@@ -959,7 +959,7 @@ luaRule(mainLua, /if lastSeen <= 0 then return nil end/, "offline reward skipped
   eq(messages[0], fmt(offlineFmt, [Core.formatDuration(600), expected.coins]), "offline message matches Main.lua");
 }
 
-luaRule(mainLua, /notify\(player, tr\(d, "%s은 환생 %d회 후에 열립니다\.", "%s unlocks after %d rebirths\.", textOf\(area, "Title", d\), area\.Required\)\)/, "locked mine message");
+luaRule(mainLua, /local lockedEn = area\.Required == 1 and "%s unlocks after %d rebirth\." or "%s unlocks after %d rebirths\."\s*notify\(player, tr\(d, "%s은 환생 %d회 후에 열립니다\.", lockedEn, textOf\(area, "Title", d\), area\.Required\)\)/, "locked mine message");
 luaRule(mainLua, /if reward and not d\.VisitedMines\[area\.Id\] then\s*\n\s*d\.VisitedMines\[area\.Id\] = true\s*\n\s*d\.Coins \+= reward\s*\n\s*message = message \.\. tr\(d, "\\n첫 방문 보상! \+%d 코인", "\\nFirst visit reward! \+%d coins", reward\)/, "first visit reward rule");
 const lockedFmt = luaLiteral(mainLua, "은 환생 %d회 후에 열립니다.");
 const firstVisitFmt = luaLiteral(mainLua, "첫 방문 보상!");
@@ -1135,7 +1135,7 @@ luaRule(mainLua, /for _, msg in ipairs\(checkAchievements\(d\)\) do\s*\n\s*lines
 {
   const { game, messages } = newGame({ data: { Language: "en" } });
   check(!game.enterMine("Deep"), "English locked mine blocked");
-  eq(lastMsg(messages), fmt(luaLiteral(mainLua, "%s unlocks after %d rebirths."), [Config.MINES.Deep.TitleEn, Config.MINES.Deep.Required]), "English locked mine message matches Main.lua");
+  eq(lastMsg(messages), fmt(luaLiteral(mainLua, "%s unlocks after %d rebirth."), [Config.MINES.Deep.TitleEn, Config.MINES.Deep.Required]), "English locked mine message matches Main.lua");
   const deep = newGame({ data: { Language: "en", Rebirths: 1 } });
   check(deep.game.enterMine("Deep"), "English unlocked mine enters");
   const firstVisitEn = luaLiteral(mainLua, "First visit reward! +%d coins");

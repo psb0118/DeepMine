@@ -469,7 +469,9 @@ function ore0(game) {
   eq(qi.Text, "Mine 3 ores", "English quest text");
   eq(qi.Hint, "Follow the light beam and mine ores", "English quest hint");
   check(!game.enterMine("Deep"), "deep mine locked in English");
-  eq(messages[messages.length - 1], "Deep Mine unlocks after 1 rebirths.", "English locked mine message");
+  eq(messages[messages.length - 1], "Deep Mine unlocks after 1 rebirth.", "English locked mine message");
+  check(!game.enterMine("Lava"), "lava mine locked in English");
+  eq(messages[messages.length - 1], "Lava Mine unlocks after 3 rebirths.", "English locked lava mine message");
   check(game.enterMine("Mine"), "enter normal mine in English");
   eq(messages[messages.length - 1], "Entered the Main Mine.", "English enter mine message");
   const blocks = game.getMineBlocks("Mine");

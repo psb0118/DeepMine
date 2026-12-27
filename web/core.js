@@ -651,7 +651,7 @@
       const def = config.MINES[mineId];
       if (!def) return false;
       if (data.Rebirths < def.Required) {
-        notify(pick(def.Title + "은 환생 " + def.Required + "회 후에 열립니다.", textOf(def, "Title") + " unlocks after " + def.Required + " rebirths."));
+        notify(pick(def.Title + "은 환생 " + def.Required + "회 후에 열립니다.", textOf(def, "Title") + " unlocks after " + def.Required + (def.Required === 1 ? " rebirth." : " rebirths.")));
         return false;
       }
       runtime.inMine = mineId;

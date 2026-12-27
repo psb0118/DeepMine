@@ -1619,7 +1619,9 @@ for _, ore in ipairs(Config.ORES) do
     WORLD_EN[ore.Name] = Config.textFor(ore, "Name", "en")
 end
 local WORLD_EN_PATTERNS = {
-    { "^환생 (%d+)회 후 개방$", "Unlocks after %1 rebirths" },
+    { "^환생 (%d+)회 후 개방$", function(count)
+        return "Unlocks after " .. count .. (count == "1" and " rebirth" or " rebirths")
+    end },
 }
 local worldTextOriginals = setmetatable({}, {__mode = "k"})
 local worldVisibilityOriginals = setmetatable({}, {__mode = "k"})

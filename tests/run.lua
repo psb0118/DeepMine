@@ -4469,7 +4469,8 @@ local function enterMineArea(player, area)
     local d = DataService.Get(player)
     if not d then return end
     if d.Rebirths < area.Required then
-        notify(player, tr(d, "%s은 환생 %d회 후에 열립니다.", "%s unlocks after %d rebirths.", textOf(area, "Title", d), area.Required))
+        local lockedEn = area.Required == 1 and "%s unlocks after %d rebirth." or "%s unlocks after %d rebirths."
+        notify(player, tr(d, "%s은 환생 %d회 후에 열립니다.", lockedEn, textOf(area, "Title", d), area.Required))
         return
     end
     -- 캐릭터가 없어 이동하지 못했으면 방문으로 세지 않는다.
@@ -4774,8 +4775,9 @@ local function makeExplorationRoom(folder, area, prefix, side, z0, event)
         local d = DataService.Get(player)
         if not d then return end
         if d.Rebirths < area.Required then
+            local lockedEn = area.Required == 1 and "%s exploration unlocks after %d rebirth." or "%s exploration unlocks after %d rebirths."
             notify(player, tr(d, "%s은 환생 %d회 후에 탐험할 수 있습니다.",
-                "%s exploration unlocks after %d rebirths.", textOf(area, "Title", d), area.Required))
+                lockedEn, textOf(area, "Title", d), area.Required))
             return
         end
         local char = player.Character
@@ -7452,7 +7454,9 @@ for _, ore in ipairs(Config.ORES) do
     WORLD_EN[ore.Name] = Config.textFor(ore, "Name", "en")
 end
 local WORLD_EN_PATTERNS = {
-    { "^환생 (%d+)회 후 개방$", "Unlocks after %1 rebirths" },
+    { "^환생 (%d+)회 후 개방$", function(count)
+        return "Unlocks after " .. count .. (count == "1" and " rebirth" or " rebirths")
+    end },
 }
 local worldTextOriginals = setmetatable({}, {__mode = "k"})
 local worldVisibilityOriginals = setmetatable({}, {__mode = "k"})
@@ -13685,7 +13689,9 @@ local function testLanguage()
 
     d.Rebirths = 0
     M.triggerPad("DeepGatePad", P)
-    lastIs("Deep Mine unlocks after 1 rebirths.", "English locked mine notification")
+    lastIs("Deep Mine unlocks after 1 rebirth.", "English locked mine notification")
+    M.triggerPad("LavaGatePad", P)
+    lastIs("Lava Mine unlocks after 3 rebirths.", "English locked lava mine notification")
     d.Rebirths = 1
     d.VisitedMines = {}
     d.Achievements.Rebirth1 = true
@@ -13896,7 +13902,11 @@ local function testLanguage()
     eq(pickBoard:FindFirstChild("Subtitle").Text, "Increase power", "English pickaxe board subtitle")
     local deepGateBoard = lobby:FindFirstChild("DeepGateBoard"):FindFirstChild("BoardGui")
     eq(deepGateBoard:FindFirstChild("Title").Text, "Deep Mine", "English deep gate board title")
-    eq(deepGateBoard:FindFirstChild("Subtitle").Text, "Unlocks after 1 rebirths", "English deep gate board subtitle")
+    eq(deepGateBoard:FindFirstChild("Subtitle").Text, "Unlocks after 1 rebirth", "English deep gate board subtitle")
+    local lavaGateBoard = lobby:FindFirstChild("LavaGateBoard"):FindFirstChild("BoardGui")
+    eq(lavaGateBoard:FindFirstChild("Subtitle").Text, "Unlocks after 3 rebirths", "English lava gate board subtitle")
+    local frostGateBoard = lobby:FindFirstChild("FrostGateBoard"):FindFirstChild("BoardGui")
+    eq(frostGateBoard:FindFirstChild("Subtitle").Text, "Unlocks after 5 rebirths", "English frost gate board subtitle")
     local oldTunnelBoard = M.mineFolder():FindFirstChild("OldTunnelBoard"):FindFirstChild("BoardGui")
     eq(oldTunnelBoard:FindFirstChild("Title").Text, "Sealed Old Tunnel", "English old tunnel board title")
     eq(oldTunnelBoard:FindFirstChild("Subtitle").Text, "Rebirth opens the deeper mines in the lobby", "English old tunnel board subtitle")
@@ -14072,7 +14082,7 @@ local function testLanguage()
     eq(languageToggle.Text, "Language: English → 한국어", "English language toggle after toggling back")
     eq(autoRow:FindFirstChild("Name").Text, "Auto Mine", "English shop row name after toggling back")
     eq(titleBoard:FindFirstChild("Subtitle").Text, "Mine, sell, and rebirth!", "English lobby board after toggling back")
-    eq(deepGateBoard:FindFirstChild("Subtitle").Text, "Unlocks after 1 rebirths", "English deep gate board after toggling back")
+    eq(deepGateBoard:FindFirstChild("Subtitle").Text, "Unlocks after 1 rebirth", "English deep gate board after toggling back")
     eq(treasurePrompt.ObjectText, "Hidden Treasure", "English treasure prompt after toggling back")
     eq(exitPrompt.ObjectText, "Lobby", "English exit prompt after toggling back")
 

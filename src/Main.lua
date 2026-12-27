@@ -2035,7 +2035,8 @@ local function enterMineArea(player, area)
     local d = DataService.Get(player)
     if not d then return end
     if d.Rebirths < area.Required then
-        notify(player, tr(d, "%s은 환생 %d회 후에 열립니다.", "%s unlocks after %d rebirths.", textOf(area, "Title", d), area.Required))
+        local lockedEn = area.Required == 1 and "%s unlocks after %d rebirth." or "%s unlocks after %d rebirths."
+        notify(player, tr(d, "%s은 환생 %d회 후에 열립니다.", lockedEn, textOf(area, "Title", d), area.Required))
         return
     end
     -- 캐릭터가 없어 이동하지 못했으면 방문으로 세지 않는다.
@@ -2340,8 +2341,9 @@ local function makeExplorationRoom(folder, area, prefix, side, z0, event)
         local d = DataService.Get(player)
         if not d then return end
         if d.Rebirths < area.Required then
+            local lockedEn = area.Required == 1 and "%s exploration unlocks after %d rebirth." or "%s exploration unlocks after %d rebirths."
             notify(player, tr(d, "%s은 환생 %d회 후에 탐험할 수 있습니다.",
-                "%s exploration unlocks after %d rebirths.", textOf(area, "Title", d), area.Required))
+                lockedEn, textOf(area, "Title", d), area.Required))
             return
         end
         local char = player.Character

@@ -4956,7 +4956,9 @@ local function testLanguage()
 
     d.Rebirths = 0
     M.triggerPad("DeepGatePad", P)
-    lastIs("Deep Mine unlocks after 1 rebirths.", "English locked mine notification")
+    lastIs("Deep Mine unlocks after 1 rebirth.", "English locked mine notification")
+    M.triggerPad("LavaGatePad", P)
+    lastIs("Lava Mine unlocks after 3 rebirths.", "English locked lava mine notification")
     d.Rebirths = 1
     d.VisitedMines = {}
     d.Achievements.Rebirth1 = true
@@ -5167,7 +5169,11 @@ local function testLanguage()
     eq(pickBoard:FindFirstChild("Subtitle").Text, "Increase power", "English pickaxe board subtitle")
     local deepGateBoard = lobby:FindFirstChild("DeepGateBoard"):FindFirstChild("BoardGui")
     eq(deepGateBoard:FindFirstChild("Title").Text, "Deep Mine", "English deep gate board title")
-    eq(deepGateBoard:FindFirstChild("Subtitle").Text, "Unlocks after 1 rebirths", "English deep gate board subtitle")
+    eq(deepGateBoard:FindFirstChild("Subtitle").Text, "Unlocks after 1 rebirth", "English deep gate board subtitle")
+    local lavaGateBoard = lobby:FindFirstChild("LavaGateBoard"):FindFirstChild("BoardGui")
+    eq(lavaGateBoard:FindFirstChild("Subtitle").Text, "Unlocks after 3 rebirths", "English lava gate board subtitle")
+    local frostGateBoard = lobby:FindFirstChild("FrostGateBoard"):FindFirstChild("BoardGui")
+    eq(frostGateBoard:FindFirstChild("Subtitle").Text, "Unlocks after 5 rebirths", "English frost gate board subtitle")
     local oldTunnelBoard = M.mineFolder():FindFirstChild("OldTunnelBoard"):FindFirstChild("BoardGui")
     eq(oldTunnelBoard:FindFirstChild("Title").Text, "Sealed Old Tunnel", "English old tunnel board title")
     eq(oldTunnelBoard:FindFirstChild("Subtitle").Text, "Rebirth opens the deeper mines in the lobby", "English old tunnel board subtitle")
@@ -5343,7 +5349,7 @@ local function testLanguage()
     eq(languageToggle.Text, "Language: English → 한국어", "English language toggle after toggling back")
     eq(autoRow:FindFirstChild("Name").Text, "Auto Mine", "English shop row name after toggling back")
     eq(titleBoard:FindFirstChild("Subtitle").Text, "Mine, sell, and rebirth!", "English lobby board after toggling back")
-    eq(deepGateBoard:FindFirstChild("Subtitle").Text, "Unlocks after 1 rebirths", "English deep gate board after toggling back")
+    eq(deepGateBoard:FindFirstChild("Subtitle").Text, "Unlocks after 1 rebirth", "English deep gate board after toggling back")
     eq(treasurePrompt.ObjectText, "Hidden Treasure", "English treasure prompt after toggling back")
     eq(exitPrompt.ObjectText, "Lobby", "English exit prompt after toggling back")
 
