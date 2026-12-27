@@ -400,8 +400,14 @@
       },
     },
     dailyGoal: {
-      row: function (goal, saved, lang) {
+      row: function (goal, saved, lang, lockedRequired) {
         const progress = clamp(Math.floor(Number(luaOr(saved, 0)) || 0), 0, goal.Count);
+        if (lockedRequired != null && goal.AreaGoal && lockedRequired > 0) {
+          return {
+            text: pickLang(lang, "환생 " + lockedRequired + "회 후", "Rebirth " + lockedRequired + "+"),
+            fill: 0, done: false,
+          };
+        }
         if (progress >= goal.Count) return { text: pickLang(lang, "완료", "Done"), fill: 1, done: true };
         return {
           text: pickLang(lang, "진행 ", "Progress ") + progress + " / " + goal.Count,
@@ -1161,6 +1167,8 @@
     // daily goals
     const savedDaily = state.DailyGoals || {};
     const dailyDay = Math.floor(Number(state.DailyGoalDay) || 0) || Config.dayNumber(Math.floor(Date.now() / 1000));
+    const dailyArea = Config.mineAreaById(Config.dailyMineAreaId(dailyDay));
+    const dailyRebirths = Math.max(0, Math.floor(Number(state.Rebirths) || 0));
     let dailyDone = 0;
     for (const goal of Config.DAILY_GOALS) {
       const row = el.dailyGoalRows[goal.Id];
@@ -1168,10 +1176,11 @@
       const fillEl = $('[data-field="fill"]', row);
       $(".r-name", row).textContent = Config.dailyGoalText(goal, dailyDay, lang);
       $(".r-reward", row).textContent = HudText.achievement.reward(goal.Reward, lang);
-      const res = HudText.dailyGoal.row(goal, savedDaily[goal.Id], lang);
+      const lockedRequired = dailyArea && dailyRebirths < dailyArea.Required ? dailyArea.Required : 0;
+      const res = HudText.dailyGoal.row(goal, savedDaily[goal.Id], lang, lockedRequired);
       if (res.done) dailyDone += 1;
       progressEl.textContent = res.text;
-      const color = res.done ? COLORS.green : COLORS.accent;
+      const color = res.done ? COLORS.green : ((goal.AreaGoal && lockedRequired > 0) ? COLORS.muted : COLORS.accent);
       progressEl.style.color = color;
       fillEl.style.width = (res.fill * 100) + "%";
       fillEl.style.background = color;

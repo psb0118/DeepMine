@@ -2756,6 +2756,34 @@ local function testClient()
     eq(dailyAreaRow:FindFirstChild("Reward").Text, "+300 코인", "daily area reward text")
     eq(dailyAreaRow:FindFirstChild("Progress").Text, "진행 0 / 8", "daily area progress text")
     approx(dailyAreaRow:FindFirstChild("BarBg"):FindFirstChild("BarFill").Size.X.Scale, 0, "daily area bar empty")
+    -- 오늘의 목표 광산이 아직 못 들어가는 광산이면 잠금 문구를 보여 준다.
+    local savedDailyDay = d.DailyGoalDay
+    local savedDailyRebirths = d.Rebirths
+    local savedDailyTime = M.time
+    local frostTime, frostDay
+    for offset = 0, 3 do
+        local candidate = savedDailyTime + offset * 86400
+        local candidateDay = Config.dayNumber(candidate)
+        if Config.dailyMineAreaId(candidateDay) == "Frost" then
+            frostTime, frostDay = candidate, candidateDay
+            break
+        end
+    end
+    M.time = frostTime
+    d.Rebirths = 0
+    d.DailyGoalDay = frostDay
+    d.DailyGoals = {}
+    sendState()
+    eq(dailyAreaRow:FindFirstChild("Progress").Text, "환생 5회 후", "daily area goal shows the rebirth lock")
+    approx(dailyAreaRow:FindFirstChild("BarBg"):FindFirstChild("BarFill").Size.X.Scale, 0, "locked daily area bar stays empty")
+    d.Rebirths = 5
+    sendState()
+    eq(dailyAreaRow:FindFirstChild("Progress").Text, "진행 0 / 8", "daily area goal unlocks after enough rebirths")
+    M.time = savedDailyTime
+    d.Rebirths = savedDailyRebirths
+    d.DailyGoalDay = savedDailyDay
+    d.DailyGoals = savedDailyGoals
+    sendState()
     buttons:FindFirstChild("AchievementsBtn").Activated:Fire()
     eq(dailyGoalsPanel.Visible, false, "opening achievements closes daily goals panel")
     eq(achievementsPanel.Visible, true, "achievements opens from daily goals")
@@ -5144,6 +5172,29 @@ local function testLanguage()
     eq(dailyAreaRow:FindFirstChild("Text").Text, Config.dailyGoalText(Config.DAILY_GOALS[4], d.DailyGoalDay, "en"), "English daily area goal text follows the day")
     eq(dailyAreaRow:FindFirstChild("Reward").Text, "+300 coins", "English daily area reward")
     eq(dailyAreaRow:FindFirstChild("Progress").Text, "Progress 0 / 8", "English daily area progress")
+    local savedEnTime = M.time
+    local savedEnRebirths = dc.Rebirths
+    local savedEnDay = dc.DailyGoalDay
+    local frostEnTime, frostEnDay
+    for offset = 0, 3 do
+        local candidate = savedEnTime + offset * 86400
+        local candidateDay = Config.dayNumber(candidate)
+        if Config.dailyMineAreaId(candidateDay) == "Frost" then
+            frostEnTime, frostEnDay = candidate, candidateDay
+            break
+        end
+    end
+    M.time = frostEnTime
+    dc.Rebirths = 0
+    dc.DailyGoalDay = frostEnDay
+    dc.DailyGoals = {}
+    sendState()
+    eq(dailyAreaRow:FindFirstChild("Progress").Text, "Rebirth 5+", "English daily area goal shows the rebirth lock")
+    M.time = savedEnTime
+    dc.Rebirths = savedEnRebirths
+    dc.DailyGoalDay = savedEnDay
+    dc.DailyGoals = {}
+    sendState()
     eq(collectionPanel:FindFirstChild("Title").Text, "Ore Collection", "English collection title")
     local stoneCollection = collectionPanel:FindFirstChild("Stone")
     eq(stoneCollection:FindFirstChild("Name").Text, "Stone", "English collection name")

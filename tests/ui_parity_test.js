@@ -515,6 +515,7 @@ for (const info of Config.MINE_GOAL_AREAS) {
 // --- daily goals panel --------------------------------------------
 luaRule(/setShownText\(row\.Text, Config\.dailyGoalText\(goal, day, language\)\)/, "daily goal dynamic text line");
 luaRule(/setShownText\(row\.Progress, \("진행 %d \/ %d"\):format\(progress, goal\.Count\)\)/, "daily goal progress line");
+luaRule(/setShownText\(row\.Progress, pick\(\("환생 %d회 후"\):format\(dailyArea\.Required\), \("Rebirth %d\+"\):format\(dailyArea\.Required\)\)\)/, "daily area goal lock line");
 luaRule(/setShownText\(row\.Progress, pick\("완료", "Done"\)\)/, "daily goal complete line");
 luaRule(/setShownText\(dailyGoalsCountLabel, \("%d \/ %d"\):format\(doneCount, #Config\.DAILY_GOALS\)\)/, "daily goals count line");
 for (const goal of Config.DAILY_GOALS) {
@@ -528,6 +529,7 @@ for (const goal of Config.DAILY_GOALS) {
   const doneRow = { text: lit("완료"), fill: 1, done: true };
   eq(Ui.dailyGoal.row(goal, goal.Count), doneRow, goal.Id + " complete row matches Client.lua");
   eq(Ui.dailyGoal.row(goal, goal.Count + 5), doneRow, goal.Id + " progress above Count counts as complete");
+  eq(Ui.dailyGoal.row(goal, 0, "ko", 3), goal.AreaGoal ? { text: "환생 3회 후", fill: 0, done: false } : { text: fmt(lit("진행 %d / %d"), [0, goal.Count]), fill: 0, done: false }, goal.Id + " row ignores locks unless it is the area goal");
   eq(Ui.dailyGoal.row(goal, -2), {
     text: fmt(lit("진행 %d / %d"), [0, goal.Count]), fill: 0, done: false,
   }, goal.Id + " negative progress clamps at 0");
@@ -796,6 +798,10 @@ for (const call of ["HudText.initialHud(", "HudText.status(", "HudText.quest(", 
   eq(Ui.mineGoal.row(goalArea, goal, goal.Count, goalArea.Required, "en"), { done: true, fill: 1, text: "Done", state: "done" }, "English done mine goal matches Client.lua");
   eq(Ui.dailyGoal.row(Config.DAILY_GOALS[0], 4, "en").text, "Progress 4 / " + Config.DAILY_GOALS[0].Count, "English daily goal progress matches Client.lua");
   lit("Progress %d / %d");
+  const dailyAreaGoal = Config.DAILY_GOALS.find((g) => g.AreaGoal);
+  eq(Ui.dailyGoal.row(dailyAreaGoal, 0, "en", 5), { text: "Rebirth 5+", fill: 0, done: false }, "English daily area goal lock matches Client.lua");
+  eq(Ui.dailyGoal.row(dailyAreaGoal, 0, "ko", 5), { text: "환생 5회 후", fill: 0, done: false }, "Korean daily area goal lock matches Client.lua");
+  lit("Rebirth %d+");
   eq(Ui.dailyGoal.row(Config.DAILY_GOALS[0], Config.DAILY_GOALS[0].Count, "en"), { text: "Done", fill: 1, done: true }, "English daily goal done matches Client.lua");
   eq(Ui.collection.reward(10, "en"), "First find +10 coins", "English collection reward matches Client.lua");
   eq(Ui.collection.status(true, "en"), lit("Found"), "English collection found matches Client.lua");

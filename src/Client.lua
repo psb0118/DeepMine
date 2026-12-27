@@ -1214,8 +1214,10 @@ end
 local function updateDailyGoals(state)
     local saved = (state and state.DailyGoals) or {}
     local day = dailyGoalDayOf(state)
-    -- 화면에 실제로 보여 줄 진행도·날짜·언어만 모아 서명을 만든다. 그대로면 다시 계산하지 않는다.
-    local parts = { tostring(day), language }
+    local rebirths = math.max(0, math.floor(tonumber(state and state.Rebirths) or 0))
+    local dailyArea = Config.mineAreaById(Config.dailyMineAreaId(day))
+    -- 화면에 실제로 보여 줄 진행도·날짜·언어·환생 횟수만 모아 서명을 만든다. 그대로면 다시 계산하지 않는다.
+    local parts = { tostring(day), language, tostring(rebirths) }
     for _, goal in ipairs(Config.DAILY_GOALS) do
         local progress = math.clamp(math.floor(tonumber(saved[goal.Id]) or 0), 0, goal.Count)
         parts[#parts + 1] = tostring(progress)
@@ -1228,7 +1230,13 @@ local function updateDailyGoals(state)
         local row = dailyGoalRows[goal.Id]
         local progress = math.clamp(math.floor(tonumber(saved[goal.Id]) or 0), 0, goal.Count)
         setShownText(row.Text, Config.dailyGoalText(goal, day, language))
-        if progress >= goal.Count then
+        if goal.AreaGoal and dailyArea and rebirths < dailyArea.Required then
+            -- 아직 못 들어가는 광산이 오늘의 목표 광산이면 잠금 문구를 보여 준다.
+            setShownText(row.Progress, pick(("환생 %d회 후"):format(dailyArea.Required), ("Rebirth %d+"):format(dailyArea.Required)))
+            setShown(row.Progress, "TextColor3", MUTED)
+            setShownBar(row.BarFill, 0)
+            setShown(row.BarFill, "BackgroundColor3", MUTED)
+        elseif progress >= goal.Count then
             doneCount += 1
             setShownText(row.Progress, pick("완료", "Done"))
             setShown(row.Progress, "TextColor3", GREEN)
