@@ -1909,6 +1909,123 @@ local function makeExplorationRoom(folder, area, prefix, side, z0, event)
     gate.CanTouch = false
     event.Gate = gate
 
+    -- 방 안에서 길이 두 갈래로 나뉜다. 가운데 벽이 길을 분리하고,
+    -- 룬 순서를 맞히면 보상 쪽 통로만 열린다.
+    local divider = part(folder, prefix .. "ExplorationBranchDivider", Vector3.new(10, 8, 1),
+        CFrame.new(side * 49.5, 4, z0), area.WallColor, Enum.Material.Rock)
+    event.BranchDivider = divider
+
+    local rewardBranchGate = part(folder, prefix .. "ExplorationRewardBranchGate", Vector3.new(1.2, 8, 7),
+        CFrame.new(side * 52.5, 4, z0 + event.BranchSide * 5), area.SignColor, Enum.Material.Neon)
+    rewardBranchGate.CanTouch = false
+    rewardBranchGate.CanCollide = true
+    event.BranchGate = rewardBranchGate
+
+    local decoyBranchGate = part(folder, prefix .. "ExplorationDecoyBranchGate", Vector3.new(1.2, 8, 7),
+        CFrame.new(side * 52.5, 4, z0 - event.BranchSide * 5), area.WallColor, Enum.Material.Rock)
+    decoyBranchGate.CanTouch = false
+    decoyBranchGate.CanCollide = true
+    event.DecoyGate = decoyBranchGate
+
+    for _, branchSide in ipairs({-1, 1}) do
+        part(folder, prefix .. "ExplorationBranchPath" .. tostring(branchSide), Vector3.new(10, 0.12, 1.6),
+            CFrame.new(side * 48.5, 0.08, z0 + branchSide * 5), area.LampColor, Enum.Material.Neon)
+    end
+
+    local clueBoard = part(folder, prefix .. "ExplorationRuneClue", Vector3.new(1, 3.5, 5),
+        CFrame.new(side * 45, 5.2, z0), area.WallColor, Enum.Material.Metal)
+    local roman = {"I", "II", "III"}
+    local sequence = event.PuzzleSequence or {1, 2, 3}
+    clueBoard:SetAttribute("PuzzleOrder1", sequence[1])
+    clueBoard:SetAttribute("PuzzleOrder2", sequence[2])
+    clueBoard:SetAttribute("PuzzleOrder3", sequence[3])
+    local clueGui = Instance.new("BillboardGui")
+    clueGui.Name = "ExplorationRuneClueGui"
+    clueGui.Size = UDim2.fromOffset(260, 82)
+    clueGui.StudsOffset = Vector3.new(0, 2.8, 0)
+    clueGui.AlwaysOnTop = true
+    clueGui.Adornee = clueBoard
+    clueGui.Parent = clueBoard
+    local clueText = Instance.new("TextLabel")
+    clueText.Name = "ExplorationRuneClueText"
+    clueText.Size = UDim2.fromScale(1, 1)
+    clueText.BackgroundTransparency = 1
+    clueText.TextColor3 = area.LampColor
+    clueText.TextScaled = true
+    clueText.TextWrapped = true
+    clueText.Text = "룬 순서 / RUNE ORDER\n" .. roman[sequence[1]] .. "  →  " .. roman[sequence[2]] .. "  →  " .. roman[sequence[3]]
+    clueText.Parent = clueGui
+
+    local runePrompts = {}
+    for runeIndex, zOffset in ipairs({-5, 0, 5}) do
+        local rune = part(folder, prefix .. "ExplorationRune" .. tostring(runeIndex), Vector3.new(2, 1.6, 2),
+            CFrame.new(side * 41.5, 0.8, z0 + zOffset), area.WallColor, Enum.Material.Metal)
+        local runeGlow = decor(folder, prefix .. "ExplorationRuneGlow" .. tostring(runeIndex), Vector3.new(1.3, 0.25, 1.3),
+            CFrame.new(side * 41.5, 1.75, z0 + zOffset), area.LampColor, Enum.Material.Neon)
+        local runeLight = Instance.new("PointLight")
+        runeLight.Color = area.LightColor
+        runeLight.Brightness = 0.7
+        runeLight.Range = 9
+        runeLight.Parent = runeGlow
+
+        local runePrompt = Instance.new("ProximityPrompt")
+        runePrompt.Name = "ExplorationRunePrompt" .. tostring(runeIndex)
+        runePrompt.ActionText = "공명시키기"
+        runePrompt.ObjectText = "룬 " .. tostring(runeIndex)
+        runePrompt.HoldDuration = 0.35
+        runePrompt.MaxActivationDistance = 8
+        runePrompt.RequiresLineOfSight = false
+        runePrompt.Parent = rune
+        runePrompts[runeIndex] = runePrompt
+
+        runePrompt.Triggered:Connect(function(player)
+            local d = DataService.Get(player)
+            if not d then return end
+            if not event.Opened then
+                notify(player, tr(d, "먼저 탐사 장치를 작동해야 합니다.", "Activate the exploration console first."))
+                return
+            end
+            if event.PuzzleSolved then
+                notify(player, tr(d, "룬 장치가 이미 활성화되었습니다.", "The rune mechanism is already active."))
+                return
+            end
+            local char = player.Character
+            local hrp = char and char:FindFirstChild("HumanoidRootPart")
+            if not hrp or (hrp.Position - rune.Position).Magnitude > 12 then return end
+
+            local expectedRune = sequence[event.PuzzleProgress + 1]
+            if runeIndex ~= expectedRune then
+                event.PuzzleProgress = 0
+                console:SetAttribute("PuzzleProgress", 0)
+                notify(player, tr(d, "순서가 틀렸습니다. 단서를 다시 확인하세요.", "Wrong order. Check the clue and try again."))
+                return
+            end
+
+            event.PuzzleProgress += 1
+            console:SetAttribute("PuzzleProgress", event.PuzzleProgress)
+            if event.PuzzleProgress >= #sequence then
+                event.PuzzleSolved = true
+                console:SetAttribute("PuzzleSolved", true)
+                rewardBranchGate.CanCollide = false
+                rewardBranchGate.Transparency = 1
+                for _, other in ipairs(Players:GetPlayers()) do
+                    local otherData = DataService.Get(other)
+                    if otherData then
+                        notify(other, tr(otherData,
+                            "룬 퍼즐 해결! 오른쪽 분기 통로가 열렸습니다.",
+                            "Rune puzzle solved! The reward branch is open."))
+                    end
+                end
+            else
+                notify(player, tr(d, "룬 공명 %d/3. 다음 룬을 찾으세요.",
+                    "Rune aligned %d/3. Find the next rune.", event.PuzzleProgress))
+            end
+        end)
+    end
+
+    console:SetAttribute("PuzzleProgress", 0)
+    console:SetAttribute("PuzzleSolved", false)
+
     local console = part(folder, prefix .. "ExplorationConsole", Vector3.new(2.4, 3, 1.8),
         CFrame.new(side * 29, 1.5, z0 + 5), area.WallColor, Enum.Material.Metal)
     local consoleGlow = decor(folder, prefix .. "ExplorationConsoleGlow", Vector3.new(1.8, 0.25, 1.2),
@@ -1949,17 +2066,18 @@ local function makeExplorationRoom(folder, area, prefix, side, z0, event)
         for _, other in ipairs(Players:GetPlayers()) do
             local otherData = DataService.Get(other)
             if otherData then
-                notify(other, tr(otherData, "비밀 통로가 열렸습니다! %s 광산의 탐험 보상을 찾아보세요.",
-                    "A secret passage opened in the %s Mine! Find the exploration reward.",
-                    textOf(area, "Title", otherData)))
+                notify(other, tr(otherData,
+                    "비밀 통로가 열렸습니다! 룬 순서를 맞혀 보상 분기 길을 여세요.",
+                    "The secret passage is open! Solve the rune order to unlock the reward branch."))
             end
         end
     end)
 
+    local chestPosition = Vector3.new(side * 48, 1.3, z0 + event.BranchSide * 5)
     local chest = part(folder, prefix .. "ExplorationReward", Vector3.new(4, 2.6, 3),
-        CFrame.new(side * 46, 1.3, z0), Color3.fromRGB(75, 170, 190), Enum.Material.Metal)
+        CFrame.new(chestPosition), Color3.fromRGB(75, 170, 190), Enum.Material.Metal)
     local lid = part(folder, prefix .. "ExplorationRewardLid", Vector3.new(4.3, 0.9, 3.3),
-        CFrame.new(side * 46, 3.05, z0), area.LampColor, Enum.Material.Neon)
+        CFrame.new(chestPosition + Vector3.new(0, 1.75, 0)), area.LampColor, Enum.Material.Neon)
     local rewardLight = Instance.new("PointLight")
     rewardLight.Color = area.LightColor
     rewardLight.Brightness = 1.5
@@ -1982,12 +2100,17 @@ local function makeExplorationRoom(folder, area, prefix, side, z0, event)
             notify(player, tr(d, "먼저 탐사 장치를 작동해야 합니다.", "Activate the exploration console first."))
             return
         end
+        if not event.PuzzleSolved then
+            notify(player, tr(d, "먼저 룬 퍼즐을 해결해 보상 길을 여세요.", "Solve the rune puzzle to open the reward path first."))
+            return
+        end
         if d.Rebirths < area.Required then return end
         local char = player.Character
         local hrp = char and char:FindFirstChild("HumanoidRootPart")
         if not hrp then return end
         local sideDistance = hrp.Position.X * side
-        if sideDistance < 38 or sideDistance > 54.5 or math.abs(hrp.Position.Z - z0) > 9 then return end
+        local branchDistance = (hrp.Position.Z - z0) * event.BranchSide
+        if sideDistance < 44 or sideDistance > 54.5 or branchDistance < 1 or branchDistance > 9 then return end
         if explorationClaims[player] then
             notify(player, tr(d, "이번 서버에서 탐험 보상을 이미 받았습니다.",
                 "You already claimed this server's exploration reward."))
@@ -2058,6 +2181,14 @@ local function createWorld()
         Z = selectedArea.ExplorationZ or selectedArea.FloorZ,
         Opened = false,
         Reward = math.max(100, math.floor((Config.MINE_TREASURES[selectedArea.Id].Reward or 400) * 0.25)),
+        PuzzleSequence = ({
+            Deep = {2, 1, 3},
+            Lava = {3, 1, 2},
+            Frost = {1, 3, 2},
+        })[selectedArea.Id],
+        PuzzleProgress = 0,
+        PuzzleSolved = false,
+        BranchSide = (selectedArea.Id == "Lava") and -1 or 1,
     }
     local world = Instance.new("Folder")
     world.Name = "DeepMineWorld"
