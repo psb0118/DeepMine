@@ -6032,7 +6032,7 @@ local function updateBagPanel(state)
         bagEmptyShown = shown == 0
         bagRows.Size = UDim2.fromOffset(uiLayout.BagInnerWidth, rowsHeight)
         bagTotalLabel.Position = UDim2.fromOffset(14, totalY)
-        bagTotalValue.Position = UDim2.fromOffset(112, totalY)
+        bagTotalValue.Position = UDim2.fromOffset(touchLayout and 82 or 112, totalY)
         bagExpandedHeight = totalY + 28
         applyBagLayout()
     end
