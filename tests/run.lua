@@ -9816,7 +9816,9 @@ local function testMain()
     local dH = DS.Get(H)
     dH.BagCapacity = 5
     dH.Ores = {Stone = 5}
-    local hTarget = M.oresIn(M.mineFolder())[25]
+    local availableOres = M.oresIn(M.mineFolder())
+    local hTarget = availableOres[1]
+    assert(hTarget, "full-bag mining test requires at least one spawned ore")
     hTarget:SetAttribute("OreId", "Stone")
     hTarget:SetAttribute("Health", 1)
     hTarget:SetAttribute("MaxHealth", 1)
