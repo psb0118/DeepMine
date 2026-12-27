@@ -1298,11 +1298,10 @@
   // ------------------------------------------------------------------
   function handleQuickAction(station) {
     playClick();
-    // 판매·강화를 대신하지 않고 해당 발판으로 바로 이동한다.
     const padKey = core.goToStation(station);
     currentSceneKey = null;
     renderAll();
-    if (world && world.teleportToPad) world.teleportToPad(padKey);
+    if (padKey && world && world.teleportToPad) world.teleportToPad(padKey);
   }
 
   const PANEL_TITLE_KEYS = {
