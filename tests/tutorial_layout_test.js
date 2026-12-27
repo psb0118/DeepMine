@@ -9,8 +9,8 @@ assert(source.includes("UDim2.new(0.5, 0, 1, -64)"), "medium screens move tutori
 assert(source.includes("UDim2.fromOffset(12, 266)"), "mobile tutorial sits below the status panel");
 assert(source.includes("UDim2.fromOffset(12, 320)"), "mobile menu sits below the tutorial");
 assert(source.includes("UDim2.fromOffset(12, 364)"), "mobile action buttons sit below the menu");
-assert(source.includes("local STATUS_PANEL_WIDTH = touchLayout and 240 or 272"), "mobile status panel uses a compact width");
-assert(source.includes("local BAG_PANEL_WIDTH = touchLayout and 200 or 228"), "mobile inventory panel uses a compact width");
+assert(source.includes("StatusWidth = touchLayout and 240 or 272"), "mobile status panel uses a compact width");
+assert(source.includes("BagWidth = touchLayout and 200 or 228"), "mobile inventory panel uses a compact width");
 assert(source.includes("tutorialText.TextWrapped = false"), "tutorial task remains a single line to preserve existing HUD behavior");
 assert(source.includes("tutorialSkip.Position = UDim2.fromOffset(frameWidth - 102, 11)"), "skip button follows responsive frame width");
 
