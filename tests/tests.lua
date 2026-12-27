@@ -6466,6 +6466,60 @@ local function testDoubleCoinsServer()
     eq(rd.Coins, 4, "purchased double pass doubles the next sale")
 end
 
+local function testPassOwnershipRetry()
+    -- 접속 때 소유 확인 API가 잠깐 실패해도 제한된 재시도로 지급·활성화한다.
+    local Config, DS = setupMonetizedMain()
+    M.passOwnershipFail = true
+    M.passOwned[350] = {[101] = true, [102] = true}
+    local P = M.joinPlayer("PassRetryJoin", 350)
+    M.advance(1.05)
+    eq(M.lastState(P).DoubleCoinsActive, false, "API failure leaves double coins off before retry")
+    eq(DS.Get(P).StarterPackGranted, false, "API failure delays starter pack before retry")
+    M.passOwnershipFail = false
+    M.advance(2.0)
+    eq(M.lastState(P).DoubleCoinsActive, true, "join retry activates double coins after API recovery")
+    eq(DS.Get(P).StarterPackGranted, true, "join retry grants starter pack after API recovery")
+    eq(M.lastState(P).StarterPackGranted, true, "join retry updates starter state")
+    check(M.notifyContains(P, "스타터 팩 지급 완료"), "join retry sends the starter grant toast")
+
+    -- 구매 직후 소유 반영이 늦어도 1초 뒤 재확인으로 활성화한다.
+    local R = M.joinPlayer("PassRetryDoubleBuy", 351)
+    M.advance(1.05)
+    M.placeNear(R, Vector3.new(0, 4, -100))
+    M.marketplaceService.PromptGamePassPurchaseFinished:Fire(R, 102, true)
+    eq(M.lastState(R).DoubleCoinsActive, false, "unreflected purchase stays inactive")
+    M.passOwned[351] = {[102] = true}
+    M.advance(1.05)
+    eq(M.lastState(R).DoubleCoinsActive, true, "purchase retry activates double coins when ownership arrives")
+    check(M.notifyContains(R, "2배 코인 패스 활성화"), "purchase retry sends the activation toast")
+
+    local S = M.joinPlayer("PassRetryStarterBuy", 352)
+    M.advance(1.05)
+    eq(DS.Get(S).Coins, 0, "new starter buyer starts empty")
+    M.marketplaceService.PromptGamePassPurchaseFinished:Fire(S, 101, true)
+    eq(DS.Get(S).StarterPackGranted, false, "unreflected starter purchase grants nothing")
+    M.passOwned[352] = {[101] = true}
+    M.advance(1.05)
+    eq(DS.Get(S).StarterPackGranted, true, "starter purchase retry grants after ownership arrives")
+    eq(DS.Get(S).Coins, 2000, "starter purchase retry pays coins once")
+    eq(DS.Get(S).RebirthCoins, 1, "starter purchase retry pays one rebirth coin")
+
+    -- 재시도는 세 번까지만 하고, 실패가 계속되면 API 호출을 멈춘다.
+    local _, DS2 = setupMonetizedMain()
+    M.passOwnershipFail = true
+    M.passOwned[353] = {[101] = true, [102] = true}
+    local L = M.joinPlayer("PassRetryLimit", 353)
+    local callsAtJoin = #M.passOwnershipCalls
+    M.advance(10)
+    local callsAfterWindow = #M.passOwnershipCalls
+    eq(callsAfterWindow - callsAtJoin, 6, "pass ownership retries are limited to three per pass")
+    M.advance(10)
+    eq(#M.passOwnershipCalls, callsAfterWindow, "pass ownership polling stops after the retry window")
+    eq(M.lastState(L).DoubleCoinsActive, false, "failed retries leave double coins inactive")
+    eq(DS2.Get(L).StarterPackGranted, false, "failed retries grant no starter pack")
+    M.passOwnershipFail = false
+end
+
 local function testCoinPackReceipts()
     local Config, DS = setupMonetizedMain()
     M.passOwned[330] = {[102] = true}
@@ -6822,9 +6876,10 @@ local function testMonetizationLogging()
     M.advance(1.05)
     check(warnsContain("pass_check | player=LogApiFail | user_id=405 | pass=DoubleCoins | pass_id=102 | context=join | result=error"), "pass ownership API error log")
     local apiCheck = M.analyticsCustom(E, "DeepMinePassCheck")
-    eq(#apiCheck, 2, "API failure still sends pass check events in analytics")
+    eq(#apiCheck, 4, "API failure sends initial and retry pass check events")
     eq(apiCheck[1].Value, 0, "error pass check value is 0")
     eq(apiCheck[1].Fields.CustomField03, "error", "error pass check event result")
+    eq(apiCheck[3].Fields.CustomField03, "error", "retry pass check also records the error")
     local apiGrant = findMonetizationGrant(E, "DoubleCoins:join")
     check(apiGrant ~= nil, "API failure sends grant failure event")
     eq(apiGrant.Value, 0, "API failure grant event value is 0")
@@ -6962,6 +7017,7 @@ testStarterPackGrantDataService()
 testMonetizationDefaultOff()
 testStarterPackServer()
 testDoubleCoinsServer()
+testPassOwnershipRetry()
 testCoinPackReceipts()
 testSpecialShopHiddenWithoutIds()
 testSpecialShopClient()

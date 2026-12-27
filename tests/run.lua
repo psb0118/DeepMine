@@ -2469,6 +2469,8 @@ local stateRequestBuckets = {} -- 플레이어별 StateRequest 토큰 버킷
 local actionRequestBuckets = {} -- 플레이어별 기능 요청 토큰 버킷
 local doubleCoinsActive = {} -- 접속 중에만 유지하는 2배 코인 패스 상태
 local starterPackOwned = {} -- 스타터 팩 게임 패스 소유 여부 (저장하지 않음)
+local PASS_RETRY_DELAYS = {1, 2, 4} -- 접속·구매 직후 소유 확인이 실패하거나 늦으면 다시 확인할 간격(초)
+local passRefreshSeq = {DoubleCoins = {}, StarterPack = {}}
 local ACTION_REQUEST_LIMITS = {
     Sell = {Burst = 8, RefillPerSecond = 4},
     PickaxeUpgrade = {Burst = 6, RefillPerSecond = 3},
@@ -2572,6 +2574,8 @@ local function clearPlayerRuntime(player)
     actionRequestBuckets[player] = nil
     doubleCoinsActive[player] = nil
     starterPackOwned[player] = nil
+    passRefreshSeq.DoubleCoins[player] = nil
+    passRefreshSeq.StarterPack[player] = nil
 end
 
 -- 분석 이벤트를 보낸다. 실패해도 게임 진행은 막지 않고, 경고는 서버당 한 번만 남긴다.
@@ -3050,8 +3054,42 @@ local function passOwnership(player, passId, passKey, context)
     return nil, err
 end
 
-local function refreshDoubleCoins(player, context)
+local refreshDoubleCoins
+local refreshStarterPack
+
+local function nextPassRefreshSeq(kind, player)
+    local seq = (passRefreshSeq[kind][player] or 0) + 1
+    passRefreshSeq[kind][player] = seq
+    return seq
+end
+
+-- 구매 직후에는 게임 패스 소유가 바로 반영되지 않을 수 있고, 접속 때는 API가 잠깐 실패할 수 있다.
+-- 새로고침이 겹쳐도 최신 요청만 남기고 제한된 횟수만 다시 확인한다.
+local function schedulePassRetry(player, kind, context, attempt, seq)
+    local delay = PASS_RETRY_DELAYS[attempt + 1]
+    if not delay then return end
+    task.delay(delay, function()
+        if not player.Parent or not DataService.Get(player) then return end
+        if passRefreshSeq[kind][player] ~= seq then return end
+        if kind == "DoubleCoins" then
+            local active = refreshDoubleCoins(player, context, attempt + 1)
+            if active and context == "purchase" then
+                local d = DataService.Get(player)
+                if d then
+                    notify(player, tr(d, "2배 코인 패스 활성화: 광물 판매 코인이 2배가 됩니다.", "2x Coins Pass active: ore sale coins are doubled."))
+                end
+            end
+        else
+            refreshStarterPack(player, context, attempt + 1)
+        end
+        sendState(player)
+    end)
+end
+
+refreshDoubleCoins = function(player, context, attempt)
     context = context or "join"
+    attempt = attempt or 0
+    local seq = nextPassRefreshSeq("DoubleCoins", player)
     local config = Config.MONETIZATION and Config.MONETIZATION.DOUBLE_COINS
     local passId = tonumber(config and config.PassId) or 0
     doubleCoinsActive[player] = false
@@ -3059,6 +3097,7 @@ local function refreshDoubleCoins(player, context)
     local ownership = passOwnership(player, passId, "DoubleCoins", context)
     if not ownership then
         logGrantResult(player, "DoubleCoins", context, "failed", 0, "ownership_check_failed")
+        schedulePassRetry(player, "DoubleCoins", context, attempt, seq)
         return false
     end
     local owned = ownership.Owned == true
@@ -3071,6 +3110,9 @@ local function refreshDoubleCoins(player, context)
         return true
     end
     logGrantResult(player, "DoubleCoins", context, "not_owned", 0, detail)
+    if context == "purchase" then
+        schedulePassRetry(player, "DoubleCoins", context, attempt, seq)
+    end
     return false
 end
 
@@ -3109,10 +3151,12 @@ local function grantStarterPackIfNeeded(player, context)
     return true
 end
 
-local function refreshStarterPack(player, context)
+refreshStarterPack = function(player, context, attempt)
     context = context or "join"
+    attempt = attempt or 0
     local d = DataService.Get(player)
     if not d then return false end
+    local seq = nextPassRefreshSeq("StarterPack", player)
     local config = Config.MONETIZATION and Config.MONETIZATION.STARTER_PACK
     local passId = tonumber(config and config.PassId) or 0
     starterPackOwned[player] = false
@@ -3120,12 +3164,16 @@ local function refreshStarterPack(player, context)
     local ownership = passOwnership(player, passId, "StarterPack", context)
     if not ownership then
         logGrantResult(player, "StarterPack", context, "failed", 0, "ownership_check_failed")
+        schedulePassRetry(player, "StarterPack", context, attempt, seq)
         return false
     end
     starterPackOwned[player] = ownership.Owned == true
     if not starterPackOwned[player] then
         local reason = ownership.Active == true and "trial_only" or "pass_not_owned"
         logGrantResult(player, "StarterPack", context, "not_owned", 0, ("pass_id=%d,%s"):format(passId, reason))
+        if context == "purchase" then
+            schedulePassRetry(player, "StarterPack", context, attempt, seq)
+        end
         return false
     end
     if d.StarterPackGranted then
@@ -15003,6 +15051,60 @@ local function testDoubleCoinsServer()
     eq(rd.Coins, 4, "purchased double pass doubles the next sale")
 end
 
+local function testPassOwnershipRetry()
+    -- 접속 때 소유 확인 API가 잠깐 실패해도 제한된 재시도로 지급·활성화한다.
+    local Config, DS = setupMonetizedMain()
+    M.passOwnershipFail = true
+    M.passOwned[350] = {[101] = true, [102] = true}
+    local P = M.joinPlayer("PassRetryJoin", 350)
+    M.advance(1.05)
+    eq(M.lastState(P).DoubleCoinsActive, false, "API failure leaves double coins off before retry")
+    eq(DS.Get(P).StarterPackGranted, false, "API failure delays starter pack before retry")
+    M.passOwnershipFail = false
+    M.advance(2.0)
+    eq(M.lastState(P).DoubleCoinsActive, true, "join retry activates double coins after API recovery")
+    eq(DS.Get(P).StarterPackGranted, true, "join retry grants starter pack after API recovery")
+    eq(M.lastState(P).StarterPackGranted, true, "join retry updates starter state")
+    check(M.notifyContains(P, "스타터 팩 지급 완료"), "join retry sends the starter grant toast")
+
+    -- 구매 직후 소유 반영이 늦어도 1초 뒤 재확인으로 활성화한다.
+    local R = M.joinPlayer("PassRetryDoubleBuy", 351)
+    M.advance(1.05)
+    M.placeNear(R, Vector3.new(0, 4, -100))
+    M.marketplaceService.PromptGamePassPurchaseFinished:Fire(R, 102, true)
+    eq(M.lastState(R).DoubleCoinsActive, false, "unreflected purchase stays inactive")
+    M.passOwned[351] = {[102] = true}
+    M.advance(1.05)
+    eq(M.lastState(R).DoubleCoinsActive, true, "purchase retry activates double coins when ownership arrives")
+    check(M.notifyContains(R, "2배 코인 패스 활성화"), "purchase retry sends the activation toast")
+
+    local S = M.joinPlayer("PassRetryStarterBuy", 352)
+    M.advance(1.05)
+    eq(DS.Get(S).Coins, 0, "new starter buyer starts empty")
+    M.marketplaceService.PromptGamePassPurchaseFinished:Fire(S, 101, true)
+    eq(DS.Get(S).StarterPackGranted, false, "unreflected starter purchase grants nothing")
+    M.passOwned[352] = {[101] = true}
+    M.advance(1.05)
+    eq(DS.Get(S).StarterPackGranted, true, "starter purchase retry grants after ownership arrives")
+    eq(DS.Get(S).Coins, 2000, "starter purchase retry pays coins once")
+    eq(DS.Get(S).RebirthCoins, 1, "starter purchase retry pays one rebirth coin")
+
+    -- 재시도는 세 번까지만 하고, 실패가 계속되면 API 호출을 멈춘다.
+    local _, DS2 = setupMonetizedMain()
+    M.passOwnershipFail = true
+    M.passOwned[353] = {[101] = true, [102] = true}
+    local L = M.joinPlayer("PassRetryLimit", 353)
+    local callsAtJoin = #M.passOwnershipCalls
+    M.advance(10)
+    local callsAfterWindow = #M.passOwnershipCalls
+    eq(callsAfterWindow - callsAtJoin, 6, "pass ownership retries are limited to three per pass")
+    M.advance(10)
+    eq(#M.passOwnershipCalls, callsAfterWindow, "pass ownership polling stops after the retry window")
+    eq(M.lastState(L).DoubleCoinsActive, false, "failed retries leave double coins inactive")
+    eq(DS2.Get(L).StarterPackGranted, false, "failed retries grant no starter pack")
+    M.passOwnershipFail = false
+end
+
 local function testCoinPackReceipts()
     local Config, DS = setupMonetizedMain()
     M.passOwned[330] = {[102] = true}
@@ -15359,9 +15461,10 @@ local function testMonetizationLogging()
     M.advance(1.05)
     check(warnsContain("pass_check | player=LogApiFail | user_id=405 | pass=DoubleCoins | pass_id=102 | context=join | result=error"), "pass ownership API error log")
     local apiCheck = M.analyticsCustom(E, "DeepMinePassCheck")
-    eq(#apiCheck, 2, "API failure still sends pass check events in analytics")
+    eq(#apiCheck, 4, "API failure sends initial and retry pass check events")
     eq(apiCheck[1].Value, 0, "error pass check value is 0")
     eq(apiCheck[1].Fields.CustomField03, "error", "error pass check event result")
+    eq(apiCheck[3].Fields.CustomField03, "error", "retry pass check also records the error")
     local apiGrant = findMonetizationGrant(E, "DoubleCoins:join")
     check(apiGrant ~= nil, "API failure sends grant failure event")
     eq(apiGrant.Value, 0, "API failure grant event value is 0")
@@ -15499,6 +15602,7 @@ testStarterPackGrantDataService()
 testMonetizationDefaultOff()
 testStarterPackServer()
 testDoubleCoinsServer()
+testPassOwnershipRetry()
 testCoinPackReceipts()
 testSpecialShopHiddenWithoutIds()
 testSpecialShopClient()

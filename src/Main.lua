@@ -35,6 +35,8 @@ local stateRequestBuckets = {} -- 플레이어별 StateRequest 토큰 버킷
 local actionRequestBuckets = {} -- 플레이어별 기능 요청 토큰 버킷
 local doubleCoinsActive = {} -- 접속 중에만 유지하는 2배 코인 패스 상태
 local starterPackOwned = {} -- 스타터 팩 게임 패스 소유 여부 (저장하지 않음)
+local PASS_RETRY_DELAYS = {1, 2, 4} -- 접속·구매 직후 소유 확인이 실패하거나 늦으면 다시 확인할 간격(초)
+local passRefreshSeq = {DoubleCoins = {}, StarterPack = {}}
 local ACTION_REQUEST_LIMITS = {
     Sell = {Burst = 8, RefillPerSecond = 4},
     PickaxeUpgrade = {Burst = 6, RefillPerSecond = 3},
@@ -138,6 +140,8 @@ local function clearPlayerRuntime(player)
     actionRequestBuckets[player] = nil
     doubleCoinsActive[player] = nil
     starterPackOwned[player] = nil
+    passRefreshSeq.DoubleCoins[player] = nil
+    passRefreshSeq.StarterPack[player] = nil
 end
 
 -- 분석 이벤트를 보낸다. 실패해도 게임 진행은 막지 않고, 경고는 서버당 한 번만 남긴다.
@@ -616,8 +620,42 @@ local function passOwnership(player, passId, passKey, context)
     return nil, err
 end
 
-local function refreshDoubleCoins(player, context)
+local refreshDoubleCoins
+local refreshStarterPack
+
+local function nextPassRefreshSeq(kind, player)
+    local seq = (passRefreshSeq[kind][player] or 0) + 1
+    passRefreshSeq[kind][player] = seq
+    return seq
+end
+
+-- 구매 직후에는 게임 패스 소유가 바로 반영되지 않을 수 있고, 접속 때는 API가 잠깐 실패할 수 있다.
+-- 새로고침이 겹쳐도 최신 요청만 남기고 제한된 횟수만 다시 확인한다.
+local function schedulePassRetry(player, kind, context, attempt, seq)
+    local delay = PASS_RETRY_DELAYS[attempt + 1]
+    if not delay then return end
+    task.delay(delay, function()
+        if not player.Parent or not DataService.Get(player) then return end
+        if passRefreshSeq[kind][player] ~= seq then return end
+        if kind == "DoubleCoins" then
+            local active = refreshDoubleCoins(player, context, attempt + 1)
+            if active and context == "purchase" then
+                local d = DataService.Get(player)
+                if d then
+                    notify(player, tr(d, "2배 코인 패스 활성화: 광물 판매 코인이 2배가 됩니다.", "2x Coins Pass active: ore sale coins are doubled."))
+                end
+            end
+        else
+            refreshStarterPack(player, context, attempt + 1)
+        end
+        sendState(player)
+    end)
+end
+
+refreshDoubleCoins = function(player, context, attempt)
     context = context or "join"
+    attempt = attempt or 0
+    local seq = nextPassRefreshSeq("DoubleCoins", player)
     local config = Config.MONETIZATION and Config.MONETIZATION.DOUBLE_COINS
     local passId = tonumber(config and config.PassId) or 0
     doubleCoinsActive[player] = false
@@ -625,6 +663,7 @@ local function refreshDoubleCoins(player, context)
     local ownership = passOwnership(player, passId, "DoubleCoins", context)
     if not ownership then
         logGrantResult(player, "DoubleCoins", context, "failed", 0, "ownership_check_failed")
+        schedulePassRetry(player, "DoubleCoins", context, attempt, seq)
         return false
     end
     local owned = ownership.Owned == true
@@ -637,6 +676,9 @@ local function refreshDoubleCoins(player, context)
         return true
     end
     logGrantResult(player, "DoubleCoins", context, "not_owned", 0, detail)
+    if context == "purchase" then
+        schedulePassRetry(player, "DoubleCoins", context, attempt, seq)
+    end
     return false
 end
 
@@ -675,10 +717,12 @@ local function grantStarterPackIfNeeded(player, context)
     return true
 end
 
-local function refreshStarterPack(player, context)
+refreshStarterPack = function(player, context, attempt)
     context = context or "join"
+    attempt = attempt or 0
     local d = DataService.Get(player)
     if not d then return false end
+    local seq = nextPassRefreshSeq("StarterPack", player)
     local config = Config.MONETIZATION and Config.MONETIZATION.STARTER_PACK
     local passId = tonumber(config and config.PassId) or 0
     starterPackOwned[player] = false
@@ -686,12 +730,16 @@ local function refreshStarterPack(player, context)
     local ownership = passOwnership(player, passId, "StarterPack", context)
     if not ownership then
         logGrantResult(player, "StarterPack", context, "failed", 0, "ownership_check_failed")
+        schedulePassRetry(player, "StarterPack", context, attempt, seq)
         return false
     end
     starterPackOwned[player] = ownership.Owned == true
     if not starterPackOwned[player] then
         local reason = ownership.Active == true and "trial_only" or "pass_not_owned"
         logGrantResult(player, "StarterPack", context, "not_owned", 0, ("pass_id=%d,%s"):format(passId, reason))
+        if context == "purchase" then
+            schedulePassRetry(player, "StarterPack", context, attempt, seq)
+        end
         return false
     end
     if d.StarterPackGranted then
