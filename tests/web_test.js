@@ -25,6 +25,10 @@ eq(Config.defaultData().BagCapacity, 30, "default bag capacity");
 eq(Config.defaultData().PickaxePower, 1, "default power");
 eq(Config.stackValue(Config.oreById("Gold"), 2, 1), 110, "gold stack value");
 eq(Config.maxPickaxePower(), 8, "max pickaxe power");
+eq(Config.rebirthStartingPower(0), 1, "new player starting power");
+eq(Config.rebirthStartingPower(1), 2, "first rebirth starting power");
+eq(Config.rebirthStartingPower(3), 3, "third rebirth starting power");
+eq(Config.rebirthStartingPower(5), 5, "fifth rebirth starting power");
 eq(Config.rebirthCost(0), 22500, "rebirth cost 0");
 eq(Config.rebirthCost(2), 67500, "rebirth cost 2");
 eq(Config.mineCooldown(0), 0.3, "cooldown level 0");
@@ -100,16 +104,38 @@ function ore0(game) {
   return Config.oreById(game.getMineBlocks("Mine")[0].oreId) != null;
 }
 
+// --- in-mine quick actions --------------------------------------------
+{
+  const { game, data } = newGame();
+  check(game.enterMine("Mine"), "enter mine for quick actions");
+  data.Ores = { Stone: 3 };
+  const beforeSell = data.Coins;
+  eq(game.goToStation("Sell"), null, "mine sell does not request a lobby pad");
+  eq(data.Ores.Stone, undefined, "mine sell empties the bag");
+  check(data.Coins > beforeSell, "mine sell adds coins");
+  eq(game.getInMine(), "Mine", "selling keeps the player in the mine");
+  data.Coins = Config.PICKAXE_UPGRADES[0].Cost;
+  eq(game.goToStation("Pickaxe"), null, "mine pickaxe action runs in place");
+  eq(data.PickaxePower, 2, "mine quick action upgrades pickaxe");
+  data.Coins = Config.BAG_UPGRADES[0].Cost;
+  eq(game.goToStation("Bag"), null, "mine bag action runs in place");
+  eq(data.BagCapacity, 50, "mine quick action upgrades bag");
+  game.exitMine();
+  eq(game.goToStation("Sell"), "sell", "lobby sell still travels to its pad");
+  eq(game.getInMine(), null, "lobby action stays outside the mine");
+  eq(game.goToStation("Pickaxe"), "pickaxe", "lobby pickaxe still travels");
+  eq(game.goToStation("Bag"), "bag", "lobby bag still travels");
+}
+
 // --- mining, cooldown, respawn, quest, goals -------------------------
 {
   const { game, clock, messages, data } = newGame();
   check(game.markStation("Sell"), "pad marks station used");
   check(!game.markStation("Sell"), "station flag stays used");
-  check(game.enterMine("Mine"), "enter mine before travel test");
-  eq(game.goToStation("Sell"), "sell", "travel returns sell pad key");
-  eq(game.getInMine(), null, "travel leaves the mine");
-  eq(game.goToStation("Pickaxe"), "pickaxe", "travel returns pickaxe pad key");
-  eq(game.goToStation("Bag"), "bag", "travel returns bag pad key");
+  eq(game.goToStation("Sell"), "sell", "lobby sell returns pad key");
+  eq(game.getInMine(), null, "lobby action remains outside the mine");
+  eq(game.goToStation("Pickaxe"), "pickaxe", "lobby pickaxe returns pad key");
+  eq(game.goToStation("Bag"), "bag", "lobby bag returns pad key");
   eq(game.goToStation("Admin"), null, "unknown travel target is rejected");
 
   // locked deep mine before rebirth
@@ -205,7 +231,7 @@ function ore0(game) {
   check(game.rebirth(), "rebirth succeeds");
   eq(data.Rebirths, 1, "rebirth count 1");
   eq(data.RebirthCoins, rebCoinsBefore + 1, "rebirth coin reward");
-  eq(data.PickaxePower, 1, "power reset");
+  eq(data.PickaxePower, 2, "first rebirth starts at pickaxe power 2");
   eq(data.BagCapacity, 30, "bag reset");
   eq(Object.keys(data.Ores).length, 0, "bag cleared on rebirth");
   eq(data.QuestStep, 6, "all guide quests done");
