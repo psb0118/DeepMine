@@ -2,7 +2,7 @@ name: web-tests
 
 on:
   push:
-    branches: [main]
+    branches: ['**']
   pull_request:
 
 jobs:
