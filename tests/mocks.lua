@@ -1091,6 +1091,9 @@ function M.leavePlayer(p)
     if i then table.remove(M.players, i) end
     M.playersService.PlayerRemoving:Fire(p)
     p.Parent = nil
+    -- Roblox removes a departing player's character from Workspace as well.
+    -- Keep stale characters from blocking later tests' line-of-sight raycasts.
+    if p.Character then p.Character.Parent = nil end
 end
 
 -- Remote helpers --------------------------------------------------
