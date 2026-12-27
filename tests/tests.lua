@@ -1517,7 +1517,7 @@ local function testMain()
     eq(d.Coins, 2920, "coins unchanged when Shop1 already granted")
     eq(M.lastNotify(A), "환생 상점 강화 완료! 채굴 거리 +3", "reach toast")
     hit(A, reachTarget)
-    eq(reachTarget:GetAttribute("Health"), reachHp - 1, "ore at 30 studs reachable after Reach 1")
+    eq(reachTarget:GetAttribute("Health"), reachHp - d.PickaxePower, "ore at 30 studs reachable after Reach 1")
     M.remote("ShopRequest").OnServerEvent:Fire(A, "Reach")
     eq(d.RebirthShop.Reach, 2, "reach bought level 2")
     eq(d.RebirthCoins, 2, "reach level 2 cost 5")
@@ -1547,7 +1547,7 @@ local function testMain()
     local now = M.Scheduler.now
     local nextWake = (math.floor((now + 0.0001) / 3) + 1) * 3
     M.advance(nextWake - now + 0.05)
-    eq(autoTarget:GetAttribute("Health"), autoHp - 1, "auto mine hits nearest ore once per interval")
+    eq(autoTarget:GetAttribute("Health"), autoHp - d.PickaxePower, "auto mine hits nearest ore once per interval")
     -- bag full without auto sell: auto mine pauses silently
     local savedOres = d.Ores
     d.Ores = {Stone = d.BagCapacity}
@@ -1635,7 +1635,7 @@ local function testMain()
     local deepHp = deepTarget:GetAttribute("Health")
     M.placeNear(B, deepTarget.Position + Vector3.new(0, 0, 4))
     hit(B, deepTarget)
-    eq(deepTarget:GetAttribute("Health"), deepHp - 1, "deep ore can be mined")
+    eq(deepTarget:GetAttribute("Health"), deepHp - dB.PickaxePower, "deep ore can be mined")
     deepTarget:SetAttribute("Health", 1)
     hit(B, deepTarget)
     eq(dB.Ores[deepOreId], 1, "deep ore goes to bag")
