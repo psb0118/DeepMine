@@ -3318,17 +3318,30 @@ local function testExplorationEvent()
     runePrompts[sequence[1]].Triggered:Fire(P)
     eq(clue:GetAttribute("PuzzleProgress"), 0, "distant rune activation is rejected")
 
-    local wrongRune = (sequence[1] % 3) + 1
-    local wrongPart = eventFolder:FindFirstChild(eventArea .. "ExplorationRune" .. tostring(wrongRune))
-    M.placeNear(P, wrongPart.Position + Vector3.new(0, 0, 2))
-    runePrompts[wrongRune].Triggered:Fire(P)
+    local firstRune = sequence[1]
+    local firstPart = eventFolder:FindFirstChild(eventArea .. "ExplorationRune" .. tostring(firstRune))
+    M.placeNear(P, firstPart.Position + Vector3.new(0, 0, 2))
+    runePrompts[firstRune].Triggered:Fire(P)
+    eq(clue:GetAttribute("PuzzleProgress"), 1, "first correct rune advances puzzle progress")
+    eq(firstPart:GetAttribute("PuzzleActivated"), true, "correct rune receives an activated visual state")
+    eq(firstPart.Material, Enum.Material.Neon, "activated rune glows with neon material")
+    local clueGui = clue:FindFirstChild("ExplorationRuneClueGui")
+    local clueText = clueGui and clueGui:FindFirstChild("ExplorationRuneClueText")
+    contains(clueText and clueText.Text or "", "1/3", "clue board displays live puzzle progress")
+
+    M.placeNear(P, firstPart.Position + Vector3.new(0, 0, 2))
+    runePrompts[firstRune].Triggered:Fire(P)
     eq(clue:GetAttribute("PuzzleProgress"), 0, "wrong rune resets puzzle progress")
+    eq(firstPart:GetAttribute("PuzzleActivated"), false, "wrong order clears activated rune state")
+    eq(firstPart.Material, Enum.Material.Metal, "wrong order restores inactive rune material")
+    contains(clueText and clueText.Text or "", "0/3", "clue board resets its progress display")
 
     for step = 1, 3 do
         local runeIndex = sequence[step]
         local runePart = eventFolder:FindFirstChild(eventArea .. "ExplorationRune" .. tostring(runeIndex))
         M.placeNear(P, runePart.Position + Vector3.new(0, 0, 2))
         runePrompts[runeIndex].Triggered:Fire(P)
+        eq(runePart:GetAttribute("PuzzleActivated"), true, "each correctly entered rune lights up")
     end
     eq(clue:GetAttribute("PuzzleSolved"), true, "correct rune order solves the environmental puzzle")
     eq(branchGate.CanCollide, false, "solving the puzzle opens the reward branch")
