@@ -1943,14 +1943,14 @@ local function testMain()
     contains(M.lastNotify(G), "가방이 가득 차서 자동 판매! 돌 5 → 10 코인", "auto sell toast after filling bag")
     contains(M.lastNotify(G), "일일 목표 완료! 광물 10개 판매하기 (+200 코인)", "auto sell daily goal toast")
 
-    -- without auto sell: full bag blocks mining and warns
+    -- without auto sell: full bag blocks mining and warns.
+    -- 다른 판매·자동 채굴 테스트와 월드 상태를 공유하지 않도록 새 게임 상태에서 검증한다.
+    freshMain()
     local H = M.joinPlayer("H", 8)
     M.advance(1.05)
     local dH = DS.Get(H)
     dH.BagCapacity = 5
     dH.Ores = {Stone = 5}
-    -- 앞선 AutoMine·판매 테스트가 같은 광산 슬롯을 사용했을 수 있으므로 재생성 주기를 지난다.
-    M.advance(Config.ORE_RESPAWN_SECONDS + 0.05)
     local hTarget = M.oresIn(M.mineFolder())[1]
     hTarget:SetAttribute("OreId", "Stone")
     hTarget:SetAttribute("Health", 1)
