@@ -24,6 +24,17 @@ const WALK = {
   treasureTrip: 5.0,
 };
 
+// Roblox mine layout: ore columns are 8 studs apart and rows are 12 studs apart.
+// Main mine starts 14 studs ahead of the first row; rebirth mines teleport the
+// player near the first row. The model uses horizontal travel and a 6-stud
+// stand-off because ore blocks are solid 6x6x6 parts.
+const MINE_GEOMETRY = {
+  xSpacing: 8,
+  zSpacing: 12,
+  standOff: 6,
+  spawnOffset: { Mine: 14, Deep: 18, Lava: 16, Frost: 16 },
+};
+
 function mulberry32(seed) {
   let a = seed >>> 0;
   return function () {
@@ -53,6 +64,52 @@ function mineForRebirth(rebirths) {
   return "Mine";
 }
 
+function oreWorldPosition(block) {
+  return {
+    x: block.col * MINE_GEOMETRY.xSpacing,
+    z: -block.row * MINE_GEOMETRY.zSpacing,
+  };
+}
+
+function selectSpatialTarget(blocks, playerPosition, reach) {
+  let nearest = null;
+  let nearestDistance = Infinity;
+  let nearestReachable = null;
+  let nearestReachableDistance = Infinity;
+  for (const block of blocks) {
+    if (!block.alive) continue;
+    const pos = oreWorldPosition(block);
+    const distance = Math.hypot(pos.x - playerPosition.x, pos.z - playerPosition.z);
+    if (distance < nearestDistance || (distance === nearestDistance && block.index < nearest.index)) {
+      nearest = block;
+      nearestDistance = distance;
+    }
+    if (distance <= reach && (distance < nearestReachableDistance ||
+        (distance === nearestReachableDistance && (!nearestReachable || block.index < nearestReachable.index)))) {
+      nearestReachable = block;
+      nearestReachableDistance = distance;
+    }
+  }
+  if (nearestReachable) {
+    return { target: nearestReachable, travelDistance: 0, nextPosition: playerPosition };
+  }
+  if (!nearest) return { target: null, travelDistance: 0, nextPosition: playerPosition };
+  const pos = oreWorldPosition(nearest);
+  const dx = pos.x - playerPosition.x;
+  const dz = pos.z - playerPosition.z;
+  const distance = Math.hypot(dx, dz);
+  const travelDistance = Math.max(0, distance - MINE_GEOMETRY.standOff);
+  const scale = distance > 0 ? MINE_GEOMETRY.standOff / distance : 0;
+  return {
+    target: nearest,
+    travelDistance,
+    nextPosition: {
+      x: pos.x - dx * scale,
+      z: pos.z - dz * scale,
+    },
+  };
+}
+
 function simulate(seed, targetRebirths, options) {
   targetRebirths = targetRebirths || 3;
   options = options || {};
@@ -73,8 +130,7 @@ function simulate(seed, targetRebirths, options) {
   }
 
   let currentMine = "Mine";
-  let lastIndex = -1;
-  let nextOreIndex = 0;
+  let playerPosition = { x: 0, z: MINE_GEOMETRY.spawnOffset.Mine };
   let guard = 0;
   let totalSellTrips = 0;
   let totalBagUpgrades = 0;
@@ -148,8 +204,7 @@ function simulate(seed, targetRebirths, options) {
           advance(WALK.treasureTrip);
           game.openTreasure(currentMine);
         }
-        lastIndex = -1;
-        nextOreIndex = 0;
+        playerPosition = { x: 0, z: MINE_GEOMETRY.spawnOffset[currentMine] || 16 };
         return "rebirth";
       }
 
@@ -189,31 +244,28 @@ function simulate(seed, targetRebirths, options) {
     if (action === "rebirth") continue;
 
     const blocks = game.getMineBlocks(currentMine);
-    let target = null;
-    for (let offset = 0; offset < blocks.length; offset++) {
-      const index = (nextOreIndex + offset) % blocks.length;
-      if (blocks[index].alive) { target = blocks[index]; break; }
-    }
+    const data = game.getData();
+    const reach = Config.MAX_MINE_DISTANCE + Config.SHOP_REACH_PER_LEVEL * (data.RebirthShop.Reach || 0);
+    const route = selectSpatialTarget(blocks, playerPosition, reach);
+    const target = route.target;
     if (!target) {
       advance(0.5);
       continue;
     }
 
-    if (target.index !== lastIndex) {
-      advance(WALK.betweenOres);
-      lastIndex = target.index;
+    if (route.travelDistance > 0) {
+      const walkSpeed = Config.BASE_WALK_SPEED +
+        Config.SHOP_SPEED_PER_LEVEL * (data.RebirthShop.Speed || 0);
+      advance(route.travelDistance / Math.max(1, walkSpeed));
+      playerPosition = route.nextPosition;
     }
 
-    advance(Config.mineCooldown(game.getData().RebirthShop.MiningSpeed || 0));
-    const beforeMined = game.getData().Stats.Mined;
-    const beforeOres = oreCount(game.getData().Ores);
+    advance(Config.mineCooldown(data.RebirthShop.MiningSpeed || 0));
+    const beforeMined = data.Stats.Mined;
+    const beforeOres = oreCount(data.Ores);
     const ok = game.mineBlockAt(currentMine, target.index);
     if (ok) {
       recordMineStats(beforeMined);
-      if (!target.alive) {
-        nextOreIndex = (target.index + 1) % blocks.length;
-        lastIndex = -1;
-      }
       continue;
     }
     if (beforeOres >= game.getData().BagCapacity) {
@@ -279,6 +331,13 @@ function main() {
     ["seed 1 is deterministic", JSON.stringify(simulate(1, TARGET_REBIRTHS)) === JSON.stringify(runs[0])],
     ["treasure run seed 1 is deterministic", JSON.stringify(simulate(1, TARGET_REBIRTHS, { openTreasures: true })) === JSON.stringify(treasureRuns[0])],
     ["rebirth timestamps increase", runs.every((r) => r.rebirths.length === TARGET_REBIRTHS && r.rebirths.every((entry, i, all) => i === 0 || all[i - 1].at < entry.at))],
+    ["spatial target selection respects reach", selectSpatialTarget([
+      { index: 0, row: 0, col: 0, alive: true },
+      { index: 1, row: 0, col: 4, alive: true },
+    ], { x: 0, z: 0 }, 28).target.index === 0],
+    ["spatial target selection approaches distant ore", selectSpatialTarget([
+      { index: 0, row: 0, col: 5, alive: true },
+    ], { x: 0, z: 0 }, 28).travelDistance > 0],
   ];
 
   console.log("Deep Mine progression simulation through " + TARGET_REBIRTHS + " rebirths (free-player, no optional treasure chests)");
@@ -320,4 +379,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { simulate, summarize, mineForRebirth };
+module.exports = { simulate, summarize, mineForRebirth, oreWorldPosition, selectSpatialTarget };
