@@ -6689,12 +6689,46 @@ corner(tutorialFrame, 10)
 stroke(tutorialFrame)
 
 local tutorialText = label(tutorialFrame, "Text", "", UDim2.fromOffset(12, 6), UDim2.fromOffset(300, 34), 14, TEXT_COLOR, Enum.Font.SourceSansBold)
-tutorialText.TextWrapped = false
+tutorialText.TextWrapped = true
 tutorialText.TextTruncate = Enum.TextTruncate.AtEnd
 tutorialText.TextYAlignment = Enum.TextYAlignment.Center
 
-tutorialShownKey = nil
 tutorialSkip = makeSmallButton(tutorialFrame, "Skip", "건너뛰기", 318, 11, 90, 24)
+
+-- 초반 곡괭이 강화 안내가 좌측 상태창과 겹치지 않도록 화면 폭에 따라 배치한다.
+local function updateTutorialLayout()
+    local camera = workspace.CurrentCamera
+    local viewport = camera and camera.ViewportSize
+    local width = viewport and viewport.X or 1280
+    local height = viewport and viewport.Y or 720
+    local frameWidth
+    if width &gt;= 988 then
+        tutorialFrame.AnchorPoint = Vector2.new(0.5, 0)
+        tutorialFrame.Position = UDim2.new(0.5, 0, 0, 8)
+        frameWidth = 420
+    elseif width &gt;= 560 then
+        tutorialFrame.AnchorPoint = Vector2.new(0, 0)
+        tutorialFrame.Position = UDim2.fromOffset(296, 96)
+        frameWidth = math.max(260, math.min(420, width - 308))
+    else
+        tutorialFrame.AnchorPoint = Vector2.new(0, 0)
+        tutorialFrame.Position = UDim2.fromOffset(12, touchLayout and 270 or 450)
+        frameWidth = math.max(260, width - 24)
+        if height &lt; 510 and not touchLayout then
+            tutorialFrame.Position = UDim2.fromOffset(12, math.max(8, height - 56))
+        end
+    end
+    tutorialFrame.Size = UDim2.fromOffset(frameWidth, 46)
+    tutorialText.Size = UDim2.fromOffset(math.max(120, frameWidth - 120), 34)
+    tutorialSkip.Position = UDim2.fromOffset(frameWidth - 102, 11)
+end
+
+updateTutorialLayout()
+local tutorialCamera = workspace.CurrentCamera
+if tutorialCamera then
+    tutorialCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateTutorialLayout)
+end
+tutorialShownKey = nil
 tutorialSkip.Activated:Connect(function()
     playClick()
     local step = currentState and currentState.TutorialStep
