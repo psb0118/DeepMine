@@ -2050,7 +2050,7 @@ local function createWorld()
     if old then old:Destroy() end
     table.clear(oreBlocks)
     table.clear(explorationClaims)
-    local selectedArea = AREA_DEFS[rng:NextInteger(1, #AREA_DEFS)]
+    local selectedArea = AREA_DEFS[math.floor(rng:NextNumber(1, #AREA_DEFS + 1))]
     explorationEvent = {
         Area = selectedArea.Id,
         Side = -(selectedArea.Treasure and selectedArea.Treasure.Side or 1),
