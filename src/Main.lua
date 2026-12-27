@@ -1572,12 +1572,6 @@ chooseOre = function(minDepth, maxDepth, biasOres, excludeOreId)
     return pool[1]
 end
 
-local function oreSlotPosition(row, col, baseZ)
-    -- 같은 줄의 광물 간격은 유지하고 줄마다 좌우로 조금씩 어긋나게 한다.
-    local rowOffset = row % 2 == 0 and -0.8 or 0.8
-    return Vector3.new(col * 8 + rowOffset, 3, baseZ)
-end
-
 -- 월드 ------------------------------------------------------
 
 local function makeBoard(parent, name, size, cf, face, bgColor, title, subtitle, accent)
@@ -2087,7 +2081,7 @@ local function createWorld()
         local z = -36 - row * 12
         for col = -3, 3 do
             local ore = chooseOre(0, tier)
-            createOre(ore, oreSlotPosition(row, col, z), nil, tier)
+            createOre(ore, Vector3.new(col * 8, 3, z), nil, tier)
         end
     end
 
@@ -2235,7 +2229,7 @@ local function createWorld()
             local tier = area.TierBase + math.floor(row / area.TierRowDiv)
             local z = area.OreStartZ - row * math.min(area.OreRowStep, 12)
             for col = -2, 2 do
-                createOre(chooseOre(area.MinDepth, tier, area.BiasOres), oreSlotPosition(row, col, z), folder, tier)
+                createOre(chooseOre(area.MinDepth, tier, area.BiasOres), Vector3.new(col * 8, 3, z), folder, tier)
             end
         end
         mineAreas[#mineAreas + 1] = {Def = area, Folder = folder}
