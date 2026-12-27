@@ -3268,12 +3268,31 @@ local function testExplorationEvent()
     local console = eventFolder and eventFolder:FindFirstChild(eventArea .. "ExplorationConsole")
     local gate = eventFolder and eventFolder:FindFirstChild(eventArea .. "ExplorationGate")
     local reward = eventFolder and eventFolder:FindFirstChild(eventArea .. "ExplorationReward")
-    check(console and gate and reward, "exploration console, gate and reward chest exist")
+    local branchGate = eventFolder and eventFolder:FindFirstChild(eventArea .. "ExplorationRewardBranchGate")
+    local decoyGate = eventFolder and eventFolder:FindFirstChild(eventArea .. "ExplorationDecoyBranchGate")
+    local clue = eventFolder and eventFolder:FindFirstChild(eventArea .. "ExplorationRuneClue")
+    check(console and gate and reward and branchGate and decoyGate and clue,
+        "exploration console, entrance gate, two branches, clue and reward chest exist")
     check(eventFolder:FindFirstChild(eventArea .. "ExplorationPath") ~= nil, "exploration path is marked with light")
-    eq(gate.CanCollide, true, "exploration gate starts closed")
+    check(eventFolder:FindFirstChild(eventArea .. "ExplorationBranchDivider") ~= nil, "branch divider separates both routes")
+    eq(gate.CanCollide, true, "exploration entrance starts closed")
+    eq(branchGate.CanCollide, true, "reward branch starts locked")
+    eq(decoyGate.CanCollide, true, "decoy branch stays blocked")
     local activate = console:FindFirstChild("ExplorationPrompt")
     local claim = reward:FindFirstChild("ExplorationRewardPrompt")
-    check(activate and claim, "exploration console and reward have prompts")
+    local runePrompts = {}
+    for runeIndex = 1, 3 do
+        local rune = eventFolder:FindFirstChild(eventArea .. "ExplorationRune" .. tostring(runeIndex))
+        runePrompts[runeIndex] = rune and rune:FindFirstChild("ExplorationRunePrompt" .. tostring(runeIndex))
+    end
+    check(activate and claim and runePrompts[1] and runePrompts[2] and runePrompts[3],
+        "exploration console, reward and all three rune prompts exist")
+    local sequence = {
+        clue:GetAttribute("PuzzleOrder1"),
+        clue:GetAttribute("PuzzleOrder2"),
+        clue:GetAttribute("PuzzleOrder3"),
+    }
+    check(sequence[1] and sequence[2] and sequence[3], "the visible clue exposes the rune order")
 
     local P = M.joinPlayer("Explore", 93)
     M.advance(1.05)
@@ -3287,11 +3306,41 @@ local function testExplorationEvent()
 
     M.placeNear(P, console.Position + Vector3.new(0, 0, 3))
     activate.Triggered:Fire(P)
-    eq(gate.CanCollide, false, "nearby activation opens the server-wide gate")
-    eq(gate.Transparency, 1, "opened gate becomes invisible")
+    eq(gate.CanCollide, false, "nearby activation opens the server-wide entrance")
+    eq(gate.Transparency, 1, "opened entrance becomes invisible")
     local expectedReward = math.max(100, math.floor(Config.MINE_TREASURES[eventArea].Reward * 0.25))
+    local coinsBeforePuzzle = d.Coins
+    M.placeNear(P, reward.Position + Vector3.new(0, 0, 2))
+    claim.Triggered:Fire(P)
+    eq(d.Coins, coinsBeforePuzzle, "reward cannot be claimed before the rune puzzle")
+
+    M.placeNear(P, Vector3.new(0, 4, 28))
+    runePrompts[sequence[1]].Triggered:Fire(P)
+    eq(clue:GetAttribute("PuzzleProgress"), 0, "distant rune activation is rejected")
+
+    local wrongRune = (sequence[1] % 3) + 1
+    local wrongPart = eventFolder:FindFirstChild(eventArea .. "ExplorationRune" .. tostring(wrongRune))
+    M.placeNear(P, wrongPart.Position + Vector3.new(0, 0, 2))
+    runePrompts[wrongRune].Triggered:Fire(P)
+    eq(clue:GetAttribute("PuzzleProgress"), 0, "wrong rune resets puzzle progress")
+
+    for step = 1, 3 do
+        local runeIndex = sequence[step]
+        local runePart = eventFolder:FindFirstChild(eventArea .. "ExplorationRune" .. tostring(runeIndex))
+        M.placeNear(P, runePart.Position + Vector3.new(0, 0, 2))
+        runePrompts[runeIndex].Triggered:Fire(P)
+    end
+    eq(clue:GetAttribute("PuzzleSolved"), true, "correct rune order solves the environmental puzzle")
+    eq(branchGate.CanCollide, false, "solving the puzzle opens the reward branch")
+    eq(decoyGate.CanCollide, true, "solving the puzzle does not open the decoy branch")
+
+    local coinsBeforeWrongBranch = d.Coins
+    M.placeNear(P, decoyGate.Position + Vector3.new(-4 * eventFolder:FindFirstChild(eventArea .. "ExplorationRewardBranchGate").Position.X / math.abs(eventFolder:FindFirstChild(eventArea .. "ExplorationRewardBranchGate").Position.X), 0, 0))
+    claim.Triggered:Fire(P)
+    eq(d.Coins, coinsBeforeWrongBranch, "reward cannot be claimed from the blocked branch")
+
     local coinsBefore = d.Coins
-    M.placeNear(P, reward.Position + Vector3.new(0, 0, 4))
+    M.placeNear(P, reward.Position + Vector3.new(0, 0, (reward.Position.Z - clue.Position.Z) > 0 and 2 or -2))
     claim.Triggered:Fire(P)
     check(d.Coins >= coinsBefore + expectedReward, "exploration chest grants at least its configured reward")
     local coinsAfterClaim = d.Coins
@@ -3303,7 +3352,7 @@ local function testExplorationEvent()
     local qd = DS.Get(Q)
     qd.Rebirths = 5
     local secondCoinsBefore = qd.Coins
-    M.placeNear(Q, reward.Position + Vector3.new(0, 0, 4))
+    M.placeNear(Q, reward.Position + Vector3.new(0, 0, (reward.Position.Z - clue.Position.Z) > 0 and 2 or -2))
     claim.Triggered:Fire(Q)
     check(qd.Coins >= secondCoinsBefore + expectedReward, "another player can claim the shared event reward once")
     local secondCoinsAfterClaim = qd.Coins
