@@ -1981,6 +1981,7 @@ local function makeExplorationRoom(folder, area, prefix, side, z0, event)
         runePrompt.Triggered:Connect(function(player)
             local d = DataService.Get(player)
             if not d then return end
+            if d.Rebirths < area.Required then return end
             if not event.Opened then
                 notify(player, tr(d, "먼저 탐사 장치를 작동해야 합니다.", "Activate the exploration console first."))
                 return
@@ -2012,7 +2013,7 @@ local function makeExplorationRoom(folder, area, prefix, side, z0, event)
                     local otherData = DataService.Get(other)
                     if otherData then
                         notify(other, tr(otherData,
-                            "룬 퍼즐 해결! 오른쪽 분기 통로가 열렸습니다.",
+                            "룬 퍼즐 해결! 보상 분기 통로가 열렸습니다.",
                             "Rune puzzle solved! The reward branch is open."))
                     end
                 end
