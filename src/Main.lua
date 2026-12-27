@@ -711,7 +711,8 @@ local function grantStarterPackIfNeeded(player, context)
         return false
     end
     logGrantResult(player, "StarterPack", context, "granted", coins, detail)
-    notify(player, tr(d, "스타터 팩 지급 완료: 코인 %d개, 환생 코인 %d개", "Starter Pack granted: %d coins, %d Rebirth coins", coins, rebirthCoins))
+    local rebirthCoinWord = rebirthCoins == 1 and "coin" or "coins"
+    notify(player, tr(d, "스타터 팩 지급 완료: 코인 %d개, 환생 코인 %d개", "Starter Pack granted: %d coins, %d Rebirth %s", coins, rebirthCoins, rebirthCoinWord))
     sendState(player)
     return true
 end

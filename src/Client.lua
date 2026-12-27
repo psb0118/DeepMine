@@ -441,11 +441,12 @@ refreshBossLabel = function(state)
         end
         -- 광산 이름이 붙으면 휴대폰 너비에서도 잘리지 않게 글자를 한 단계 줄인다.
         bossLabel.TextSize = (areaPrefix ~= "") and 12 or 13
+        -- 광산 이름이 붙어도 휴대폰 너비에 들어가게 단계 문구는 짧게 쓴다.
         if language == "en" then
-            local phaseText = boss.WeakPointActive and ("WEAK " .. phaseRemaining .. "s") or ("WAVE IN " .. phaseRemaining .. "s")
+            local phaseText = boss.WeakPointActive and ("WEAK " .. phaseRemaining .. "s") or ("WAVE " .. phaseRemaining .. "s")
             setShownText(bossLabel, ("%s%s · %d/%d"):format(areaPrefix, phaseText, hp, maxHp))
         else
-            local phaseText = boss.WeakPointActive and ("약점 개방 " .. phaseRemaining .. "초") or ("파동 예고 " .. phaseRemaining .. "초")
+            local phaseText = boss.WeakPointActive and ("약점 " .. phaseRemaining .. "초") or ("파동 " .. phaseRemaining .. "초")
             setShownText(bossLabel, ("%s%s · %d/%d"):format(areaPrefix, phaseText, hp, maxHp))
         end
         bossLabel.Visible = true
@@ -1161,7 +1162,7 @@ end
 
 updateMineGoals({})
 
--- 일일 목표 패널: 매일 자정에 새로 시작하는 목표 3개 ---------------
+-- 일일 목표 패널: 매일 자정에 새로 시작하는 목표 4개 ---------------
 
 dailyGoalsPanel = makePopupPanel("DailyGoalsPanel", 320, DAILY_GOALS_PANEL_HEIGHT)
 

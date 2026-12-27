@@ -3186,16 +3186,16 @@ local function testClient()
     bossState.Boss = {Active = true, Area = "Mine", EndsAt = M.time + 60, Phase = "Telegraph", PhaseEndsAt = M.time + 3, WeakPointActive = false, Health = 120, MaxHealth = 120}
     M.remote("StateUpdate"):FireClient(C, bossState)
     eq(status:FindFirstChild("Boss").Visible, true, "boss HUD visible while boss is active")
-    eq(status:FindFirstChild("Boss").Text, "파동 예고 3초 · 120/120", "boss HUD shows telegraph countdown and health")
+    eq(status:FindFirstChild("Boss").Text, "파동 3초 · 120/120", "boss HUD shows telegraph countdown and health")
     eq(status:FindFirstChild("Boss").TextSize, 13, "boss HUD keeps normal text size in the boss mine")
     M.time = M.time + 2
     bossState = M.lastState(C)
     bossState.Boss = {Active = true, Area = "Mine", EndsAt = 1800000060, Phase = "WeakPoint", PhaseEndsAt = 1800000013, WeakPointActive = true, Health = 90, MaxHealth = 120}
     M.remote("StateUpdate"):FireClient(C, bossState)
-    eq(status:FindFirstChild("Boss").Text, "약점 개방 11초 · 90/120", "boss HUD shows weak point countdown and health")
+    eq(status:FindFirstChild("Boss").Text, "약점 11초 · 90/120", "boss HUD shows weak point countdown and health")
     bossState.Boss.Area = "Deep"
     M.remote("StateUpdate"):FireClient(C, bossState)
-    eq(status:FindFirstChild("Boss").Text, "심층 광산 · 약점 개방 11초 · 90/120",
+    eq(status:FindFirstChild("Boss").Text, "심층 광산 · 약점 11초 · 90/120",
         "boss HUD names the mine when the boss is in another mine")
     eq(status:FindFirstChild("Boss").TextSize, 12, "boss HUD shrinks text when it shows the mine name")
     bossState.Boss = nil
@@ -6705,6 +6705,17 @@ local function testStarterPackServer()
     eq(DS.Get(Q).RebirthCoins, 0, "starter pack free trial gives no rebirth coin")
     eq(DS.Get(Q).StarterPackGranted, false, "starter pack free trial is not marked granted")
     eq(M.lastState(Q).StarterPackOwned, false, "Active only is not starter pack ownership")
+
+    -- 영어 설정 계정에는 영문 알림을 보여 주고, 환생 코인이 1개이면 단수 coin을 쓴다.
+    M.store.data["u_9001"] = {Version = 4, Language = "en"}
+    M.passOwned[9001] = {[101] = true}
+    local E = M.joinPlayer("StarterEnglish", 9001)
+    M.advance(1.05)
+    eq(DS.Get(E).RebirthCoins, 1, "English starter player gets 1 rebirth coin")
+    check(M.notifyContains(E, "Starter Pack granted: 2000 coins, 1 Rebirth coin"),
+        "English starter pack notification uses singular rebirth coin")
+    M.leavePlayer(E)
+    M.passOwned[9001] = nil
 
     -- 구매 완료 신호: 소유를 다시 확인하고 성공했을 때만 지급한다.
     local R = M.joinPlayer("StarterEvent", 313)
