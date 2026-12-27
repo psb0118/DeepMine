@@ -406,15 +406,18 @@
       },
     },
     dailyGoal: {
-      row: function (goal, saved, lang, lockedRequired) {
+      row: function (goal, saved, lang, lockedRequired, upgradeMaxed) {
         const progress = clamp(Math.floor(Number(luaOr(saved, 0)) || 0), 0, goal.Count);
+        if (progress >= goal.Count) return { text: pickLang(lang, "완료", "Done"), fill: 1, done: true };
         if (lockedRequired != null && goal.AreaGoal && lockedRequired > 0) {
           return {
             text: pickLang(lang, "환생 " + lockedRequired + "회 후", "Rebirth " + lockedRequired + "+"),
             fill: 0, done: false,
           };
         }
-        if (progress >= goal.Count) return { text: pickLang(lang, "완료", "Done"), fill: 1, done: true };
+        if (upgradeMaxed === true && goal.Id === "DailyUpgrade") {
+          return { text: pickLang(lang, "환생 후 강화 가능", "Rebirth to upgrade"), fill: 0, done: false };
+        }
         return {
           text: pickLang(lang, "진행 ", "Progress ") + progress + " / " + goal.Count,
           fill: clamp(progress / goal.Count, 0, 1), done: false,
@@ -1175,6 +1178,9 @@
     const dailyDay = Math.floor(Number(state.DailyGoalDay) || 0) || Config.dayNumber(Math.floor(Date.now() / 1000));
     const dailyArea = Config.mineAreaById(Config.dailyMineAreaId(dailyDay));
     const dailyRebirths = Math.max(0, Math.floor(Number(state.Rebirths) || 0));
+    const dailyPower = Math.max(0, Math.floor(Number(state.Power) || 0));
+    const dailyCapacity = Math.max(0, Math.floor(Number(state.Capacity) || 0));
+    const upgradeMaxed = dailyPower >= Config.maxPickaxePower() && dailyCapacity >= Config.maxBagCapacity();
     let dailyDone = 0;
     for (const goal of Config.DAILY_GOALS) {
       const row = el.dailyGoalRows[goal.Id];
@@ -1183,10 +1189,11 @@
       $(".r-name", row).textContent = Config.dailyGoalText(goal, dailyDay, lang);
       $(".r-reward", row).textContent = HudText.achievement.reward(goal.Reward, lang);
       const lockedRequired = dailyArea && dailyRebirths < dailyArea.Required ? dailyArea.Required : 0;
-      const res = HudText.dailyGoal.row(goal, savedDaily[goal.Id], lang, lockedRequired);
+      const res = HudText.dailyGoal.row(goal, savedDaily[goal.Id], lang, lockedRequired, upgradeMaxed);
       if (res.done) dailyDone += 1;
       progressEl.textContent = res.text;
-      const color = res.done ? COLORS.green : ((goal.AreaGoal && lockedRequired > 0) ? COLORS.muted : COLORS.accent);
+      const mutedHint = (goal.AreaGoal && lockedRequired > 0) || (goal.Id === "DailyUpgrade" && upgradeMaxed);
+      const color = res.done ? COLORS.green : (mutedHint ? COLORS.muted : COLORS.accent);
       progressEl.style.color = color;
       fillEl.style.width = (res.fill * 100) + "%";
       fillEl.style.background = color;

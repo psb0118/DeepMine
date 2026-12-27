@@ -2773,17 +2773,31 @@ local function testClient()
     d.Rebirths = 0
     d.DailyGoalDay = frostDay
     d.DailyGoals = {}
+    M.advance(0.6)
     sendState()
     eq(dailyAreaRow:FindFirstChild("Progress").Text, "환생 5회 후", "daily area goal shows the rebirth lock")
     approx(dailyAreaRow:FindFirstChild("BarBg"):FindFirstChild("BarFill").Size.X.Scale, 0, "locked daily area bar stays empty")
     d.Rebirths = 5
+    M.advance(0.6)
     sendState()
     eq(dailyAreaRow:FindFirstChild("Progress").Text, "진행 0 / 8", "daily area goal unlocks after enough rebirths")
     M.time = savedDailyTime
     d.Rebirths = savedDailyRebirths
     d.DailyGoalDay = savedDailyDay
     d.DailyGoals = savedDailyGoals
+    M.advance(0.6)
     sendState()
+    -- 곡괭이와 가방이 모두 최고 단계이면 강화 목표가 환생을 안내한다.
+    local savedDailyPower, savedDailyCapacity = d.PickaxePower, d.BagCapacity
+    d.PickaxePower = Config.maxPickaxePower()
+    d.BagCapacity = Config.maxBagCapacity()
+    M.advance(0.6)
+    sendState()
+    eq(dailyUpgradeRow:FindFirstChild("Progress").Text, "환생 후 강화 가능", "daily upgrade goal points to rebirth at max gear")
+    d.PickaxePower, d.BagCapacity = savedDailyPower, savedDailyCapacity
+    M.advance(0.6)
+    sendState()
+    eq(dailyUpgradeRow:FindFirstChild("Progress").Text, "진행 0 / 1", "daily upgrade goal returns to progress after gear resets")
     buttons:FindFirstChild("AchievementsBtn").Activated:Fire()
     eq(dailyGoalsPanel.Visible, false, "opening achievements closes daily goals panel")
     eq(achievementsPanel.Visible, true, "achievements opens from daily goals")
@@ -5214,12 +5228,24 @@ local function testLanguage()
     dc.Rebirths = 0
     dc.DailyGoalDay = frostEnDay
     dc.DailyGoals = {}
+    M.advance(0.6)
     sendState()
     eq(dailyAreaRow:FindFirstChild("Progress").Text, "Rebirth 5+", "English daily area goal shows the rebirth lock")
     M.time = savedEnTime
     dc.Rebirths = savedEnRebirths
     dc.DailyGoalDay = savedEnDay
     dc.DailyGoals = {}
+    M.advance(0.6)
+    sendState()
+    local enSavedPower, enSavedCapacity = dc.PickaxePower, dc.BagCapacity
+    local dailyUpgradeEnRow = dailyGoalsPanel:FindFirstChild("DailyUpgrade")
+    dc.PickaxePower = Config.maxPickaxePower()
+    dc.BagCapacity = Config.maxBagCapacity()
+    M.advance(0.6)
+    sendState()
+    eq(dailyUpgradeEnRow:FindFirstChild("Progress").Text, "Rebirth to upgrade", "English daily upgrade goal points to rebirth at max gear")
+    dc.PickaxePower, dc.BagCapacity = enSavedPower, enSavedCapacity
+    M.advance(0.6)
     sendState()
     eq(collectionPanel:FindFirstChild("Title").Text, "Ore Collection", "English collection title")
     local stoneCollection = collectionPanel:FindFirstChild("Stone")

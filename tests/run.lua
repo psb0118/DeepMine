@@ -7060,9 +7060,12 @@ local function updateDailyGoals(state)
     local saved = (state and state.DailyGoals) or {}
     local day = dailyGoalDayOf(state)
     local rebirths = math.max(0, math.floor(tonumber(state and state.Rebirths) or 0))
+    local power = math.max(0, math.floor(tonumber(state and state.Power) or 0))
+    local capacity = math.max(0, math.floor(tonumber(state and state.Capacity) or 0))
+    local upgradeMaxed = power >= Config.maxPickaxePower() and capacity >= Config.maxBagCapacity()
     local dailyArea = Config.mineAreaById(Config.dailyMineAreaId(day))
-    -- 화면에 실제로 보여 줄 진행도·날짜·언어·환생 횟수만 모아 서명을 만든다. 그대로면 다시 계산하지 않는다.
-    local parts = { tostring(day), language, tostring(rebirths) }
+    -- 화면에 실제로 보여 줄 진행도·날짜·언어·환생 횟수·최고 단계 여부만 모아 서명을 만든다. 그대로면 다시 계산하지 않는다.
+    local parts = { tostring(day), language, tostring(rebirths), tostring(upgradeMaxed) }
     for _, goal in ipairs(Config.DAILY_GOALS) do
         local progress = math.clamp(math.floor(tonumber(saved[goal.Id]) or 0), 0, goal.Count)
         parts[#parts + 1] = tostring(progress)
@@ -7075,18 +7078,24 @@ local function updateDailyGoals(state)
         local row = dailyGoalRows[goal.Id]
         local progress = math.clamp(math.floor(tonumber(saved[goal.Id]) or 0), 0, goal.Count)
         setShownText(row.Text, Config.dailyGoalText(goal, day, language))
-        if goal.AreaGoal and dailyArea and rebirths < dailyArea.Required then
-            -- 아직 못 들어가는 광산이 오늘의 목표 광산이면 잠금 문구를 보여 준다.
-            setShownText(row.Progress, pick(("환생 %d회 후"):format(dailyArea.Required), ("Rebirth %d+"):format(dailyArea.Required)))
-            setShown(row.Progress, "TextColor3", MUTED)
-            setShownBar(row.BarFill, 0)
-            setShown(row.BarFill, "BackgroundColor3", MUTED)
-        elseif progress >= goal.Count then
+        if progress >= goal.Count then
             doneCount += 1
             setShownText(row.Progress, pick("완료", "Done"))
             setShown(row.Progress, "TextColor3", GREEN)
             setShownBar(row.BarFill, 1)
             setShown(row.BarFill, "BackgroundColor3", GREEN)
+        elseif goal.AreaGoal and dailyArea and rebirths < dailyArea.Required then
+            -- 아직 못 들어가는 광산이 오늘의 목표 광산이면 잠금 문구를 보여 준다.
+            setShownText(row.Progress, pick(("환생 %d회 후"):format(dailyArea.Required), ("Rebirth %d+"):format(dailyArea.Required)))
+            setShown(row.Progress, "TextColor3", MUTED)
+            setShownBar(row.BarFill, 0)
+            setShown(row.BarFill, "BackgroundColor3", MUTED)
+        elseif goal.Id == "DailyUpgrade" and upgradeMaxed then
+            -- 곡괭이와 가방이 모두 최고 단계이면 환생 뒤에 다시 강화할 수 있다고 알려 준다.
+            setShownText(row.Progress, pick("환생 후 강화 가능", "Rebirth to upgrade"))
+            setShown(row.Progress, "TextColor3", MUTED)
+            setShownBar(row.BarFill, 0)
+            setShown(row.BarFill, "BackgroundColor3", MUTED)
         else
             if language == "en" then
                 setShownText(row.Progress, ("Progress %d / %d"):format(progress, goal.Count))
@@ -11532,17 +11541,31 @@ local function testClient()
     d.Rebirths = 0
     d.DailyGoalDay = frostDay
     d.DailyGoals = {}
+    M.advance(0.6)
     sendState()
     eq(dailyAreaRow:FindFirstChild("Progress").Text, "환생 5회 후", "daily area goal shows the rebirth lock")
     approx(dailyAreaRow:FindFirstChild("BarBg"):FindFirstChild("BarFill").Size.X.Scale, 0, "locked daily area bar stays empty")
     d.Rebirths = 5
+    M.advance(0.6)
     sendState()
     eq(dailyAreaRow:FindFirstChild("Progress").Text, "진행 0 / 8", "daily area goal unlocks after enough rebirths")
     M.time = savedDailyTime
     d.Rebirths = savedDailyRebirths
     d.DailyGoalDay = savedDailyDay
     d.DailyGoals = savedDailyGoals
+    M.advance(0.6)
     sendState()
+    -- 곡괭이와 가방이 모두 최고 단계이면 강화 목표가 환생을 안내한다.
+    local savedDailyPower, savedDailyCapacity = d.PickaxePower, d.BagCapacity
+    d.PickaxePower = Config.maxPickaxePower()
+    d.BagCapacity = Config.maxBagCapacity()
+    M.advance(0.6)
+    sendState()
+    eq(dailyUpgradeRow:FindFirstChild("Progress").Text, "환생 후 강화 가능", "daily upgrade goal points to rebirth at max gear")
+    d.PickaxePower, d.BagCapacity = savedDailyPower, savedDailyCapacity
+    M.advance(0.6)
+    sendState()
+    eq(dailyUpgradeRow:FindFirstChild("Progress").Text, "진행 0 / 1", "daily upgrade goal returns to progress after gear resets")
     buttons:FindFirstChild("AchievementsBtn").Activated:Fire()
     eq(dailyGoalsPanel.Visible, false, "opening achievements closes daily goals panel")
     eq(achievementsPanel.Visible, true, "achievements opens from daily goals")
@@ -13973,12 +13996,24 @@ local function testLanguage()
     dc.Rebirths = 0
     dc.DailyGoalDay = frostEnDay
     dc.DailyGoals = {}
+    M.advance(0.6)
     sendState()
     eq(dailyAreaRow:FindFirstChild("Progress").Text, "Rebirth 5+", "English daily area goal shows the rebirth lock")
     M.time = savedEnTime
     dc.Rebirths = savedEnRebirths
     dc.DailyGoalDay = savedEnDay
     dc.DailyGoals = {}
+    M.advance(0.6)
+    sendState()
+    local enSavedPower, enSavedCapacity = dc.PickaxePower, dc.BagCapacity
+    local dailyUpgradeEnRow = dailyGoalsPanel:FindFirstChild("DailyUpgrade")
+    dc.PickaxePower = Config.maxPickaxePower()
+    dc.BagCapacity = Config.maxBagCapacity()
+    M.advance(0.6)
+    sendState()
+    eq(dailyUpgradeEnRow:FindFirstChild("Progress").Text, "Rebirth to upgrade", "English daily upgrade goal points to rebirth at max gear")
+    dc.PickaxePower, dc.BagCapacity = enSavedPower, enSavedCapacity
+    M.advance(0.6)
     sendState()
     eq(collectionPanel:FindFirstChild("Title").Text, "Ore Collection", "English collection title")
     local stoneCollection = collectionPanel:FindFirstChild("Stone")

@@ -516,6 +516,7 @@ for (const info of Config.MINE_GOAL_AREAS) {
 luaRule(/setShownText\(row\.Text, Config\.dailyGoalText\(goal, day, language\)\)/, "daily goal dynamic text line");
 luaRule(/setShownText\(row\.Progress, \("진행 %d \/ %d"\):format\(progress, goal\.Count\)\)/, "daily goal progress line");
 luaRule(/setShownText\(row\.Progress, pick\(\("환생 %d회 후"\):format\(dailyArea\.Required\), \("Rebirth %d\+"\):format\(dailyArea\.Required\)\)\)/, "daily area goal lock line");
+luaRule(/setShownText\(row\.Progress, pick\("환생 후 강화 가능", "Rebirth to upgrade"\)\)/, "daily upgrade goal max gear line");
 luaRule(/setShownText\(row\.Progress, pick\("완료", "Done"\)\)/, "daily goal complete line");
 luaRule(/setShownText\(dailyGoalsCountLabel, \("%d \/ %d"\):format\(doneCount, #Config\.DAILY_GOALS\)\)/, "daily goals count line");
 for (const goal of Config.DAILY_GOALS) {
@@ -811,6 +812,10 @@ for (const call of ["HudText.initialHud(", "HudText.status(", "HudText.quest(", 
   eq(Ui.dailyGoal.row(dailyAreaGoal, 0, "en", 5), { text: "Rebirth 5+", fill: 0, done: false }, "English daily area goal lock matches Client.lua");
   eq(Ui.dailyGoal.row(dailyAreaGoal, 0, "ko", 5), { text: "환생 5회 후", fill: 0, done: false }, "Korean daily area goal lock matches Client.lua");
   lit("Rebirth %d+");
+  const dailyUpgradeGoal = Config.DAILY_GOALS.find((g) => g.Id === "DailyUpgrade");
+  eq(Ui.dailyGoal.row(dailyUpgradeGoal, 0, "en", 0, true), { text: "Rebirth to upgrade", fill: 0, done: false }, "English daily upgrade max gear hint matches Client.lua");
+  eq(Ui.dailyGoal.row(dailyUpgradeGoal, 0, "ko", 0, true), { text: lit("환생 후 강화 가능"), fill: 0, done: false }, "Korean daily upgrade max gear hint matches Client.lua");
+  eq(Ui.dailyGoal.row(dailyUpgradeGoal, 1, "ko", 0, true), { text: lit("완료"), fill: 1, done: true }, "completed daily upgrade stays done at max gear");
   eq(Ui.dailyGoal.row(Config.DAILY_GOALS[0], Config.DAILY_GOALS[0].Count, "en"), { text: "Done", fill: 1, done: true }, "English daily goal done matches Client.lua");
   eq(Ui.collection.reward(10, "en"), "First find +10 coins", "English collection reward matches Client.lua");
   eq(Ui.collection.status(true, "en"), lit("Found"), "English collection found matches Client.lua");
