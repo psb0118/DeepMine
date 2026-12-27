@@ -1953,10 +1953,37 @@ local function makeExplorationRoom(folder, area, prefix, side, z0, event)
     clueText.TextColor3 = area.LampColor
     clueText.TextScaled = true
     clueText.TextWrapped = true
-    clueText.Text = "룬 순서 / RUNE ORDER\n" .. roman[sequence[1]] .. "  →  " .. roman[sequence[2]] .. "  →  " .. roman[sequence[3]]
+    local clueOrderText = "룬 순서 / RUNE ORDER\n" .. roman[sequence[1]] .. "  →  " .. roman[sequence[2]] .. "  →  " .. roman[sequence[3]]
+    clueText.Text = clueOrderText .. "\n공명 / ALIGNED: 0/3"
     clueText.Parent = clueGui
 
     local runePrompts = {}
+    local runeParts = {}
+    local runeGlows = {}
+    local runeLights = {}
+    local function updateRuneVisuals(progress, solved)
+        local activeColor = Color3.fromRGB(78, 224, 151)
+        for runeIndex = 1, 3 do
+            local active = false
+            for step = 1, progress do
+                if sequence[step] == runeIndex then
+                    active = true
+                    break
+                end
+            end
+            local rune = runeParts[runeIndex]
+            local glow = runeGlows[runeIndex]
+            local runeLight = runeLights[runeIndex]
+            rune:SetAttribute("PuzzleActivated", active)
+            rune.Material = active and Enum.Material.Neon or Enum.Material.Metal
+            rune.Color = active and activeColor or area.WallColor
+            glow.Color = active and activeColor or area.LampColor
+            runeLight.Color = active and activeColor or area.LightColor
+            runeLight.Brightness = active and 2.4 or 0.7
+        end
+        local status = solved and "완료 / COMPLETE" or ("공명 / ALIGNED: " .. tostring(progress) .. "/3")
+        clueText.Text = clueOrderText .. "\n" .. status
+    end
     for runeIndex, zOffset in ipairs({-5, 0, 5}) do
         local rune = part(folder, prefix .. "ExplorationRune" .. tostring(runeIndex), Vector3.new(2, 1.6, 2),
             CFrame.new(side * 41.5, 0.8, z0 + zOffset), area.WallColor, Enum.Material.Metal)
@@ -1977,6 +2004,10 @@ local function makeExplorationRoom(folder, area, prefix, side, z0, event)
         runePrompt.RequiresLineOfSight = false
         runePrompt.Parent = rune
         runePrompts[runeIndex] = runePrompt
+        runeParts[runeIndex] = rune
+        runeGlows[runeIndex] = runeGlow
+        runeLights[runeIndex] = runeLight
+        rune:SetAttribute("PuzzleActivated", false)
 
         runePrompt.Triggered:Connect(function(player)
             local d = DataService.Get(player)
@@ -1998,6 +2029,7 @@ local function makeExplorationRoom(folder, area, prefix, side, z0, event)
             if runeIndex ~= expectedRune then
                 event.PuzzleProgress = 0
                 clueBoard:SetAttribute("PuzzleProgress", 0)
+                updateRuneVisuals(0, false)
                 notify(player, tr(d, "순서가 틀렸습니다. 단서를 다시 확인하세요.", "Wrong order. Check the clue and try again."))
                 return
             end
@@ -2007,6 +2039,7 @@ local function makeExplorationRoom(folder, area, prefix, side, z0, event)
             if event.PuzzleProgress >= #sequence then
                 event.PuzzleSolved = true
                 clueBoard:SetAttribute("PuzzleSolved", true)
+                updateRuneVisuals(event.PuzzleProgress, true)
                 rewardBranchGate.CanCollide = false
                 rewardBranchGate.Transparency = 1
                 for _, other in ipairs(Players:GetPlayers()) do
@@ -2018,6 +2051,7 @@ local function makeExplorationRoom(folder, area, prefix, side, z0, event)
                     end
                 end
             else
+                updateRuneVisuals(event.PuzzleProgress, false)
                 notify(player, tr(d, "룬 공명 %d/3. 다음 룬을 찾으세요.",
                     "Rune aligned %d/3. Find the next rune.", event.PuzzleProgress))
             end
