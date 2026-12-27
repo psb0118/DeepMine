@@ -174,7 +174,7 @@ function ore0(game) {
   clock.t += 8.1;
   check(game.tick(0.01), "tick respawns the block");
   check(first.alive, "block respawns alive");
-  eq(first.health, 3, "respawned block has full health");
+  eq(first.health, Config.oreById(first.oreId).Health, "respawned block has its new ore type's full health");
 
   // two more stones finish the mining quest and sync the tutorial
   for (let i = 0; i < 2; i++) {
