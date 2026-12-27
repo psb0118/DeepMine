@@ -865,7 +865,7 @@ const maxPickFmt = luaLiteral(mainLua, "환생하려면 곡괭이를 최고 단�
   eq(data.RebirthCoins, reward, "rebirth coins added");
   eq(data.Rebirths, 1, "rebirth count 1");
   eq(data.Coins, 0, "coins reset on rebirth");
-  eq(data.PickaxePower, 1, "pickaxe reset on rebirth");
+  eq(data.PickaxePower, 2, "first rebirth starts with pickaxe power 2");
   eq(data.BagCapacity, Config.defaultData().BagCapacity, "bag reset to default");
   eq(Object.keys(data.Ores).length, 0, "bag cleared on rebirth");
   const bonus = Math.floor((game.valueMultiplier() - 1) * 100 + 0.5);
