@@ -3279,6 +3279,8 @@ local function testExplorationEvent()
     M.advance(1.05)
     local d = DS.Get(P)
     d.Rebirths = 5
+    -- 이벤트 보상만 검증하도록 광산 첫 방문 보상은 미리 처리된 상태로 둔다.
+    d.VisitedMines[eventArea] = true
     M.placeNear(P, Vector3.new(0, 4, 28))
     activate.Triggered:Fire(P)
     eq(gate.CanCollide, true, "distant activation cannot open the gate")
