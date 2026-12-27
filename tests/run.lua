@@ -2454,7 +2454,7 @@ local lastMine = {}
 local wavePenaltyUntil = {} -- 보스 에너지 파동에 맞은 플레이어의 채굴 제한 종료 시각
 local bossState = nil -- 지금 살아 있는 보스 광물 (이름, 체력, 만료 시각)
 local explorationEvent = nil -- 서버마다 한 곳에만 생성되는 탐험 이벤트
-local explorationClaims = {} -- 플레이어별 이번 서버 탐험 보상 수령 여부
+local explorationClaims = {} -- UserId별 이번 서버 탐험 보상 수령 여부 (재접속해도 유지)
 local bossToken = 0
 local bossCharge = {} -- 플레이어별로 보스 광물이 나타나기까지 캔 광물 수
 local shownArea = {} -- HUD에 마지막으로 보낸 현재 위치 Id
@@ -2569,7 +2569,6 @@ local function clearPlayerRuntime(player)
     stationsUsed[player] = nil
     bossCharge[player] = nil
     wavePenaltyUntil[player] = nil
-    explorationClaims[player] = nil
     stateRequestBuckets[player] = nil
     actionRequestBuckets[player] = nil
     doubleCoinsActive[player] = nil
@@ -4839,12 +4838,13 @@ local function makeExplorationRoom(folder, area, prefix, side, z0, event)
         local sideDistance = hrp.Position.X * side
         local branchDistance = (hrp.Position.Z - z0) * event.BranchSide
         if sideDistance < 44 or sideDistance > 54.5 or branchDistance < 1 or branchDistance > 9 then return end
-        if explorationClaims[player] then
+        local claimKey = player.UserId or player
+        if explorationClaims[claimKey] then
             notify(player, tr(d, "이번 서버에서 탐험 보상을 이미 받았습니다.",
                 "You already claimed this server's exploration reward."))
             return
         end
-        explorationClaims[player] = true
+        explorationClaims[claimKey] = true
         d.Coins += event.Reward
         notifyAction(player, tr(d, "탐험 보상 획득! +%d 코인", "Exploration reward claimed! +%d coins", event.Reward))
         sendState(player)
@@ -12163,6 +12163,17 @@ local function testExplorationEvent()
     local coinsAfterClaim = d.Coins
     claim.Triggered:Fire(P)
     eq(d.Coins, coinsAfterClaim, "one player cannot claim the same server event twice")
+
+    -- 같은 서버에 다시 접속해도 탐험 보상은 다시 지급되지 않는다.
+    M.leavePlayer(P)
+    local P2 = M.joinPlayer("ExploreRejoin", 93)
+    M.advance(1.05)
+    local p2d = DS.Get(P2)
+    local rejoinCoinsBefore = p2d.Coins
+    M.placeNear(P2, reward.Position + Vector3.new(0, 0, (reward.Position.Z - clue.Position.Z) > 0 and 2 or -2))
+    claim.Triggered:Fire(P2)
+    eq(p2d.Coins, rejoinCoinsBefore, "rejoining the same server does not pay the exploration reward twice")
+    eq(M.lastNotify(P2), "이번 서버에서 탐험 보상을 이미 받았습니다.", "rejoin repeat claim toast")
 
     local Q = M.joinPlayer("Explore2", 94)
     M.advance(1.05)

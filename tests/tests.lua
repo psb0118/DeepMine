@@ -3423,6 +3423,17 @@ local function testExplorationEvent()
     claim.Triggered:Fire(P)
     eq(d.Coins, coinsAfterClaim, "one player cannot claim the same server event twice")
 
+    -- 같은 서버에 다시 접속해도 탐험 보상은 다시 지급되지 않는다.
+    M.leavePlayer(P)
+    local P2 = M.joinPlayer("ExploreRejoin", 93)
+    M.advance(1.05)
+    local p2d = DS.Get(P2)
+    local rejoinCoinsBefore = p2d.Coins
+    M.placeNear(P2, reward.Position + Vector3.new(0, 0, (reward.Position.Z - clue.Position.Z) > 0 and 2 or -2))
+    claim.Triggered:Fire(P2)
+    eq(p2d.Coins, rejoinCoinsBefore, "rejoining the same server does not pay the exploration reward twice")
+    eq(M.lastNotify(P2), "이번 서버에서 탐험 보상을 이미 받았습니다.", "rejoin repeat claim toast")
+
     local Q = M.joinPlayer("Explore2", 94)
     M.advance(1.05)
     local qd = DS.Get(Q)
