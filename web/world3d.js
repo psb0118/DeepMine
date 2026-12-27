@@ -221,12 +221,10 @@
 
   function orePos(layout, row, col) {
     const rowOffset = row % 2 === 0 ? -0.8 : 0.8;
-    const slotCol = col - layout.col0X;
-    const columnOffset = slotCol % 2 === 0 ? 0.35 : -0.35;
     return {
       x: (col - layout.col0X) * ORE_STEP_X + rowOffset,
       y: 0.95,
-      z: layout.row0Z - row * ORE_STEP_Z + columnOffset,
+      z: layout.row0Z - row * ORE_STEP_Z,
     };
   }
 
