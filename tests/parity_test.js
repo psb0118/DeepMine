@@ -603,8 +603,8 @@ luaRule(dataServiceLua, /and Config\.oreById\(id\) then/, "unknown ores filtered
 const areaDefs = parseAreaDefs(mainLua);
 check(Array.isArray(areaDefs) && areaDefs.length === 3, "Main.lua AREA_DEFS has 3 areas");
 eq(Object.keys(Config.MINES).sort(), ["Deep", "Frost", "Lava", "Mine"], "web mines list matches Main.lua");
-const areaColsRule = luaRule(mainLua, /for col = (-?\d+), (-?\d+) do\s*\n\s*createOre\(chooseOre\(area\.MinDepth, tier, area\.BiasOres\)/, "area ore columns loop");
-const areaCols = Number(areaColsRule[2]) - Number(areaColsRule[1]) + 1;
+luaRule(mainLua, /local columns = \\(row % 2 == 0\\)\\s*and \\{-24, -16, -8, 8, 16\\}\\s*or \\{-16, -8, 8, 16, 24\\}\\s*for _, x in ipairs\\(columns\\) do\\s*createOre\\(chooseOre\\(area\\.MinDepth, tier, area\\.BiasOres\\), Vector3\\.new\\(x, 3, z\\), folder, tier\\)/, "area ore columns preserve a center lane");
+const areaCols = 5;
 for (const area of areaDefs) {
   const mine = Config.MINES[area.Id];
   check(!!mine, "web has mine " + area.Id);
