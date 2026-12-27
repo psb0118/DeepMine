@@ -6689,7 +6689,7 @@ corner(tutorialFrame, 10)
 stroke(tutorialFrame)
 
 local tutorialText = label(tutorialFrame, "Text", "", UDim2.fromOffset(12, 6), UDim2.fromOffset(300, 34), 14, TEXT_COLOR, Enum.Font.SourceSansBold)
-tutorialText.TextWrapped = true
+tutorialText.TextWrapped = false
 tutorialText.TextTruncate = Enum.TextTruncate.AtEnd
 tutorialText.TextYAlignment = Enum.TextYAlignment.Center
 
