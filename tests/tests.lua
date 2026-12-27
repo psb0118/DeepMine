@@ -3159,6 +3159,7 @@ local function testTreasures()
     eq(deepPrompt.ActionText, "열기", "treasure prompt action")
     eq(deepPrompt.ObjectText, "숨은 보물상자", "treasure prompt object")
     eq(deepPrompt.HoldDuration, 0.8, "treasure prompt hold")
+    eq(deepPrompt.RequiresLineOfSight, true, "treasure prompt is hidden behind walls")
     check(deep:FindFirstChild("DeepWallEastFront") and deep:FindFirstChild("DeepWallEastBack") and deep:FindFirstChild("DeepWallEast"),
         "deep treasure wall is split into door pieces")
     check(deep:FindFirstChild("DeepWallWest") ~= nil, "deep west wall stays whole")
@@ -3303,6 +3304,10 @@ local function testExplorationEvent()
     end
     check(activate and claim and runePrompts[1] and runePrompts[2] and runePrompts[3],
         "exploration console, reward and all three rune prompts exist")
+    eq(claim.RequiresLineOfSight, true, "exploration reward prompt is hidden behind walls")
+    for runeIndex = 1, 3 do
+        eq(runePrompts[runeIndex].RequiresLineOfSight, true, "rune prompt is hidden behind walls")
+    end
     local sequence = {
         clue:GetAttribute("PuzzleOrder1"),
         clue:GetAttribute("PuzzleOrder2"),
