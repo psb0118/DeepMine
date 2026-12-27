@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
 local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
 
 local player = Players.LocalPlayer
 local touchLayout = UserInputService.TouchEnabled == true
@@ -428,17 +429,49 @@ refreshBossLabel = function(state)
     state = state or currentState
     local boss = type(state) == "table" and state.Boss or nil
     if type(boss) == "table" then
-        local remaining = math.max(0, math.floor((tonumber(boss.EndsAt) or 0) - os.time()))
-        local bossName = Config.textFor(Config.BOSS_ORE, "Name", language)
-        if language == "en" then
-            setShownText(bossLabel, ("Boss: %s %ds %d/%d"):format(bossName, remaining, math.floor(tonumber(boss.Health) or 0), math.floor(tonumber(boss.MaxHealth) or 0)))
+        local now = os.time()
+        local remaining = math.max(0, math.floor((tonumber(boss.EndsAt) or 0) - now))
+        local firstOpen = tonumber(boss.WeakPointOpensAt) or now
+        local cycle = math.max(1, tonumber(boss.WeakPointCycle) or 12)
+        local duration = math.clamp(tonumber(boss.WeakPointDuration) or 4, 1, cycle)
+        local open = false
+        local phaseRemaining
+        if now < firstOpen then
+            phaseRemaining = firstOpen - now
         else
-            setShownText(bossLabel, ("보스: %s %d초 %d/%d"):format(bossName, remaining, math.floor(tonumber(boss.Health) or 0), math.floor(tonumber(boss.MaxHealth) or 0)))
+            local phase = (now - firstOpen) % cycle
+            open = phase < duration
+            phaseRemaining = open and (duration - phase) or (cycle - phase)
+        end
+        local bossName = Config.textFor(Config.BOSS_ORE, "Name", language)
+        local weakText = open
+            and pick(("약점 노출 %d초"):format(phaseRemaining), ("WEAK POINT %ds"):format(phaseRemaining))
+            or pick(("약점까지 %d초"):format(phaseRemaining), ("WEAK IN %ds"):format(phaseRemaining))
+        setShownText(bossLabel, pick(
+            ("보스: %s %d초 %d/%d · %s"):format(bossName, remaining, math.floor(tonumber(boss.Health) or 0), math.floor(tonumber(boss.MaxHealth) or 0), weakText),
+            ("Boss: %s %ds %d/%d · %s"):format(bossName, remaining, math.floor(tonumber(boss.Health) or 0), math.floor(tonumber(boss.MaxHealth) or 0), weakText)
+        ))
+        local bossBlock = nil
+        for _, descendant in ipairs(Workspace:GetDescendants()) do
+            if descendant:IsA("BasePart") and descendant:GetAttribute("Boss") == true then
+                bossBlock = descendant
+                break
+            end
+        end
+        if bossBlock then
+            bossBlock.Color = open and Color3.fromRGB(255, 218, 92) or Config.BOSS_ORE.Color
+            bossBlock.Material = Enum.Material.Neon
         end
         bossLabel.Visible = true
     else
         setShownText(bossLabel, "")
         bossLabel.Visible = false
+        for _, descendant in ipairs(Workspace:GetDescendants()) do
+            if descendant:IsA("BasePart") and descendant:GetAttribute("Boss") == true then
+                descendant.Color = Config.BOSS_ORE.Color
+                descendant.Material = Config.BOSS_ORE.Material
+            end
+        end
     end
 end
 
