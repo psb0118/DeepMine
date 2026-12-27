@@ -9792,7 +9792,9 @@ local function testMain()
     check(not M.notifyContains(G, "가방이 가득 찼습니다"), "auto sell skips bag full warning")
 
     -- breaking an ore that fills the bag sells the bag including the new ore
-    local gTarget2 = M.oresIn(M.mineFolder())[21]
+    local remainingOres = M.oresIn(M.mineFolder())
+    local gTarget2 = remainingOres[1]
+    assert(gTarget2, "auto-sell full-bag test requires a remaining spawned ore")
     gTarget2:SetAttribute("OreId", "Stone")
     gTarget2:SetAttribute("Health", 1)
     gTarget2:SetAttribute("MaxHealth", 1)
