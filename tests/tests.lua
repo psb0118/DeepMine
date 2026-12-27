@@ -3288,21 +3288,23 @@ local function testExplorationEvent()
     eq(gate.CanCollide, false, "nearby activation opens the server-wide gate")
     eq(gate.Transparency, 1, "opened gate becomes invisible")
     local expectedReward = math.max(100, math.floor(Config.MINE_TREASURES[eventArea].Reward * 0.25))
+    local coinsBefore = d.Coins
     M.placeNear(P, reward.Position + Vector3.new(0, 0, 4))
     claim.Triggered:Fire(P)
-    eq(d.Coins, expectedReward, "exploration chest grants the area's configured reward fraction")
+    eq(d.Coins, coinsBefore + expectedReward, "exploration chest grants the area's configured reward fraction")
     claim.Triggered:Fire(P)
-    eq(d.Coins, expectedReward, "one player cannot claim the same server event twice")
+    eq(d.Coins, coinsBefore + expectedReward, "one player cannot claim the same server event twice")
 
     local Q = M.joinPlayer("Explore2", 94)
     M.advance(1.05)
     local qd = DS.Get(Q)
     qd.Rebirths = 5
+    local secondCoinsBefore = qd.Coins
     M.placeNear(Q, reward.Position + Vector3.new(0, 0, 4))
     claim.Triggered:Fire(Q)
-    eq(qd.Coins, expectedReward, "another player can claim the shared event reward once")
+    eq(qd.Coins, secondCoinsBefore + expectedReward, "another player can claim the shared event reward once")
     claim.Triggered:Fire(Q)
-    eq(qd.Coins, expectedReward, "second player also has a one-claim limit")
+    eq(qd.Coins, secondCoinsBefore + expectedReward, "second player also has a one-claim limit")
 end
 
 -- 광산별 목표 ----------------------------------------------------
