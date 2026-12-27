@@ -168,7 +168,7 @@ local VALID_ENUMS = {
     InfoType = { Asset = true, GamePass = true, Product = true },
     Material = { Basalt = true, Metal = true, Neon = true, Rock = true, Slate = true, SmoothPlastic = true, Wood = true },
     NormalId = { Back = true },
-    PartType = { Ball = true },
+    PartType = { Ball = true, Cylinder = true },
     ProductPurchaseDecision = { NotProcessedYet = true, PurchaseGranted = true },
     RaycastFilterType = { Exclude = true },
     ScreenInsets = { CoreUISafeInsets = true },
