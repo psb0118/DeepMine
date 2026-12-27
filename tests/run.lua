@@ -1091,6 +1091,9 @@ function M.leavePlayer(p)
     if i then table.remove(M.players, i) end
     M.playersService.PlayerRemoving:Fire(p)
     p.Parent = nil
+    -- Roblox removes a departing player's character from Workspace as well.
+    -- Keep stale characters from blocking later tests' line-of-sight raycasts.
+    if p.Character then p.Character.Parent = nil end
 end
 
 -- Remote helpers --------------------------------------------------
@@ -10080,6 +10083,7 @@ local function testActionRequestRateLimit()
     local Config, DS = freshMain()
     local P = M.joinPlayer("ActionRate", 92)
     M.advance(1.05)
+    M.placeNear(P, Vector3.new(0, 4, -100))
     local d = DS.Get(P)
     local function notifyCount()
         return #M.clientMessages("Notify", P)
@@ -10141,6 +10145,7 @@ local function testActionRequestRateLimit()
     M.leavePlayer(P)
     local Q = M.joinPlayer("ActionRateReconnect", 93)
     M.advance(1.05)
+    M.placeNear(Q, Vector3.new(0, 4, -100))
     local qBefore = notifyCountForTest and notifyCountForTest(Q) or #M.clientMessages("Notify", Q)
     M.remote("SellRequest").OnServerEvent:Fire(Q)
     eq(#M.clientMessages("Notify", Q), qBefore + 1, "new player session starts with a fresh action bucket")
@@ -12005,6 +12010,7 @@ local function testDailyGoals()
     -- bag upgrade also counts for the daily upgrade goal
     local Q = M.joinPlayer("Q", 82)
     M.advance(1.05)
+    M.placeNear(Q, Vector3.new(0, 4, -100))
     local dQ = DS.Get(Q)
     dQ.Coins = 100
     dQ.BagCapacity = 30
@@ -12024,6 +12030,7 @@ local function testDailyGoals()
     eq(saved.DailyGoals.DailyArea, 8, "save stores daily area progress")
     local P2 = M.joinPlayer("P2", 81)
     M.advance(1.05)
+    M.placeNear(P2, Vector3.new(0, 4, -100))
     local d2 = DS.Get(P2)
     eq(d2.DailyGoalDay, today, "same day rejoin keeps daily goal day")
     eq(d2.DailyGoals.DailyMine, 15, "same day rejoin keeps daily mine progress")
@@ -13151,6 +13158,7 @@ local function setupFeedbackClient(name, userId, language)
     M.time = 1800000000
     local C = M.joinPlayer(name, userId)
     M.advance(1.05)
+    M.placeNear(C, Vector3.new(0, 4, -100))
     if language == "en" then
         M.remote("StateRequest").OnServerEvent:Fire(C, "Settings", {Language = "en"})
     end
@@ -13960,6 +13968,7 @@ local function testMonetizationDefaultOff()
     M.time = 1800000000
     local P = M.joinPlayer("NoShop", 310)
     M.advance(1.05)
+    M.placeNear(P, Vector3.new(0, 4, -100))
     eq(#M.passOwnershipCalls, 0, "pass ownership is not queried when pass IDs are 0")
     local state = M.lastState(P)
     eq(state.CoinMultiplier, 1, "empty IDs give coin multiplier 1")
@@ -14067,6 +14076,7 @@ local function testDoubleCoinsServer()
     M.passOwned[320] = {[102] = true}
     local P = M.joinPlayer("DoubleBuyer", 320)
     M.advance(1.05)
+    M.placeNear(P, Vector3.new(0, 4, -100))
     local d = DS.Get(P)
     local state = M.lastState(P)
     eq(state.CoinMultiplier, 2, "double pass sets coin multiplier 2")
@@ -14112,6 +14122,7 @@ local function testDoubleCoinsServer()
     -- 구매 완료 신호로도 2배가 켜진다.
     local R = M.joinPlayer("DoubleEvent", 322)
     M.advance(1.05)
+    M.placeNear(R, Vector3.new(0, 4, -100))
     eq(M.lastState(R).DoubleCoinsActive, false, "new player has no double pass")
     M.passOwned[322] = {[102] = true}
     M.marketplaceService.PromptGamePassPurchaseFinished:Fire(R, 102, true)
@@ -14235,6 +14246,7 @@ local function testSpecialShopClient()
     M.loadMain()
     local P = M.joinPlayer("ShopTester", 341)
     M.advance(1.05)
+    M.placeNear(P, Vector3.new(0, 4, -100))
     local d = DS.Get(P)
     d.Ores = {Stone = 1}
     M.localPlayer = P
