@@ -363,6 +363,7 @@ check(!/quickUnlocked/.test(clientLua), "quick buttons always travel without tut
 // --- bag panel ----------------------------------------------------
 const bagStep = Number(luaRule(/local rowsHeight = math\.max\(shown, 1\) \* (\d+)/, "bag row height")[1]);
 const bagBaseRule = luaRule(/local totalY = (\d+) \+ rowsHeight \+ (\d+)/, "bag total row position");
+luaRule(/bagTotalValue\.Position = UDim2\.fromOffset\(touchLayout and 82 or 112, totalY\)/, "mobile bag total stays inside compact inventory panel");
 const bagBottomPad = Number(luaRule(/bagExpandedHeight = totalY \+ (\d+)/, "bag expanded height")[1]);
 const bagInitialHeight = Number(luaRule(/local bagExpandedHeight = (\d+)/, "initial bag height")[1]);
 const bagCollapsedHeight = Number(luaRule(/bagCollapsed and (\d+) or bagExpandedHeight/, "collapsed bag height")[1]);
