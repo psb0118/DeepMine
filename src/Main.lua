@@ -1236,19 +1236,42 @@ local function clearBossWaveRing(block, flash)
     end
 end
 
+-- 경고 원은 실제 광산 바닥 안에만 그린다. 바닥 밖은 벽에 막히거나 다른 구역이라 파동이 닿지 않는다.
+local function bossWaveLaneBounds(areaId)
+    local folder, floorName
+    if areaId == "Mine" then
+        folder, floorName = mineFolder, "MineFloor"
+    else
+        for _, entry in ipairs(mineAreas) do
+            if entry.Def.Id == areaId then
+                folder = entry.Folder
+                floorName = entry.Def.Id .. "Floor"
+                break
+            end
+        end
+    end
+    local floor = folder and folder:FindFirstChild(floorName)
+    if floor and floor.Size then
+        return floor.Size.X / 2,
+            floor.Position.Z - floor.Size.Z / 2,
+            floor.Position.Z + floor.Size.Z / 2
+    end
+    if areaId == "Mine" then return 45, -202, -22 end
+    return 35, nil, nil
+end
+
 local function showBossWaveRing(block, areaId)
     clearBossWaveRing(block, false)
     local def = Config.BOSS_ORE
     local radius = math.max(1, tonumber(def.WaveRadius) or 16)
     local center = block.Position
-    -- 파동은 통로 벽에 막히므로 경고 원도 통로 폭 밖에는 그리지 않는다.
-    local halfWidth = 45
-    if areaId and areaId ~= "Mine" then halfWidth = 35.5 end
+    local halfWidth, minZ, maxZ = bossWaveLaneBounds(areaId)
     for i = 1, BOSS_WAVE_RING_PARTS do
         local angle = (i - 1) * (2 * math.pi / BOSS_WAVE_RING_PARTS)
         local x = center.X + math.cos(angle) * radius
         local z = center.Z + math.sin(angle) * radius
-        if math.abs(x) <= halfWidth then
+        local insideZ = minZ == nil or maxZ == nil or (z >= minZ and z <= maxZ)
+        if math.abs(x) <= halfWidth and insideZ then
             decor(block, BOSS_WAVE_RING_PREFIX .. tostring(i), Vector3.new(2.4, 0.12, 2.4),
                 CFrame.new(x, 0.12, z), def.TelegraphColor, Enum.Material.Neon)
         end
@@ -2436,6 +2459,63 @@ local function dailyComebackMessage(d)
     return table.concat(lines, "\n")
 end
 
+-- 일반 광산 뒤쪽 빈 공간을 '봉인된 옛 갱도' 거점으로 꾸민다.
+-- 새 보상·판정은 더하지 않고, 더 깊은 광산은 환생 뒤 로비에서 열린다는 안내를 남긴다.
+local function buildMainMineBackLandmark(folder)
+    local railColor = Color3.fromRGB(92, 104, 122)
+    local sleeperColor = Color3.fromRGB(98, 72, 48)
+    local tunnelColor = Color3.fromRGB(15, 20, 28)
+    local frameColor = Color3.fromRGB(62, 72, 88)
+    local sealColor = Color3.fromRGB(80, 200, 240)
+    -- 광물 줄 끝(z=-123)에서 뒤쪽 벽(z=-202)까지 이어지는 폐선로
+    for _, side in ipairs({-1, 1}) do
+        decor(folder, side < 0 and "MineCartRailLeft" or "MineCartRailRight", Vector3.new(0.25, 0.12, 64),
+            CFrame.new(side * 1.25, 0.14, -164), railColor, Enum.Material.Metal)
+    end
+    for i = 0, 6 do
+        decor(folder, "MineCartSleeper" .. tostring(i + 1), Vector3.new(3.6, 0.1, 0.7),
+            CFrame.new(0, 0.05, -136 - i * 10), sleeperColor, Enum.Material.Wood)
+    end
+    -- 탈선한 광차와 남은 광석
+    decor(folder, "MineCartBody", Vector3.new(3.4, 1.6, 4.6), CFrame.new(8.5, 1.3, -162),
+        Color3.fromRGB(72, 82, 98), Enum.Material.Metal)
+    decor(folder, "MineCartRim", Vector3.new(3.8, 0.3, 5.0), CFrame.new(8.5, 2.15, -162),
+        Color3.fromRGB(126, 140, 160), Enum.Material.Metal)
+    decor(folder, "MineCartCargo1", Vector3.new(1.8, 1.2, 1.8), CFrame.new(8.0, 2.55, -162.2),
+        sealColor, Enum.Material.Neon)
+    decor(folder, "MineCartCargo2", Vector3.new(1.4, 1.0, 1.4), CFrame.new(9.4, 2.45, -161.4),
+        Color3.fromRGB(190, 90, 255), Enum.Material.Neon)
+    -- 무너진 옛 갱도 입구: 벽에 낸 어두운 입구와 돌 틀, 봉인 발광선, 무너진 돌
+    decor(folder, "OldTunnelMouth", Vector3.new(18, 16, 0.6), CFrame.new(0, 8, -201.7), tunnelColor, Enum.Material.Slate)
+    decor(folder, "OldTunnelFrameLeft", Vector3.new(1.8, 16.5, 1.2), CFrame.new(-9.4, 8.25, -201.3), frameColor, Enum.Material.Rock)
+    decor(folder, "OldTunnelFrameRight", Vector3.new(1.8, 16.5, 1.2), CFrame.new(9.4, 8.25, -201.3), frameColor, Enum.Material.Rock)
+    decor(folder, "OldTunnelFrameTop", Vector3.new(20.6, 1.8, 1.2), CFrame.new(0, 16.5, -201.3), frameColor, Enum.Material.Rock)
+    decor(folder, "OldTunnelSealLeft", Vector3.new(0.35, 15, 0.25), CFrame.new(-3.2, 7.5, -201.33), sealColor, Enum.Material.Neon)
+    decor(folder, "OldTunnelSealRight", Vector3.new(0.35, 15, 0.25), CFrame.new(3.2, 7.5, -201.33), sealColor, Enum.Material.Neon)
+    local sealGlow = decor(folder, "OldTunnelSealCore", Vector3.new(4.2, 0.9, 0.3), CFrame.new(0, 8.4, -201.3), sealColor, Enum.Material.Neon)
+    local light = Instance.new("PointLight")
+    light.Color = sealColor
+    light.Brightness = 1.6
+    light.Range = 30
+    light.Shadows = false
+    light.Parent = sealGlow
+    decor(folder, "OldTunnelRubbleLeft", Vector3.new(5.2, 2.8, 2.4), CFrame.new(-5.0, 1.4, -199.8), frameColor, Enum.Material.Rock)
+    decor(folder, "OldTunnelRubbleMid", Vector3.new(3.4, 1.7, 2.0), CFrame.new(0.4, 0.85, -199.4), frameColor, Enum.Material.Slate)
+    decor(folder, "OldTunnelRubbleRight", Vector3.new(4.2, 2.2, 2.2), CFrame.new(5.0, 1.1, -199.9), frameColor, Enum.Material.Rock)
+    -- 입구 양옆 수정
+    decor(folder, "OldTunnelCrystal1", Vector3.new(1.6, 5.2, 1.6), CFrame.new(-13.0, 2.6, -197.0),
+        Color3.fromRGB(130, 210, 255), Enum.Material.Neon)
+    decor(folder, "OldTunnelCrystal2", Vector3.new(1.1, 3.4, 1.1), CFrame.new(-15.4, 1.7, -195.4),
+        sealColor, Enum.Material.Neon)
+    decor(folder, "OldTunnelCrystal3", Vector3.new(1.5, 4.6, 1.5), CFrame.new(12.8, 2.3, -196.8),
+        Color3.fromRGB(190, 90, 255), Enum.Material.Neon)
+    decor(folder, "OldTunnelCrystal4", Vector3.new(1.0, 3.0, 1.0), CFrame.new(15.1, 1.5, -195.2),
+        Color3.fromRGB(130, 210, 255), Enum.Material.Neon)
+    -- 다음 목표를 알려 주는 간판 (한국어 원문은 클라이언트가 영어로 바꾼다)
+    makeBoard(folder, "OldTunnelBoard", Vector3.new(22, 4.6, 0.6), CFrame.new(0, 21.6, -201.65), Enum.NormalId.Back,
+        Color3.fromRGB(15, 22, 31), "봉인된 옛 갱도", "환생하면 로비에서 더 깊은 광산이 열립니다", sealColor)
+end
+
 local function createWorld()
     local old = Workspace:FindFirstChild("DeepMineWorld")
     if old then old:Destroy() end
@@ -2636,6 +2716,7 @@ local function createWorld()
             createOre(ore, Vector3.new(x, 3, z), nil, tier)
         end
     end
+    buildMainMineBackLandmark(mineFolder)
 
     -- 환생 횟수에 따라 열리는 광산들
     mineAreas = {}

@@ -1601,6 +1601,8 @@ local WORLD_EN = {
     ["나가기"] = "Exit",
     ["로비"] = "Lobby",
     ["채굴"] = "Mine",
+    ["봉인된 옛 갱도"] = "Sealed Old Tunnel",
+    ["환생하면 로비에서 더 깊은 광산이 열립니다"] = "Rebirth opens the deeper mines in the lobby",
 }
 -- 광물 이름은 광물 표의 영문 이름을 그대로 쓴다. 채굴 프롬프트의 광물 이름과 동작 문구도 함께 바뀐다.
 for _, ore in ipairs(Config.ORES) do

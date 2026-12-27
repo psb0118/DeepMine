@@ -3670,19 +3670,42 @@ local function clearBossWaveRing(block, flash)
     end
 end
 
+-- 경고 원은 실제 광산 바닥 안에만 그린다. 바닥 밖은 벽에 막히거나 다른 구역이라 파동이 닿지 않는다.
+local function bossWaveLaneBounds(areaId)
+    local folder, floorName
+    if areaId == "Mine" then
+        folder, floorName = mineFolder, "MineFloor"
+    else
+        for _, entry in ipairs(mineAreas) do
+            if entry.Def.Id == areaId then
+                folder = entry.Folder
+                floorName = entry.Def.Id .. "Floor"
+                break
+            end
+        end
+    end
+    local floor = folder and folder:FindFirstChild(floorName)
+    if floor and floor.Size then
+        return floor.Size.X / 2,
+            floor.Position.Z - floor.Size.Z / 2,
+            floor.Position.Z + floor.Size.Z / 2
+    end
+    if areaId == "Mine" then return 45, -202, -22 end
+    return 35, nil, nil
+end
+
 local function showBossWaveRing(block, areaId)
     clearBossWaveRing(block, false)
     local def = Config.BOSS_ORE
     local radius = math.max(1, tonumber(def.WaveRadius) or 16)
     local center = block.Position
-    -- 파동은 통로 벽에 막히므로 경고 원도 통로 폭 밖에는 그리지 않는다.
-    local halfWidth = 45
-    if areaId and areaId ~= "Mine" then halfWidth = 35.5 end
+    local halfWidth, minZ, maxZ = bossWaveLaneBounds(areaId)
     for i = 1, BOSS_WAVE_RING_PARTS do
         local angle = (i - 1) * (2 * math.pi / BOSS_WAVE_RING_PARTS)
         local x = center.X + math.cos(angle) * radius
         local z = center.Z + math.sin(angle) * radius
-        if math.abs(x) <= halfWidth then
+        local insideZ = minZ == nil or maxZ == nil or (z >= minZ and z <= maxZ)
+        if math.abs(x) <= halfWidth and insideZ then
             decor(block, BOSS_WAVE_RING_PREFIX .. tostring(i), Vector3.new(2.4, 0.12, 2.4),
                 CFrame.new(x, 0.12, z), def.TelegraphColor, Enum.Material.Neon)
         end
@@ -4870,6 +4893,63 @@ local function dailyComebackMessage(d)
     return table.concat(lines, "\n")
 end
 
+-- 일반 광산 뒤쪽 빈 공간을 '봉인된 옛 갱도' 거점으로 꾸민다.
+-- 새 보상·판정은 더하지 않고, 더 깊은 광산은 환생 뒤 로비에서 열린다는 안내를 남긴다.
+local function buildMainMineBackLandmark(folder)
+    local railColor = Color3.fromRGB(92, 104, 122)
+    local sleeperColor = Color3.fromRGB(98, 72, 48)
+    local tunnelColor = Color3.fromRGB(15, 20, 28)
+    local frameColor = Color3.fromRGB(62, 72, 88)
+    local sealColor = Color3.fromRGB(80, 200, 240)
+    -- 광물 줄 끝(z=-123)에서 뒤쪽 벽(z=-202)까지 이어지는 폐선로
+    for _, side in ipairs({-1, 1}) do
+        decor(folder, side < 0 and "MineCartRailLeft" or "MineCartRailRight", Vector3.new(0.25, 0.12, 64),
+            CFrame.new(side * 1.25, 0.14, -164), railColor, Enum.Material.Metal)
+    end
+    for i = 0, 6 do
+        decor(folder, "MineCartSleeper" .. tostring(i + 1), Vector3.new(3.6, 0.1, 0.7),
+            CFrame.new(0, 0.05, -136 - i * 10), sleeperColor, Enum.Material.Wood)
+    end
+    -- 탈선한 광차와 남은 광석
+    decor(folder, "MineCartBody", Vector3.new(3.4, 1.6, 4.6), CFrame.new(8.5, 1.3, -162),
+        Color3.fromRGB(72, 82, 98), Enum.Material.Metal)
+    decor(folder, "MineCartRim", Vector3.new(3.8, 0.3, 5.0), CFrame.new(8.5, 2.15, -162),
+        Color3.fromRGB(126, 140, 160), Enum.Material.Metal)
+    decor(folder, "MineCartCargo1", Vector3.new(1.8, 1.2, 1.8), CFrame.new(8.0, 2.55, -162.2),
+        sealColor, Enum.Material.Neon)
+    decor(folder, "MineCartCargo2", Vector3.new(1.4, 1.0, 1.4), CFrame.new(9.4, 2.45, -161.4),
+        Color3.fromRGB(190, 90, 255), Enum.Material.Neon)
+    -- 무너진 옛 갱도 입구: 벽에 낸 어두운 입구와 돌 틀, 봉인 발광선, 무너진 돌
+    decor(folder, "OldTunnelMouth", Vector3.new(18, 16, 0.6), CFrame.new(0, 8, -201.7), tunnelColor, Enum.Material.Slate)
+    decor(folder, "OldTunnelFrameLeft", Vector3.new(1.8, 16.5, 1.2), CFrame.new(-9.4, 8.25, -201.3), frameColor, Enum.Material.Rock)
+    decor(folder, "OldTunnelFrameRight", Vector3.new(1.8, 16.5, 1.2), CFrame.new(9.4, 8.25, -201.3), frameColor, Enum.Material.Rock)
+    decor(folder, "OldTunnelFrameTop", Vector3.new(20.6, 1.8, 1.2), CFrame.new(0, 16.5, -201.3), frameColor, Enum.Material.Rock)
+    decor(folder, "OldTunnelSealLeft", Vector3.new(0.35, 15, 0.25), CFrame.new(-3.2, 7.5, -201.33), sealColor, Enum.Material.Neon)
+    decor(folder, "OldTunnelSealRight", Vector3.new(0.35, 15, 0.25), CFrame.new(3.2, 7.5, -201.33), sealColor, Enum.Material.Neon)
+    local sealGlow = decor(folder, "OldTunnelSealCore", Vector3.new(4.2, 0.9, 0.3), CFrame.new(0, 8.4, -201.3), sealColor, Enum.Material.Neon)
+    local light = Instance.new("PointLight")
+    light.Color = sealColor
+    light.Brightness = 1.6
+    light.Range = 30
+    light.Shadows = false
+    light.Parent = sealGlow
+    decor(folder, "OldTunnelRubbleLeft", Vector3.new(5.2, 2.8, 2.4), CFrame.new(-5.0, 1.4, -199.8), frameColor, Enum.Material.Rock)
+    decor(folder, "OldTunnelRubbleMid", Vector3.new(3.4, 1.7, 2.0), CFrame.new(0.4, 0.85, -199.4), frameColor, Enum.Material.Slate)
+    decor(folder, "OldTunnelRubbleRight", Vector3.new(4.2, 2.2, 2.2), CFrame.new(5.0, 1.1, -199.9), frameColor, Enum.Material.Rock)
+    -- 입구 양옆 수정
+    decor(folder, "OldTunnelCrystal1", Vector3.new(1.6, 5.2, 1.6), CFrame.new(-13.0, 2.6, -197.0),
+        Color3.fromRGB(130, 210, 255), Enum.Material.Neon)
+    decor(folder, "OldTunnelCrystal2", Vector3.new(1.1, 3.4, 1.1), CFrame.new(-15.4, 1.7, -195.4),
+        sealColor, Enum.Material.Neon)
+    decor(folder, "OldTunnelCrystal3", Vector3.new(1.5, 4.6, 1.5), CFrame.new(12.8, 2.3, -196.8),
+        Color3.fromRGB(190, 90, 255), Enum.Material.Neon)
+    decor(folder, "OldTunnelCrystal4", Vector3.new(1.0, 3.0, 1.0), CFrame.new(15.1, 1.5, -195.2),
+        Color3.fromRGB(130, 210, 255), Enum.Material.Neon)
+    -- 다음 목표를 알려 주는 간판 (한국어 원문은 클라이언트가 영어로 바꾼다)
+    makeBoard(folder, "OldTunnelBoard", Vector3.new(22, 4.6, 0.6), CFrame.new(0, 21.6, -201.65), Enum.NormalId.Back,
+        Color3.fromRGB(15, 22, 31), "봉인된 옛 갱도", "환생하면 로비에서 더 깊은 광산이 열립니다", sealColor)
+end
+
 local function createWorld()
     local old = Workspace:FindFirstChild("DeepMineWorld")
     if old then old:Destroy() end
@@ -5070,6 +5150,7 @@ local function createWorld()
             createOre(ore, Vector3.new(x, 3, z), nil, tier)
         end
     end
+    buildMainMineBackLandmark(mineFolder)
 
     -- 환생 횟수에 따라 열리는 광산들
     mineAreas = {}
@@ -7351,6 +7432,8 @@ local WORLD_EN = {
     ["나가기"] = "Exit",
     ["로비"] = "Lobby",
     ["채굴"] = "Mine",
+    ["봉인된 옛 갱도"] = "Sealed Old Tunnel",
+    ["환생하면 로비에서 더 깊은 광산이 열립니다"] = "Rebirth opens the deeper mines in the lobby",
 }
 -- 광물 이름은 광물 표의 영문 이름을 그대로 쓴다. 채굴 프롬프트의 광물 이름과 동작 문구도 함께 바뀐다.
 for _, ore in ipairs(Config.ORES) do
@@ -12859,6 +12942,158 @@ local function testBossEnergyWave()
     eq(normal3.Parent, nil, "mining works normally after an expired wave")
 end
 
+-- 실제 광산 지형에서 보스 파동이 벽·문에 막히는지와 경고 원 범위를 확인한다.
+local function testBossWaveTerrain()
+    local Config, DS = freshMain()
+    M.time = 1800000000
+    local areas = {
+        {Id = "Deep", Folder = M.deepFolder(), Boss = Vector3.new(-24, 3, -440),
+            Room = Vector3.new(-38, 4, -441), Door = Vector3.new(-37, 4, -436.5), MinZ = -480, MaxZ = -360},
+        {Id = "Lava", Folder = M.lavaFolder(), Boss = Vector3.new(24, 3, -628),
+            Room = Vector3.new(38, 4, -627), Door = Vector3.new(37, 4, -631.5), MinZ = -695, MaxZ = -585},
+        {Id = "Frost", Folder = M.frostFolder(), Boss = Vector3.new(-24, 3, -868),
+            Room = Vector3.new(-38, 4, -875.5), Door = Vector3.new(-37, 4, -872.5), MinZ = -935, MaxZ = -825},
+    }
+    local target
+    for _, entry in ipairs(areas) do
+        if entry.Folder:FindFirstChild(entry.Id .. "ExplorationGate") then target = entry end
+    end
+    check(target ~= nil, "one mine has an exploration room for the wave terrain test")
+    if not target then return end
+
+    local A = M.joinPlayer("WaveTerrainHit", 650)
+    local B = M.joinPlayer("WaveTerrainRoom", 651)
+    local C = M.joinPlayer("WaveTerrainDoor", 652)
+    M.advance(1.05)
+    for _, p in ipairs({A, B, C}) do
+        local data = DS.Get(p)
+        isolateRewards(p, data, Config)
+        completeDailyGoals(data, Config)
+        data.Rebirths = 5
+        data.VisitedMines = {Deep = true, Lava = true, Frost = true}
+    end
+
+    -- 20번째로 캔 광물 자리에 보스가 나타나게 한다.
+    local ores = M.oresIn(target.Folder)
+    local bossOre
+    for _, block in ipairs(ores) do
+        if math.abs(block.Position.X - target.Boss.X) < 0.01 and math.abs(block.Position.Z - target.Boss.Z) < 0.01 then
+            bossOre = block
+        end
+    end
+    check(bossOre ~= nil, "target ore exists for the wave terrain test")
+    if not bossOre then return end
+    local broken = 0
+    for _, block in ipairs(ores) do
+        if block ~= bossOre and broken < 19 then
+            block:SetAttribute("OreId", "Stone")
+            block:SetAttribute("Health", 1)
+            block:SetAttribute("MaxHealth", 1)
+            strike(A, block)
+            broken += 1
+        end
+    end
+    eq(broken, 19, "nineteen ores are mined before the terrain boss")
+    bossOre:SetAttribute("OreId", "Stone")
+    bossOre:SetAttribute("Health", 1)
+    bossOre:SetAttribute("MaxHealth", 1)
+    strike(A, bossOre)
+    local boss = target.Folder:FindFirstChild("BossCore")
+    check(boss ~= nil, "boss appears in the exploration mine")
+    if not boss then return end
+    approx(boss.Position.X, target.Boss.X, "terrain boss spawns at the edge ore x")
+    approx(boss.Position.Z, target.Boss.Z, "terrain boss spawns at the edge ore z")
+
+    -- 경고 원은 실제 통로 벽(±35)과 바닥 안에만 그려진다.
+    local ring = bossWaveRingParts(boss)
+    check(#ring > 0 and #ring < 32, "wave ring skips markers outside the corridor wall")
+    for _, marker in ipairs(ring) do
+        local dx = marker.Position.X - boss.Position.X
+        local dz = marker.Position.Z - boss.Position.Z
+        check(math.abs(math.sqrt(dx * dx + dz * dz) - Config.BOSS_ORE.WaveRadius) < 0.01,
+            "corridor ring keeps the wave radius")
+        check(marker.Position.X >= -35 and marker.Position.X <= 35, "corridor ring stays inside the side walls")
+        check(marker.Position.Z >= target.MinZ and marker.Position.Z <= target.MaxZ,
+            "corridor ring stays inside the mine floor")
+    end
+
+    local gate = target.Folder:FindFirstChild(target.Id .. "ExplorationGate")
+    local console = target.Folder:FindFirstChild(target.Id .. "ExplorationConsole")
+    check(gate ~= nil and console ~= nil, "exploration gate and console exist for the wave test")
+    if not gate or not console then return end
+    M.placeNear(A, boss.Position + Vector3.new(0, 0, 4))
+    M.placeNear(B, target.Room)
+    M.placeNear(C, target.Door)
+    M.advance(Config.BOSS_ORE.TelegraphDuration + 0.05)
+    check(M.notifyContains(A, "에너지 파동에 휩쓸렸습니다! 2초 동안 채굴할 수 없습니다."),
+        "corridor player is caught beside the exploration room wall")
+    check(not M.notifyContains(B, "에너지 파동에 휩쓸렸습니다"),
+        "real mine wall blocks the wave for the room player")
+    check(not M.notifyContains(C, "에너지 파동에 휩쓸렸습니다"),
+        "closed exploration gate blocks the wave at the doorway")
+
+    -- 탐사 장치로 문을 연 뒤 다음 파동에서는 문 너머도 닿고, 방 안쪽은 여전히 벽에 막힌다.
+    M.advance(Config.BOSS_ORE.WeakPointDuration + 0.05)
+    M.placeNear(A, console.Position + Vector3.new(0, 4, 0))
+    local activate = console:FindFirstChild("ExplorationPrompt")
+    check(activate ~= nil, "exploration console prompt exists for the wave test")
+    if activate then activate.Triggered:Fire(A) end
+    eq(gate.CanCollide, false, "exploration gate opens for the second wave")
+    M.placeNear(A, boss.Position + Vector3.new(0, 0, 4))
+    M.placeNear(B, target.Room)
+    M.placeNear(C, target.Door)
+    M.advance(Config.BOSS_ORE.TelegraphDuration + 0.05)
+    check(M.notifyContains(C, "에너지 파동에 휩쓸렸습니다! 2초 동안 채굴할 수 없습니다."),
+        "open exploration gate lets the wave reach the doorway")
+    check(not M.notifyContains(B, "에너지 파동에 휩쓸렸습니다"),
+        "real mine wall still blocks the wave after the gate opens")
+
+    -- 일반 광산: 입구 쪽 가장자리 광물에서 보스가 나면 경고 원이 벽 밖과 로비로 넘치지 않는다.
+    local Config2, DS2 = freshMain()
+    M.time = 1800000000
+    local M1 = M.joinPlayer("WaveMainEdge", 654)
+    M.advance(1.05)
+    local dM = DS2.Get(M1)
+    isolateRewards(M1, dM, Config2)
+    completeDailyGoals(dM, Config2)
+    local mine = M.mineFolder()
+    local mainOres = M.oresIn(mine)
+    local edgeOre
+    for _, block in ipairs(mainOres) do
+        if math.abs(block.Position.X + 32) < 0.01 and math.abs(block.Position.Z + 36) < 0.01 then
+            edgeOre = block
+        end
+    end
+    check(edgeOre ~= nil, "main mine front-edge ore exists")
+    if edgeOre then
+        local brokenMain = 0
+        for _, block in ipairs(mainOres) do
+            if block ~= edgeOre and brokenMain < 19 then
+                block:SetAttribute("OreId", "Stone")
+                block:SetAttribute("Health", 1)
+                block:SetAttribute("MaxHealth", 1)
+                strike(M1, block)
+                brokenMain += 1
+            end
+        end
+        eq(brokenMain, 19, "nineteen main ores are mined before the edge boss")
+        edgeOre:SetAttribute("OreId", "Stone")
+        edgeOre:SetAttribute("Health", 1)
+        edgeOre:SetAttribute("MaxHealth", 1)
+        strike(M1, edgeOre)
+        local mainBoss = mine:FindFirstChild("BossCore")
+        check(mainBoss ~= nil, "boss appears at the main mine front edge")
+        if mainBoss then
+            local edgeRing = bossWaveRingParts(mainBoss)
+            check(#edgeRing > 0 and #edgeRing < 32, "main mine edge ring skips markers outside the walls and entrance")
+            for _, marker in ipairs(edgeRing) do
+                check(marker.Position.X >= -45 and marker.Position.X <= 45, "main mine ring stays inside the side walls")
+                check(marker.Position.Z <= -22 and marker.Position.Z >= -202, "main mine ring stays inside the mine floor")
+            end
+        end
+    end
+end
+
 -- 일일 목표 ----------------------------------------------------
 local function testDailyGoals()
     local Config, DS = freshMain()
@@ -13641,6 +13876,9 @@ local function testLanguage()
     local deepGateBoard = lobby:FindFirstChild("DeepGateBoard"):FindFirstChild("BoardGui")
     eq(deepGateBoard:FindFirstChild("Title").Text, "Deep Mine", "English deep gate board title")
     eq(deepGateBoard:FindFirstChild("Subtitle").Text, "Unlocks after 1 rebirths", "English deep gate board subtitle")
+    local oldTunnelBoard = M.mineFolder():FindFirstChild("OldTunnelBoard"):FindFirstChild("BoardGui")
+    eq(oldTunnelBoard:FindFirstChild("Title").Text, "Sealed Old Tunnel", "English old tunnel board title")
+    eq(oldTunnelBoard:FindFirstChild("Subtitle").Text, "Rebirth opens the deeper mines in the lobby", "English old tunnel board subtitle")
     local deepGatePrompt = lobby:FindFirstChild("DeepGatePad"):FindFirstChild("StationPrompt")
     eq(deepGatePrompt.ObjectText, "Deep Mine", "English deep gate prompt object")
     eq(deepGatePrompt.ActionText, "Enter", "English deep gate prompt action")
@@ -13794,6 +14032,8 @@ local function testLanguage()
     eq(sellPadPrompt.ObjectText, "판매소", "Korean sales prompt restored")
     eq(sellPadPrompt.ActionText, "광물 판매", "Korean sales action restored")
     eq(deepGateBoard:FindFirstChild("Subtitle").Text, "환생 1회 후 개방", "Korean deep gate board restored")
+    eq(oldTunnelBoard:FindFirstChild("Title").Text, "봉인된 옛 갱도", "Korean old tunnel board title restored")
+    eq(oldTunnelBoard:FindFirstChild("Subtitle").Text, "환생하면 로비에서 더 깊은 광산이 열립니다", "Korean old tunnel board subtitle restored")
     eq(deepGatePrompt.ObjectText, "심층 광산", "Korean deep gate prompt restored")
     eq(treasurePrompt.ObjectText, "숨은 보물상자", "Korean treasure prompt restored")
     eq(treasurePrompt.ActionText, "열기", "Korean treasure action restored")
@@ -14477,6 +14717,57 @@ local function testMineLaneLayout()
     verifyLane(M.areaFolder("DeepMine"), 6, 5, -392, "Deep", "deep mine")
     verifyLane(M.areaFolder("LavaMine"), 4, 5, -616, "Lava", "lava mine")
     verifyLane(M.areaFolder("FrostMine"), 4, 5, -856, "Frost", "frost mine")
+end
+
+-- 일반 광산 뒤쪽 빈 공간이 봉인된 옛 갱도 거점으로 쓰이는지 확인한다.
+local function testMainMineBackLandmark()
+    freshMain()
+    M.advance(1.05)
+    local mainMine = M.mineFolder()
+    local names = {
+        "MineCartRailLeft", "MineCartRailRight", "MineCartSleeper1", "MineCartBody",
+        "MineCartCargo1", "OldTunnelMouth", "OldTunnelFrameLeft", "OldTunnelFrameRight",
+        "OldTunnelFrameTop", "OldTunnelSealLeft", "OldTunnelSealRight", "OldTunnelRubbleLeft",
+        "OldTunnelCrystal1", "OldTunnelBoard",
+    }
+    for _, name in ipairs(names) do
+        local p = mainMine:FindFirstChild(name)
+        check(p ~= nil, "main mine back landmark has " .. name)
+        if p then
+            eq(p.CanCollide, false, name .. " does not collide")
+            eq(p.CanTouch, false, name .. " does not trigger touch")
+            eq(p.CanQuery, false, name .. " does not block mining line of sight")
+        end
+    end
+    local landmarkCount = 0
+    for _, p in ipairs(mainMine:GetChildren()) do
+        local name = p.Name
+        if string.sub(name, 1, 9) == "OldTunnel" or string.sub(name, 1, 8) == "MineCart" then
+            landmarkCount += 1
+            if p:IsA("BasePart") then
+                local halfX = p.Size.X / 2
+                local halfZ = p.Size.Z / 2
+                check(math.abs(p.Position.X) + halfX <= 45 + 1e-6, name .. " stays inside the main mine walls")
+                check(p.Position.Z - halfZ >= -202 - 1e-6 and p.Position.Z + halfZ <= -124 + 1e-6,
+                    name .. " stays in the empty back space behind the ore rows")
+                check(p.Position.Y - p.Size.Y / 2 >= -0.1 and p.Position.Y + p.Size.Y / 2 <= 32,
+                    name .. " stays below the ceiling")
+            end
+        end
+    end
+    check(landmarkCount >= 20, "main mine back space has a full landmark set")
+    local board = mainMine:FindFirstChild("OldTunnelBoard")
+    local gui = board and board:FindFirstChild("BoardGui")
+    check(gui ~= nil, "old tunnel sign has a board gui")
+    if gui then
+        eq(gui:FindFirstChild("Title").Text, "봉인된 옛 갱도", "old tunnel sign title")
+        eq(gui:FindFirstChild("Subtitle").Text, "환생하면 로비에서 더 깊은 광산이 열립니다", "old tunnel sign subtitle")
+    end
+    local rail = mainMine:FindFirstChild("MineCartRailLeft")
+    if rail then
+        approx(rail.Position.Z - rail.Size.Z / 2, -196, "rails end at the sealed tunnel")
+        approx(rail.Position.Z + rail.Size.Z / 2, -132, "rails start behind the last ore row")
+    end
 end
 
 -- 곡괭이의 문제는 머리 치수보다 손에 쥐는 Tool.Grip 방향이다.
@@ -15645,6 +15936,7 @@ testFunnelLogging()
 testAnalyticsFailureIsSafe()
 testMain()
 testMineLaneLayout()
+testMainMineBackLandmark()
 testMiningLineOfSight()
 testStateRequestRateLimit()
 testActionRequestRateLimit()
@@ -15659,6 +15951,7 @@ testMineGoalStages()
 testDailyAreaRotation()
 testBossOre()
 testBossEnergyWave()
+testBossWaveTerrain()
 testDailyGoals()
 testDailyStreakLoop()
 testOreSearch()
