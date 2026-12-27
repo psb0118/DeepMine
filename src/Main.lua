@@ -969,7 +969,7 @@ local function rebirth(player)
     local coinReward = d.Rebirths + Config.SHOP_REBIRTH_BONUS_PER_LEVEL * d.RebirthShop.RebirthGain
     d.RebirthCoins += coinReward
     d.Coins = 0
-    d.PickaxePower = 1
+    d.PickaxePower = Config.rebirthStartingPower(d.Rebirths)
     d.BagCapacity = Config.DEFAULT_DATA.BagCapacity
     table.clear(d.Ores)
     updateTool(player)
@@ -1035,7 +1035,7 @@ end
 
 -- 채굴 ------------------------------------------------------
 
-local createOre, respawnOre
+local createOre, respawnOre, chooseOre
 
 -- 맞아서 체력이 줄어든 광물 위에 체력 바를 보여 준다. (체력 바는 createOre에서 함께 만든다)
 -- 체력 비율에 맞춰 막대 색을 바꾼다. (초록 → 노랑 → 빨강)
@@ -1256,6 +1256,7 @@ end
 local function breakNormalOre(player, d, block, ore, area, combo)
     local pos = block.Position
     local oreFolder = block.Parent
+    local respawnMaxDepth = tonumber(block:GetAttribute("RespawnMaxDepth")) or ore.Depth
     local areaId = normalizeMineAreaId(area and area.Id)
     -- 행운: 가방에 자리가 있으면 확률로 광물을 하나 더 받는다.
     local gained = 1
@@ -1296,7 +1297,7 @@ local function breakNormalOre(player, d, block, ore, area, combo)
     Remotes.OreBroken:FireAllClients(ore.Id, pos, gained, combo or 1)
     removeOreBlock(oreFolder, block)
     block:Destroy()
-    return gained, actionMsg, pos, oreFolder
+    return gained, actionMsg, pos, oreFolder, respawnMaxDepth
 end
 
 -- 광물을 한 번 친다. 실제로 친 경우 true, 쿨다운·가방 가득 참 등으로 못 친 경우 false를 돌려준다.
@@ -1381,17 +1382,17 @@ local function mineBlock(player, block, ore, swingResult)
         local combo = 1 + #extraList
         local totalGained = 0
         local messages = {}
-        local gained, actionMsg, primaryPos, primaryFolder = breakNormalOre(player, d, block, ore, area, combo)
+        local gained, actionMsg, primaryPos, primaryFolder, primaryMaxDepth = breakNormalOre(player, d, block, ore, area, combo)
         totalGained += gained
         if actionMsg then messages[#messages + 1] = actionMsg end
-        local respawns = {{Ore = ore, Pos = primaryPos, Folder = primaryFolder}}
+        local respawns = {{Ore = ore, Pos = primaryPos, Folder = primaryFolder, MaxDepth = primaryMaxDepth}}
         for _, entry in ipairs(extraList) do
             if autoSellIfFull(player, d) then break end
             if countOres(d) >= d.BagCapacity then break end
-            local eg, emsg, epos, efolder = breakNormalOre(player, d, entry.Block, entry.Ore, area, combo)
+            local eg, emsg, epos, efolder, emaxDepth = breakNormalOre(player, d, entry.Block, entry.Ore, area, combo)
             totalGained += eg
             if emsg then messages[#messages + 1] = emsg end
-            respawns[#respawns + 1] = {Ore = entry.Ore, Pos = epos, Folder = efolder}
+            respawns[#respawns + 1] = {Ore = entry.Ore, Pos = epos, Folder = efolder, MaxDepth = emaxDepth}
         end
         local areaId = normalizeMineAreaId(area and area.Id)
         local combined = #messages > 0 and table.concat(messages, "\n") or nil
@@ -1406,7 +1407,7 @@ local function mineBlock(player, block, ore, swingResult)
             sendState(player)
         end
         for _, r in ipairs(respawns) do
-            respawnOre(r.Ore, r.Pos, r.Folder)
+            respawnOre(r.Ore, r.Pos, r.Folder, r.MaxDepth)
         end
     else
         updateHealthBar(block, hp, maxHp)
@@ -1414,7 +1415,7 @@ local function mineBlock(player, block, ore, swingResult)
     return true
 end
 
-respawnOre = function(ore, position, folder)
+respawnOre = function(ore, position, folder, maxDepth)
     task.spawn(function()
         task.wait(Config.ORE_RESPAWN_SECONDS)
         -- 플레이어가 자리를 계속 차지하면 밀어내지 않고 비킬 때까지 기다린다.
@@ -1450,18 +1451,23 @@ respawnOre = function(ore, position, folder)
             task.wait(1.5)
         end
         if folder and folder.Parent then
-            createOre(ore, position, folder)
+            local area = areaByFolder[folder]
+            local minDepth = area and area.MinDepth or 0
+            local slotMaxDepth = tonumber(maxDepth) or ore.Depth
+            local replacement = chooseOre(minDepth, slotMaxDepth, area and area.BiasOres, ore.Id)
+            createOre(replacement, position, folder, slotMaxDepth)
         end
     end)
 end
 
-createOre = function(ore, position, folder)
+createOre = function(ore, position, folder, maxDepth)
     local parentFolder = folder or mineFolder
-    -- OreId를 먼저 붙인 뒤 폴더에 넣는다. 클라이언트 탐색 캐시가 추가 신호만으로 광물을 알아보게 하기 위해서다.
+    -- 기존 채굴 판정과 히트박스를 지키고, 광물 종류의 색상·재질만 적용한다.
     local block = part(nil, ore.Id, Vector3.new(6, 6, 6), CFrame.new(position), ore.Color, ore.Material)
-    -- 광석은 벽처럼 충돌하지만 Touch 이벤트는 사용하지 않으므로 불필요한 접촉 처리를 끈다.
+    -- 광물 캐시 속성과 함께 슬롯의 최대 깊이를 저장한다. 저장 데이터에는 추가되지 않는다.
     block.CanTouch = false
     block:SetAttribute("OreId", ore.Id)
+    block:SetAttribute("RespawnMaxDepth", tonumber(maxDepth) or ore.Depth)
     block:SetAttribute("Health", ore.Health)
     block:SetAttribute("MaxHealth", ore.Health)
     block.Parent = parentFolder
@@ -1532,10 +1538,10 @@ local function startAutoMine(player)
     end)
 end
 
-local function chooseOre(minDepth, maxDepth, biasOres)
+chooseOre = function(minDepth, maxDepth, biasOres, excludeOreId)
     local pool, chances, total = {}, {}, 0
     for _, ore in ipairs(Config.ORES) do
-        if ore.Depth >= minDepth and ore.Depth <= maxDepth then
+        if ore.Depth >= minDepth and ore.Depth <= maxDepth and ore.Id ~= excludeOreId then
             pool[#pool + 1] = ore
             local chance = ore.Chance
             if biasOres and biasOres[ore.Id] then
@@ -1545,14 +1551,15 @@ local function chooseOre(minDepth, maxDepth, biasOres)
             total += chance
         end
     end
-    if total <= 0 then return Config.ORES[1] end
+    if total <= 0 then
+        if excludeOreId then return chooseOre(minDepth, maxDepth, biasOres, nil) end
+        return Config.ORES[1]
+    end
     local roll = rng:NextNumber(0, total)
     local sum = 0
     for i, ore in ipairs(pool) do
         sum += chances[i]
-        if roll <= sum then
-            return ore
-        end
+        if roll <= sum then return ore end
     end
     return pool[1]
 end
@@ -1601,18 +1608,21 @@ end
 -- 발판 프롬프트를 받아들이는 최대 거리. 실제 활성 거리(10)보다 여유를 둔다.
 local STATION_MAX_DISTANCE = 16
 
--- 발판을 처음 이용한 순간을 기억하고, 화면 버튼 잠금을 풀기 위해 상태를 보낸다.
+local function markStationUsed(player, stationId)
+    local used = stationsUsed[player]
+    if not used then
+        used = {}
+        stationsUsed[player] = used
+    end
+    if not used[stationId] then
+        used[stationId] = true
+        sendState(player)
+    end
+end
+
 local function markStation(stationId, action)
     return function(player)
-        local used = stationsUsed[player]
-        if not used then
-            used = {}
-            stationsUsed[player] = used
-        end
-        if not used[stationId] then
-            used[stationId] = true
-            sendState(player)
-        end
+        markStationUsed(player, stationId)
         action(player)
     end
 end
@@ -2063,7 +2073,7 @@ local function createWorld()
         local z = -36 - row * 12
         for col = -3, 3 do
             local ore = chooseOre(0, tier)
-            createOre(ore, Vector3.new(col * 8, 3, z))
+            createOre(ore, Vector3.new(col * 8, 3, z), nil, tier)
         end
     end
 
@@ -2211,7 +2221,7 @@ local function createWorld()
             local tier = area.TierBase + math.floor(row / area.TierRowDiv)
             local z = area.OreStartZ - row * math.min(area.OreRowStep, 12)
             for col = -2, 2 do
-                createOre(chooseOre(area.MinDepth, tier, area.BiasOres), Vector3.new(col * 8, 3, z), folder)
+                createOre(chooseOre(area.MinDepth, tier, area.BiasOres), Vector3.new(col * 8, 3, z), folder, tier)
             end
         end
         mineAreas[#mineAreas + 1] = {Def = area, Folder = folder}
@@ -2460,7 +2470,9 @@ local function allowActionRequest(player, actionId)
 end
 
 Remotes.SellRequest.OnServerEvent:Connect(function(player)
-    if not DataService.Get(player) or not allowActionRequest(player, "Sell") then return end
+    if not DataService.Get(player) or currentAreaId(player) == "Lobby"
+        or not allowActionRequest(player, "Sell") then return end
+    markStationUsed(player, "Sell")
     -- 자동 판매 여부는 서버 내부 조건으로만 결정한다. 클라이언트 인자를 신뢰하지 않는다.
     sell(player, false)
 end)
@@ -2534,11 +2546,15 @@ Remotes.StateRequest.OnServerEvent:Connect(function(player, action, payload)
     sendState(player)
 end)
 Remotes.UpgradeRequest.OnServerEvent:Connect(function(player)
-    if not DataService.Get(player) or not allowActionRequest(player, "PickaxeUpgrade") then return end
+    if not DataService.Get(player) or currentAreaId(player) == "Lobby"
+        or not allowActionRequest(player, "PickaxeUpgrade") then return end
+    markStationUsed(player, "Pickaxe")
     upgradePickaxe(player)
 end)
 Remotes.BagUpgradeRequest.OnServerEvent:Connect(function(player)
-    if not DataService.Get(player) or not allowActionRequest(player, "BagUpgrade") then return end
+    if not DataService.Get(player) or currentAreaId(player) == "Lobby"
+        or not allowActionRequest(player, "BagUpgrade") then return end
+    markStationUsed(player, "Bag")
     upgradeBag(player)
 end)
 Remotes.ShopRequest.OnServerEvent:Connect(function(player, itemId)

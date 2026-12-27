@@ -590,7 +590,7 @@ eq(Ui.tutorial({ TutorialStep: -1, Quest: { Text: "반복 목표" } }), null, "n
 eq(Ui.tutorial({}), null, "missing tutorial step hides banner");
 eq(Ui.tutorial(null), null, "null state hides banner");
 // --- skipped-tutorial guide button -------------------------------
-luaRule(/local guideBtn = makeButton\("GuideBtn", "길잡이", 93, 96/, "guide button sits in the empty button slot");
+luaRule(/local guideBtn = makeButton\("GuideBtn", "길잡이", 93, 144/, "guide button sits in the secondary menu");
 luaRule(/setShownText\(guideBtn, pick\("길잡이", "Guide"\)\)/, "guide button label follows the language");
 luaRule(/if guideOpen and type\(step\) == "number" and step < 0 then/, "local guide hide skips the server request");
 luaRule(/setShownText\(tutorialSkip, localGuide and pick\("숨기기", "Hide"\) or pick\("건너뛰기", "Skip"\)\)/, "local guide uses the hide label");
@@ -759,10 +759,16 @@ for (const call of ["HudText.initialHud(", "HudText.status(", "HudText.quest(", 
     eq(QTEN.Pickaxe.Name, "Pickaxe", "English pickaxe quick name");
     eq(QTEN.Pickaxe.TravelText, lit("Go to Pickaxe Pad"), "English pickaxe travel label matches Client.lua");
       eq(QTEN.Bag.TravelText, lit("Go to Bag Pad"), "English bag travel label matches Client.lua");
-    eq(Ui.quickButton("Sell", enDefs.Sell, {}, true, "en"), { text: "Go to Sales Pad", size: 11, disabled: false }, "English sell button travels");
-  eq(Ui.quickButton("Sell", enDefs.Sell, {}, false, "en"), { text: "Go to Sales Pad", size: 11, disabled: false }, "English sell button travels in the first quest");
-  eq(Ui.quickButton("Pickaxe", enDefs.Pickaxe, { Power: 1, Coins: 0 }, true, "en"), { text: "Go to Pickaxe Pad", size: 11, disabled: false }, "English pickaxe button travels");
-  eq(Ui.quickButton("Bag", enDefs.Bag, { Capacity: 30, Coins: 999999 }, false, "en"), { text: "Go to Bag Pad", size: 11, disabled: false }, "English bag button travels in the first quest");
+    eq(Ui.quickButton("Sell", enDefs.Sell, {}, true, "en"), { text: "Go to Sales Pad", size: 11, disabled: false }, "English lobby sell button travels");
+  eq(Ui.quickButton("Sell", enDefs.Sell, {}, false, "en"), { text: "Go to Sales Pad", size: 11, disabled: false }, "English lobby sell keeps travel fallback");
+  eq(Ui.quickButton("Pickaxe", enDefs.Pickaxe, { Power: 1, Coins: 0 }, true, "en"), { text: "Go to Pickaxe Pad", size: 11, disabled: false }, "English lobby pickaxe button travels");
+  eq(Ui.quickButton("Bag", enDefs.Bag, { Capacity: 30, Coins: 999999 }, false, "en"), { text: "Go to Bag Pad", size: 11, disabled: false }, "English lobby bag button travels");
+  eq(Ui.quickButton("Sell", enDefs.Sell, { Area: "Mine", SellTotal: 1234 }, true, "en"),
+    { text: "Sell\n1,234", size: 11, disabled: false }, "in-mine sell displays current total");
+  eq(Ui.quickButton("Pickaxe", enDefs.Pickaxe, { Area: "Mine", Power: 1, Coins: 0 }, true, "en"),
+    { text: "Pickaxe\n600", size: 11, disabled: true }, "in-mine pickaxe displays cost and affordability");
+  eq(Ui.quickButton("Bag", enDefs.Bag, { Area: "Mine", Capacity: 30, Coins: 999999 }, false, "en"),
+    { text: "Bag\n100", size: 11, disabled: false }, "in-mine bag displays cost and availability");
 }
 {
   eq(Ui.bag.value(1234, "en"), "1,234 coins", "English bag value matches Client.lua");

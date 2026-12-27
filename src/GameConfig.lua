@@ -337,6 +337,16 @@ function Config.rebirthCost(rebirths)
     return Config.REBIRTH_BASE_COST + Config.REBIRTH_COST_STEP * rebirths
 end
 
+-- 환생 후 시작 곡괭이: 진행 단계에 따라 조금씩 높이고, 공격력 5에서 상한을 둔다.
+-- 신규 저장 필드가 아니므로 기존 저장 데이터와 호환된다.
+function Config.rebirthStartingPower(rebirths)
+    local count = math.max(0, math.floor(tonumber(rebirths) or 0))
+    if count >= 5 then return 5 end
+    if count >= 3 then return 3 end
+    if count >= 1 then return 2 end
+    return 1
+end
+
 function Config.shopItemById(id)
     for _, item in ipairs(Config.REBIRTH_SHOP) do
         if item.Id == id then

@@ -168,7 +168,7 @@ local VALID_ENUMS = {
     InfoType = { Asset = true, GamePass = true, Product = true },
     Material = { Basalt = true, Metal = true, Neon = true, Rock = true, Slate = true, SmoothPlastic = true, Wood = true },
     NormalId = { Back = true },
-    PartType = { Ball = true },
+    PartType = { Ball = true, Cylinder = true },
     ProductPurchaseDecision = { NotProcessedYet = true, PurchaseGranted = true },
     RaycastFilterType = { Exclude = true },
     ScreenInsets = { CoreUISafeInsets = true },
@@ -1091,6 +1091,9 @@ function M.leavePlayer(p)
     if i then table.remove(M.players, i) end
     M.playersService.PlayerRemoving:Fire(p)
     p.Parent = nil
+    -- Roblox removes a departing player's character from Workspace as well.
+    -- Keep stale characters from blocking later tests' line-of-sight raycasts.
+    if p.Character then p.Character.Parent = nil end
 end
 
 -- Remote helpers --------------------------------------------------

@@ -294,7 +294,23 @@
       return null;
     },
     quickButton: function (station, def, state, unlocked, lang) {
-      // 안내 단계와 관계없이 이동 버튼은 항상 해당 발판으로 이동한다.
+      if (state && state.Area && state.Area !== "Lobby") {
+        if (station === "Sell") {
+          const total = Math.max(0, Math.floor(Number(state.SellTotal) || 0));
+          return {
+            text: pickLang(lang, "판매\n", "Sell\n") + formatNumber(total),
+            size: 11,
+            disabled: total <= 0,
+          };
+        }
+        const upgrade = HudText.nextUpgrade(def, state);
+        if (!upgrade) return { text: def.Name + "\n" + pickLang(lang, "최대", "MAX"), size: 11, disabled: true };
+        return {
+          text: def.Name + "\n" + formatNumber(upgrade.Cost),
+          size: 11,
+          disabled: Math.floor(Number(state.Coins) || 0) < upgrade.Cost,
+        };
+      }
       return { text: def.TravelText, size: 11, disabled: false };
     },
     poorCoins: function (cost, coins, lang) {
@@ -1282,11 +1298,10 @@
   // ------------------------------------------------------------------
   function handleQuickAction(station) {
     playClick();
-    // 판매·강화를 대신하지 않고 해당 발판으로 바로 이동한다.
     const padKey = core.goToStation(station);
     currentSceneKey = null;
     renderAll();
-    if (world && world.teleportToPad) world.teleportToPad(padKey);
+    if (padKey && world && world.teleportToPad) world.teleportToPad(padKey);
   }
 
   const PANEL_TITLE_KEYS = {

@@ -14,8 +14,6 @@ const WALK = {
   mainEntry: 2.0,
   deepEntry: 1.2,
   betweenOres: 0.55,
-  sellTrip: 2.2,
-  upgradeTrip: 1.0,
   mainExit: 10.0,
   otherMineExit: 5.7,
   rebirthPad: 2.8,
@@ -88,7 +86,6 @@ function simulate(seed, targetRebirths, options) {
   }
 
   function sellTrip() {
-    advance(WALK.sellTrip);
     game.markStation("Sell");
     const amount = game.sellTotal();
     if (amount > 0) {
@@ -105,6 +102,7 @@ function simulate(seed, targetRebirths, options) {
     const intervalSold = before.Sold - (rebirthRecords.length ? rebirthRecords[rebirthRecords.length - 1].sold : 0);
     rebirthRecords.push({
       rebirth: game.getData().Rebirths,
+      pickaxePowerAfter: game.getData().PickaxePower,
       at: Math.round(now - start),
       intervalSeconds: Math.round(now - start - intervalStart),
       mined: before.Mined,
@@ -155,7 +153,6 @@ function simulate(seed, targetRebirths, options) {
 
       const pick = nextPickaxe(d);
       if (pick && d.Coins >= pick.Cost) {
-        advance(WALK.upgradeTrip);
         game.markStation("Pickaxe");
         if (game.upgradePickaxe()) continue;
       }
@@ -165,7 +162,6 @@ function simulate(seed, targetRebirths, options) {
       const questBag = target === "BagPad";
       // Buy only the tutorial bag upgrade; later capacity upgrades compete with rebirth savings.
       if (bag && d.Coins >= bag.Cost && questBag) {
-        advance(WALK.upgradeTrip);
         game.markStation("Bag");
         if (game.upgradeBag()) {
           totalBagUpgrades += 1;
@@ -271,7 +267,8 @@ function main() {
   const frostEntryAndDiscovery = Config.MINE_FIRST_VISIT_REWARDS.Frost +
     Config.oreById("Sapphire").DiscoverReward + Config.oreById("StarStone").DiscoverReward;
   const sixthRebirthPreparationCost = Config.rebirthCost(5) +
-    Config.PICKAXE_UPGRADES.reduce((sum, upgrade) => sum + upgrade.Cost, 0);
+    Config.PICKAXE_UPGRADES.filter((upgrade) => upgrade.Power > Config.rebirthStartingPower(5))
+      .reduce((sum, upgrade) => sum + upgrade.Cost, 0);
   const checks = [
     ["all seeded runs reach rebirth " + TARGET_REBIRTHS, successes === RUNS],
     ["all treasure-exploration runs reach rebirth " + TARGET_REBIRTHS, treasureSuccesses === RUNS],
@@ -279,6 +276,7 @@ function main() {
     ["seed 1 is deterministic", JSON.stringify(simulate(1, TARGET_REBIRTHS)) === JSON.stringify(runs[0])],
     ["treasure run seed 1 is deterministic", JSON.stringify(simulate(1, TARGET_REBIRTHS, { openTreasures: true })) === JSON.stringify(treasureRuns[0])],
     ["rebirth timestamps increase", runs.every((r) => r.rebirths.length === TARGET_REBIRTHS && r.rebirths.every((entry, i, all) => i === 0 || all[i - 1].at < entry.at))],
+    ["rebirth start power follows the configured curve", runs.every((r) => r.rebirths.every((entry) => entry.pickaxePowerAfter === Config.rebirthStartingPower(entry.rebirth)))],
   ];
 
   console.log("Deep Mine progression simulation through " + TARGET_REBIRTHS + " rebirths (free-player, no optional treasure chests)");
