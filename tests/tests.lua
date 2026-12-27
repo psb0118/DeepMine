@@ -3130,6 +3130,7 @@ local function testClient()
     M.remote("StateUpdate"):FireClient(C, bossState)
     eq(status:FindFirstChild("Boss").Visible, true, "boss HUD visible while boss is active")
     eq(status:FindFirstChild("Boss").Text, "파동 예고 3초 · 120/120", "boss HUD shows telegraph countdown and health")
+    eq(status:FindFirstChild("Boss").TextSize, 13, "boss HUD keeps normal text size in the boss mine")
     M.time = M.time + 2
     bossState = M.lastState(C)
     bossState.Boss = {Active = true, Area = "Mine", EndsAt = 1800000060, Phase = "WeakPoint", PhaseEndsAt = 1800000013, WeakPointActive = true, Health = 90, MaxHealth = 120}
@@ -3139,6 +3140,7 @@ local function testClient()
     M.remote("StateUpdate"):FireClient(C, bossState)
     eq(status:FindFirstChild("Boss").Text, "심층 광산 · 약점 개방 11초 · 90/120",
         "boss HUD names the mine when the boss is in another mine")
+    eq(status:FindFirstChild("Boss").TextSize, 12, "boss HUD shrinks text when it shows the mine name")
     bossState.Boss = nil
     M.remote("StateUpdate"):FireClient(C, bossState)
     eq(status:FindFirstChild("Boss").Visible, false, "boss HUD hidden when boss is gone")

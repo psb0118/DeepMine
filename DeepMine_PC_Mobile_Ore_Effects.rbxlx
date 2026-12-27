@@ -5716,6 +5716,8 @@ refreshBossLabel = function(state)
                 areaPrefix = Config.textFor(bossArea, "Title", language) .. " · "
             end
         end
+        -- 광산 이름이 붙으면 휴대폰 너비에서도 잘리지 않게 글자를 한 단계 줄인다.
+        bossLabel.TextSize = (areaPrefix ~= "") and 12 or 13
         if language == "en" then
             local phaseText = boss.WeakPointActive and ("WEAK " .. phaseRemaining .. "s") or ("WAVE IN " .. phaseRemaining .. "s")
             setShownText(bossLabel, ("%s%s · %d/%d"):format(areaPrefix, phaseText, hp, maxHp))
