@@ -2205,17 +2205,17 @@ local function updateTutorialLayout()
     local width = viewport and viewport.X or 1280
     local height = viewport and viewport.Y or 720
     local frameWidth
-    if width >= 988 then
-        tutorialFrame.AnchorPoint = Vector2.new(0.5, 0)
-        tutorialFrame.Position = UDim2.new(0.5, 0, 0, 8)
-        frameWidth = 420
-    elseif touchLayout then
+    if touchLayout then
         -- 모바일: 목표 배너와 메뉴 버튼 사이에 간격을 두고, 메뉴를 열어도 버튼을 가리지 않는다.
         tutorialFrame.AnchorPoint = Vector2.new(0, 0)
         tutorialFrame.Position = UDim2.fromOffset(12, 266)
-        frameWidth = math.max(260, width - 24)
+        frameWidth = math.max(260, math.min(420, width - 24))
         if mobileMenuButton then mobileMenuButton.Position = UDim2.fromOffset(12, 320) end
         buttons.Position = UDim2.fromOffset(12, 364)
+    elseif width >= 988 then
+        tutorialFrame.AnchorPoint = Vector2.new(0.5, 0)
+        tutorialFrame.Position = UDim2.new(0.5, 0, 0, 8)
+        frameWidth = 420
     else
         -- 중간 폭 화면에서는 상단 상태창·가방 패널과 겹치지 않도록 아래쪽 중앙에 둔다.
         tutorialFrame.AnchorPoint = Vector2.new(0.5, 1)
