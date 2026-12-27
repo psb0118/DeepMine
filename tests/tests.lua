@@ -5442,6 +5442,9 @@ local function testTouchHudStartsCompact()
     M.playersService.LocalPlayer = P
     local input = game:GetService("UserInputService")
     input.TouchEnabled = true
+    local camera = M.newInstance("Camera")
+    camera.ViewportSize = Vector2.new(411, 891)
+    M.workspace.CurrentCamera = camera
     M.loadClient()
 
     local playerGui = P:FindFirstChild("PlayerGui")
@@ -5452,9 +5455,22 @@ local function testTouchHudStartsCompact()
     local buttons = root:FindFirstChild("Buttons")
     local menu = root:FindFirstChild("MobileMenuToggle")
     local bag = root:FindFirstChild("BagPanel")
+    local status = root:FindFirstChild("Status")
+    local tutorial = root:FindFirstChild("Tutorial")
+    local scale = root:FindFirstChild("HudScale")
     check(menu ~= nil and menu.Visible, "touch device shows the mobile menu toggle")
     check(buttons ~= nil and not buttons.Visible, "touch device starts with action buttons collapsed")
     check(bag ~= nil and bag.Size.Y.Offset == 34, "touch device starts with the inventory panel collapsed")
+    eq(status.Size.X.Offset, 240, "touch HUD uses a compact status panel")
+    eq(bag.Size.X.Offset, 200, "touch HUD uses a compact inventory panel")
+    approx(scale.Scale, 403 / 464, "touch HUD uses the available phone width instead of shrinking to desktop width")
+    eq(tutorial.Position.Y.Offset, 266, "touch tutorial sits below the top HUD panels")
+    eq(menu.Position.Y.Offset, 320, "mobile menu toggle sits below the tutorial")
+    eq(buttons.Position.Y.Offset, 364, "mobile action buttons sit below the menu toggle")
+    check(tutorial.Position.Y.Offset + tutorial.Size.Y.Offset <= menu.Position.Y.Offset,
+        "tutorial does not overlap the mobile menu toggle")
+    check(menu.Position.Y.Offset + menu.Size.Y.Offset <= buttons.Position.Y.Offset,
+        "mobile menu toggle does not overlap the action buttons")
     if not menu or not buttons then return end
 
     menu.Activated:Fire()
@@ -5466,6 +5482,49 @@ local function testTouchHudStartsCompact()
         check(not buttons.Visible, "choosing an action closes the mobile menu")
     end
     input.TouchEnabled = false
+end
+
+-- 모든 광산에서 광석 수량과 티어 줄 수는 유지하면서 중앙 이동 통로를 비워 둔다.
+local function testMineLaneLayout()
+    freshMain()
+    M.advance(1.05)
+
+    local function verifyLane(folder, rows, columns, startZ, guidePrefix, labelText)
+        local ores = M.oresIn(folder)
+        eq(#ores, rows * columns, labelText .. " keeps its ore count")
+        for row = 0, rows - 1 do
+            local rowZ = startZ - row * 12
+            local rowCount = 0
+            local leftEdge, rightEdge = -math.huge, math.huge
+            for _, ore in ipairs(ores) do
+                if math.abs(ore.Position.Z - rowZ) < 0.01 then
+                    rowCount += 1
+                    if ore.Position.X < 0 then
+                        leftEdge = math.max(leftEdge, ore.Position.X)
+                    elseif ore.Position.X > 0 then
+                        rightEdge = math.min(rightEdge, ore.Position.X)
+                    end
+                end
+            end
+            eq(rowCount, columns, labelText .. " row " .. tostring(row + 1) .. " keeps its ore count")
+            check(rightEdge - leftEdge >= 16,
+                labelText .. " row " .. tostring(row + 1) .. " leaves a 10-stud walking lane")
+        end
+        local leftGuide = folder:FindFirstChild(guidePrefix .. "CenterGuideLeft")
+        local rightGuide = folder:FindFirstChild(guidePrefix .. "CenterGuideRight")
+        check(leftGuide ~= nil and rightGuide ~= nil, labelText .. " has paired center-lane markers")
+        if leftGuide and rightGuide then
+            check(not leftGuide.CanCollide and not rightGuide.CanCollide,
+                labelText .. " lane markers do not obstruct movement")
+            check(not leftGuide.CanQuery and not rightGuide.CanQuery,
+                labelText .. " lane markers do not block mining line of sight")
+        end
+    end
+
+    verifyLane(M.mineFolder(), 8, 7, -36, "Mine", "main mine")
+    verifyLane(M.areaFolder("DeepMine"), 6, 5, -392, "Deep", "deep mine")
+    verifyLane(M.areaFolder("LavaMine"), 4, 5, -616, "Lava", "lava mine")
+    verifyLane(M.areaFolder("FrostMine"), 4, 5, -856, "Frost", "frost mine")
 end
 
 -- 곡괭이의 문제는 머리 치수보다 손에 쥐는 Tool.Grip 방향이다.
@@ -6578,6 +6637,7 @@ testReceiptLedgerLimit()
 testFunnelLogging()
 testAnalyticsFailureIsSafe()
 testMain()
+testMineLaneLayout()
 testMiningLineOfSight()
 testStateRequestRateLimit()
 testActionRequestRateLimit()
