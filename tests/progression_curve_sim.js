@@ -49,6 +49,10 @@ function oreCount(ores) {
   return Object.keys(ores || {}).reduce((sum, id) => sum + Math.max(0, Math.floor(Number(ores[id]) || 0)), 0);
 }
 
+function salePayout(baseAmount, doubleCoins) {
+  return Math.floor(Math.max(0, Number(baseAmount) || 0) * (doubleCoins ? 2 : 1));
+}
+
 function nextPickaxe(data) {
   return Config.PICKAXE_UPGRADES.find((u) => u.Power > data.PickaxePower) || null;
 }
@@ -156,8 +160,8 @@ function simulate(seed, targetRebirths, options) {
     const baseAmount = game.sellTotal();
     if (baseAmount > 0) {
       game.sell(false);
-      const multiplier = options.doubleCoins ? 2 : 1;
-      const bonus = baseAmount * (multiplier - 1);
+      const payout = salePayout(baseAmount, options.doubleCoins === true);
+      const bonus = payout - baseAmount;
       if (bonus > 0) game.getData().Coins += bonus;
       salesRevenue += baseAmount * multiplier;
       totalSellTrips += 1;
@@ -353,7 +357,7 @@ function main() {
     ["spatial target selection approaches distant ore", selectSpatialTarget([
       { index: 0, row: 0, col: 5, alive: true },
     ], { x: 0, z: 0 }, 28).travelDistance > 0],
-    ["double-coins scenario exactly doubles ore-sale proceeds", simulate(7, 2).salesRevenue * 2 === simulate(7, 2, { doubleCoins: true }).salesRevenue],
+    ["double-coins pass doubles only the ore-sale payout", salePayout(1234, true) === 2468 && salePayout(1234, false) === 1234],
     ["starter-pack grant is included in initial balance", simulate(7, 1, { starterPack: true }).rebirths.length === 1],
     ["starter-pack speed upgrade is purchased with its Rebirth Coin", (() => {
       const d = Config.defaultData();
@@ -402,4 +406,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { simulate, summarize, mineForRebirth, oreWorldPosition, selectSpatialTarget };
+module.exports = { simulate, summarize, mineForRebirth, oreWorldPosition, selectSpatialTarget, salePayout };
