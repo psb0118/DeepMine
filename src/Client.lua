@@ -159,13 +159,13 @@ end
 local MINE_GOAL_ROW_HEIGHT = 60
 local MINE_GOALS_PANEL_HEIGHT = 40 + mineGoalTotal * MINE_GOAL_ROW_HEIGHT + 10
 local DAILY_GOALS_PANEL_HEIGHT = 40 + #Config.DAILY_GOALS * 58 + 10
-local HUD_REQUIRED_HEIGHT = 16 + math.max(SHOP_PANEL_HEIGHT, ACHIEVEMENTS_PANEL_HEIGHT, COLLECTION_PANEL_HEIGHT, MINE_GOALS_PANEL_HEIGHT, DAILY_GOALS_PANEL_HEIGHT)
+uiLayout.RequiredHeight = 16 + math.max(SHOP_PANEL_HEIGHT, ACHIEVEMENTS_PANEL_HEIGHT, COLLECTION_PANEL_HEIGHT, MINE_GOALS_PANEL_HEIGHT, DAILY_GOALS_PANEL_HEIGHT)
 local function updateHudScale()
     local camera = workspace.CurrentCamera
     local viewport = camera and camera.ViewportSize
     local width = viewport and viewport.X or 1280
     local height = viewport and viewport.Y or 720
-    local scale = math.min((width - 8) / uiLayout.RequiredWidth, (height - 8) / HUD_REQUIRED_HEIGHT)
+    local scale = math.min((width - 8) / uiLayout.RequiredWidth, (height - 8) / uiLayout.RequiredHeight)
     scale = math.clamp(scale, 0.58, 1)
     uiScale.Scale = scale
     hudRoot.Size = UDim2.fromScale(1 / scale, 1 / scale)
@@ -584,24 +584,20 @@ end)
 -- 메뉴를 열면 기존 버튼을 그대로 보여 주며, 기능 선택 직후 자동으로 다시 접는다.
 local mobileMenuOpen = false
 local mobileMenuButton
-local syncMobileMenuLabel
 local function closeMobileMenu()
     if not touchLayout or not mobileMenuOpen then return end
     mobileMenuOpen = false
     buttons.Visible = false
-    if syncMobileMenuLabel then syncMobileMenuLabel() end
+    setShownText(mobileMenuButton, pick("메뉴 열기", "Open Menu"))
 end
 if touchLayout then
     mobileMenuButton = makeSmallButton(hudRoot, "MobileMenuToggle", "메뉴 열기", 12, 320, 110, 34)
     mobileMenuButton.Visible = true
     mobileMenuButton.TextSize = 14
-    syncMobileMenuLabel = function()
-        setShownText(mobileMenuButton, mobileMenuOpen and pick("메뉴 닫기", "Close Menu") or pick("메뉴 열기", "Open Menu"))
-    end
     mobileMenuButton.Activated:Connect(function()
         mobileMenuOpen = not mobileMenuOpen
         buttons.Visible = mobileMenuOpen
-        syncMobileMenuLabel()
+        setShownText(mobileMenuButton, mobileMenuOpen and pick("메뉴 닫기", "Close Menu") or pick("메뉴 열기", "Open Menu"))
         playClick()
     end)
     for _, actionButton in ipairs({
