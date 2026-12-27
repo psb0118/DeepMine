@@ -3314,6 +3314,10 @@ local function testExplorationEvent()
     claim.Triggered:Fire(P)
     eq(d.Coins, coinsBeforePuzzle, "reward cannot be claimed before the rune puzzle")
 
+    M.placeNear(P, Vector3.new(0, 4, 28))
+    runePrompts[sequence[1]].Triggered:Fire(P)
+    eq(clue:GetAttribute("PuzzleProgress"), 0, "distant rune activation is rejected")
+
     local wrongRune = (sequence[1] % 3) + 1
     local wrongPart = eventFolder:FindFirstChild(eventArea .. "ExplorationRune" .. tostring(wrongRune))
     M.placeNear(P, wrongPart.Position + Vector3.new(0, 0, 2))
