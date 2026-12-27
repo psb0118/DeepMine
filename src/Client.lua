@@ -428,12 +428,15 @@ refreshBossLabel = function(state)
     state = state or currentState
     local boss = type(state) == "table" and state.Boss or nil
     if type(boss) == "table" then
-        local remaining = math.max(0, math.floor((tonumber(boss.EndsAt) or 0) - os.time()))
-        local bossName = Config.textFor(Config.BOSS_ORE, "Name", language)
+        local phaseRemaining = math.max(0, math.floor((tonumber(boss.PhaseEndsAt) or 0) - os.time()))
+        local hp = math.floor(tonumber(boss.Health) or 0)
+        local maxHp = math.floor(tonumber(boss.MaxHealth) or 0)
         if language == "en" then
-            setShownText(bossLabel, ("Boss: %s %ds %d/%d"):format(bossName, remaining, math.floor(tonumber(boss.Health) or 0), math.floor(tonumber(boss.MaxHealth) or 0)))
+            local phaseText = boss.WeakPointActive and ("WEAK " .. phaseRemaining .. "s") or ("CHARGING " .. phaseRemaining .. "s")
+            setShownText(bossLabel, ("%s · %d/%d"):format(phaseText, hp, maxHp))
         else
-            setShownText(bossLabel, ("보스: %s %d초 %d/%d"):format(bossName, remaining, math.floor(tonumber(boss.Health) or 0), math.floor(tonumber(boss.MaxHealth) or 0)))
+            local phaseText = boss.WeakPointActive and ("약점 개방 " .. phaseRemaining .. "초") or ("공격 예고 " .. phaseRemaining .. "초")
+            setShownText(bossLabel, ("%s · %d/%d"):format(phaseText, hp, maxHp))
         end
         bossLabel.Visible = true
     else
