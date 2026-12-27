@@ -1949,6 +1949,8 @@ local function testMain()
     local dH = DS.Get(H)
     dH.BagCapacity = 5
     dH.Ores = {Stone = 5}
+    -- 앞선 AutoMine·판매 테스트가 같은 광산 슬롯을 사용했을 수 있으므로 재생성 주기를 지난다.
+    M.advance(Config.ORE_RESPAWN_SECONDS + 0.05)
     local hTarget = M.oresIn(M.mineFolder())[1]
     hTarget:SetAttribute("OreId", "Stone")
     hTarget:SetAttribute("Health", 1)
