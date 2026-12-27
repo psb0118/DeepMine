@@ -1552,7 +1552,9 @@ chooseOre = function(minDepth, maxDepth, biasOres, excludeOreId)
         if ore.Depth >= minDepth and ore.Depth <= maxDepth and ore.Id ~= excludeOreId then
             pool[#pool + 1] = ore
             local chance = ore.Chance
-            if biasOres and biasOres[ore.Id] then chance = chance * 2 end
+            if biasOres and biasOres[ore.Id] then
+                chance = chance * 2
+            end
             chances[#chances + 1] = chance
             total += chance
         end
