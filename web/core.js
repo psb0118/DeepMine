@@ -119,12 +119,12 @@
     return d;
   }
 
-  function chooseOre(config, rng, minDepth, maxDepth, biasOres) {
+  function chooseOre(config, rng, minDepth, maxDepth, biasOres, excludeOreId) {
     const pool = [];
     const chances = [];
     let total = 0;
     for (const ore of config.ORES) {
-      if (ore.Depth >= minDepth && ore.Depth <= maxDepth) {
+      if (ore.Depth >= minDepth && ore.Depth <= maxDepth && ore.Id !== excludeOreId) {
         pool.push(ore);
         let chance = ore.Chance;
         if (biasOres && biasOres[ore.Id]) chance = chance * 2;
@@ -132,7 +132,10 @@
         total += chance;
       }
     }
-    if (total <= 0) return config.ORES[0];
+    if (total <= 0) {
+      if (excludeOreId) return chooseOre(config, rng, minDepth, maxDepth, biasOres, null);
+      return config.ORES[0];
+    }
     const roll = rng() * total;
     let sum = 0;
     for (let i = 0; i < pool.length; i++) {
@@ -156,6 +159,7 @@
             mineId,
             row,
             col,
+            respawnMaxDepth: tier,
             oreId: ore.Id,
             health: ore.Health,
             maxHealth: ore.Health,
@@ -565,7 +569,7 @@
       const coinReward = data.Rebirths + config.SHOP_REBIRTH_BONUS_PER_LEVEL * data.RebirthShop.RebirthGain;
       data.RebirthCoins += coinReward;
       data.Coins = 0;
-      data.PickaxePower = 1;
+      data.PickaxePower = config.rebirthStartingPower(data.Rebirths);
       data.BagCapacity = config.defaultData().BagCapacity;
       data.Ores = {};
       const bonus = Math.floor((valueMultiplier() - 1) * 100 + 0.5);
@@ -624,9 +628,17 @@
       return true;
     }
 
-    // HUD 이동 버튼: 판매·강화를 하지 않고 해당 발판이 있는 로비로 이동한다.
+    // 광산 안에서는 판매·강화를 바로 실행하고, 로비에서는 기존 발판 이동을 유지한다.
     function goToStation(stationId) {
+      const actions = { Sell: () => sell(false), Pickaxe: upgradePickaxe, Bag: upgradeBag };
       const pads = { Sell: "sell", Pickaxe: "pickaxe", Bag: "bag" };
+      if (runtime.inMine) {
+        const action = actions[stationId];
+        if (!action) return null;
+        markStation(stationId);
+        action();
+        return null;
+      }
       const padKey = pads[stationId];
       if (!padKey) return null;
       runtime.inMine = null;
@@ -875,10 +887,14 @@
         if (endBoss(true)) changed = true;
       }
       for (const mineId of Object.keys(world)) {
+        const mineDef = config.MINES[mineId];
         for (const block of world[mineId]) {
           if (!block.alive && block.respawnAt > 0 && now >= block.respawnAt) {
+            const replacement = chooseOre(config, rng, mineDef.MinDepth, block.respawnMaxDepth, mineDef.BiasOres, block.oreId);
+            block.oreId = replacement.Id;
+            block.health = replacement.Health;
+            block.maxHealth = replacement.Health;
             block.alive = true;
-            block.health = block.maxHealth;
             block.damaged = false;
             block.respawnAt = 0;
             changed = true;
