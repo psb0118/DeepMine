@@ -100,6 +100,15 @@ Config.BOSS_ORE = {
     TelegraphColor = Color3.fromRGB(255, 174, 72),
     WeakPointColor = Color3.fromRGB(74, 224, 255),
     Material = Enum.Material.Neon,
+    -- 광산 단계가 높을수록 격파 보상이 커진다. 표에 없는 광산은 Reward를 쓴다.
+    AreaRewards = {Mine = 5000, Deep = 15000, Lava = 40000, Frost = 100000},
+}
+
+-- 보스 광물 격파 누적 보상. 누적 격파 수가 Kills에 닿으면 한 번만 준다.
+Config.BOSS_KILL_MILESTONES = {
+    {Kills = 5, Reward = 10000},
+    {Kills = 15, Reward = 30000},
+    {Kills = 40, Reward = 100000},
 }
 
 -- HUD의 현재 위치·광물 안내에 쓰는 광산 목록. MinDepth~MaxDepth 광물이 나온다.
@@ -214,7 +223,7 @@ end
 Config.DEFAULT_DATA = {
     Version = Config.DATA_VERSION,
     Coins = 0, PickaxePower = 1, BagCapacity = 30, Ores = {}, Rebirths = 0,
-    RebirthCoins = 0, RebirthShop = Config.defaultRebirthShop(),
+    RebirthCoins = 0, BossKills = 0, RebirthShop = Config.defaultRebirthShop(),
     Stats = Config.defaultStats(), Achievements = {}, Discoveries = {}, DiscoveryRecords = {}, LastDaily = 0, DailyStreak = 0,
     QuestStep = 1, QuestProgress = 0, RepeatStep = 1, RepeatProgress = 0, LastSeen = 0,
     SoundMuted = false, EffectsReduced = false, Language = Config.DEFAULT_LANGUAGE, VisitedMines = {}, TutorialStep = 0,
@@ -267,6 +276,24 @@ function Config.hasMonetization()
         if (tonumber(pack.ProductId) or 0) > 0 then return true end
     end
     return false
+end
+
+-- 광산 Id에 맞는 보스 격파 보상. 표에 없으면 기본 Reward를 돌려준다.
+function Config.bossReward(areaId)
+    local rewards = Config.BOSS_ORE.AreaRewards
+    local id = areaId == "Main" and "Mine" or areaId
+    local reward = type(rewards) == "table" and rewards[id] or nil
+    if type(reward) == "number" then return reward end
+    return Config.BOSS_ORE.Reward
+end
+
+-- 누적 보스 격파 수(kills) 다음에 있는 누적 보상. 반환: index, milestone (없으면 nil)
+function Config.nextBossMilestone(kills)
+    local count = tonumber(kills) or 0
+    for index, milestone in ipairs(Config.BOSS_KILL_MILESTONES) do
+        if count < milestone.Kills then return index, milestone end
+    end
+    return nil
 end
 
 function Config.oreById(id)

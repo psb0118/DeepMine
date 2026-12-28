@@ -28,6 +28,7 @@
     d.BagCapacity = clamp(Math.floor(num(raw.BagCapacity, d.BagCapacity)), 10, 100000);
     d.Rebirths = Math.max(0, Math.floor(num(raw.Rebirths, 0)));
     d.RebirthCoins = Math.max(0, Math.floor(num(raw.RebirthCoins, 0)));
+    d.BossKills = clamp(Math.floor(num(raw.BossKills, 0)), 0, 1000000000);
     if (raw.RebirthShop && typeof raw.RebirthShop === "object") {
       for (const item of config.REBIRTH_SHOP) {
         const level = Math.floor(num(raw.RebirthShop[item.Id], 0));
@@ -329,6 +330,7 @@
         Ores: data.Ores,
         Rebirths: data.Rebirths,
         RebirthCoins: data.RebirthCoins,
+        BossKills: data.BossKills || 0,
         Shop: data.RebirthShop,
         Stats: data.Stats,
         Achievements: data.Achievements,
@@ -778,11 +780,24 @@
 
     function defeatBoss(block, mineId) {
       const def = config.BOSS_ORE;
-      const reward = def.Reward;
+      const reward = config.bossReward(normalizeAreaId(mineId));
       data.Coins += reward;
+      data.BossKills = Math.max(0, Math.floor(num(data.BossKills, 0))) + 1;
+      const kills = data.BossKills;
+      const lines = [pick(
+        "보스 광물 격파! " + textOf(def, "Name") + " (+" + reward + " 코인) · 누적 " + kills + "번",
+        "Boss ore defeated! " + textOf(def, "Name") + " (+" + reward + " coins) · " + kills + " total"
+      )];
+      for (const milestone of config.BOSS_KILL_MILESTONES) {
+        if (kills === milestone.Kills) {
+          data.Coins += milestone.Reward;
+          lines.push(pick("보스 누적 보상! " + milestone.Kills + "번 격파 (+" + milestone.Reward + " 코인)",
+            "Boss milestone! " + milestone.Kills + " defeats (+" + milestone.Reward + " coins)"));
+        }
+      }
       if (hooks.onHit) hooks.onHit({ mineId, index: block.index, block, ore: def, broke: true, gained: 1, combo: 1, boss: true });
       endBoss(false);
-      notify(pick("보스 광물 격파! ", "Boss ore defeated! ") + textOf(def, "Name") + " (+" + reward + pick(" 코인)", " coins)"));
+      notify(lines.join("\n"));
       sendState();
     }
 

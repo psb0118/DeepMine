@@ -1280,6 +1280,15 @@ Config.BOSS_ORE = {
     TelegraphColor = Color3.fromRGB(255, 174, 72),
     WeakPointColor = Color3.fromRGB(74, 224, 255),
     Material = Enum.Material.Neon,
+    -- 광산 단계가 높을수록 격파 보상이 커진다. 표에 없는 광산은 Reward를 쓴다.
+    AreaRewards = {Mine = 5000, Deep = 15000, Lava = 40000, Frost = 100000},
+}
+
+-- 보스 광물 격파 누적 보상. 누적 격파 수가 Kills에 닿으면 한 번만 준다.
+Config.BOSS_KILL_MILESTONES = {
+    {Kills = 5, Reward = 10000},
+    {Kills = 15, Reward = 30000},
+    {Kills = 40, Reward = 100000},
 }
 
 -- HUD의 현재 위치·광물 안내에 쓰는 광산 목록. MinDepth~MaxDepth 광물이 나온다.
@@ -1394,7 +1403,7 @@ end
 Config.DEFAULT_DATA = {
     Version = Config.DATA_VERSION,
     Coins = 0, PickaxePower = 1, BagCapacity = 30, Ores = {}, Rebirths = 0,
-    RebirthCoins = 0, RebirthShop = Config.defaultRebirthShop(),
+    RebirthCoins = 0, BossKills = 0, RebirthShop = Config.defaultRebirthShop(),
     Stats = Config.defaultStats(), Achievements = {}, Discoveries = {}, DiscoveryRecords = {}, LastDaily = 0, DailyStreak = 0,
     QuestStep = 1, QuestProgress = 0, RepeatStep = 1, RepeatProgress = 0, LastSeen = 0,
     SoundMuted = false, EffectsReduced = false, Language = Config.DEFAULT_LANGUAGE, VisitedMines = {}, TutorialStep = 0,
@@ -1447,6 +1456,24 @@ function Config.hasMonetization()
         if (tonumber(pack.ProductId) or 0) > 0 then return true end
     end
     return false
+end
+
+-- 광산 Id에 맞는 보스 격파 보상. 표에 없으면 기본 Reward를 돌려준다.
+function Config.bossReward(areaId)
+    local rewards = Config.BOSS_ORE.AreaRewards
+    local id = areaId == "Main" and "Mine" or areaId
+    local reward = type(rewards) == "table" and rewards[id] or nil
+    if type(reward) == "number" then return reward end
+    return Config.BOSS_ORE.Reward
+end
+
+-- 누적 보스 격파 수(kills) 다음에 있는 누적 보상. 반환: index, milestone (없으면 nil)
+function Config.nextBossMilestone(kills)
+    local count = tonumber(kills) or 0
+    for index, milestone in ipairs(Config.BOSS_KILL_MILESTONES) do
+        if count < milestone.Kills then return index, milestone end
+    end
+    return nil
 end
 
 function Config.oreById(id)
@@ -1762,7 +1789,7 @@ local function defaults()
     local d = Config.DEFAULT_DATA
     return {
         Version = Config.DATA_VERSION, Coins = d.Coins, PickaxePower = d.PickaxePower, BagCapacity = d.BagCapacity,
-        Ores = {}, Rebirths = d.Rebirths, RebirthCoins = d.RebirthCoins,
+        Ores = {}, Rebirths = d.Rebirths, RebirthCoins = d.RebirthCoins, BossKills = 0,
         RebirthShop = Config.defaultRebirthShop(), Stats = Config.defaultStats(),
         Progression = {
             TotalPlaySeconds = 0, CurrentRebirthSeconds = 0,
@@ -1829,6 +1856,7 @@ local function sanitize(raw)
     d.BagCapacity = math.clamp(math.floor(tonumber(raw.BagCapacity) or d.BagCapacity), 10, 100000)
     d.Rebirths = math.max(0, math.floor(tonumber(raw.Rebirths) or 0))
     d.RebirthCoins = math.max(0, math.floor(tonumber(raw.RebirthCoins) or 0))
+    d.BossKills = math.clamp(math.floor(tonumber(raw.BossKills) or 0), 0, 1000000000)
     d.StarterPackGranted = raw.StarterPackGranted == true
     if type(raw.RebirthShop) == "table" then
         for _, item in ipairs(Config.REBIRTH_SHOP) do
@@ -2969,6 +2997,7 @@ local function sendState(player)
         Ores = d.Ores,
         Rebirths = d.Rebirths,
         RebirthCoins = d.RebirthCoins,
+        BossKills = d.BossKills or 0,
         Shop = d.RebirthShop,
         Stats = d.Stats,
         Achievements = d.Achievements,
@@ -3892,13 +3921,24 @@ local function defeatBoss(player, d, block, ore)
     local pos = block.Position
     local folder = block.Parent
     local def = Config.BOSS_ORE
-    local reward = def.Reward
+    -- 격파 보상은 보스가 나타난 광산 단계에 따라 달라진다.
+    local bossAreaId = (bossState and bossState.Block == block and bossState.Area) or "Mine"
+    local reward = Config.bossReward(bossAreaId)
     d.Coins += reward
+    d.BossKills = math.max(0, math.floor(tonumber(d.BossKills) or 0)) + 1
+    local kills = d.BossKills
+    local lines = { tr(d, "보스 광물 격파! %s (+%d 코인) · 누적 %d번", "Boss ore defeated! %s (+%d coins) · %d total", textOf(def, "Name", d), reward, kills) }
+    for _, milestone in ipairs(Config.BOSS_KILL_MILESTONES) do
+        if kills == milestone.Kills then
+            d.Coins += milestone.Reward
+            lines[#lines + 1] = tr(d, "보스 누적 보상! %d번 격파 (+%d 코인)", "Boss milestone! %d defeats (+%d coins)", milestone.Kills, milestone.Reward)
+        end
+    end
     if bossState and bossState.Block == block then bossState = nil end
     if folder then removeOreBlock(folder, block) end
     block:Destroy()
     Remotes.OreBroken:FireAllClients(ore.Id, pos, 1, 1)
-    notify(player, tr(d, "보스 광물 격파! %s (+%d 코인)", "Boss ore defeated! %s (+%d coins)", textOf(def, "Name", d), reward))
+    notify(player, table.concat(lines, "\n"))
     for _, p in ipairs(Players:GetPlayers()) do
         if p ~= player and p.Parent then
             local pd = DataService.Get(p)
@@ -12885,7 +12925,9 @@ local function testBossOre()
     eq(d.Coins, 5000, "defeating the boss pays 5000 coins")
     eq(d.Ores.Stone, 21, "defeating the boss adds no normal ore")
     eq(M.lastState(B).Boss, nil, "state clears the boss after defeat")
-    eq(M.lastNotify(B), "보스 광물 격파! 고대 핵 (+5000 코인)", "boss defeat toast")
+    eq(M.lastNotify(B), "보스 광물 격파! 고대 핵 (+5000 코인) · 누적 1번", "boss defeat toast")
+    eq(d.BossKills, 1, "boss kills are counted")
+    eq(M.lastState(B).BossKills, 1, "state includes the boss kill count")
     check(M.notifyContains(C, "보스 광물 격파!"), "other players see the boss defeat toast")
     fires = oreBrokenFires()
     eq(#fires, firesBefore + 1, "boss defeat sends one break effect")
@@ -12931,6 +12973,88 @@ local function testBossOre()
     eq(timedBoss.Parent, nil, "expired boss block is destroyed")
     eq(M.lastState(D).Boss, nil, "state clears the expired boss")
     check(M.notifyContains(D, "일반 광산의 보스 광물이 사라졌습니다."), "boss expiry toast")
+end
+
+local function testBossAreaRewards()
+    local Config, DS = freshMain()
+    M.time = 1800000000
+    eq(Config.bossReward("Mine"), 5000, "main mine boss reward")
+    eq(Config.bossReward("Main"), 5000, "Main alias uses the main mine boss reward")
+    eq(Config.bossReward("Deep"), 15000, "deep mine boss reward")
+    eq(Config.bossReward("Lava"), 40000, "lava mine boss reward")
+    eq(Config.bossReward("Frost"), 100000, "frost mine boss reward")
+    eq(Config.bossReward("Unknown"), Config.BOSS_ORE.Reward, "unknown mine uses the default boss reward")
+    local function nextMilestoneKills(kills)
+        local _, milestone = Config.nextBossMilestone(kills)
+        return milestone and milestone.Kills
+    end
+    eq(nextMilestoneKills(0), 5, "first boss milestone target")
+    eq(nextMilestoneKills(4), 5, "milestone points to the next target")
+    eq(nextMilestoneKills(5), 15, "milestone moves on after reaching five")
+    eq(nextMilestoneKills(40), nil, "no boss milestone remains after the last one")
+
+    local A = M.joinPlayer("BossDeepReward", 655)
+    M.advance(1.05)
+    local d = DS.Get(A)
+    isolateRewards(A, d, Config)
+    completeDailyGoals(d, Config)
+    d.Rebirths = 1
+    d.BossKills = 4
+    d.VisitedMines = {Deep = true}
+    M.triggerPad("DeepGatePad", A)
+    local deep = M.deepFolder()
+    local blocks = M.oresIn(deep)
+    check(#blocks >= 20, "deep mine has enough ores for the boss reward test")
+    for i = 1, 20 do
+        local block = blocks[i]
+        block:SetAttribute("OreId", "Stone")
+        block:SetAttribute("Health", 1)
+        block:SetAttribute("MaxHealth", 1)
+        strike(A, block)
+    end
+    local boss = deep:FindFirstChild("BossCore")
+    check(boss ~= nil, "boss appears in the deep mine")
+    if not boss then return end
+    eq(boss:GetAttribute("MaxHealth"), 160, "deep boss health scales with rebirths")
+    d.PickaxePower = 200
+    d.Coins = 0
+    strike(A, boss)
+    eq(boss.Parent, nil, "deep boss is destroyed by the last hit")
+    eq(d.BossKills, 5, "boss kill count increases")
+    eq(d.Coins, 25000, "deep boss pays its mine reward and the fifth-kill milestone")
+    eq(M.lastNotify(A), "보스 광물 격파! 고대 핵 (+15000 코인) · 누적 5번\n보스 누적 보상! 5번 격파 (+10000 코인)", "deep boss reward and milestone toast")
+    eq(M.lastState(A).BossKills, 5, "state reports the new boss kill count")
+
+    -- 네 번째 격파까지는 누적 보상이 붙지 않는다.
+    local Config2, DS2 = freshMain()
+    M.time = 1800000000
+    local B = M.joinPlayer("BossDeepNoMilestone", 656)
+    M.advance(1.05)
+    local dB = DS2.Get(B)
+    isolateRewards(B, dB, Config2)
+    completeDailyGoals(dB, Config2)
+    dB.Rebirths = 1
+    dB.BossKills = 2
+    dB.VisitedMines = {Deep = true}
+    M.triggerPad("DeepGatePad", B)
+    local deepB = M.deepFolder()
+    local blocksB = M.oresIn(deepB)
+    for i = 1, 20 do
+        local block = blocksB[i]
+        block:SetAttribute("OreId", "Stone")
+        block:SetAttribute("Health", 1)
+        block:SetAttribute("MaxHealth", 1)
+        strike(B, block)
+    end
+    local bossB = deepB:FindFirstChild("BossCore")
+    check(bossB ~= nil, "boss appears in the second deep mine test")
+    if not bossB then return end
+    dB.PickaxePower = 200
+    dB.Coins = 0
+    strike(B, bossB)
+    eq(dB.BossKills, 3, "third boss kill counted")
+    eq(dB.Coins, 15000, "third boss kill pays only the deep mine reward")
+    eq(M.lastNotify(B), "보스 광물 격파! 고대 핵 (+15000 코인) · 누적 3번", "no milestone line before the target")
 end
 
 local function bossWaveRingParts(boss)
@@ -16142,6 +16266,7 @@ testMultiBreak()
 testMineGoalStages()
 testDailyAreaRotation()
 testBossOre()
+testBossAreaRewards()
 testBossEnergyWave()
 testBossWaveTerrain()
 testDailyGoals()

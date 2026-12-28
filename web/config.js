@@ -79,7 +79,13 @@
     TelegraphDuration: 3, WeakPointDuration: 5, WeakPointDamageMultiplier: 2,
     WaveRadius: 16, WavePenaltyDuration: 2,
     Color: "#be5aff", TelegraphColor: "#ffae48", WeakPointColor: "#4ae0ff", Material: "Neon",
+    AreaRewards: { Mine: 5000, Deep: 15000, Lava: 40000, Frost: 100000 },
   };
+  Config.BOSS_KILL_MILESTONES = [
+    { Kills: 5, Reward: 10000 },
+    { Kills: 15, Reward: 30000 },
+    { Kills: 40, Reward: 100000 },
+  ];
 
   Config.MINE_AREAS = [
     { Id: "Mine", Title: "일반 광산", TitleEn: "Main Mine", Required: 0, MinDepth: 0, MaxDepth: 3 },
@@ -293,6 +299,7 @@
       Ores: {},
       Rebirths: 0,
       RebirthCoins: 0,
+      BossKills: 0,
       RebirthShop: Config.defaultRebirthShop(),
       Stats: Config.defaultStats(),
       Achievements: {},
@@ -315,6 +322,21 @@
       DailyGoalDay: 0,
       DailyGoals: {},
     };
+  };
+
+  Config.bossReward = function (areaId) {
+    const rewards = Config.BOSS_ORE.AreaRewards;
+    const id = areaId === "Main" ? "Mine" : areaId;
+    const reward = rewards && typeof rewards === "object" ? rewards[id] : undefined;
+    return typeof reward === "number" ? reward : Config.BOSS_ORE.Reward;
+  };
+
+  Config.nextBossMilestone = function (kills) {
+    const count = Number(kills) || 0;
+    for (let i = 0; i < Config.BOSS_KILL_MILESTONES.length; i++) {
+      if (count < Config.BOSS_KILL_MILESTONES[i].Kills) return Config.BOSS_KILL_MILESTONES[i];
+    }
+    return null;
   };
 
   Config.oreById = function (id) {

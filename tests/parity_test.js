@@ -397,13 +397,14 @@ const NON_WEB_CONFIG = new Set(["DATASTORE_NAME", "AUTOSAVE_SECONDS", "MONETIZAT
 const TABLE_KEYS = [
   "ORES", "TUTORIAL_STEPS", "QUESTS", "REPEAT_QUESTS", "REBIRTH_SHOP", "ACHIEVEMENTS",
   "DAILY_GOALS", "PICKAXE_UPGRADES", "PICKAXE_TIERS", "BAG_UPGRADES", "MINE_FIRST_VISIT_REWARDS",
-  "MINE_TREASURES", "MINE_GOAL_AREAS", "MINE_GOALS", "MINE_AREAS", "DAILY_MINE_ROTATION", "BOSS_ORE",
+  "MINE_TREASURES", "MINE_GOAL_AREAS", "MINE_GOALS", "MINE_AREAS", "DAILY_MINE_ROTATION", "BOSS_ORE", "BOSS_KILL_MILESTONES",
 ];
 const CONFIG_FUNCTIONS = [
   "defaultRebirthShop", "defaultStats", "oreById", "stackValue", "maxPickaxePower",
   "rebirthCost", "rebirthStartingPower", "shopItemById", "shopCost", "shopEffectText", "mineCooldown",
   "luckChance", "autoMineInterval", "offlineReward", "dailyReward", "dailyWeekBonus", "achievementProgress", "dayNumber",
   "normalizeLanguage", "textFor", "isRareOre", "multiBreakExtra", "dailyMineAreaId", "mineAreaById", "dailyGoalText",
+  "bossReward", "nextBossMilestone",
 ];
 
 let scalarCount = 0;
@@ -516,6 +517,7 @@ luaRule(dataServiceLua, /d\.TutorialStep = math\.clamp\(math\.floor\(tonumber\(r
 luaRule(dataServiceLua, /d\.Version = Config\.DATA_VERSION/, "Version reset");
 luaRule(dataServiceLua, /d\.Coins = math\.max\(0, math\.floor\(tonumber\(raw\.Coins\) or 0\)\)/, "Coins clamp");
 luaRule(dataServiceLua, /d\.Rebirths = math\.max\(0, math\.floor\(tonumber\(raw\.Rebirths\) or 0\)\)/, "Rebirths clamp");
+luaRule(dataServiceLua, /d\.BossKills = math\.clamp\(math\.floor\(tonumber\(raw\.BossKills\) or 0\), 0, 1000000000\)/, "BossKills clamp");
 luaRule(dataServiceLua, /d\.SoundMuted = raw\.SoundMuted == true/, "SoundMuted boolean rule");
 luaRule(dataServiceLua, /d\.EffectsReduced = raw\.EffectsReduced == true/, "EffectsReduced boolean rule");
 luaRule(dataServiceLua, /d\.Language = Config\.normalizeLanguage\(raw\.Language\)/, "Language normalize rule");
@@ -1193,6 +1195,49 @@ luaRule(mainLua, /for _, msg in ipairs\(checkAchievements\(d\)\) do\s*\n\s*lines
   eq(low.Language, "ko", "sanitize normalizes unknown language to ko");
   eq(Core.sanitize({ Language: "en" }).Language, "en", "sanitize keeps en");
   eq(Config.defaultData().Language, "ko", "default data language is ko");
+}
+
+// --- boss area rewards and cumulative milestones (Main.lua vs web/core.js) ---
+{
+  eq(Config.bossReward("Mine"), 5000, "bossReward main mine");
+  eq(Config.bossReward("Main"), 5000, "bossReward Main alias");
+  eq(Config.bossReward("Deep"), 15000, "bossReward deep mine");
+  eq(Config.bossReward("Lava"), 40000, "bossReward lava mine");
+  eq(Config.bossReward("Frost"), 100000, "bossReward frost mine");
+  eq(Config.bossReward("Unknown"), Config.BOSS_ORE.Reward, "bossReward fallback");
+  const areaRewards = norm(Config.BOSS_ORE.AreaRewards);
+  eq(normalizeLuaValue(luaConfig.BOSS_ORE.AreaRewards), areaRewards, "boss area rewards match GameConfig.lua");
+  luaRule(mainLua, /local reward = Config\.bossReward\(bossAreaId\)/, "Main.lua pays the boss reward for the boss mine");
+  const defeatFmt = luaLiteral(mainLua, "보스 광물 격파! %s (+%d 코인) · 누적 %d번");
+  const milestoneFmt = luaLiteral(mainLua, "보스 누적 보상! %d번 격파 (+%d 코인)");
+  const defeatFmtEn = luaLiteral(mainLua, "Boss ore defeated! %s (+%d coins) · %d total");
+  const milestoneFmtEn = luaLiteral(mainLua, "Boss milestone! %d defeats (+%d coins)");
+  const { game, clock, data, messages } = newGame({ data: { BossKills: 4, Rebirths: 1, VisitedMines: { Deep: true }, TutorialStep: -1, Achievements: { FirstMine: true }, Discoveries: { Stone: true } } });
+  game.enterMine("Deep");
+  const blocks = game.getMineBlocks("Deep");
+  for (let i = 0; i < 20; i++) {
+    blocks[i].oreId = "Stone"; blocks[i].health = 1; blocks[i].maxHealth = 1;
+  }
+  for (let i = 0; i < 20; i++) { clock.t += 1; data.Coins = 0; check(game.mineBlockAt("Deep", i), "parity deep boss charge " + i); }
+  data.PickaxePower = 200;
+  clock.t += 1;
+  check(game.mineBlockAt("Deep", 19), "parity deep boss final hit");
+  eq(data.BossKills, 5, "web boss kill count matches the milestone target");
+  const bossLine = fmt(defeatFmt, [Config.BOSS_ORE.Name, Config.bossReward("Deep"), 5]);
+  check(lastMsg(messages).split("\n").includes(bossLine), "web boss defeat line matches Main.lua");
+  check(lastMsg(messages).split("\n").includes(fmt(milestoneFmt, [5, Config.BOSS_KILL_MILESTONES[0].Reward])), "web boss milestone line matches Main.lua");
+  const enRun = newGame({ data: { Language: "en", BossKills: 0, TutorialStep: -1, Achievements: { FirstMine: true }, Discoveries: { Stone: true } } });
+  enRun.game.enterMine("Mine");
+  const mainBlocks = enRun.game.getMineBlocks("Mine");
+  for (let i = 0; i < 20; i++) { mainBlocks[i].oreId = "Stone"; mainBlocks[i].health = 1; mainBlocks[i].maxHealth = 1; }
+  for (let i = 0; i < 20; i++) { enRun.clock.t += 1; enRun.data.Coins = 0; check(enRun.game.mineBlockAt("Mine", i), "parity English boss charge " + i); }
+  enRun.data.PickaxePower = 200;
+  enRun.clock.t += 1;
+  check(enRun.game.mineBlockAt("Mine", 19), "parity English boss final hit");
+  eq(lastMsg(enRun.messages), fmt(defeatFmtEn, [Config.BOSS_ORE.NameEn, 5000, 1]), "web English boss defeat line matches Main.lua");
+  check(Config.nextBossMilestone(15).Kills === 40, "nextBossMilestone points at the third target");
+  const m2 = luaLiteral(mainLua, "Boss milestone! %d defeats (+%d coins)");
+  eq(m2, milestoneFmtEn, "boss milestone English template matches Main.lua");
 }
 
 console.log("PARITY TESTS PASSED: " + passed);

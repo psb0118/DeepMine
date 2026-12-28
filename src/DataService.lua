@@ -44,7 +44,7 @@ local function defaults()
     local d = Config.DEFAULT_DATA
     return {
         Version = Config.DATA_VERSION, Coins = d.Coins, PickaxePower = d.PickaxePower, BagCapacity = d.BagCapacity,
-        Ores = {}, Rebirths = d.Rebirths, RebirthCoins = d.RebirthCoins,
+        Ores = {}, Rebirths = d.Rebirths, RebirthCoins = d.RebirthCoins, BossKills = 0,
         RebirthShop = Config.defaultRebirthShop(), Stats = Config.defaultStats(),
         Progression = {
             TotalPlaySeconds = 0, CurrentRebirthSeconds = 0,
@@ -111,6 +111,7 @@ local function sanitize(raw)
     d.BagCapacity = math.clamp(math.floor(tonumber(raw.BagCapacity) or d.BagCapacity), 10, 100000)
     d.Rebirths = math.max(0, math.floor(tonumber(raw.Rebirths) or 0))
     d.RebirthCoins = math.max(0, math.floor(tonumber(raw.RebirthCoins) or 0))
+    d.BossKills = math.clamp(math.floor(tonumber(raw.BossKills) or 0), 0, 1000000000)
     d.StarterPackGranted = raw.StarterPackGranted == true
     if type(raw.RebirthShop) == "table" then
         for _, item in ipairs(Config.REBIRTH_SHOP) do

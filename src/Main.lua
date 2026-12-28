@@ -525,6 +525,7 @@ local function sendState(player)
         Ores = d.Ores,
         Rebirths = d.Rebirths,
         RebirthCoins = d.RebirthCoins,
+        BossKills = d.BossKills or 0,
         Shop = d.RebirthShop,
         Stats = d.Stats,
         Achievements = d.Achievements,
@@ -1448,13 +1449,24 @@ local function defeatBoss(player, d, block, ore)
     local pos = block.Position
     local folder = block.Parent
     local def = Config.BOSS_ORE
-    local reward = def.Reward
+    -- 격파 보상은 보스가 나타난 광산 단계에 따라 달라진다.
+    local bossAreaId = (bossState and bossState.Block == block and bossState.Area) or "Mine"
+    local reward = Config.bossReward(bossAreaId)
     d.Coins += reward
+    d.BossKills = math.max(0, math.floor(tonumber(d.BossKills) or 0)) + 1
+    local kills = d.BossKills
+    local lines = { tr(d, "보스 광물 격파! %s (+%d 코인) · 누적 %d번", "Boss ore defeated! %s (+%d coins) · %d total", textOf(def, "Name", d), reward, kills) }
+    for _, milestone in ipairs(Config.BOSS_KILL_MILESTONES) do
+        if kills == milestone.Kills then
+            d.Coins += milestone.Reward
+            lines[#lines + 1] = tr(d, "보스 누적 보상! %d번 격파 (+%d 코인)", "Boss milestone! %d defeats (+%d coins)", milestone.Kills, milestone.Reward)
+        end
+    end
     if bossState and bossState.Block == block then bossState = nil end
     if folder then removeOreBlock(folder, block) end
     block:Destroy()
     Remotes.OreBroken:FireAllClients(ore.Id, pos, 1, 1)
-    notify(player, tr(d, "보스 광물 격파! %s (+%d 코인)", "Boss ore defeated! %s (+%d coins)", textOf(def, "Name", d), reward))
+    notify(player, table.concat(lines, "\n"))
     for _, p in ipairs(Players:GetPlayers()) do
         if p ~= player and p.Parent then
             local pd = DataService.Get(p)

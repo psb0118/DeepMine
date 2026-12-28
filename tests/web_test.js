@@ -889,7 +889,58 @@ for (const scenario of [
   eq(data.Coins, 5000, "web defeating the boss pays 5000 coins");
   eq(data.Ores.Stone, 23, "web defeating the boss adds no normal ore");
   eq(game.getState().Boss, null, "web state clears the boss after defeat");
-  eq(messages[messages.length - 1], "보스 광물 격파! 고대 핵 (+5000 코인)", "web boss defeat toast");
+  eq(messages[messages.length - 1], "보스 광물 격파! 고대 핵 (+5000 코인) · 누적 1번", "web boss defeat toast");
+  eq(data.BossKills, 1, "web boss kills counted");
+  eq(game.getState().BossKills, 1, "web state exposes boss kills");
+}
+{
+  const { game, clock, messages, data } = newGame();
+  isolateWebGame(game, data, clock, false);
+  data.Rebirths = 1;
+  data.BossKills = 4;
+  data.VisitedMines = { Deep: true };
+  check(game.enterMine("Deep"), "web enter deep mine for boss reward test");
+  const blocks = game.getMineBlocks("Deep");
+  prepWebBlocks(blocks, Array.from({ length: 20 }, (_, i) => i), "Stone");
+  for (let i = 0; i < 20; i++) { clock.t += 1; check(game.mineBlockAt("Deep", i), "web deep boss charge stone " + i); }
+  const boss = blocks[19];
+  eq(boss.oreId, "BossCore", "web deep mine spawns the boss");
+  eq(boss.maxHealth, 160, "web deep boss health scales with rebirths");
+  data.PickaxePower = 200;
+  clock.t += 1;
+  check(game.mineBlockAt("Deep", 19), "web deep boss defeated in one hit");
+  eq(data.Coins, 25000, "web deep boss reward plus fifth-kill milestone");
+  eq(data.BossKills, 5, "web boss kill count increases");
+  eq(game.getState().BossKills, 5, "web state reports the new boss kill count");
+  eq(messages[messages.length - 1], "보스 광물 격파! 고대 핵 (+15000 코인) · 누적 5번\n보스 누적 보상! 5번 격파 (+10000 코인)", "web deep boss reward and milestone toast");
+  eq(Config.bossReward("Mine"), 5000, "web config main boss reward");
+  eq(Config.bossReward("Main"), 5000, "web config Main alias boss reward");
+  eq(Config.bossReward("Lava"), 40000, "web config lava boss reward");
+  eq(Config.bossReward("Frost"), 100000, "web config frost boss reward");
+  eq(Config.bossReward("Unknown"), Config.BOSS_ORE.Reward, "web config unknown mine uses default boss reward");
+  eq(Config.nextBossMilestone(0).Kills, 5, "web config first boss milestone");
+  eq(Config.nextBossMilestone(5).Kills, 15, "web config next boss milestone");
+  eq(Config.nextBossMilestone(40), null, "web config has no milestone after the last one");
+  eq(Core.sanitize({ BossKills: -3 }).BossKills, 0, "web sanitize clamps negative boss kills");
+  eq(Core.sanitize({ BossKills: 99999999999 }).BossKills, 1000000000, "web sanitize clamps huge boss kills");
+  eq(Core.sanitize({}).BossKills, 0, "web sanitize defaults boss kills");
+}
+{
+  const { game, clock, messages, data } = newGame();
+  isolateWebGame(game, data, clock, false);
+  game.setLanguage("en");
+  data.Rebirths = 3;
+  data.BossKills = 14;
+  data.VisitedMines = { Deep: true, Lava: true };
+  check(game.enterMine("Lava"), "web enter lava mine for English boss reward test");
+  const blocks = game.getMineBlocks("Lava");
+  prepWebBlocks(blocks, Array.from({ length: 20 }, (_, i) => i), "Stone");
+  for (let i = 0; i < 20; i++) { clock.t += 1; check(game.mineBlockAt("Lava", i), "web lava boss charge stone " + i); }
+  data.PickaxePower = 300;
+  clock.t += 1;
+  check(game.mineBlockAt("Lava", 19), "web lava boss defeated in one hit");
+  eq(data.Coins, 70000, "web lava boss reward plus fifteenth-kill milestone");
+  eq(messages[messages.length - 1], "Boss ore defeated! Ancient Core (+40000 coins) · 15 total\nBoss milestone! 15 defeats (+30000 coins)", "web English boss reward and milestone toast");
 }
 {
   const { game, clock, messages, data } = newGame();
