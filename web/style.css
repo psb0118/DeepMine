@@ -995,6 +995,7 @@ body.effects-reduced .feedback.pop { animation: none; }
 .col-row .r-reward { left: 26px; top: 21px; width: 84px; height: 16px; font-size: 10px; color: #b2a89a; line-height: 16px; white-space: nowrap; }
 .col-row .r-record { left: 110px; top: 21px; width: 74px; height: 16px; font-size: 9px; color: #ffc860; text-align: right; line-height: 16px; white-space: nowrap; overflow: hidden; }
 .col-row .r-status { left: 120px; top: 4px; width: 64px; height: 18px; font-size: 10px; font-weight: 700; text-align: right; line-height: 18px; color: #b2a89a; }
+.col-bonus { position: absolute; left: 14px; width: 392px; height: 16px; font-size: 10px; line-height: 16px; color: #b2a89a; white-space: nowrap; }
 
 /* settings */
 .toggle-btn {

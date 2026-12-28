@@ -559,6 +559,19 @@ for (const info of Config.MINE_AREAS) {
   eq(Ui.collection.record(info, "en"), info.TitleEn, info.Id + " discovery record shows the area title in English");
 }
 eq(Ui.collection.record(null, "ko"), "", "missing discovery record shows empty text");
+luaRule(/collectionRows\.Bonus = label\(collectionPanel, "Bonus"/, "collection bonus label");
+luaRule(/collectionRows\.Bonus = label\(collectionPanel, "Bonus", "", UDim2\.fromOffset\(14, 52 \+ math\.ceil\(#Config\.ORES \/ COLLECTION_COLUMNS\) \* 44 \+ 2\)/, "collection bonus label sits under the rows");
+luaRule(/setShownText\(collectionRows\.Bonus, pick\("광산 도감 완성 보상: ", "Collection bonus: "\) \.\. table\.concat\(bonusParts, " · "\)\)/, "collection bonus text joins the mine parts");
+lit("광산 도감 완성 보상: ");
+lit("Collection bonus: ");
+lit(" ✓");
+lit("%s %d");
+lit(" · ");
+eq(Ui.collection.bonus({}), "광산 도감 완성 보상: 일반 200 · 심층 4000 · 용암 8000 · 빙하 16000", "collection bonus Korean matches Client.lua");
+eq(Ui.collection.bonus({ Mine: true }), "광산 도감 완성 보상: 일반 ✓ · 심층 4000 · 용암 8000 · 빙하 16000", "collection bonus marks a claimed mine");
+eq(Ui.collection.bonus({}, "en"), "Collection bonus: Main 200 · Deep 4000 · Lava 8000 · Frost 16000", "collection bonus English matches Client.lua");
+eq(Ui.collection.bonus({ Mine: true, Frost: true }, "en"), "Collection bonus: Main ✓ · Deep 4000 · Lava 8000 · Frost ✓", "collection bonus English claimed mines");
+check(uiSource.includes("collection-bonus") && cssSource.includes(".col-bonus"), "web collection panel has the bonus line");
 
 // --- settings panel -----------------------------------------------
 luaRule(/setShownText\(soundToggle, soundMuted and "소리: 꺼짐" or "소리: 켜짐"\)/, "sound toggle label line");

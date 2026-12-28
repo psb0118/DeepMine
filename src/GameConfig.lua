@@ -124,10 +124,10 @@ Config.LUCKY_VEIN = {
 
 -- HUD의 현재 위치·광물 안내에 쓰는 광산 목록. MinDepth~MaxDepth 광물이 나온다.
 Config.MINE_AREAS = {
-    {Id = "Mine",  Title = "일반 광산", TitleEn = "Main Mine",  Required = 0, MinDepth = 0, MaxDepth = 3},
-    {Id = "Deep",  Title = "심층 광산", TitleEn = "Deep Mine",  Required = 1, MinDepth = 4, MaxDepth = 6},
-    {Id = "Lava",  Title = "용암 광산", TitleEn = "Lava Mine",  Required = 3, MinDepth = 7, MaxDepth = 8},
-    {Id = "Frost", Title = "빙하 광산", TitleEn = "Frost Mine", Required = 5, MinDepth = 9, MaxDepth = 9},
+    {Id = "Mine",  Title = "일반 광산", TitleEn = "Main Mine",  Short = "일반", ShortEn = "Main",  Required = 0, MinDepth = 0, MaxDepth = 3},
+    {Id = "Deep",  Title = "심층 광산", TitleEn = "Deep Mine",  Short = "심층", ShortEn = "Deep",  Required = 1, MinDepth = 4, MaxDepth = 6},
+    {Id = "Lava",  Title = "용암 광산", TitleEn = "Lava Mine",  Short = "용암", ShortEn = "Lava",  Required = 3, MinDepth = 7, MaxDepth = 8},
+    {Id = "Frost", Title = "빙하 광산", TitleEn = "Frost Mine", Short = "빙하", ShortEn = "Frost", Required = 5, MinDepth = 9, MaxDepth = 9},
 }
 
 Config.ORES = {
@@ -144,6 +144,9 @@ Config.ORES = {
     {Id = "Sapphire", Name = "사파이어", NameEn = "Sapphire", Value = 16000, Health = 70, Chance = 25, Depth = 9, DiscoverReward = 2500, Color = Color3.fromRGB(80, 140, 255),  Material = Enum.Material.Neon},
     {Id = "StarStone", Name = "별빛석", NameEn = "StarStone", Value = 40000, Health = 90, Chance = 6,  Depth = 9, DiscoverReward = 4000, Color = Color3.fromRGB(255, 245, 190), Material = Enum.Material.Neon},
 }
+
+-- 광산별 도감 완성 보상: 그 광산에 나오는 광물을 모두 발견하면 한 번만 보너스 코인을 준다.
+Config.COLLECTION_REWARDS = {Mine = 200, Deep = 4000, Lava = 8000, Frost = 16000}
 
 -- 튜토리얼 명시 단계 (퀘스트와 별개로 진행)
 Config.TUTORIAL_STEPS = {
@@ -273,7 +276,7 @@ Config.DEFAULT_DATA = {
     Version = Config.DATA_VERSION,
     Coins = 0, PickaxePower = 1, BagCapacity = 30, Ores = {}, Rebirths = 0,
     RebirthCoins = 0, BossKills = 0, RebirthShop = Config.defaultRebirthShop(),
-    Stats = Config.defaultStats(), Achievements = {}, Discoveries = {}, DiscoveryRecords = {}, LastDaily = 0, DailyStreak = 0,
+    Stats = Config.defaultStats(), Achievements = {}, Discoveries = {}, DiscoveryRecords = {}, CollectionRewards = {}, LastDaily = 0, DailyStreak = 0,
     QuestStep = 1, QuestProgress = 0, RepeatStep = 1, RepeatProgress = 0, LastSeen = 0,
     MinerRank = 1, SoundMuted = false, EffectsReduced = false, Language = Config.DEFAULT_LANGUAGE, VisitedMines = {}, TutorialStep = 0,
     FoundTreasures = {}, MineGoals = {}, DailyGoalDay = 0, DailyGoals = {},
@@ -395,6 +398,39 @@ function Config.mineAreaById(id)
         if info.Id == id then return info end
     end
     return nil
+end
+
+local function collectionAreaId(areaId)
+    if areaId == "Main" then return "Mine" end
+    return areaId
+end
+
+-- 광산에 나오는 광물 목록. MinDepth~MaxDepth 광물이 그 광산의 도감 대상이다.
+function Config.mineOres(areaId)
+    local area = Config.mineAreaById(collectionAreaId(areaId))
+    local list = {}
+    if not area then return list end
+    for _, ore in ipairs(Config.ORES) do
+        if ore.Depth >= area.MinDepth and ore.Depth <= area.MaxDepth then
+            list[#list + 1] = ore
+        end
+    end
+    return list
+end
+
+function Config.collectionReward(areaId)
+    return Config.COLLECTION_REWARDS[collectionAreaId(areaId)] or 0
+end
+
+-- 그 광산에 나오는 광물을 모두 발견했는지 본다.
+function Config.mineCollectionDone(discoveries, areaId)
+    if type(discoveries) ~= "table" then return false end
+    local ores = Config.mineOres(areaId)
+    if #ores == 0 then return false end
+    for _, ore in ipairs(ores) do
+        if not discoveries[ore.Id] then return false end
+    end
+    return true
 end
 
 -- 일일 목표 표시 문구. 목표 광산이 날짜에 따라 바뀌는 목표는 그날의 광산 이름을 넣는다.

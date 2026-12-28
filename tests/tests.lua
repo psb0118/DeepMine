@@ -436,6 +436,7 @@ local function testDataService()
     eq(next(d.MineGoals), nil, "old save starts with no mine goals")
     eq(d.DailyGoalDay, 0, "old save starts with daily goal day 0")
     eq(next(d.DailyGoals), nil, "old save starts with no daily goals")
+    eq(next(d.CollectionRewards), nil, "old save starts with no collection rewards")
     eq(M.store.getByKey["u_42"], 1, "table save does not read backup")
     eq(M.store.getByKey["u_42_backup"], nil, "table save skips backup read")
 
@@ -476,7 +477,7 @@ local function testDataService()
         DailyGoalDay = -7, DailyGoals = {DailyMine = 20, DailySell = 4, DailyUpgrade = "bad", DailyArea = 20, Fake = 1},
         MinerRank = 999,
         WeeklyGoalWeek = -3, WeeklyBonusWeek = -2, WeeklyGoals = {WeeklyMine = 999, WeeklyBoss = "bad", WeeklyRebirth = 1, Fake = 5},
-        PickaxeSkin = "Gold",
+        PickaxeSkin = "Gold", CollectionRewards = {Mine = true, Deep = false, Fake = true},
     }
     local p46 = M.addPlayer("Disc", 46)
     eq(DS.Load(p46), false, "discovery save loads")
@@ -522,6 +523,9 @@ local function testDataService()
     eq(d46.WeeklyBonusWeek, 0, "negative weekly bonus week clamped")
     eq(d46.WeeklyGoals.WeeklyMine, 250, "weekly goal progress clamped to count")
     eq(d46.WeeklyGoals.WeeklyBoss, nil, "bad weekly goal progress dropped")
+    eq(d46.CollectionRewards.Mine, true, "claimed collection reward kept")
+    eq(d46.CollectionRewards.Deep, nil, "false collection reward dropped")
+    eq(d46.CollectionRewards.Fake, nil, "unknown collection reward dropped")
     eq(d46.WeeklyGoals.WeeklyRebirth, 1, "weekly goal progress kept")
     eq(d46.WeeklyGoals.Fake, nil, "unknown weekly goal dropped")
     eq(d46.PickaxeSkin, "Gold", "valid saved pickaxe skin kept")
@@ -2603,6 +2607,11 @@ local function testClient()
     eq(copperRow.Position.X.Offset, 212, "second collection column x")
     eq(copperRow.Position.Y.Offset, 52, "second collection row y")
     eq(collectionPanel.Size.X.Offset, 420, "collection panel width for two columns")
+    eq(collectionPanel.Size.Y.Offset, 340, "collection panel height fits the completion bonus line")
+    eq(collectionPanel:FindFirstChild("Bonus").Text, "광산 도감 완성 보상: 일반 200 · 심층 4000 · 용암 8000 · 빙하 16000", "collection completion bonus line")
+    d.CollectionRewards = {Mine = true}
+    sendState()
+    eq(collectionPanel:FindFirstChild("Bonus").Text, "광산 도감 완성 보상: 일반 ✓ · 심층 4000 · 용암 8000 · 빙하 16000", "collection completion bonus marks a claimed mine")
     collectionBtn.Activated:Fire()
     eq(collectionPanel.Visible, false, "collection button toggles closed")
 
@@ -3828,6 +3837,7 @@ local function testDiscoveryRecords()
     isolateRewards(P, d, Config)
     completeDailyGoals(d, Config)
     d.Discoveries = {}
+    d.CollectionRewards = {Mine = true}
     for _, ore in ipairs(Config.ORES) do
         if ore.Id ~= "Ruby" and ore.Id ~= "Copper" then d.Discoveries[ore.Id] = true end
     end
@@ -3867,6 +3877,7 @@ local function testDiscoveryRecords()
     completeDailyGoals(dE, Config2)
     dE.Language = "en"
     dE.Discoveries = {}
+    dE.CollectionRewards = {Mine = true}
     for _, ore in ipairs(Config2.ORES) do
         if ore.Id ~= "Diamond" then dE.Discoveries[ore.Id] = true end
     end
@@ -4612,6 +4623,112 @@ local function testLuckyVein()
     M.advance(ConfigE.LUCKY_VEIN.Duration + 0.1)
     check(M.notifyContains(EN, "The Lucky Vein in Main Mine has faded away."), "English lucky vein expiry toast")
     M.leavePlayer(EN)
+end
+
+local function testCollectionRewards()
+    local Config, DS = freshMain()
+    M.time = 1800000000
+    eq(Config.COLLECTION_REWARDS.Mine, 200, "main mine collection reward")
+    eq(Config.COLLECTION_REWARDS.Deep, 4000, "deep collection reward")
+    eq(Config.COLLECTION_REWARDS.Lava, 8000, "lava collection reward")
+    eq(Config.COLLECTION_REWARDS.Frost, 16000, "frost collection reward")
+    eq(Config.collectionReward("Mine"), 200, "collectionReward main mine")
+    eq(Config.collectionReward("Main"), 200, "collectionReward Main alias")
+    eq(Config.collectionReward("Deep"), 4000, "collectionReward deep")
+    eq(Config.collectionReward("Lava"), 8000, "collectionReward lava")
+    eq(Config.collectionReward("Frost"), 16000, "collectionReward frost")
+    eq(Config.collectionReward("Unknown"), 0, "collectionReward unknown mine")
+    local mineOres = Config.mineOres("Mine")
+    eq(#mineOres, 5, "main mine has five collection ores")
+    eq(mineOres[1].Id, "Stone", "main mine collection starts with stone")
+    eq(mineOres[5].Id, "Crystal", "main mine collection ends with crystal")
+    eq(#Config.mineOres("Main"), 5, "Main alias has the same collection ores")
+    eq(#Config.mineOres("Deep"), 3, "deep mine has three collection ores")
+    eq(#Config.mineOres("Lava"), 2, "lava mine has two collection ores")
+    eq(#Config.mineOres("Frost"), 2, "frost mine has two collection ores")
+    eq(#Config.mineOres("Unknown"), 0, "unknown mine has no collection ores")
+    check(Config.mineCollectionDone({Stone = true, Copper = true, Iron = true, Gold = true, Crystal = true}, "Mine"), "all main ores complete the main collection")
+    check(not Config.mineCollectionDone({Stone = true, Copper = true, Iron = true, Gold = true}, "Mine"), "missing crystal keeps the main collection open")
+    check(not Config.mineCollectionDone(nil, "Mine"), "missing discoveries never complete a collection")
+    check(not Config.mineCollectionDone({}, "Unknown"), "unknown mine never completes a collection")
+
+    -- 이미 도감을 다 채운 예전 저장은 코인을 더 주지 않고 받은 것으로 표시한다.
+    M.store.data["u_697"] = {Version = 4, Coins = 5, Discoveries = {Obsidian = true, Ruby = true, Diamond = true}}
+    local Old = M.joinPlayer("CollectionOld", 697)
+    M.advance(1.05)
+    local dOld = DS.Get(Old)
+    eq(dOld.Coins, 5, "old save full collection pays no retroactive coins")
+    eq(dOld.CollectionRewards.Deep, true, "old save full collection is marked as rewarded")
+    eq(dOld.CollectionRewards.Mine, nil, "old save incomplete collection stays open")
+    M.leavePlayer(Old)
+
+    -- 일반 광산 마지막 광물을 발견하면 도감 보상과 완성 보너스를 함께 받는다.
+    local Config2, DS2 = freshMain()
+    M.time = 1800000000
+    local P = M.joinPlayer("CollectionMiner", 698)
+    M.advance(1.05)
+    local d = DS2.Get(P)
+    isolateRewards(P, d, Config2)
+    completeDailyGoals(d, Config2)
+    d.Discoveries = {Stone = true, Copper = true, Iron = true, Gold = true}
+    d.CollectionRewards = {}
+    d.Coins = 0
+    local blocks = M.oresIn(M.mineFolder())
+    local function breakOre(player, block, oreId)
+        block:SetAttribute("OreId", oreId)
+        block:SetAttribute("Health", 1)
+        block:SetAttribute("MaxHealth", 1)
+        strike(player, block)
+    end
+    breakOre(P, blocks[1], "Crystal")
+    eq(d.Coins, 600, "first mine collection completion pays discovery reward and bonus once")
+    contains(M.lastNotify(P), "도감 등록! 수정 (+400 코인)", "collection completion keeps the discovery toast")
+    contains(M.lastNotify(P), "일반 광산 도감 완성! +200 코인", "collection completion toast")
+    eq(d.CollectionRewards.Mine, true, "main mine collection reward is recorded")
+    eq(M.lastState(P).CollectionRewards.Mine, true, "state includes claimed collection rewards")
+
+    -- 같은 광산에서 더 캐도 완성 보너스를 다시 주지 않는다.
+    d.Coins = 0
+    local notesBefore = #M.notifications(P)
+    breakOre(P, blocks[2], "Crystal")
+    eq(d.Coins, 0, "second main ore pays no collection bonus again")
+    eq(#M.notifications(P), notesBefore, "second main ore sends no collection bonus toast")
+
+    -- 심층 광산은 자기 광물만 다 모으면 완성 보너스를 준다.
+    d.Discoveries = {Obsidian = true, Ruby = true}
+    d.CollectionRewards = {}
+    d.Rebirths = 1
+    d.VisitedMines.Deep = true
+    d.VisitedMines.Lava = true
+    d.VisitedMines.Frost = true
+    M.placeNear(P, Vector3.new(0, 4, 28))
+    M.triggerPad("DeepGatePad", P)
+    local deep = M.deepFolder()
+    d.Coins = 0
+    breakOre(P, M.oresIn(deep)[1], "Diamond")
+    eq(d.Coins, 5500, "deep collection completion pays diamond discovery reward and deep bonus")
+    contains(M.lastNotify(P), "심층 광산 도감 완성! +4000 코인", "deep collection completion toast")
+    eq(d.CollectionRewards.Deep, true, "deep mine collection reward is recorded")
+    eq(d.CollectionRewards.Mine, nil, "deep completion does not claim the main mine reward")
+    M.leavePlayer(P)
+
+    -- 영어 계정에는 영어로 안내한다.
+    local Config3, DS3 = freshMain()
+    M.time = 1800000000
+    M.store.data["u_699"] = {Version = 4, Language = "en"}
+    local E = M.joinPlayer("CollectionEn", 699)
+    M.advance(1.05)
+    local dE = DS3.Get(E)
+    isolateRewards(E, dE, Config3)
+    completeDailyGoals(dE, Config3)
+    dE.Discoveries = {Copper = true, Iron = true, Gold = true, Crystal = true}
+    dE.CollectionRewards = {}
+    dE.Coins = 0
+    breakOre(E, M.oresIn(M.mineFolder())[1], "Stone")
+    eq(dE.Coins, 210, "English collection completion pays stone reward and main bonus")
+    eq(M.lastNotify(E), "Collection entry! Stone (+10 coins)\nMain Mine collection complete! +200 coins", "English collection completion toast")
+    eq(M.lastState(E).CollectionRewards.Mine, true, "English state includes claimed collection rewards")
+    M.leavePlayer(E)
 end
 
 local function testMinerRank()
@@ -8516,6 +8633,7 @@ testDailyAreaRotation()
 testBossOre()
 testBossAreaRewards()
 testLuckyVein()
+testCollectionRewards()
 testMinerRank()
 testWeeklyGoals()
 testCoopMining()

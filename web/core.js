@@ -59,6 +59,16 @@
         }
       }
     }
+    // 광산별 도감 완성 보상: 보상을 받은 광산만 남기고, 이미 도감을 다 채운 저장은 받은 것으로 표시한다.
+    d.CollectionRewards = {};
+    if (raw.CollectionRewards && typeof raw.CollectionRewards === "object") {
+      for (const area of config.MINE_AREAS) {
+        if (raw.CollectionRewards[area.Id]) d.CollectionRewards[area.Id] = true;
+      }
+    }
+    for (const area of config.MINE_AREAS) {
+      if (config.mineCollectionDone(d.Discoveries, area.Id)) d.CollectionRewards[area.Id] = true;
+    }
     d.LastDaily = Math.max(0, Math.floor(num(raw.LastDaily, 0)));
     d.DailyStreak = clamp(Math.floor(num(raw.DailyStreak, 0)), 0, 1000000);
     d.MinerRank = clamp(Math.floor(num(raw.MinerRank, 1)), 1, config.MINER_RANKS.length);
@@ -359,6 +369,7 @@
         Achievements: data.Achievements,
         Discoveries: data.Discoveries,
         DiscoveryRecords: data.DiscoveryRecords || {},
+        CollectionRewards: data.CollectionRewards || {},
         Stations: {
           Sell: runtime.stationUsed.Sell === true,
           Pickaxe: runtime.stationUsed.Pickaxe === true,
@@ -804,6 +815,15 @@
             ? "Rare first discovery! " + textOf(ore, "Name") + " - recorded in the " + areaTitle(mineId) + " collection"
             : "희귀 광물 첫 발견! " + textOf(ore, "Name") + " — " + areaTitle(mineId) + " 도감에 기록";
           discoveryMsg += "\n" + rareLine;
+        }
+        const collectionArea = normalizeAreaId(mineId);
+        const setReward = config.collectionReward(collectionArea);
+        if (!data.CollectionRewards || typeof data.CollectionRewards !== "object") data.CollectionRewards = {};
+        if (setReward > 0 && !data.CollectionRewards[collectionArea] && config.mineCollectionDone(data.Discoveries, collectionArea)) {
+          data.CollectionRewards[collectionArea] = true;
+          data.Coins += setReward;
+          const bonusLine = pick(areaTitle(collectionArea) + " 도감 완성! +" + setReward + " 코인", areaTitle(collectionArea) + " collection complete! +" + setReward + " coins");
+          discoveryMsg += "\n" + bonusLine;
         }
       }
       const goalMsg = advanceMineGoal(normalizeAreaId(mineId), ore.Id, gained);

@@ -95,10 +95,10 @@
   };
 
   Config.MINE_AREAS = [
-    { Id: "Mine", Title: "일반 광산", TitleEn: "Main Mine", Required: 0, MinDepth: 0, MaxDepth: 3 },
-    { Id: "Deep", Title: "심층 광산", TitleEn: "Deep Mine", Required: 1, MinDepth: 4, MaxDepth: 6 },
-    { Id: "Lava", Title: "용암 광산", TitleEn: "Lava Mine", Required: 3, MinDepth: 7, MaxDepth: 8 },
-    { Id: "Frost", Title: "빙하 광산", TitleEn: "Frost Mine", Required: 5, MinDepth: 9, MaxDepth: 9 },
+    { Id: "Mine", Title: "일반 광산", TitleEn: "Main Mine", Short: "일반", ShortEn: "Main", Required: 0, MinDepth: 0, MaxDepth: 3 },
+    { Id: "Deep", Title: "심층 광산", TitleEn: "Deep Mine", Short: "심층", ShortEn: "Deep", Required: 1, MinDepth: 4, MaxDepth: 6 },
+    { Id: "Lava", Title: "용암 광산", TitleEn: "Lava Mine", Short: "용암", ShortEn: "Lava", Required: 3, MinDepth: 7, MaxDepth: 8 },
+    { Id: "Frost", Title: "빙하 광산", TitleEn: "Frost Mine", Short: "빙하", ShortEn: "Frost", Required: 5, MinDepth: 9, MaxDepth: 9 },
   ];
 
   Config.ORES = [
@@ -115,6 +115,9 @@
     { Id: "Sapphire", NameEn: "Sapphire", Name: "사파이어", Value: 16000, Health: 70, Chance: 25, Depth: 9, DiscoverReward: 2500, Color: "#508cff", Material: "Neon" },
     { Id: "StarStone", NameEn: "StarStone", Name: "별빛석", Value: 40000, Health: 90, Chance: 6, Depth: 9, DiscoverReward: 4000, Color: "#fff5be", Material: "Neon" },
   ];
+
+  // 광산별 도감 완성 보상: 그 광산에 나오는 광물을 모두 발견하면 한 번만 보너스 코인을 준다.
+  Config.COLLECTION_REWARDS = { Mine: 200, Deep: 4000, Lava: 8000, Frost: 16000 };
 
   Config.TUTORIAL_STEPS = [
     { Id: "Mine", TextEn: "Follow the light beam and mine 3 ores", Text: "빛 기둥을 따라가 광물을 3개 캐세요", HintEn: "Follow the light beam and mine ores", Hint: "빛 기둥을 따라가 광물을 채굴하세요" },
@@ -344,6 +347,7 @@
       Achievements: {},
       Discoveries: {},
       DiscoveryRecords: {},
+      CollectionRewards: {},
       LastDaily: 0,
       DailyStreak: 0,
       QuestStep: 1,
@@ -417,6 +421,31 @@
   Config.mineAreaById = function (id) {
     for (const info of Config.MINE_AREAS) if (info.Id === id) return info;
     return null;
+  };
+
+  function collectionAreaId(areaId) {
+    return areaId === "Main" ? "Mine" : areaId;
+  }
+
+  // 광산에 나오는 광물 목록. MinDepth~MaxDepth 광물이 그 광산의 도감 대상이다.
+  Config.mineOres = function (areaId) {
+    const area = Config.mineAreaById(collectionAreaId(areaId));
+    if (!area) return [];
+    return Config.ORES.filter(function (ore) {
+      return ore.Depth >= area.MinDepth && ore.Depth <= area.MaxDepth;
+    });
+  };
+
+  Config.collectionReward = function (areaId) {
+    return Config.COLLECTION_REWARDS[collectionAreaId(areaId)] || 0;
+  };
+
+  Config.mineCollectionDone = function (discoveries, areaId) {
+    if (!discoveries || typeof discoveries !== "object") return false;
+    const ores = Config.mineOres(areaId);
+    if (ores.length === 0) return false;
+    for (const ore of ores) if (!discoveries[ore.Id]) return false;
+    return true;
   };
 
   Config.dailyGoalText = function (goal, day, lang) {

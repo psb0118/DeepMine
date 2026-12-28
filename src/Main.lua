@@ -630,6 +630,7 @@ local function sendState(player)
         Stats = d.Stats,
         Achievements = d.Achievements,
         Discoveries = d.Discoveries,
+        CollectionRewards = d.CollectionRewards or {},
         Stations = stationFlags(player),
         Multiplier = valueMultiplier(d),
         SellTotal = sellTotal(d, coinMultiplier),
@@ -1814,6 +1815,19 @@ local function hasMiningLineOfSight(character, hrp, block)
     return result ~= nil and result.Instance == block
 end
 
+-- 광산별 도감 완성 보상: 그 광산의 광물을 모두 발견하면 한 번만 코인을 주고 알림 문구를 돌려준다.
+local function claimCollectionReward(d, areaId)
+    local id = normalizeMineAreaId(areaId)
+    local reward = Config.collectionReward(id)
+    if reward <= 0 then return nil end
+    if type(d.CollectionRewards) ~= "table" then d.CollectionRewards = {} end
+    if d.CollectionRewards[id] then return nil end
+    if not Config.mineCollectionDone(d.Discoveries, id) then return nil end
+    d.CollectionRewards[id] = true
+    d.Coins += reward
+    return tr(d, "%s 도감 완성! +%d 코인", "%s collection complete! +%d coins", mineAreaTitle(d, id), reward)
+end
+
 -- 일반 광물 하나를 부순다. 도감 기록·광산 목표·파괴 연출을 처리하고 받은 개수와 알림 문구를 돌려준다.
 local function breakNormalOre(player, d, block, ore, area, combo)
     local pos = block.Position
@@ -1849,6 +1863,10 @@ local function breakNormalOre(player, d, block, ore, area, combo)
         discoveryMsg = tr(d, "도감 등록! %s (+%d 코인)", "Collection entry! %s (+%d coins)", textOf(ore, "Name", d), reward)
         if Config.isRareOre(ore) then
             discoveryMsg = discoveryMsg .. "\n" .. tr(d, "희귀 광물 첫 발견! %s — %s 도감에 기록", "Rare first discovery! %s - recorded in the %s collection", textOf(ore, "Name", d), mineAreaTitle(d, areaId))
+        end
+        local setMsg = claimCollectionReward(d, areaId)
+        if setMsg then
+            discoveryMsg = discoveryMsg .. "\n" .. setMsg
         end
     end
     local goalMsg = advanceMineGoal(player, areaId, ore.Id, gained)

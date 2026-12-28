@@ -151,7 +151,7 @@ uiLayout.ShopPanelHeight = 52 + #Config.REBIRTH_SHOP * 46 + 10
 uiLayout.AchievementsPanelHeight = 40 + 46 + #Config.ACHIEVEMENTS * 46 + 6
 local COLLECTION_COLUMNS = 2
 uiLayout.CollectionWidth = 420
-uiLayout.CollectionHeight = 52 + math.ceil(#Config.ORES / COLLECTION_COLUMNS) * 44 + 10
+uiLayout.CollectionHeight = 52 + math.ceil(#Config.ORES / COLLECTION_COLUMNS) * 44 + 24
 local mineGoalTotal = 0
 for _, info in ipairs(Config.MINE_GOAL_AREAS) do
     mineGoalTotal += #(Config.MINE_GOALS[info.Id] or {})
@@ -1641,15 +1641,21 @@ for i, ore in ipairs(Config.ORES) do
     local statusLabel = label(row, "Status", "미발견", UDim2.fromOffset(120, 4), UDim2.fromOffset(64, 18), 10, MUTED, Enum.Font.SourceSansBold, Enum.TextXAlignment.Right)
     collectionRows[ore.Id] = { Name = nameLabel, Reward = rewardLabel, Record = recordLabel, Status = statusLabel }
 end
+-- 완성 보상 줄은 새 최상위 local을 만들지 않으려고 같은 표에 담아 둔다.
+collectionRows.Bonus = label(collectionPanel, "Bonus", "", UDim2.fromOffset(14, 52 + math.ceil(#Config.ORES / COLLECTION_COLUMNS) * 44 + 2), UDim2.fromOffset(uiLayout.CollectionWidth - 28, 16), 10, MUTED, Enum.Font.SourceSans)
 
 local collectionKey = nil
 local function updateCollection(state)
     local discovered = state.Discoveries or {}
     local records = state.DiscoveryRecords or {}
+    local rewards = type(state.CollectionRewards) == "table" and state.CollectionRewards or {}
     local parts = {}
     for _, ore in ipairs(Config.ORES) do
         local rec = discovered[ore.Id] and records[ore.Id]
         parts[#parts + 1] = discovered[ore.Id] and ("1:" .. tostring(rec and rec.Area or "")) or "0"
+    end
+    for _, area in ipairs(Config.MINE_AREAS) do
+        parts[#parts + 1] = rewards[area.Id] and "1" or "0"
     end
     local key = table.concat(parts, ",")
     if key == collectionKey then return end
@@ -1671,6 +1677,16 @@ local function updateCollection(state)
         end
     end
     setShownText(collectionCountLabel, ("%d / %d"):format(count, #Config.ORES))
+    local bonusParts = {}
+    for _, area in ipairs(Config.MINE_AREAS) do
+        local title = Config.textFor(area, "Short", language)
+        if rewards[area.Id] then
+            bonusParts[#bonusParts + 1] = title .. " ✓"
+        else
+            bonusParts[#bonusParts + 1] = ("%s %d"):format(title, Config.COLLECTION_REWARDS[area.Id] or 0)
+        end
+    end
+    setShownText(collectionRows.Bonus, pick("광산 도감 완성 보상: ", "Collection bonus: ") .. table.concat(bonusParts, " · "))
 end
 
 updateCollection({})

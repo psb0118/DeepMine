@@ -625,6 +625,7 @@ function prepWebBlocks(blocks, indices, oreId) {
     WeeklyGoalWeek: -3,
     WeeklyBonusWeek: -2,
     WeeklyGoals: { WeeklyMine: 999, WeeklyBoss: "bad", WeeklyRebirth: 1, Fake: 5 },
+    CollectionRewards: { Mine: true, Deep: false, Fake: true },
   });
   eq(clean.DiscoveryRecords.Stone.Area, "Deep", "web sanitize keeps a valid discovery record");
   eq(clean.DiscoveryRecords.Stone.At, 123, "web sanitize keeps the discovery time");
@@ -644,6 +645,9 @@ function prepWebBlocks(blocks, indices, oreId) {
   eq(clean.WeeklyGoals.WeeklyBoss, undefined, "web sanitize drops bad weekly goal progress");
   eq(clean.WeeklyGoals.WeeklyRebirth, 1, "web sanitize keeps weekly goal progress");
   eq(clean.WeeklyGoals.Fake, undefined, "web sanitize drops unknown weekly goals");
+  eq(clean.CollectionRewards.Mine, true, "web sanitize keeps a claimed collection reward");
+  eq(clean.CollectionRewards.Deep, undefined, "web sanitize drops a false collection reward");
+  eq(clean.CollectionRewards.Fake, undefined, "web sanitize drops an unknown collection reward");
 }
 
 // --- web discovery records and rare toast -----------------------------
@@ -651,6 +655,7 @@ function prepWebBlocks(blocks, indices, oreId) {
   const { game, clock, messages, data } = newGame();
   isolateWebGame(game, data, clock, false);
   data.Discoveries = {};
+  data.CollectionRewards = { Mine: true };
   for (const ore of Config.ORES) {
     if (ore.Id !== "Ruby" && ore.Id !== "Copper") data.Discoveries[ore.Id] = true;
   }
@@ -686,6 +691,7 @@ function prepWebBlocks(blocks, indices, oreId) {
   isolateWebGame(game, data, clock, false);
   game.setLanguage("en");
   data.Discoveries = {};
+  data.CollectionRewards = { Mine: true };
   for (const ore of Config.ORES) {
     if (ore.Id !== "Diamond") data.Discoveries[ore.Id] = true;
   }
@@ -1188,6 +1194,71 @@ for (const scenario of [
   eq(Config.luckyVeinReward("Unknown"), Config.LUCKY_VEIN.Reward, "web unknown mine lucky vein reward");
   const { game } = newGame();
   eq(JSON.stringify(game.getState().LuckyVein), JSON.stringify({ Active: false, Area: null, EndsAt: 0 }), "web single player state reports no lucky vein");
+}
+
+// --- web mine collection completion rewards ---------------------------
+{
+  eq(Config.COLLECTION_REWARDS.Mine, 200, "web main mine collection reward");
+  eq(Config.COLLECTION_REWARDS.Deep, 4000, "web deep collection reward");
+  eq(Config.COLLECTION_REWARDS.Lava, 8000, "web lava collection reward");
+  eq(Config.COLLECTION_REWARDS.Frost, 16000, "web frost collection reward");
+  eq(Config.collectionReward("Mine"), 200, "web collectionReward main mine");
+  eq(Config.collectionReward("Main"), 200, "web collectionReward Main alias");
+  eq(Config.collectionReward("Deep"), 4000, "web collectionReward deep");
+  eq(Config.collectionReward("Lava"), 8000, "web collectionReward lava");
+  eq(Config.collectionReward("Frost"), 16000, "web collectionReward frost");
+  eq(Config.collectionReward("Unknown"), 0, "web collectionReward unknown mine");
+  eq(Config.mineOres("Mine").length, 5, "web main mine collection ores");
+  eq(Config.mineOres("Main").length, 5, "web Main alias collection ores");
+  eq(Config.mineOres("Deep").length, 3, "web deep mine collection ores");
+  eq(Config.mineOres("Lava").length, 2, "web lava mine collection ores");
+  eq(Config.mineOres("Frost").length, 2, "web frost mine collection ores");
+  eq(Config.mineOres("Unknown").length, 0, "web unknown mine collection ores");
+  eq(Config.mineCollectionDone({ Stone: true, Copper: true, Iron: true, Gold: true, Crystal: true }, "Mine"), true, "web complete main collection");
+  eq(Config.mineCollectionDone({ Stone: true, Copper: true, Iron: true, Gold: true }, "Mine"), false, "web incomplete main collection");
+  eq(Config.mineCollectionDone(null, "Mine"), false, "web missing discoveries complete nothing");
+
+  const oldSave = Core.sanitize({ Coins: 5, Discoveries: { Obsidian: true, Ruby: true, Diamond: true } });
+  eq(oldSave.Coins, 5, "web old save full collection pays no retroactive coins");
+  eq(oldSave.CollectionRewards.Deep, true, "web old save full collection is marked as rewarded");
+  eq(oldSave.CollectionRewards.Mine, undefined, "web old save incomplete collection stays open");
+
+  const { game, clock, messages, data } = newGame();
+  isolateWebGame(game, data, clock, false);
+  data.Discoveries = { Stone: true, Copper: true, Iron: true, Gold: true };
+  data.CollectionRewards = {};
+  data.Coins = 0;
+  check(game.enterMine("Mine"), "web enter main mine for collection bonus");
+  const blocks = game.getMineBlocks("Mine");
+  prepWebBlocks(blocks, [0], "Crystal");
+  clock.t += 1;
+  check(game.mineBlockAt("Mine", 0), "web mine last main ore");
+  eq(data.Coins, 600, "web main collection completion pays discovery reward and bonus once");
+  eq(messages[messages.length - 1], "도감 등록! 수정 (+400 코인)\n일반 광산 도감 완성! +200 코인", "web main collection completion toast");
+  eq(data.CollectionRewards.Mine, true, "web records the main collection reward");
+  eq(JSON.stringify(game.getState().CollectionRewards), JSON.stringify({ Mine: true }), "web state includes claimed collection rewards");
+  const notesBefore = messages.length;
+  prepWebBlocks(blocks, [1], "Crystal");
+  clock.t += 1;
+  data.Coins = 0;
+  check(game.mineBlockAt("Mine", 1), "web mine another main ore");
+  eq(data.Coins, 0, "web main collection bonus pays only once");
+  eq(messages.length, notesBefore, "web second main ore sends no collection bonus toast");
+}
+{
+  const { game, clock, messages, data } = newGame();
+  isolateWebGame(game, data, clock, false);
+  game.setLanguage("en");
+  data.Discoveries = { Copper: true, Iron: true, Gold: true, Crystal: true };
+  data.CollectionRewards = {};
+  data.Coins = 0;
+  check(game.enterMine("Mine"), "web enter main mine for English collection bonus");
+  const blocks = game.getMineBlocks("Mine");
+  prepWebBlocks(blocks, [0], "Stone");
+  clock.t += 1;
+  check(game.mineBlockAt("Mine", 0), "web mine last main ore in English");
+  eq(data.Coins, 210, "web English collection completion pays stone reward and bonus");
+  eq(messages[messages.length - 1], "Collection entry! Stone (+10 coins)\nMain Mine collection complete! +200 coins", "web English collection completion toast");
 }
 
 // --- web pickaxe skins ------------------------------------------------

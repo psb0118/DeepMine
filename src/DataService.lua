@@ -54,7 +54,7 @@ local function defaults()
             CurrentRebirthTimeByMine = {Main = 0, Deep = 0, Lava = 0, Frost = 0},
             RebirthHistory = {},
         },
-        Achievements = {}, Discoveries = {}, DiscoveryRecords = {}, LastDaily = 0, DailyStreak = 0,
+        Achievements = {}, Discoveries = {}, DiscoveryRecords = {}, CollectionRewards = {}, LastDaily = 0, DailyStreak = 0,
         QuestStep = d.QuestStep, QuestProgress = d.QuestProgress,
         RepeatStep = d.RepeatStep, RepeatProgress = d.RepeatProgress, LastSeen = 0,
         SoundMuted = d.SoundMuted == true, EffectsReduced = d.EffectsReduced == true,
@@ -192,6 +192,15 @@ local function sanitize(raw)
                 if area then d.DiscoveryRecords[ore.Id] = {Area = area, At = at} end
             end
         end
+    end
+    -- 광산별 도감 완성 보상: 보상을 받은 광산만 남기고, 이미 도감을 다 채운 저장은 받은 것으로 표시한다.
+    if type(raw.CollectionRewards) == "table" then
+        for _, area in ipairs(Config.MINE_AREAS) do
+            if raw.CollectionRewards[area.Id] then d.CollectionRewards[area.Id] = true end
+        end
+    end
+    for _, area in ipairs(Config.MINE_AREAS) do
+        if Config.mineCollectionDone(d.Discoveries, area.Id) then d.CollectionRewards[area.Id] = true end
     end
     d.LastDaily = math.max(0, math.floor(tonumber(raw.LastDaily) or 0))
     d.DailyStreak = math.clamp(math.floor(tonumber(raw.DailyStreak) or 0), 0, 1000000)

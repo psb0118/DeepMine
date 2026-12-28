@@ -27,7 +27,7 @@
   const ACHIEVEMENTS_RANK_ROW_HEIGHT = 46;
   const ACHIEVEMENTS_PANEL_HEIGHT = 40 + ACHIEVEMENTS_RANK_ROW_HEIGHT + Config.ACHIEVEMENTS.length * 46 + 6;
   const COLLECTION_PANEL_WIDTH = 420;
-  const COLLECTION_PANEL_HEIGHT = 52 + Math.ceil(Config.ORES.length / 2) * 44 + 10;
+  const COLLECTION_PANEL_HEIGHT = 52 + Math.ceil(Config.ORES.length / 2) * 44 + 24;
   let MINE_GOAL_TOTAL = 0;
   for (const info of Config.MINE_GOAL_AREAS) MINE_GOAL_TOTAL += (Config.MINE_GOALS[info.Id] || []).length;
   const MINE_GOAL_ROW_HEIGHT = 60;
@@ -472,6 +472,14 @@
       record: function (area, lang) {
         return area ? entryText(area, "Title", lang) : "";
       },
+      bonus: function (rewards, lang) {
+        const parts = Config.MINE_AREAS.map(function (area) {
+          const title = entryText(area, "Short", lang);
+          if (rewards && rewards[area.Id]) return title + " ✓";
+          return title + " " + (Config.COLLECTION_REWARDS[area.Id] || 0);
+        });
+        return pickLang(lang, "광산 도감 완성 보상: ", "Collection bonus: ") + parts.join(" · ");
+      },
     },
     settings: {
       sound: function (muted, lang) {
@@ -786,6 +794,7 @@
         <div class="popup-count" id="collection-count" style="left:250px;width:100px">${init.counts.collection}</div>
         <button class="mini-btn popup-close" data-close="collection-panel" style="left:${COLLECTION_PANEL_WIDTH - 60}px">${L.close}</button>
         ${collectionRowsHtml}
+        <div class="col-bonus" id="collection-bonus" style="top:${52 + Math.ceil(Config.ORES.length / 2) * 44 + 2}px">${HudText.collection.bonus({}, lang)}</div>
       </div>
 
       <div class="popup panel" id="settings-panel" style="width:320px;height:${52 + 6 * 46 + 10}px">
@@ -853,6 +862,7 @@
     el.mineGoalsCount = $("#mine-goals-count", hud);
     el.dailyGoalsCount = $("#daily-goals-count", hud);
     el.collectionCount = $("#collection-count", hud);
+    el.collectionBonus = $("#collection-bonus", hud);
     el.soundToggle = $("#sound-toggle", hud);
     el.effectsToggle = $("#effects-toggle", hud);
     el.languageToggle = $("#language-toggle", hud);
@@ -1320,6 +1330,7 @@
       }
     }
     el.collectionCount.textContent = HudText.count(colCount, Config.ORES.length);
+    el.collectionBonus.textContent = HudText.collection.bonus(state.CollectionRewards || {}, lang);
 
     // settings
     const settings = state.Settings || {};

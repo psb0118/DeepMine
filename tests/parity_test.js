@@ -399,7 +399,7 @@ const TABLE_KEYS = [
   "ORES", "TUTORIAL_STEPS", "QUESTS", "REPEAT_QUESTS", "REBIRTH_SHOP", "ACHIEVEMENTS",
   "DAILY_GOALS", "PICKAXE_UPGRADES", "PICKAXE_TIERS", "BAG_UPGRADES", "MINE_FIRST_VISIT_REWARDS",
   "MINE_TREASURES", "MINE_GOAL_AREAS", "MINE_GOALS", "MINE_AREAS", "DAILY_MINE_ROTATION", "BOSS_ORE", "BOSS_KILL_MILESTONES",
-  "MINER_RANKS", "WEEKLY_GOALS", "PICKAXE_SKINS", "LUCKY_VEIN",
+  "MINER_RANKS", "WEEKLY_GOALS", "PICKAXE_SKINS", "LUCKY_VEIN", "COLLECTION_REWARDS",
 ];
 const CONFIG_FUNCTIONS = [
   "defaultRebirthShop", "defaultStats", "oreById", "stackValue", "maxPickaxePower",
@@ -409,7 +409,7 @@ const CONFIG_FUNCTIONS = [
   "bossReward", "nextBossMilestone", "minerRankIndex", "weekNumber",
   "coopBonus", "coopMineCooldown", "coopLuckChance",
   "pickaxeSkinById", "normalizePickaxeSkin", "nextPickaxeSkin",
-  "luckyVeinReward",
+  "luckyVeinReward", "collectionReward", "mineOres", "mineCollectionDone",
 ];
 
 let scalarCount = 0;
@@ -1410,6 +1410,35 @@ luaRule(mainLua, /for _, msg in ipairs\(checkAchievements\(d\)\) do\s*\n\s*lines
   eq(Config.luckyVeinReward("Unknown"), Config.LUCKY_VEIN.Reward, "web unknown mine lucky vein reward matches");
   eq(Config.LUCKY_VEIN.Color, "#ffd640", "web lucky vein color matches");
   eq(JSON.stringify(newGame().game.getState().LuckyVein), JSON.stringify({ Active: false, Area: null, EndsAt: 0 }), "web state reports no lucky vein in single player");
+}
+
+// --- mine collection completion rewards (GameConfig/DataService/Main/Client vs web) ---
+{
+  luaRule(mainLua, /local function claimCollectionReward\(d, areaId\)/, "Main.lua claims a mine collection reward");
+  luaRule(mainLua, /if not Config\.mineCollectionDone\(d\.Discoveries, id\) then return nil end/, "collection reward needs every ore of the mine");
+  luaRule(mainLua, /if d\.CollectionRewards\[id\] then return nil end/, "collection reward pays only once");
+  luaRule(mainLua, /return tr\(d, "%s 도감 완성! \+%d 코인", "%s collection complete! \+%d coins", mineAreaTitle\(d, id\), reward\)/, "collection completion toast is localized");
+  luaRule(mainLua, /local setMsg = claimCollectionReward\(d, areaId\)/, "discovering the last ore claims the collection reward");
+  luaRule(mainLua, /CollectionRewards = d\.CollectionRewards or \{\},/, "state includes collection rewards");
+  luaRule(dataServiceLua, /if Config\.mineCollectionDone\(d\.Discoveries, area\.Id\) then d\.CollectionRewards\[area\.Id\] = true end/, "DataService marks existing full collections as rewarded");
+  luaRule(clientLua, /collectionRows\.Bonus = label\(collectionPanel, "Bonus"/, "Client adds the collection bonus line");
+  luaRule(clientLua, /setShownText\(collectionRows\.Bonus, pick\("광산 도감 완성 보상: ", "Collection bonus: "\) \.\. table\.concat\(bonusParts, " · "\)\)/, "Client shows collection completion rewards");
+  eq(Config.COLLECTION_REWARDS.Mine, 200, "web main mine collection reward matches");
+  eq(Config.COLLECTION_REWARDS.Deep, 4000, "web deep collection reward matches");
+  eq(Config.COLLECTION_REWARDS.Lava, 8000, "web lava collection reward matches");
+  eq(Config.COLLECTION_REWARDS.Frost, 16000, "web frost collection reward matches");
+  eq(Config.collectionReward("Main"), 200, "web Main alias collection reward matches");
+  eq(Config.collectionReward("Unknown"), 0, "web unknown mine collection reward matches");
+  eq(Config.mineOres("Mine").map((ore) => ore.Id), ["Stone", "Copper", "Iron", "Gold", "Crystal"], "web main mine collection ores match");
+  eq(Config.mineOres("Deep").map((ore) => ore.Id), ["Obsidian", "Ruby", "Diamond"], "web deep mine collection ores match");
+  eq(Config.mineOres("Lava").map((ore) => ore.Id), ["Magma", "Prism"], "web lava mine collection ores match");
+  eq(Config.mineOres("Frost").map((ore) => ore.Id), ["Sapphire", "StarStone"], "web frost mine collection ores match");
+  eq(Config.mineCollectionDone({ Stone: true, Copper: true, Iron: true, Gold: true, Crystal: true }, "Mine"), true, "web full main collection counts as done");
+  eq(Config.mineCollectionDone({ Stone: true, Copper: true, Iron: true, Gold: true }, "Mine"), false, "web partial main collection is not done");
+  const clean = Core.sanitize({ Coins: 5, Discoveries: { Obsidian: true, Ruby: true, Diamond: true } });
+  eq(clean.Coins, 5, "web sanitize pays no retroactive collection coins");
+  eq(clean.CollectionRewards.Deep, true, "web sanitize marks full collections as rewarded");
+  eq(clean.CollectionRewards.Mine, undefined, "web sanitize leaves incomplete collections open");
 }
 
 console.log("PARITY TESTS PASSED: " + passed);
