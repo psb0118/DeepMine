@@ -32,7 +32,7 @@
   for (const info of Config.MINE_GOAL_AREAS) MINE_GOAL_TOTAL += (Config.MINE_GOALS[info.Id] || []).length;
   const MINE_GOAL_ROW_HEIGHT = 60;
   const MINE_GOALS_PANEL_HEIGHT = 40 + MINE_GOAL_TOTAL * MINE_GOAL_ROW_HEIGHT + 10;
-  const DAILY_GOALS_PANEL_HEIGHT = 40 + Config.DAILY_GOALS.length * 58 + 10;
+  const DAILY_GOALS_PANEL_HEIGHT = 40 + Config.DAILY_GOALS.length * 58 + 24 + Config.WEEKLY_GOALS.length * 58 + 26;
   const HUD_REQUIRED_WIDTH = 524;
   const HUD_REQUIRED_HEIGHT = 16 + Math.max(SHOP_PANEL_HEIGHT, ACHIEVEMENTS_PANEL_HEIGHT, COLLECTION_PANEL_HEIGHT, MINE_GOALS_PANEL_HEIGHT, DAILY_GOALS_PANEL_HEIGHT);
 
@@ -67,7 +67,7 @@
     shop: "환생 상점",
     achievements: "업적",
     mineGoals: "광산 목표",
-    dailyGoals: "일일 목표",
+    dailyGoals: "일일 · 주간 목표",
     collection: "광물 도감",
     settings: "설정",
     emptyBag: "비어 있음",
@@ -92,7 +92,7 @@
     shop: "Rebirth Shop",
     achievements: "Achievements",
     mineGoals: "Mine Goals",
-    dailyGoals: "Daily Goals",
+    dailyGoals: "Daily & Weekly Goals",
     collection: "Ore Collection",
     settings: "Settings",
     emptyBag: "Empty",
@@ -447,6 +447,21 @@
         };
       },
     },
+    weeklyGoal: {
+      header: function (lang) { return pickLang(lang, "주간 목표 · 월요일 초기화", "Weekly Goals · Resets Monday"); },
+      bonus: function (goalCount, coins, lang) {
+        return pickLang(lang, goalCount + "개 완료 보너스: 환생 코인 +" + coins + "개", "All " + goalCount + " done: +" + coins + " Rebirth " + (coins === 1 ? "coin" : "coins"));
+      },
+      claimed: function (lang) { return pickLang(lang, "이번 주 완주 보너스 받음", "Weekly bonus claimed this week"); },
+      row: function (goal, saved, lang) {
+        const progress = clamp(Math.floor(Number(luaOr(saved, 0)) || 0), 0, goal.Count);
+        if (progress >= goal.Count) return { text: pickLang(lang, "완료", "Done"), fill: 1, done: true };
+        return {
+          text: pickLang(lang, "진행 ", "Progress ") + progress + " / " + goal.Count,
+          fill: clamp(progress / goal.Count, 0, 1), done: false,
+        };
+      },
+    },
     collection: {
       reward: function (reward, lang) {
         return pickLang(lang, "첫 발견 +", "First find +") + luaOr(reward, 0) + pickLang(lang, " 코인", " coins");
@@ -652,6 +667,16 @@
       </div>`;
     }).join("");
 
+    const weeklyGoalBaseY = 40 + Config.DAILY_GOALS.length * 58 + 24;
+    const weeklyGoalRowsHtml = Config.WEEKLY_GOALS.map(function (goal, i) {
+      return `<div class="dg-row popup-row" data-weekly-goal="${goal.Id}" style="top:${weeklyGoalBaseY + i * 58}px">
+        <span class="r-name">${entryText(goal, "Text", lang)}</span>
+        <span class="r-reward">${HudText.achievement.reward(goal.Reward, lang)}</span>
+        <span class="r-progress" data-field="progress"></span>
+        <div class="bar-bg"><div class="bar-fill" data-field="fill"></div></div>
+      </div>`;
+    }).join("");
+
     const collectionRowsHtml = Config.ORES.map(function (ore, i) {
       const column = i % 2;
       const rowIndex = Math.floor(i / 2);
@@ -750,6 +775,10 @@
         <div class="popup-count" id="daily-goals-count">${init.counts.dailyGoals}</div>
         <button class="mini-btn popup-close" data-close="daily-goals-panel" style="left:262px">${L.close}</button>
         ${dailyGoalRowsHtml}
+        <div class="dg-head" id="weekly-header" style="top:${40 + Config.DAILY_GOALS.length * 58 + 2}px">${HudText.weeklyGoal.header(lang)}</div>
+        <div class="popup-count" id="weekly-count" style="top:${40 + Config.DAILY_GOALS.length * 58 + 4}px">${HudText.count(0, Config.WEEKLY_GOALS.length)}</div>
+        ${weeklyGoalRowsHtml}
+        <div class="dg-bonus" id="weekly-bonus" style="top:${weeklyGoalBaseY + Config.WEEKLY_GOALS.length * 58 + 4}px"></div>
       </div>
 
       <div class="popup panel" id="collection-panel" style="width:${COLLECTION_PANEL_WIDTH}px;height:${COLLECTION_PANEL_HEIGHT}px">
@@ -861,6 +890,11 @@
     $all("[data-mine-goal]", hud).forEach(function (row) { el.mineGoalRows[row.dataset.mineGoal] = row; });
     el.dailyGoalRows = {};
     $all("[data-goal]", hud).forEach(function (row) { el.dailyGoalRows[row.dataset.goal] = row; });
+    el.weeklyGoalRows = {};
+    $all("[data-weekly-goal]", hud).forEach(function (row) { el.weeklyGoalRows[row.dataset.weeklyGoal] = row; });
+    el.weeklyHeader = $("#weekly-header", hud);
+    el.weeklyCount = $("#weekly-count", hud);
+    el.weeklyBonus = $("#weekly-bonus", hud);
     el.collectionRows = {};
     $all("[data-ore]", hud).forEach(function (row) { el.collectionRows[row.dataset.ore] = row; });
   }
@@ -1237,6 +1271,32 @@
       fillEl.style.background = color;
     }
     el.dailyGoalsCount.textContent = HudText.count(dailyDone, Config.DAILY_GOALS.length);
+
+    // weekly goals
+    const savedWeekly = state.WeeklyGoals || {};
+    const weeklyWeek = Math.floor(Number(state.WeeklyGoalWeek) || 0);
+    const weeklyClaimed = weeklyWeek > 0 && Math.floor(Number(state.WeeklyBonusWeek) || 0) === weeklyWeek;
+    let weeklyDone = 0;
+    el.weeklyHeader.textContent = HudText.weeklyGoal.header(lang);
+    for (const goal of Config.WEEKLY_GOALS) {
+      const row = el.weeklyGoalRows[goal.Id];
+      const progressEl = $('[data-field="progress"]', row);
+      const fillEl = $('[data-field="fill"]', row);
+      $(".r-name", row).textContent = entryText(goal, "Text", lang);
+      $(".r-reward", row).textContent = HudText.achievement.reward(goal.Reward, lang);
+      const res = HudText.weeklyGoal.row(goal, savedWeekly[goal.Id], lang);
+      if (res.done) weeklyDone += 1;
+      progressEl.textContent = res.text;
+      const color = res.done ? COLORS.green : COLORS.accent;
+      progressEl.style.color = color;
+      fillEl.style.width = (res.fill * 100) + "%";
+      fillEl.style.background = color;
+    }
+    el.weeklyCount.textContent = HudText.count(weeklyDone, Config.WEEKLY_GOALS.length);
+    el.weeklyBonus.textContent = weeklyClaimed
+      ? HudText.weeklyGoal.claimed(lang)
+      : HudText.weeklyGoal.bonus(Config.WEEKLY_GOALS.length, Config.WEEKLY_BONUS_REBIRTH_COINS, lang);
+    el.weeklyBonus.style.color = weeklyClaimed ? COLORS.green : COLORS.gold;
 
     // collection
     const discovered = state.Discoveries || {};

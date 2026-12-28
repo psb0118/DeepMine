@@ -99,6 +99,15 @@
         if (n > 0) d.DailyGoals[goal.Id] = n;
       }
     }
+    d.WeeklyGoalWeek = Math.max(0, Math.floor(num(raw.WeeklyGoalWeek, 0)));
+    d.WeeklyBonusWeek = Math.max(0, Math.floor(num(raw.WeeklyBonusWeek, 0)));
+    if (raw.WeeklyGoals && typeof raw.WeeklyGoals === "object") {
+      for (const goal of config.WEEKLY_GOALS) {
+        let n = Math.floor(num(raw.WeeklyGoals[goal.Id], 0));
+        n = clamp(n, 0, goal.Count);
+        if (n > 0) d.WeeklyGoals[goal.Id] = n;
+      }
+    }
     const maxStep = config.QUESTS.length + 1;
     d.QuestStep = clamp(Math.floor(num(raw.QuestStep, 1)), 1, maxStep);
     const quest = config.QUESTS[d.QuestStep - 1];
@@ -287,6 +296,17 @@
       return false;
     }
 
+    function refreshWeeklyGoals() {
+      const week = config.weekNumber(Math.floor(nowSec()));
+      if (!data.WeeklyGoals || typeof data.WeeklyGoals !== "object") data.WeeklyGoals = {};
+      if (data.WeeklyGoalWeek !== week) {
+        data.WeeklyGoalWeek = week;
+        data.WeeklyGoals = {};
+        return true;
+      }
+      return false;
+    }
+
     function questInfo() {
       const quest = config.QUESTS[data.QuestStep - 1];
       if (quest) {
@@ -357,6 +377,9 @@
         DailyGoalDay: data.DailyGoalDay || 0,
         DailyGoals: data.DailyGoals || {},
         DailyMineArea: config.dailyMineAreaId(data.DailyGoalDay || config.dayNumber(Math.floor(nowSec()))),
+        WeeklyGoalWeek: data.WeeklyGoalWeek || 0,
+        WeeklyGoals: data.WeeklyGoals || {},
+        WeeklyBonusWeek: data.WeeklyBonusWeek || 0,
         Boss: runtime.boss ? {
           Active: true,
           Area: runtime.boss.mineId,
@@ -434,6 +457,35 @@
       return messages;
     }
 
+    function advanceWeeklyGoals(actionId, amount) {
+      if (!actionId) return null;
+      refreshWeeklyGoals();
+      const step = Math.max(1, Math.floor(amount || 1));
+      let messages = null;
+      let allDone = true;
+      for (const goal of config.WEEKLY_GOALS) {
+        let progress = clamp(Math.floor(num(data.WeeklyGoals[goal.Id], 0)), 0, goal.Count);
+        if (progress < goal.Count && goal.Action === actionId) {
+          progress = Math.min(goal.Count, progress + step);
+          data.WeeklyGoals[goal.Id] = progress;
+          if (progress >= goal.Count) {
+            data.Coins += goal.Reward;
+            if (!messages) messages = [];
+            messages.push(pick("주간 목표 완료! ", "Weekly goal complete! ") + textOf(goal, "Text") + " (+" + goal.Reward + pick(" 코인)", " coins)"));
+          }
+        }
+        if (progress < goal.Count) allDone = false;
+      }
+      const bonus = config.WEEKLY_BONUS_REBIRTH_COINS;
+      if (allDone && data.WeeklyBonusWeek !== data.WeeklyGoalWeek && bonus > 0) {
+        data.WeeklyBonusWeek = data.WeeklyGoalWeek;
+        data.RebirthCoins += bonus;
+        if (!messages) messages = [];
+        messages.push(pick("주간 목표 완주 보너스! 환생 코인 +" + bonus + "개", "Weekly goal bonus! +" + bonus + " Rebirth " + (bonus === 1 ? "coin" : "coins")));
+      }
+      return messages;
+    }
+
     function advanceMineGoal(areaId, oreId, amount) {
       const goals = config.MINE_GOALS[areaId];
       if (!goals) return null;
@@ -497,6 +549,8 @@
       if (doneMsg) lines.push(doneMsg);
       const dailyMsgs = advanceDailyGoals(questId, amount, areaId);
       if (dailyMsgs) for (const msg of dailyMsgs) lines.push(msg);
+      const weeklyMsgs = advanceWeeklyGoals(questId, amount);
+      if (weeklyMsgs) for (const msg of weeklyMsgs) lines.push(msg);
       for (const msg of checkAchievements()) lines.push(msg);
       for (const msg of checkMinerRank()) lines.push(msg);
       if (lines.length > 0) notify(lines.join("\n"));
@@ -506,6 +560,7 @@
       // The browser UI reads getState() when it renders. This call keeps the
       // daily goal reset timing the same as the Roblox server sendState().
       refreshDailyGoals();
+      refreshWeeklyGoals();
       if (hooks.onChange) hooks.onChange();
     }
 
@@ -815,6 +870,8 @@
             "Boss milestone! " + milestone.Kills + " defeats (+" + milestone.Reward + " coins)"));
         }
       }
+      const weeklyBossMsgs = advanceWeeklyGoals("Boss", 1);
+      if (weeklyBossMsgs) for (const msg of weeklyBossMsgs) lines.push(msg);
       if (hooks.onHit) hooks.onHit({ mineId, index: block.index, block, ore: def, broke: true, gained: 1, combo: 1, boss: true });
       endBoss(false);
       notify(lines.join("\n"));

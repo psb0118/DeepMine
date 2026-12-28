@@ -1401,6 +1401,14 @@ Config.DAILY_GOALS = {
     {Id = "DailyArea",    Action = "MineArea", AreaGoal = true, Text = "오늘의 목표 광산에서 광물 8개 캐기", TextEn = "Mine 8 ores in today's goal mine", Count = 8, Reward = 300},
 }
 
+-- 주간 목표: 한국 시간 월요일 자정에 새로 시작한다. 세 목표를 모두 이루면 환생 코인을 한 번만 더 준다.
+Config.WEEKLY_GOALS = {
+    {Id = "WeeklyMine",    Action = "Mine",    Text = "광물 250개 캐기",    TextEn = "Mine 250 ores",               Count = 250, Reward = 2500},
+    {Id = "WeeklyBoss",    Action = "Boss",    Text = "보스 광물 3번 격파", TextEn = "Defeat the boss ore 3 times", Count = 3,   Reward = 3000},
+    {Id = "WeeklyRebirth", Action = "Rebirth", Text = "환생 1회 하기",      TextEn = "Rebirth once",                Count = 1,   Reward = 1500},
+}
+Config.WEEKLY_BONUS_REBIRTH_COINS = 1
+
 function Config.defaultRebirthShop()
     local levels = {}
     for _, item in ipairs(Config.REBIRTH_SHOP) do
@@ -1420,7 +1428,8 @@ Config.DEFAULT_DATA = {
     Stats = Config.defaultStats(), Achievements = {}, Discoveries = {}, DiscoveryRecords = {}, LastDaily = 0, DailyStreak = 0,
     QuestStep = 1, QuestProgress = 0, RepeatStep = 1, RepeatProgress = 0, LastSeen = 0,
     MinerRank = 1, SoundMuted = false, EffectsReduced = false, Language = Config.DEFAULT_LANGUAGE, VisitedMines = {}, TutorialStep = 0,
-    FoundTreasures = {}, MineGoals = {}, DailyGoalDay = 0, DailyGoals = {}, ProcessedReceipts = {},
+    FoundTreasures = {}, MineGoals = {}, DailyGoalDay = 0, DailyGoals = {},
+    WeeklyGoalWeek = 0, WeeklyGoals = {}, WeeklyBonusWeek = 0, ProcessedReceipts = {},
     StarterPackGranted = false,
 }
 
@@ -1745,6 +1754,11 @@ function Config.dayNumber(timestamp)
     return math.floor((timestamp + Config.DAILY_DAY_OFFSET) / 86400)
 end
 
+-- 한국 시간 기준 주 번호. 월요일 자정마다 1씩 오른다. (1970-01-05 월요일이 0주의 시작)
+function Config.weekNumber(timestamp)
+    return math.floor((Config.dayNumber(timestamp) - 4) / 7)
+end
+
 -- 한글 UI 글꼴 ---------------------------------------------------
 -- 기본 글꼴 Source Sans에는 한글 글자가 없다. Roblox가 제공하는 한글 글꼴
 -- NanumGothic을 쓰면 '?'나 네모 대신 한글이 그려진다. 클라우드 글꼴을
@@ -1827,7 +1841,8 @@ local function defaults()
         RepeatStep = d.RepeatStep, RepeatProgress = d.RepeatProgress, LastSeen = 0,
         SoundMuted = d.SoundMuted == true, EffectsReduced = d.EffectsReduced == true,
         Language = Config.normalizeLanguage(d.Language), VisitedMines = {},
-        TutorialStep = 0, FoundTreasures = {}, MineGoals = {}, DailyGoalDay = 0, DailyGoals = {}, MinerRank = 1,
+        TutorialStep = 0, FoundTreasures = {}, MineGoals = {}, DailyGoalDay = 0, DailyGoals = {},
+        WeeklyGoalWeek = 0, WeeklyGoals = {}, WeeklyBonusWeek = 0, MinerRank = 1,
         ProcessedReceipts = {}, ProcessedReceiptOrder = {}, StarterPackGranted = false,
     }
 end
@@ -1995,6 +2010,16 @@ local function sanitize(raw)
             if n ~= n then n = 0 end
             n = math.clamp(n, 0, goal.Count)
             if n > 0 then d.DailyGoals[goal.Id] = n end
+        end
+    end
+    d.WeeklyGoalWeek = math.max(0, math.floor(tonumber(raw.WeeklyGoalWeek) or 0))
+    d.WeeklyBonusWeek = math.max(0, math.floor(tonumber(raw.WeeklyBonusWeek) or 0))
+    if type(raw.WeeklyGoals) == "table" then
+        for _, goal in ipairs(Config.WEEKLY_GOALS) do
+            local n = math.floor(tonumber(raw.WeeklyGoals[goal.Id]) or 0)
+            if n ~= n then n = 0 end
+            n = math.clamp(n, 0, goal.Count)
+            if n > 0 then d.WeeklyGoals[goal.Id] = n end
         end
     end
     if type(raw.Ores) == "table" then
@@ -2878,6 +2903,48 @@ local function refreshDailyGoals(d)
     return false
 end
 
+-- 주간 목표: 주 번호가 바뀌면(월요일 자정) 진행도를 비운다.
+local function refreshWeeklyGoals(d)
+    local week = Config.weekNumber(os.time())
+    if type(d.WeeklyGoals) ~= "table" then d.WeeklyGoals = {} end
+    if d.WeeklyGoalWeek ~= week then
+        d.WeeklyGoalWeek = week
+        table.clear(d.WeeklyGoals)
+        return true
+    end
+    return false
+end
+
+-- 동작 이름과 양을 받아 이번 주 목표 진행도를 올린다. 새로 받은 목표 보상과 주간 완주 보너스 문구를 돌려준다.
+local function advanceWeeklyGoals(player, actionId, amount)
+    local d = DataService.Get(player)
+    if not d or not actionId then return nil end
+    refreshWeeklyGoals(d)
+    local step = math.max(1, math.floor(amount or 1))
+    local messages = nil
+    local allDone = true
+    for _, goal in ipairs(Config.WEEKLY_GOALS) do
+        local progress = math.clamp(math.floor(tonumber(d.WeeklyGoals[goal.Id]) or 0), 0, goal.Count)
+        if progress < goal.Count and goal.Action == actionId then
+            progress = math.min(goal.Count, progress + step)
+            d.WeeklyGoals[goal.Id] = progress
+            if progress >= goal.Count then
+                d.Coins += goal.Reward
+                messages = messages or {}
+                messages[#messages + 1] = tr(d, "주간 목표 완료! %s (+%d 코인)", "Weekly goal complete! %s (+%d coins)", textOf(goal, "Text", d), goal.Reward)
+            end
+        end
+        if progress < goal.Count then allDone = false end
+    end
+    if allDone and d.WeeklyBonusWeek ~= d.WeeklyGoalWeek and Config.WEEKLY_BONUS_REBIRTH_COINS > 0 then
+        d.WeeklyBonusWeek = d.WeeklyGoalWeek
+        d.RebirthCoins += Config.WEEKLY_BONUS_REBIRTH_COINS
+        messages = messages or {}
+        messages[#messages + 1] = tr(d, "주간 목표 완주 보너스! 환생 코인 +%d개", "Weekly goal bonus! +%d Rebirth coin", Config.WEEKLY_BONUS_REBIRTH_COINS)
+    end
+    return messages
+end
+
 -- 광산 Id를 목표·진행도에서 쓰는 이름으로 맞춘다. 일반 광산은 진행도 기록에 "Main"으로 쓰인다.
 local function normalizeMineAreaId(areaId)
     if areaId == nil or areaId == "Main" then return "Mine" end
@@ -2997,6 +3064,12 @@ local function notifyAction(player, actionMsg, questId, amount, areaId)
             lines[#lines + 1] = msg
         end
     end
+    local weeklyMsgs = advanceWeeklyGoals(player, questId, amount)
+    if weeklyMsgs then
+        for _, msg in ipairs(weeklyMsgs) do
+            lines[#lines + 1] = msg
+        end
+    end
     if d then
         for _, msg in ipairs(checkAchievements(d)) do
             lines[#lines + 1] = msg
@@ -3032,6 +3105,7 @@ local function sendState(player)
     local area = currentAreaId(player)
     shownArea[player] = area
     refreshDailyGoals(d)
+    refreshWeeklyGoals(d)
     local coinMultiplier = coinMultiplierFor(player)
     Remotes.StateUpdate:FireClient(player, {
         Area = area,
@@ -3068,6 +3142,9 @@ local function sendState(player)
         DailyGoalDay = d.DailyGoalDay or 0,
         DailyGoals = d.DailyGoals or {},
         DailyMineArea = Config.dailyMineAreaId(d.DailyGoalDay or Config.dayNumber(os.time())),
+        WeeklyGoalWeek = d.WeeklyGoalWeek or 0,
+        WeeklyGoals = d.WeeklyGoals or {},
+        WeeklyBonusWeek = d.WeeklyBonusWeek or 0,
         Boss = (bossState and bossState.Block and bossState.Block.Parent) and {
             Active = true,
             Area = bossState.Area,
@@ -3978,6 +4055,12 @@ local function defeatBoss(player, d, block, ore)
         if kills == milestone.Kills then
             d.Coins += milestone.Reward
             lines[#lines + 1] = tr(d, "보스 누적 보상! %d번 격파 (+%d 코인)", "Boss milestone! %d defeats (+%d coins)", milestone.Kills, milestone.Reward)
+        end
+    end
+    local weeklyBossMsgs = advanceWeeklyGoals(player, "Boss", 1)
+    if weeklyBossMsgs then
+        for _, msg in ipairs(weeklyBossMsgs) do
+            lines[#lines + 1] = msg
         end
     end
     if bossState and bossState.Block == block then bossState = nil end
@@ -6094,8 +6177,9 @@ for _, info in ipairs(Config.MINE_GOAL_AREAS) do
 end
 local MINE_GOAL_ROW_HEIGHT = 60
 local MINE_GOALS_PANEL_HEIGHT = 40 + mineGoalTotal * MINE_GOAL_ROW_HEIGHT + 10
-local DAILY_GOALS_PANEL_HEIGHT = 40 + #Config.DAILY_GOALS * 58 + 10
-uiLayout.RequiredHeight = 16 + math.max(SHOP_PANEL_HEIGHT, ACHIEVEMENTS_PANEL_HEIGHT, COLLECTION_PANEL_HEIGHT, MINE_GOALS_PANEL_HEIGHT, DAILY_GOALS_PANEL_HEIGHT)
+-- 일일 목표 4행 아래에 주간 목표 3행과 완주 보너스 줄이 붙는다.
+uiLayout.DailyGoalsPanelHeight = 40 + #Config.DAILY_GOALS * 58 + 24 + #Config.WEEKLY_GOALS * 58 + 26
+uiLayout.RequiredHeight = 16 + math.max(SHOP_PANEL_HEIGHT, ACHIEVEMENTS_PANEL_HEIGHT, COLLECTION_PANEL_HEIGHT, MINE_GOALS_PANEL_HEIGHT, uiLayout.DailyGoalsPanelHeight)
 local function updateHudScale()
     local camera = workspace.CurrentCamera
     local viewport = camera and camera.ViewportSize
@@ -7124,14 +7208,14 @@ updateMineGoals({})
 
 -- 일일 목표 패널: 매일 자정에 새로 시작하는 목표 4개 ---------------
 
-dailyGoalsPanel = makePopupPanel("DailyGoalsPanel", 320, DAILY_GOALS_PANEL_HEIGHT)
+dailyGoalsPanel = makePopupPanel("DailyGoalsPanel", 320, uiLayout.DailyGoalsPanelHeight)
 
-local dailyGoalsTitleLabel = label(dailyGoalsPanel, "Title", "일일 목표", UDim2.fromOffset(14, 8), UDim2.fromOffset(120, 20), 15, ACCENT, Enum.Font.SourceSansBold)
-local dailyGoalsCountLabel = label(dailyGoalsPanel, "Count", ("0 / %d"):format(#Config.DAILY_GOALS), UDim2.fromOffset(140, 10), UDim2.fromOffset(112, 18), 12, MUTED, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
 
 makeCloseButton(dailyGoalsPanel, 262)
 
 local dailyGoalRows = {}
+dailyGoalRows.Title = label(dailyGoalsPanel, "Title", "일일 · 주간 목표", UDim2.fromOffset(14, 8), UDim2.fromOffset(160, 20), 14, ACCENT, Enum.Font.SourceSansBold)
+dailyGoalRows.Count = label(dailyGoalsPanel, "Count", ("0 / %d"):format(#Config.DAILY_GOALS), UDim2.fromOffset(170, 10), UDim2.fromOffset(82, 18), 12, MUTED, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
 for i, goal in ipairs(Config.DAILY_GOALS) do
     local row = Instance.new("Frame")
     row.Name = goal.Id
@@ -7223,10 +7307,100 @@ local function updateDailyGoals(state)
             setShown(row.BarFill, "BackgroundColor3", ACCENT)
         end
     end
-    setShownText(dailyGoalsCountLabel, ("%d / %d"):format(doneCount, #Config.DAILY_GOALS))
+    setShownText(dailyGoalRows.Count, ("%d / %d"):format(doneCount, #Config.DAILY_GOALS))
 end
 
 updateDailyGoals({})
+
+-- 주간 목표: 같은 패널 아래쪽에 월요일마다 새로 시작하는 목표 3개와 완주 보너스를 보여 준다.
+local weeklyUI = (function()
+    local ui = { Rows = {} }
+    local baseY = 40 + #Config.DAILY_GOALS * 58
+    ui.Header = label(dailyGoalsPanel, "WeeklyHeader", "주간 목표 · 월요일 초기화", UDim2.fromOffset(14, baseY + 2), UDim2.fromOffset(210, 18), 12, GOLD, Enum.Font.SourceSansBold)
+    ui.Count = label(dailyGoalsPanel, "WeeklyCount", ("0 / %d"):format(#Config.WEEKLY_GOALS), UDim2.fromOffset(170, baseY + 4), UDim2.fromOffset(82, 16), 11, MUTED, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
+    for i, goal in ipairs(Config.WEEKLY_GOALS) do
+        local row = Instance.new("Frame")
+        row.Name = goal.Id
+        row.BackgroundColor3 = PANEL_ROW
+        row.BackgroundTransparency = 0.35
+        row.Position = UDim2.fromOffset(14, baseY + 24 + (i - 1) * 58)
+        row.Size = UDim2.fromOffset(292, 50)
+        row.Parent = dailyGoalsPanel
+        corner(row, 8)
+
+        local textLabel = label(row, "Text", goal.Text, UDim2.fromOffset(10, 4), UDim2.fromOffset(180, 18), 12, TEXT_COLOR, Enum.Font.SourceSansBold)
+        local rewardLabel = label(row, "Reward", ("+%d 코인"):format(goal.Reward), UDim2.fromOffset(176, 4), UDim2.fromOffset(106, 18), 11, GOLD, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
+        local progress = label(row, "Progress", "", UDim2.fromOffset(10, 21), UDim2.fromOffset(272, 15), 11, ACCENT, Enum.Font.SourceSans)
+
+        local barBg = Instance.new("Frame")
+        barBg.Name = "BarBg"
+        barBg.Position = UDim2.fromOffset(10, 39)
+        barBg.Size = UDim2.fromOffset(272, 5)
+        barBg.BackgroundColor3 = Color3.fromRGB(54, 48, 42)
+        barBg.BorderSizePixel = 0
+        barBg.Parent = row
+        corner(barBg, 3)
+
+        local barFill = Instance.new("Frame")
+        barFill.Name = "BarFill"
+        barFill.Size = UDim2.fromScale(0, 1)
+        barFill.BackgroundColor3 = ACCENT
+        barFill.BorderSizePixel = 0
+        barFill.Parent = barBg
+        corner(barFill, 3)
+
+        ui.Rows[goal.Id] = { Text = textLabel, Reward = rewardLabel, Progress = progress, BarFill = barFill }
+    end
+    ui.Bonus = label(dailyGoalsPanel, "WeeklyBonus", "", UDim2.fromOffset(14, baseY + 24 + #Config.WEEKLY_GOALS * 58 + 4), UDim2.fromOffset(292, 18), 12, GOLD, Enum.Font.SourceSansBold)
+    ui.Key = nil
+ui.Update = function(state)
+    local saved = (state and state.WeeklyGoals) or {}
+    local week = math.floor(tonumber(state and state.WeeklyGoalWeek) or 0)
+    local bonusClaimed = week > 0 and math.floor(tonumber(state and state.WeeklyBonusWeek) or 0) == week
+    -- 화면에 보이는 주 번호·언어·보너스 수령 여부·목표 진행도만 모아 서명을 만든다.
+    local parts = { tostring(week), language, bonusClaimed and "1" or "0" }
+    for _, goal in ipairs(Config.WEEKLY_GOALS) do
+        parts[#parts + 1] = tostring(math.clamp(math.floor(tonumber(saved[goal.Id]) or 0), 0, goal.Count))
+    end
+    local key = table.concat(parts, ",")
+    if key == ui.Key then return end
+    ui.Key = key
+    local doneCount = 0
+    for _, goal in ipairs(Config.WEEKLY_GOALS) do
+        local row = ui.Rows[goal.Id]
+        local progress = math.clamp(math.floor(tonumber(saved[goal.Id]) or 0), 0, goal.Count)
+        setShownText(row.Text, Config.textFor(goal, "Text", language))
+        setShownText(row.Reward, pick("+%d 코인", "+%d coins"):format(goal.Reward))
+        if progress >= goal.Count then
+            doneCount += 1
+            setShownText(row.Progress, pick("완료", "Done"))
+            setShown(row.Progress, "TextColor3", GREEN)
+            setShownBar(row.BarFill, 1)
+            setShown(row.BarFill, "BackgroundColor3", GREEN)
+        else
+            if language == "en" then
+                setShownText(row.Progress, ("Progress %d / %d"):format(progress, goal.Count))
+            else
+                setShownText(row.Progress, ("진행 %d / %d"):format(progress, goal.Count))
+            end
+            setShown(row.Progress, "TextColor3", ACCENT)
+            setShownBar(row.BarFill, math.clamp(progress / goal.Count, 0, 1))
+            setShown(row.BarFill, "BackgroundColor3", ACCENT)
+        end
+    end
+    setShownText(ui.Count, ("%d / %d"):format(doneCount, #Config.WEEKLY_GOALS))
+    local bonusCoins = Config.WEEKLY_BONUS_REBIRTH_COINS
+    if bonusClaimed then
+        setShownText(ui.Bonus, pick("이번 주 완주 보너스 받음", "Weekly bonus claimed this week"))
+        setShown(ui.Bonus, "TextColor3", GREEN)
+    else
+        setShownText(ui.Bonus, pick("%d개 완료 보너스: 환생 코인 +%d개", "All %d done: +%d Rebirth %s"):format(#Config.WEEKLY_GOALS, bonusCoins, bonusCoins == 1 and "coin" or "coins"))
+        setShown(ui.Bonus, "TextColor3", GOLD)
+    end
+end
+    ui.Update({})
+    return ui
+end)()
 
 -- 특별 상점 패널: Robux로 스타터 팩·2배 코인 패스·코인 묶음을 판다 ---
 
@@ -7929,6 +8103,7 @@ local function updateStatus(state)
     updateAchievements(state)
     updateMineGoals(state)
     updateDailyGoals(state)
+    weeklyUI.Update(state)
     updateCollection(state)
     updateActionButtons(state)
     refreshBossLabel(state)
@@ -7960,7 +8135,8 @@ applyLanguageUI = function()
     setShownText(shopHintLabel, pick("환생 시 획득", "Earned by rebirthing"))
     setShownText(achievementsTitleLabel, pick("업적", "Achievements"))
     setShownText(mineGoalsTitleLabel, pick("광산 목표", "Mine Goals"))
-    setShownText(dailyGoalsTitleLabel, pick("일일 목표", "Daily Goals"))
+    setShownText(dailyGoalRows.Title, pick("일일 · 주간 목표", "Daily & Weekly Goals"))
+    setShownText(weeklyUI.Header, pick("주간 목표 · 월요일 초기화", "Weekly Goals · Resets Monday"))
     setShownText(collectionTitleLabel, pick("광물 도감", "Ore Collection"))
     setShownText(settingsTitleLabel, pick("설정", "Settings"))
     for _, b in ipairs(closeButtons) do
@@ -8011,6 +8187,7 @@ applyLanguageUI = function()
     achievementKey = nil
     mineGoalsKey = nil
     dailyGoalsKey = nil
+    weeklyUI.Key = nil
     collectionKey = nil
     tutorialShownKey = nil
     for id, entry in pairs(bagRowCache) do
@@ -9358,6 +9535,8 @@ local function testDataService()
         FoundTreasures = {Deep = true, Lava = 1, Frost = false, Fake = true},
         MineGoals = {DeepRuby = 3, DeepDiamond = 1, LavaPrism = 99, LavaMagma = 4, FrostStar = "bad", FrostSapphire = 2, Fake = 4},
         DailyGoalDay = -7, DailyGoals = {DailyMine = 20, DailySell = 4, DailyUpgrade = "bad", DailyArea = 20, Fake = 1},
+        MinerRank = 999,
+        WeeklyGoalWeek = -3, WeeklyBonusWeek = -2, WeeklyGoals = {WeeklyMine = 999, WeeklyBoss = "bad", WeeklyRebirth = 1, Fake = 5},
     }
     local p46 = M.addPlayer("Disc", 46)
     eq(DS.Load(p46), false, "discovery save loads")
@@ -9398,6 +9577,13 @@ local function testDataService()
     eq(d46.DailyGoals.DailyUpgrade, nil, "bad daily goal progress dropped")
     eq(d46.DailyGoals.DailyArea, 8, "daily area goal progress clamped to count")
     eq(d46.DailyGoals.Fake, nil, "unknown daily goal dropped")
+    eq(d46.MinerRank, #Config.MINER_RANKS, "miner rank clamped to the last rank")
+    eq(d46.WeeklyGoalWeek, 0, "negative weekly goal week clamped")
+    eq(d46.WeeklyBonusWeek, 0, "negative weekly bonus week clamped")
+    eq(d46.WeeklyGoals.WeeklyMine, 250, "weekly goal progress clamped to count")
+    eq(d46.WeeklyGoals.WeeklyBoss, nil, "bad weekly goal progress dropped")
+    eq(d46.WeeklyGoals.WeeklyRebirth, 1, "weekly goal progress kept")
+    eq(d46.WeeklyGoals.Fake, nil, "unknown weekly goal dropped")
 
     -- fresh player: main nil, backup nil
     local p47 = M.addPlayer("Fresh", 47)
@@ -10226,6 +10412,10 @@ local function testMain()
     eq(A.Character:FindFirstChildOfClass("Humanoid").WalkSpeed, 16, "base walk speed")
     local d = DS.Get(A)
     eq(d.LastSeen, M.time, "join records last seen")
+    -- 주간 목표 보상이 이 흐름 테스트의 코인 계산에 섞이지 않도록 이번 주 목표를 미리 채워 둔다.
+    d.WeeklyGoalWeek = Config.weekNumber(M.time)
+    d.WeeklyGoals = {WeeklyMine = 150, WeeklyBoss = 3, WeeklyRebirth = 1}
+    d.WeeklyBonusWeek = d.WeeklyGoalWeek
 
     -- first ore: 3 hits, discovery + first mine achievement
     local ores = M.oresIn(M.mineFolder())
@@ -10475,6 +10665,9 @@ local function testMain()
     local B = M.joinPlayer("B", 2)
     M.advance(1.05)
     local dB = DS.Get(B)
+    dB.WeeklyGoalWeek = Config.weekNumber(M.time)
+    dB.WeeklyGoals = {WeeklyMine = 150, WeeklyBoss = 3, WeeklyRebirth = 1}
+    dB.WeeklyBonusWeek = dB.WeeklyGoalWeek
     local posB = B.Character:FindFirstChild("HumanoidRootPart").Position
     M.triggerPad("RebirthPad", B)
     contains(M.lastNotify(B), "환생하려면 곡괭이를 최고 단계(공격력 8)까지 강화해야 합니다.", "rebirth needs max pickaxe")
@@ -11641,7 +11834,7 @@ local function testClient()
     eq(dailyGoalsBtn.Text, "일일 목표", "daily goals button text")
     dailyGoalsBtn.Activated:Fire()
     eq(dailyGoalsPanel.Visible, true, "daily goals panel opens")
-    eq(dailyGoalsPanel.Size.Y.Offset, 282, "daily goals panel height fits four rows")
+    eq(dailyGoalsPanel.Size.Y.Offset, 496, "daily goals panel height fits four daily rows and three weekly rows")
     eq(dailyGoalsPanel:FindFirstChild("Count").Text, "1 / 4", "daily goals completed count")
     local dailyMineRow = dailyGoalsPanel:FindFirstChild("DailyMine")
     local dailySellRow = dailyGoalsPanel:FindFirstChild("DailySell")
@@ -11664,6 +11857,49 @@ local function testClient()
     eq(dailyAreaRow:FindFirstChild("Reward").Text, "+300 코인", "daily area reward text")
     eq(dailyAreaRow:FindFirstChild("Progress").Text, "진행 0 / 8", "daily area progress text")
     approx(dailyAreaRow:FindFirstChild("BarBg"):FindFirstChild("BarFill").Size.X.Scale, 0, "daily area bar empty")
+
+    -- weekly goals: same panel shows progress, completion and the weekly bonus line
+    local savedWeeklyGoals = d.WeeklyGoals
+    local savedWeeklyWeek = d.WeeklyGoalWeek
+    local savedWeeklyBonus = d.WeeklyBonusWeek
+    local testWeek = Config.weekNumber(M.time)
+    d.WeeklyGoalWeek = testWeek
+    d.WeeklyBonusWeek = 0
+    d.WeeklyGoals = {WeeklyMine = 250, WeeklyBoss = 2}
+    M.advance(0.6)
+    sendState()
+    eq(dailyGoalsPanel:FindFirstChild("WeeklyHeader").Text, "주간 목표 · 월요일 초기화", "weekly goals header text")
+    eq(dailyGoalsPanel:FindFirstChild("WeeklyCount").Text, "1 / 3", "weekly goals completed count")
+    local weeklyMineRow = dailyGoalsPanel:FindFirstChild("WeeklyMine")
+    local weeklyBossRow = dailyGoalsPanel:FindFirstChild("WeeklyBoss")
+    local weeklyRebirthRow = dailyGoalsPanel:FindFirstChild("WeeklyRebirth")
+    check(weeklyMineRow and weeklyBossRow and weeklyRebirthRow, "weekly goal rows exist")
+    eq(weeklyMineRow:FindFirstChild("Text").Text, "광물 250개 캐기", "weekly mine goal text")
+    eq(weeklyMineRow:FindFirstChild("Reward").Text, "+2500 코인", "weekly mine reward text")
+    eq(weeklyMineRow:FindFirstChild("Progress").Text, "완료", "weekly mine complete text")
+    approx(weeklyMineRow:FindFirstChild("BarBg"):FindFirstChild("BarFill").Size.X.Scale, 1, "weekly mine bar full")
+    eq(weeklyBossRow:FindFirstChild("Text").Text, "보스 광물 3번 격파", "weekly boss goal text")
+    eq(weeklyBossRow:FindFirstChild("Reward").Text, "+3000 코인", "weekly boss reward text")
+    eq(weeklyBossRow:FindFirstChild("Progress").Text, "진행 2 / 3", "weekly boss progress text")
+    approx(weeklyBossRow:FindFirstChild("BarBg"):FindFirstChild("BarFill").Size.X.Scale, 2 / 3, "weekly boss bar fill")
+    eq(weeklyRebirthRow:FindFirstChild("Text").Text, "환생 1회 하기", "weekly rebirth goal text")
+    eq(weeklyRebirthRow:FindFirstChild("Reward").Text, "+1500 코인", "weekly rebirth reward text")
+    eq(weeklyRebirthRow:FindFirstChild("Progress").Text, "진행 0 / 1", "weekly rebirth progress text")
+    approx(weeklyRebirthRow:FindFirstChild("BarBg"):FindFirstChild("BarFill").Size.X.Scale, 0, "weekly rebirth bar empty")
+    eq(dailyGoalsPanel:FindFirstChild("WeeklyBonus").Text, "3개 완료 보너스: 환생 코인 +1개", "weekly bonus preview text")
+    d.WeeklyBonusWeek = testWeek
+    d.WeeklyGoals = {WeeklyMine = 250, WeeklyBoss = 3, WeeklyRebirth = 1}
+    M.advance(0.6)
+    sendState()
+    eq(dailyGoalsPanel:FindFirstChild("WeeklyCount").Text, "3 / 3", "weekly goals completed count after the bonus")
+    eq(weeklyRebirthRow:FindFirstChild("Progress").Text, "완료", "weekly rebirth complete text")
+    approx(weeklyRebirthRow:FindFirstChild("BarBg"):FindFirstChild("BarFill").Size.X.Scale, 1, "weekly rebirth bar full")
+    eq(dailyGoalsPanel:FindFirstChild("WeeklyBonus").Text, "이번 주 완주 보너스 받음", "weekly bonus claimed text")
+    d.WeeklyGoalWeek = savedWeeklyWeek
+    d.WeeklyGoals = savedWeeklyGoals
+    d.WeeklyBonusWeek = savedWeeklyBonus
+    M.advance(0.6)
+    sendState()
     -- 오늘의 목표 광산이 아직 못 들어가는 광산이면 잠금 문구를 보여 준다.
     local savedDailyDay = d.DailyGoalDay
     local savedDailyRebirths = d.Rebirths
@@ -13220,6 +13456,187 @@ local function testMinerRank()
     check(M.notifyContains(B, "광부 등급 승급! 동굴 탐험가 (+800 코인)"), "catch-up pays the cave explorer rank")
 end
 
+local function testWeeklyGoals()
+    local Config, DS = freshMain()
+    M.time = 1800000000
+    eq(#Config.WEEKLY_GOALS, 3, "three weekly goals")
+    eq(Config.WEEKLY_GOALS[1].Id, "WeeklyMine", "first weekly goal is mining")
+    eq(Config.WEEKLY_GOALS[1].Action, "Mine", "weekly mining action")
+    eq(Config.WEEKLY_GOALS[1].Count, 250, "weekly mining target")
+    eq(Config.WEEKLY_GOALS[1].Reward, 2500, "weekly mining reward")
+    eq(Config.WEEKLY_GOALS[2].Id, "WeeklyBoss", "second weekly goal is the boss")
+    eq(Config.WEEKLY_GOALS[2].Action, "Boss", "weekly boss action")
+    eq(Config.WEEKLY_GOALS[2].Count, 3, "weekly boss target")
+    eq(Config.WEEKLY_GOALS[2].Reward, 3000, "weekly boss reward")
+    eq(Config.WEEKLY_GOALS[3].Id, "WeeklyRebirth", "third weekly goal is rebirth")
+    eq(Config.WEEKLY_GOALS[3].Action, "Rebirth", "weekly rebirth action")
+    eq(Config.WEEKLY_GOALS[3].Count, 1, "weekly rebirth target")
+    eq(Config.WEEKLY_GOALS[3].Reward, 1500, "weekly rebirth reward")
+    eq(Config.WEEKLY_BONUS_REBIRTH_COINS, 1, "weekly completion bonus is one rebirth coin")
+    eq(Config.DEFAULT_DATA.WeeklyGoalWeek, 0, "default weekly goal week")
+    eq(next(Config.DEFAULT_DATA.WeeklyGoals), nil, "default weekly goals empty")
+    eq(Config.DEFAULT_DATA.WeeklyBonusWeek, 0, "default weekly bonus week")
+
+    local week = Config.weekNumber(M.time)
+    eq(Config.weekNumber(M.time + 3600), week, "same week keeps the week number")
+    local day = Config.dayNumber(M.time)
+    local daysToMonday = (7 - ((day - 4) % 7)) % 7
+    if daysToMonday == 0 then daysToMonday = 7 end
+    local mondayStart = (day + daysToMonday) * 86400 - Config.DAILY_DAY_OFFSET
+    eq(Config.weekNumber(mondayStart - 1), week, "one second before Monday midnight is still this week")
+    eq(Config.weekNumber(mondayStart), week + 1, "Monday midnight KST starts a new week")
+    eq(Config.weekNumber(mondayStart + 6 * 86400 + 86399), week + 1, "Sunday 23:59:59 KST stays in the new week")
+    eq(Config.weekNumber(mondayStart + 7 * 86400), week + 2, "next Monday midnight starts another week")
+
+    -- 채굴 목표: 150번째 광물에서 한 번만 보상을 준다.
+    local A = M.joinPlayer("WeeklyMiner", 671)
+    M.advance(1.05)
+    local d = DS.Get(A)
+    isolateRewards(A, d, Config)
+    completeDailyGoals(d, Config)
+    d.WeeklyGoalWeek = week
+    d.WeeklyGoals = {WeeklyMine = 249}
+    local blocks = M.oresIn(M.mineFolder())
+    local first = blocks[1]
+    first:SetAttribute("OreId", "Stone")
+    first:SetAttribute("Health", 1)
+    first:SetAttribute("MaxHealth", 1)
+    strike(A, first)
+    eq(d.WeeklyGoals.WeeklyMine, 250, "weekly mining goal reaches its count")
+    eq(d.Coins, 2500, "weekly mining goal pays 2500 coins")
+    eq(d.RebirthCoins, 0, "no weekly bonus rebirth coin before every goal is done")
+    contains(M.lastNotify(A), "주간 목표 완료! 광물 250개 캐기 (+2500 코인)", "weekly mining toast")
+    check(not M.notifyContains(A, "주간 목표 완주 보너스"), "no weekly bonus before every goal is done")
+    local state = M.lastState(A)
+    eq(state.WeeklyGoalWeek, week, "state reports the weekly goal week")
+    eq(state.WeeklyGoals.WeeklyMine, 250, "state reports weekly goal progress")
+    eq(state.WeeklyBonusWeek, 0, "state reports no weekly bonus yet")
+    local notesBefore = #M.notifications(A)
+    local second = blocks[2]
+    second:SetAttribute("OreId", "Stone")
+    second:SetAttribute("Health", 1)
+    second:SetAttribute("MaxHealth", 1)
+    strike(A, second)
+    eq(d.WeeklyGoals.WeeklyMine, 250, "weekly mining goal progress caps at count")
+    eq(d.Coins, 2500, "weekly mining reward is paid once")
+    eq(#M.notifications(A), notesBefore, "no extra weekly toast after completion")
+
+    -- 보스 목표: 세 번째 보스 격파에서 마지막 남은 목표가 끝나 완주 보너스까지 준다.
+    local B = M.joinPlayer("WeeklyBoss", 672)
+    M.advance(1.05)
+    local dB = DS.Get(B)
+    isolateRewards(B, dB, Config)
+    completeDailyGoals(dB, Config)
+    dB.WeeklyGoalWeek = week
+    dB.WeeklyGoals = {WeeklyMine = 250, WeeklyBoss = 2, WeeklyRebirth = 1}
+    local listB = M.oresIn(M.mineFolder())
+    for i = 1, 20 do
+        local block = listB[i]
+        block:SetAttribute("OreId", "Stone")
+        block:SetAttribute("Health", 1)
+        block:SetAttribute("MaxHealth", 1)
+        strike(B, block)
+    end
+    local boss = M.mineFolder():FindFirstChild("BossCore")
+    check(boss ~= nil, "boss appears for the weekly boss goal")
+    if not boss then return end
+    dB.PickaxePower = 200
+    local coinsBeforeBoss = dB.Coins
+    strike(B, boss)
+    eq(dB.BossKills, 1, "weekly boss goal boss defeated")
+    eq(dB.WeeklyGoals.WeeklyBoss, 3, "weekly boss goal completes")
+    eq(dB.Coins, coinsBeforeBoss + 5000 + 3000, "weekly boss goal pays 3000 coins on top of the boss reward")
+    eq(dB.RebirthCoins, 1, "weekly completion bonus pays one rebirth coin")
+    eq(dB.WeeklyBonusWeek, week, "weekly bonus week recorded")
+    contains(M.lastNotify(B), "보스 광물 격파! 고대 핵 (+5000 코인) · 누적 1번", "weekly boss defeat toast")
+    contains(M.lastNotify(B), "주간 목표 완료! 보스 광물 3번 격파 (+3000 코인)", "weekly boss goal toast")
+    contains(M.lastNotify(B), "주간 목표 완주 보너스! 환생 코인 +1개", "weekly completion bonus toast")
+    eq(M.lastState(B).WeeklyBonusWeek, week, "state reports the weekly bonus week")
+
+    -- 환생 목표: 환생으로 코인이 0이 된 뒤 목표 보상이 더해지고 완주 보너스가 한 번만 붙는다.
+    local C = M.joinPlayer("WeeklyRebirth", 673)
+    M.advance(1.05)
+    local dC = DS.Get(C)
+    isolateRewards(C, dC, Config)
+    completeDailyGoals(dC, Config)
+    dC.WeeklyGoalWeek = week
+    dC.WeeklyGoals = {WeeklyMine = 250, WeeklyBoss = 3}
+    dC.PickaxePower = Config.maxPickaxePower()
+    dC.Coins = Config.rebirthCost(0)
+    dC.RebirthCoins = 0
+    M.placeNear(C, Vector3.new(0, 4, 28))
+    M.triggerPad("RebirthPad", C)
+    eq(dC.Rebirths, 1, "weekly rebirth goal player rebirthed")
+    eq(dC.WeeklyGoals.WeeklyRebirth, 1, "weekly rebirth goal completes")
+    eq(dC.Coins, 1500, "weekly rebirth goal pays 1500 coins after the rebirth coin reset")
+    eq(dC.RebirthCoins, 2, "base rebirth coin plus the weekly completion bonus")
+    contains(M.lastNotify(C), "주간 목표 완료! 환생 1회 하기 (+1500 코인)", "weekly rebirth toast")
+    contains(M.lastNotify(C), "주간 목표 완주 보너스! 환생 코인 +1개", "weekly rebirth completion bonus toast")
+    local cBlocks = M.oresIn(M.mineFolder())
+    local cBlock = cBlocks[1]
+    cBlock:SetAttribute("OreId", "Stone")
+    cBlock:SetAttribute("Health", 1)
+    cBlock:SetAttribute("MaxHealth", 1)
+    strike(C, cBlock)
+    eq(dC.WeeklyGoals.WeeklyRebirth, 1, "completed weekly rebirth goal stays complete")
+    eq(dC.RebirthCoins, 2, "weekly completion bonus is not paid twice in the same week")
+
+    -- 월요일이 지나면 진행도가 비우고, 새 주에는 완주 보너스를 다시 받을 수 있다.
+    M.time = mondayStart
+    local aBlocks = M.oresIn(M.mineFolder())
+    local aBlock = aBlocks[1]
+    aBlock:SetAttribute("OreId", "Stone")
+    aBlock:SetAttribute("Health", 1)
+    aBlock:SetAttribute("MaxHealth", 1)
+    local coinsBeforeMonday = d.Coins
+    strike(A, aBlock)
+    eq(d.WeeklyGoalWeek, week + 1, "weekly goal week rolls over on Monday")
+    eq(d.WeeklyGoals.WeeklyMine, 1, "weekly progress resets to the new week")
+    eq(d.Coins, coinsBeforeMonday, "no weekly reward on the first ore of the new week")
+    eq(M.lastState(A).WeeklyGoalWeek, week + 1, "state reports the rolled over week")
+    eq(M.lastState(A).WeeklyGoals.WeeklyMine, 1, "state reports the reset weekly progress")
+    local eBlocks = M.oresIn(M.mineFolder())
+    local eBlock = eBlocks[1]
+    eBlock:SetAttribute("OreId", "Stone")
+    eBlock:SetAttribute("Health", 1)
+    eBlock:SetAttribute("MaxHealth", 1)
+    strike(C, eBlock)
+    eq(dC.WeeklyGoalWeek, week + 1, "rebirth player's weekly week rolls over too")
+    eq(dC.WeeklyGoals.WeeklyRebirth, nil, "new week clears the completed rebirth goal")
+    eq(dC.WeeklyBonusWeek, week, "new week keeps the old bonus week until it is earned")
+    dC.WeeklyGoals = {WeeklyMine = 250, WeeklyBoss = 3}
+    dC.PickaxePower = Config.maxPickaxePower()
+    dC.Coins = Config.rebirthCost(dC.Rebirths)
+    dC.RebirthCoins = 0
+    M.placeNear(C, Vector3.new(0, 4, 28))
+    M.triggerPad("RebirthPad", C)
+    eq(dC.Rebirths, 2, "weekly rebirth goal player rebirthed again next week")
+    eq(dC.WeeklyBonusWeek, week + 1, "weekly bonus week moves to the new week")
+    eq(dC.RebirthCoins, 3, "weekly completion bonus is earned again in the new week")
+    eq(dC.Coins, 1500, "next week's rebirth goal pays its 1500 coins")
+
+    -- English messages for the weekly goal and completion bonus.
+    local E = M.joinPlayer("WeeklyEnglish", 674)
+    M.advance(1.05)
+    local dE = DS.Get(E)
+    dE.Language = "en"
+    isolateRewards(E, dE, Config)
+    completeDailyGoals(dE, Config)
+    dE.WeeklyGoalWeek = Config.weekNumber(M.time)
+    dE.WeeklyGoals = {WeeklyMine = 249, WeeklyBoss = 3, WeeklyRebirth = 1}
+    dE.RebirthCoins = 0
+    local enBlocks = M.oresIn(M.mineFolder())
+    local enBlock = enBlocks[1]
+    enBlock:SetAttribute("OreId", "Stone")
+    enBlock:SetAttribute("Health", 1)
+    enBlock:SetAttribute("MaxHealth", 1)
+    strike(E, enBlock)
+    contains(M.lastNotify(E), "Weekly goal complete! Mine 250 ores (+2500 coins)", "English weekly goal toast")
+    contains(M.lastNotify(E), "Weekly goal bonus! +1 Rebirth coin", "English weekly completion bonus toast")
+    eq(dE.Coins, 2500, "English weekly goal reward")
+    eq(dE.RebirthCoins, 1, "English player gets the weekly bonus coin")
+end
+
 local function bossWaveRingParts(boss)
     local out = {}
     for _, child in ipairs(boss:GetChildren()) do
@@ -14274,7 +14691,7 @@ local function testLanguage()
     eq(deepStage2Row:FindFirstChild("Goal").Text, "Mine 2 Diamonds", "English mine goal stage 2 text")
     eq(deepStage2Row:FindFirstChild("Reward").Text, "+7000 coins", "English mine goal stage 2 reward")
     eq(deepStage2Row:FindFirstChild("Progress").Text, "Rebirth 1+", "English mine goal stage 2 lock text")
-    eq(dailyGoalsPanel:FindFirstChild("Title").Text, "Daily Goals", "English daily goals title")
+    eq(dailyGoalsPanel:FindFirstChild("Title").Text, "Daily & Weekly Goals", "English daily goals title")
     local dailyMineRow = dailyGoalsPanel:FindFirstChild("DailyMine")
     eq(dailyMineRow:FindFirstChild("Text").Text, "Mine 15 ores", "English daily goal text")
     eq(dailyMineRow:FindFirstChild("Reward").Text, "+200 coins", "English daily goal reward")
@@ -14283,6 +14700,23 @@ local function testLanguage()
     eq(dailyAreaRow:FindFirstChild("Text").Text, Config.dailyGoalText(Config.DAILY_GOALS[4], d.DailyGoalDay, "en"), "English daily area goal text follows the day")
     eq(dailyAreaRow:FindFirstChild("Reward").Text, "+300 coins", "English daily area reward")
     eq(dailyAreaRow:FindFirstChild("Progress").Text, "Progress 0 / 8", "English daily area progress")
+    local savedEnWeeklyGoals, savedEnWeeklyWeek, savedEnWeeklyBonus = dc.WeeklyGoals, dc.WeeklyGoalWeek, dc.WeeklyBonusWeek
+    dc.WeeklyGoalWeek = Config.weekNumber(M.time)
+    dc.WeeklyBonusWeek = 0
+    dc.WeeklyGoals = {WeeklyMine = 40, WeeklyBoss = 3, WeeklyRebirth = 1}
+    M.advance(0.6)
+    sendState()
+    eq(dailyGoalsPanel:FindFirstChild("WeeklyHeader").Text, "Weekly Goals · Resets Monday", "English weekly goals header")
+    eq(dailyGoalsPanel:FindFirstChild("WeeklyCount").Text, "2 / 3", "English weekly goals count")
+    local enWeeklyMineRow = dailyGoalsPanel:FindFirstChild("WeeklyMine")
+    eq(enWeeklyMineRow:FindFirstChild("Text").Text, "Mine 250 ores", "English weekly mine goal text")
+    eq(enWeeklyMineRow:FindFirstChild("Reward").Text, "+2500 coins", "English weekly mine reward")
+    eq(enWeeklyMineRow:FindFirstChild("Progress").Text, "Progress 40 / 250", "English weekly mine progress")
+    eq(dailyGoalsPanel:FindFirstChild("WeeklyBoss"):FindFirstChild("Progress").Text, "Done", "English weekly boss done text")
+    eq(dailyGoalsPanel:FindFirstChild("WeeklyBonus").Text, "All 3 done: +1 Rebirth coin", "English weekly bonus preview")
+    dc.WeeklyGoalWeek, dc.WeeklyGoals, dc.WeeklyBonusWeek = savedEnWeeklyWeek, savedEnWeeklyGoals, savedEnWeeklyBonus
+    M.advance(0.6)
+    sendState()
     local savedEnTime = M.time
     local savedEnRebirths = dc.Rebirths
     local savedEnDay = dc.DailyGoalDay
@@ -14485,7 +14919,7 @@ local function testLanguage()
     eq(deepGoalRow:FindFirstChild("Goal").Text, "루비 5개 캐기", "Korean mine goal text after toggle")
     eq(deepGoalRow:FindFirstChild("Reward").Text, "+3000 코인", "Korean mine goal reward after toggle")
     eq(deepGoalRow:FindFirstChild("Progress").Text, "환생 1회 후", "Korean mine goal lock after toggle")
-    eq(dailyGoalsPanel:FindFirstChild("Title").Text, "일일 목표", "Korean daily goals title after toggle")
+    eq(dailyGoalsPanel:FindFirstChild("Title").Text, "일일 · 주간 목표", "Korean daily goals title after toggle")
     eq(dailyMineRow:FindFirstChild("Text").Text, "광물 15개 캐기", "Korean daily goal text after toggle")
     eq(dailyMineRow:FindFirstChild("Reward").Text, "+200 코인", "Korean daily goal reward after toggle")
     eq(dailyMineRow:FindFirstChild("Progress").Text, "진행 0 / 15", "Korean daily goal progress after toggle")
@@ -16435,6 +16869,7 @@ testDailyAreaRotation()
 testBossOre()
 testBossAreaRewards()
 testMinerRank()
+testWeeklyGoals()
 testBossEnergyWave()
 testBossWaveTerrain()
 testDailyGoals()

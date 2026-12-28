@@ -192,7 +192,7 @@ eq(L.hideGuide, lit("숨기기"), "local guide hide label matches Client.lua");
 eq(L.shop, lit("환생 상점"), "shop title matches Client.lua");
 eq(L.achievements, lit("업적"), "achievements title matches Client.lua");
 eq(L.mineGoals, lit("광산 목표"), "mine goals title matches Client.lua");
-eq(L.dailyGoals, lit("일일 목표"), "daily goals title matches Client.lua");
+eq(L.dailyGoals, lit("일일 · 주간 목표"), "daily goals title matches Client.lua");
 eq(L.collection, lit("광물 도감"), "collection title matches Client.lua");
 eq(L.settings, lit("설정"), "settings title matches Client.lua");
 eq(L.emptyBag, lit("비어 있음"), "empty bag label matches Client.lua");
@@ -518,7 +518,11 @@ luaRule(/setShownText\(row\.Progress, \("진행 %d \/ %d"\):format\(progress, go
 luaRule(/setShownText\(row\.Progress, pick\(\("환생 %d회 후"\):format\(dailyArea\.Required\), \("Rebirth %d\+"\):format\(dailyArea\.Required\)\)\)/, "daily area goal lock line");
 luaRule(/setShownText\(row\.Progress, pick\("환생 후 강화 가능", "Rebirth to upgrade"\)\)/, "daily upgrade goal max gear line");
 luaRule(/setShownText\(row\.Progress, pick\("완료", "Done"\)\)/, "daily goal complete line");
-luaRule(/setShownText\(dailyGoalsCountLabel, \("%d \/ %d"\):format\(doneCount, #Config\.DAILY_GOALS\)\)/, "daily goals count line");
+luaRule(/setShownText\(dailyGoalRows\.Count, \("%d \/ %d"\):format\(doneCount, #Config\.DAILY_GOALS\)\)/, "daily goals count line");
+luaRule(/local weeklyUI = \(function\(\)/, "weekly goals panel builder");
+luaRule(/setShownText\(ui\.Count, \("%d \/ %d"\):format\(doneCount, #Config\.WEEKLY_GOALS\)\)/, "weekly goals count line");
+luaRule(/ui\.Header = label\(dailyGoalsPanel, "WeeklyHeader", "주간 목표 · 월요일 초기화"/, "weekly goals header label");
+luaRule(/row\.Position = UDim2\.fromOffset\(14, baseY \+ 24 \+ \(i - 1\) \* 58\)/, "weekly goal row position");
 for (const goal of Config.DAILY_GOALS) {
   eq(Ui.dailyGoal.row(goal, 0), {
     text: fmt(lit("진행 %d / %d"), [0, goal.Count]), fill: 0, done: false,
@@ -697,7 +701,7 @@ for (const call of ["HudText.initialHud(", "HudText.status(", "HudText.quest(", 
   eq(LEN.shop, "Rebirth Shop", "English shop title");
   eq(LEN.achievements, "Achievements", "English achievements title");
   eq(LEN.mineGoals, "Mine Goals", "English mine goals title");
-  eq(LEN.dailyGoals, "Daily Goals", "English daily goals title");
+  eq(LEN.dailyGoals, "Daily & Weekly Goals", "English daily goals title");
   eq(LEN.collection, "Ore Collection", "English collection title");
   eq(LEN.settings, "Settings", "English settings title");
   eq(LEN.emptyBag, "Empty", "English empty bag label");
@@ -889,6 +893,30 @@ for (const call of ["HudText.initialHud(", "HudText.status(", "HudText.quest(", 
   }, "English miner rank row");
   eq(Ui.minerRank.row(lastIndex, 99999, "en").progress, "Max rank", "English max miner rank text");
   check(uiSource.includes("id=\"miner-rank-row\"") && uiSource.includes("const ACHIEVEMENTS_RANK_ROW_HEIGHT = 46;"), "web achievements panel reserves the miner rank row");
+}
+
+// --- weekly goals in the daily goals panel (Client.lua vs web/ui.js) ---
+{
+  luaRule(/ui\.Header = label\(dailyGoalsPanel, "WeeklyHeader", "주간 목표 · 월요일 초기화"/, "weekly goals header label");
+  luaRule(/pick\("%d개 완료 보너스: 환생 코인 \+%d개", "All %d done: \+%d Rebirth %s"\):format\(#Config\.WEEKLY_GOALS, bonusCoins, bonusCoins == 1 and "coin" or "coins"\)/, "weekly bonus preview format");
+  luaRule(/setShownText\(ui\.Bonus, pick\("이번 주 완주 보너스 받음", "Weekly bonus claimed this week"\)\)/, "weekly bonus claimed text");
+  lit("주간 목표 · 월요일 초기화");
+  lit("%d개 완료 보너스: 환생 코인 +%d개");
+  lit("이번 주 완주 보너스 받음");
+  eq(Ui.weeklyGoal.header("ko"), lit("주간 목표 · 월요일 초기화"), "weekly header matches Client.lua");
+  eq(Ui.weeklyGoal.header("en"), "Weekly Goals · Resets Monday", "English weekly header");
+  eq(Ui.weeklyGoal.bonus(3, 1, "ko"), fmt(lit("%d개 완료 보너스: 환생 코인 +%d개"), [3, 1]), "weekly bonus preview matches Client.lua");
+  eq(Ui.weeklyGoal.bonus(3, 1, "en"), "All 3 done: +1 Rebirth coin", "English weekly bonus preview");
+  eq(Ui.weeklyGoal.bonus(3, 2, "en"), "All 3 done: +2 Rebirth coins", "English weekly bonus plural");
+  eq(Ui.weeklyGoal.claimed("ko"), lit("이번 주 완주 보너스 받음"), "weekly bonus claimed matches Client.lua");
+  eq(Ui.weeklyGoal.claimed("en"), "Weekly bonus claimed this week", "English weekly bonus claimed");
+  const wg = Config.WEEKLY_GOALS[0];
+  eq(Ui.weeklyGoal.row(wg, 40, "ko"), { text: fmt(lit("진행 %d / %d"), [40, wg.Count]), fill: 40 / wg.Count, done: false }, "weekly goal progress row matches Client.lua");
+  eq(Ui.weeklyGoal.row(wg, wg.Count, "ko"), { text: lit("완료"), fill: 1, done: true }, "weekly goal done row matches Client.lua");
+  eq(Ui.weeklyGoal.row(wg, 40, "en").text, "Progress 40 / " + wg.Count, "English weekly goal progress");
+  eq(Ui.weeklyGoal.row(wg, wg.Count, "en").text, "Done", "English weekly goal done");
+  check(uiSource.includes("id=\"weekly-header\"") && uiSource.includes("data-weekly-goal=\"${goal.Id}\"") && uiSource.includes("id=\"weekly-bonus\""), "web weekly goal elements exist");
+  check(uiSource.includes("40 + Config.DAILY_GOALS.length * 58 + 24 + Config.WEEKLY_GOALS.length * 58 + 26"), "web daily goals panel height includes the weekly section");
 }
 
 console.log("UI PARITY TESTS PASSED: " + passed);

@@ -382,6 +382,48 @@ local function refreshDailyGoals(d)
     return false
 end
 
+-- 주간 목표: 주 번호가 바뀌면(월요일 자정) 진행도를 비운다.
+local function refreshWeeklyGoals(d)
+    local week = Config.weekNumber(os.time())
+    if type(d.WeeklyGoals) ~= "table" then d.WeeklyGoals = {} end
+    if d.WeeklyGoalWeek ~= week then
+        d.WeeklyGoalWeek = week
+        table.clear(d.WeeklyGoals)
+        return true
+    end
+    return false
+end
+
+-- 동작 이름과 양을 받아 이번 주 목표 진행도를 올린다. 새로 받은 목표 보상과 주간 완주 보너스 문구를 돌려준다.
+local function advanceWeeklyGoals(player, actionId, amount)
+    local d = DataService.Get(player)
+    if not d or not actionId then return nil end
+    refreshWeeklyGoals(d)
+    local step = math.max(1, math.floor(amount or 1))
+    local messages = nil
+    local allDone = true
+    for _, goal in ipairs(Config.WEEKLY_GOALS) do
+        local progress = math.clamp(math.floor(tonumber(d.WeeklyGoals[goal.Id]) or 0), 0, goal.Count)
+        if progress < goal.Count and goal.Action == actionId then
+            progress = math.min(goal.Count, progress + step)
+            d.WeeklyGoals[goal.Id] = progress
+            if progress >= goal.Count then
+                d.Coins += goal.Reward
+                messages = messages or {}
+                messages[#messages + 1] = tr(d, "주간 목표 완료! %s (+%d 코인)", "Weekly goal complete! %s (+%d coins)", textOf(goal, "Text", d), goal.Reward)
+            end
+        end
+        if progress < goal.Count then allDone = false end
+    end
+    if allDone and d.WeeklyBonusWeek ~= d.WeeklyGoalWeek and Config.WEEKLY_BONUS_REBIRTH_COINS > 0 then
+        d.WeeklyBonusWeek = d.WeeklyGoalWeek
+        d.RebirthCoins += Config.WEEKLY_BONUS_REBIRTH_COINS
+        messages = messages or {}
+        messages[#messages + 1] = tr(d, "주간 목표 완주 보너스! 환생 코인 +%d개", "Weekly goal bonus! +%d Rebirth coin", Config.WEEKLY_BONUS_REBIRTH_COINS)
+    end
+    return messages
+end
+
 -- 광산 Id를 목표·진행도에서 쓰는 이름으로 맞춘다. 일반 광산은 진행도 기록에 "Main"으로 쓰인다.
 local function normalizeMineAreaId(areaId)
     if areaId == nil or areaId == "Main" then return "Mine" end
@@ -501,6 +543,12 @@ local function notifyAction(player, actionMsg, questId, amount, areaId)
             lines[#lines + 1] = msg
         end
     end
+    local weeklyMsgs = advanceWeeklyGoals(player, questId, amount)
+    if weeklyMsgs then
+        for _, msg in ipairs(weeklyMsgs) do
+            lines[#lines + 1] = msg
+        end
+    end
     if d then
         for _, msg in ipairs(checkAchievements(d)) do
             lines[#lines + 1] = msg
@@ -536,6 +584,7 @@ local function sendState(player)
     local area = currentAreaId(player)
     shownArea[player] = area
     refreshDailyGoals(d)
+    refreshWeeklyGoals(d)
     local coinMultiplier = coinMultiplierFor(player)
     Remotes.StateUpdate:FireClient(player, {
         Area = area,
@@ -572,6 +621,9 @@ local function sendState(player)
         DailyGoalDay = d.DailyGoalDay or 0,
         DailyGoals = d.DailyGoals or {},
         DailyMineArea = Config.dailyMineAreaId(d.DailyGoalDay or Config.dayNumber(os.time())),
+        WeeklyGoalWeek = d.WeeklyGoalWeek or 0,
+        WeeklyGoals = d.WeeklyGoals or {},
+        WeeklyBonusWeek = d.WeeklyBonusWeek or 0,
         Boss = (bossState and bossState.Block and bossState.Block.Parent) and {
             Active = true,
             Area = bossState.Area,
@@ -1482,6 +1534,12 @@ local function defeatBoss(player, d, block, ore)
         if kills == milestone.Kills then
             d.Coins += milestone.Reward
             lines[#lines + 1] = tr(d, "보스 누적 보상! %d번 격파 (+%d 코인)", "Boss milestone! %d defeats (+%d coins)", milestone.Kills, milestone.Reward)
+        end
+    end
+    local weeklyBossMsgs = advanceWeeklyGoals(player, "Boss", 1)
+    if weeklyBossMsgs then
+        for _, msg in ipairs(weeklyBossMsgs) do
+            lines[#lines + 1] = msg
         end
     end
     if bossState and bossState.Block == block then bossState = nil end

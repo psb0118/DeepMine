@@ -59,7 +59,8 @@ local function defaults()
         RepeatStep = d.RepeatStep, RepeatProgress = d.RepeatProgress, LastSeen = 0,
         SoundMuted = d.SoundMuted == true, EffectsReduced = d.EffectsReduced == true,
         Language = Config.normalizeLanguage(d.Language), VisitedMines = {},
-        TutorialStep = 0, FoundTreasures = {}, MineGoals = {}, DailyGoalDay = 0, DailyGoals = {}, MinerRank = 1,
+        TutorialStep = 0, FoundTreasures = {}, MineGoals = {}, DailyGoalDay = 0, DailyGoals = {},
+        WeeklyGoalWeek = 0, WeeklyGoals = {}, WeeklyBonusWeek = 0, MinerRank = 1,
         ProcessedReceipts = {}, ProcessedReceiptOrder = {}, StarterPackGranted = false,
     }
 end
@@ -227,6 +228,16 @@ local function sanitize(raw)
             if n ~= n then n = 0 end
             n = math.clamp(n, 0, goal.Count)
             if n > 0 then d.DailyGoals[goal.Id] = n end
+        end
+    end
+    d.WeeklyGoalWeek = math.max(0, math.floor(tonumber(raw.WeeklyGoalWeek) or 0))
+    d.WeeklyBonusWeek = math.max(0, math.floor(tonumber(raw.WeeklyBonusWeek) or 0))
+    if type(raw.WeeklyGoals) == "table" then
+        for _, goal in ipairs(Config.WEEKLY_GOALS) do
+            local n = math.floor(tonumber(raw.WeeklyGoals[goal.Id]) or 0)
+            if n ~= n then n = 0 end
+            n = math.clamp(n, 0, goal.Count)
+            if n > 0 then d.WeeklyGoals[goal.Id] = n end
         end
     end
     if type(raw.Ores) == "table" then

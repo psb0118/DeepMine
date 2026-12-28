@@ -158,8 +158,9 @@ for _, info in ipairs(Config.MINE_GOAL_AREAS) do
 end
 local MINE_GOAL_ROW_HEIGHT = 60
 local MINE_GOALS_PANEL_HEIGHT = 40 + mineGoalTotal * MINE_GOAL_ROW_HEIGHT + 10
-local DAILY_GOALS_PANEL_HEIGHT = 40 + #Config.DAILY_GOALS * 58 + 10
-uiLayout.RequiredHeight = 16 + math.max(SHOP_PANEL_HEIGHT, ACHIEVEMENTS_PANEL_HEIGHT, COLLECTION_PANEL_HEIGHT, MINE_GOALS_PANEL_HEIGHT, DAILY_GOALS_PANEL_HEIGHT)
+-- 일일 목표 4행 아래에 주간 목표 3행과 완주 보너스 줄이 붙는다.
+uiLayout.DailyGoalsPanelHeight = 40 + #Config.DAILY_GOALS * 58 + 24 + #Config.WEEKLY_GOALS * 58 + 26
+uiLayout.RequiredHeight = 16 + math.max(SHOP_PANEL_HEIGHT, ACHIEVEMENTS_PANEL_HEIGHT, COLLECTION_PANEL_HEIGHT, MINE_GOALS_PANEL_HEIGHT, uiLayout.DailyGoalsPanelHeight)
 local function updateHudScale()
     local camera = workspace.CurrentCamera
     local viewport = camera and camera.ViewportSize
@@ -1188,14 +1189,14 @@ updateMineGoals({})
 
 -- 일일 목표 패널: 매일 자정에 새로 시작하는 목표 4개 ---------------
 
-dailyGoalsPanel = makePopupPanel("DailyGoalsPanel", 320, DAILY_GOALS_PANEL_HEIGHT)
+dailyGoalsPanel = makePopupPanel("DailyGoalsPanel", 320, uiLayout.DailyGoalsPanelHeight)
 
-local dailyGoalsTitleLabel = label(dailyGoalsPanel, "Title", "일일 목표", UDim2.fromOffset(14, 8), UDim2.fromOffset(120, 20), 15, ACCENT, Enum.Font.SourceSansBold)
-local dailyGoalsCountLabel = label(dailyGoalsPanel, "Count", ("0 / %d"):format(#Config.DAILY_GOALS), UDim2.fromOffset(140, 10), UDim2.fromOffset(112, 18), 12, MUTED, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
 
 makeCloseButton(dailyGoalsPanel, 262)
 
 local dailyGoalRows = {}
+dailyGoalRows.Title = label(dailyGoalsPanel, "Title", "일일 · 주간 목표", UDim2.fromOffset(14, 8), UDim2.fromOffset(160, 20), 14, ACCENT, Enum.Font.SourceSansBold)
+dailyGoalRows.Count = label(dailyGoalsPanel, "Count", ("0 / %d"):format(#Config.DAILY_GOALS), UDim2.fromOffset(170, 10), UDim2.fromOffset(82, 18), 12, MUTED, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
 for i, goal in ipairs(Config.DAILY_GOALS) do
     local row = Instance.new("Frame")
     row.Name = goal.Id
@@ -1287,10 +1288,100 @@ local function updateDailyGoals(state)
             setShown(row.BarFill, "BackgroundColor3", ACCENT)
         end
     end
-    setShownText(dailyGoalsCountLabel, ("%d / %d"):format(doneCount, #Config.DAILY_GOALS))
+    setShownText(dailyGoalRows.Count, ("%d / %d"):format(doneCount, #Config.DAILY_GOALS))
 end
 
 updateDailyGoals({})
+
+-- 주간 목표: 같은 패널 아래쪽에 월요일마다 새로 시작하는 목표 3개와 완주 보너스를 보여 준다.
+local weeklyUI = (function()
+    local ui = { Rows = {} }
+    local baseY = 40 + #Config.DAILY_GOALS * 58
+    ui.Header = label(dailyGoalsPanel, "WeeklyHeader", "주간 목표 · 월요일 초기화", UDim2.fromOffset(14, baseY + 2), UDim2.fromOffset(210, 18), 12, GOLD, Enum.Font.SourceSansBold)
+    ui.Count = label(dailyGoalsPanel, "WeeklyCount", ("0 / %d"):format(#Config.WEEKLY_GOALS), UDim2.fromOffset(170, baseY + 4), UDim2.fromOffset(82, 16), 11, MUTED, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
+    for i, goal in ipairs(Config.WEEKLY_GOALS) do
+        local row = Instance.new("Frame")
+        row.Name = goal.Id
+        row.BackgroundColor3 = PANEL_ROW
+        row.BackgroundTransparency = 0.35
+        row.Position = UDim2.fromOffset(14, baseY + 24 + (i - 1) * 58)
+        row.Size = UDim2.fromOffset(292, 50)
+        row.Parent = dailyGoalsPanel
+        corner(row, 8)
+
+        local textLabel = label(row, "Text", goal.Text, UDim2.fromOffset(10, 4), UDim2.fromOffset(180, 18), 12, TEXT_COLOR, Enum.Font.SourceSansBold)
+        local rewardLabel = label(row, "Reward", ("+%d 코인"):format(goal.Reward), UDim2.fromOffset(176, 4), UDim2.fromOffset(106, 18), 11, GOLD, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
+        local progress = label(row, "Progress", "", UDim2.fromOffset(10, 21), UDim2.fromOffset(272, 15), 11, ACCENT, Enum.Font.SourceSans)
+
+        local barBg = Instance.new("Frame")
+        barBg.Name = "BarBg"
+        barBg.Position = UDim2.fromOffset(10, 39)
+        barBg.Size = UDim2.fromOffset(272, 5)
+        barBg.BackgroundColor3 = Color3.fromRGB(54, 48, 42)
+        barBg.BorderSizePixel = 0
+        barBg.Parent = row
+        corner(barBg, 3)
+
+        local barFill = Instance.new("Frame")
+        barFill.Name = "BarFill"
+        barFill.Size = UDim2.fromScale(0, 1)
+        barFill.BackgroundColor3 = ACCENT
+        barFill.BorderSizePixel = 0
+        barFill.Parent = barBg
+        corner(barFill, 3)
+
+        ui.Rows[goal.Id] = { Text = textLabel, Reward = rewardLabel, Progress = progress, BarFill = barFill }
+    end
+    ui.Bonus = label(dailyGoalsPanel, "WeeklyBonus", "", UDim2.fromOffset(14, baseY + 24 + #Config.WEEKLY_GOALS * 58 + 4), UDim2.fromOffset(292, 18), 12, GOLD, Enum.Font.SourceSansBold)
+    ui.Key = nil
+ui.Update = function(state)
+    local saved = (state and state.WeeklyGoals) or {}
+    local week = math.floor(tonumber(state and state.WeeklyGoalWeek) or 0)
+    local bonusClaimed = week > 0 and math.floor(tonumber(state and state.WeeklyBonusWeek) or 0) == week
+    -- 화면에 보이는 주 번호·언어·보너스 수령 여부·목표 진행도만 모아 서명을 만든다.
+    local parts = { tostring(week), language, bonusClaimed and "1" or "0" }
+    for _, goal in ipairs(Config.WEEKLY_GOALS) do
+        parts[#parts + 1] = tostring(math.clamp(math.floor(tonumber(saved[goal.Id]) or 0), 0, goal.Count))
+    end
+    local key = table.concat(parts, ",")
+    if key == ui.Key then return end
+    ui.Key = key
+    local doneCount = 0
+    for _, goal in ipairs(Config.WEEKLY_GOALS) do
+        local row = ui.Rows[goal.Id]
+        local progress = math.clamp(math.floor(tonumber(saved[goal.Id]) or 0), 0, goal.Count)
+        setShownText(row.Text, Config.textFor(goal, "Text", language))
+        setShownText(row.Reward, pick("+%d 코인", "+%d coins"):format(goal.Reward))
+        if progress >= goal.Count then
+            doneCount += 1
+            setShownText(row.Progress, pick("완료", "Done"))
+            setShown(row.Progress, "TextColor3", GREEN)
+            setShownBar(row.BarFill, 1)
+            setShown(row.BarFill, "BackgroundColor3", GREEN)
+        else
+            if language == "en" then
+                setShownText(row.Progress, ("Progress %d / %d"):format(progress, goal.Count))
+            else
+                setShownText(row.Progress, ("진행 %d / %d"):format(progress, goal.Count))
+            end
+            setShown(row.Progress, "TextColor3", ACCENT)
+            setShownBar(row.BarFill, math.clamp(progress / goal.Count, 0, 1))
+            setShown(row.BarFill, "BackgroundColor3", ACCENT)
+        end
+    end
+    setShownText(ui.Count, ("%d / %d"):format(doneCount, #Config.WEEKLY_GOALS))
+    local bonusCoins = Config.WEEKLY_BONUS_REBIRTH_COINS
+    if bonusClaimed then
+        setShownText(ui.Bonus, pick("이번 주 완주 보너스 받음", "Weekly bonus claimed this week"))
+        setShown(ui.Bonus, "TextColor3", GREEN)
+    else
+        setShownText(ui.Bonus, pick("%d개 완료 보너스: 환생 코인 +%d개", "All %d done: +%d Rebirth %s"):format(#Config.WEEKLY_GOALS, bonusCoins, bonusCoins == 1 and "coin" or "coins"))
+        setShown(ui.Bonus, "TextColor3", GOLD)
+    end
+end
+    ui.Update({})
+    return ui
+end)()
 
 -- 특별 상점 패널: Robux로 스타터 팩·2배 코인 패스·코인 묶음을 판다 ---
 
@@ -1993,6 +2084,7 @@ local function updateStatus(state)
     updateAchievements(state)
     updateMineGoals(state)
     updateDailyGoals(state)
+    weeklyUI.Update(state)
     updateCollection(state)
     updateActionButtons(state)
     refreshBossLabel(state)
@@ -2024,7 +2116,8 @@ applyLanguageUI = function()
     setShownText(shopHintLabel, pick("환생 시 획득", "Earned by rebirthing"))
     setShownText(achievementsTitleLabel, pick("업적", "Achievements"))
     setShownText(mineGoalsTitleLabel, pick("광산 목표", "Mine Goals"))
-    setShownText(dailyGoalsTitleLabel, pick("일일 목표", "Daily Goals"))
+    setShownText(dailyGoalRows.Title, pick("일일 · 주간 목표", "Daily & Weekly Goals"))
+    setShownText(weeklyUI.Header, pick("주간 목표 · 월요일 초기화", "Weekly Goals · Resets Monday"))
     setShownText(collectionTitleLabel, pick("광물 도감", "Ore Collection"))
     setShownText(settingsTitleLabel, pick("설정", "Settings"))
     for _, b in ipairs(closeButtons) do
@@ -2075,6 +2168,7 @@ applyLanguageUI = function()
     achievementKey = nil
     mineGoalsKey = nil
     dailyGoalsKey = nil
+    weeklyUI.Key = nil
     collectionKey = nil
     tutorialShownKey = nil
     for id, entry in pairs(bagRowCache) do

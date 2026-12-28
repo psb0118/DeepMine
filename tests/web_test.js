@@ -622,6 +622,9 @@ function prepWebBlocks(blocks, indices, oreId) {
     MineGoals: { DeepRuby: 3, DeepDiamond: 1, LavaPrism: 3, LavaMagma: 4, FrostStar: 0, FrostSapphire: 2 },
     DailyGoalDay: -7,
     DailyGoals: { DailyArea: 20, DailyMine: 3 },
+    WeeklyGoalWeek: -3,
+    WeeklyBonusWeek: -2,
+    WeeklyGoals: { WeeklyMine: 999, WeeklyBoss: "bad", WeeklyRebirth: 1, Fake: 5 },
   });
   eq(clean.DiscoveryRecords.Stone.Area, "Deep", "web sanitize keeps a valid discovery record");
   eq(clean.DiscoveryRecords.Stone.At, 123, "web sanitize keeps the discovery time");
@@ -635,6 +638,12 @@ function prepWebBlocks(blocks, indices, oreId) {
   eq(clean.DailyGoals.DailyArea, 8, "web sanitize clamps the daily area goal");
   eq(clean.DailyGoals.DailyMine, 3, "web sanitize keeps daily mine progress");
   eq(clean.DailyGoalDay, 0, "web sanitize clamps the daily goal day");
+  eq(clean.WeeklyGoalWeek, 0, "web sanitize clamps the weekly goal week");
+  eq(clean.WeeklyBonusWeek, 0, "web sanitize clamps the weekly bonus week");
+  eq(clean.WeeklyGoals.WeeklyMine, 250, "web sanitize clamps weekly goal progress");
+  eq(clean.WeeklyGoals.WeeklyBoss, undefined, "web sanitize drops bad weekly goal progress");
+  eq(clean.WeeklyGoals.WeeklyRebirth, 1, "web sanitize keeps weekly goal progress");
+  eq(clean.WeeklyGoals.Fake, undefined, "web sanitize drops unknown weekly goals");
 }
 
 // --- web discovery records and rare toast -----------------------------
@@ -977,6 +986,166 @@ for (const scenario of [
   eq(Ui.boss({ Boss: { Active: true, Area: "Mine", EndsAt: 100, Health: 90, MaxHealth: 120 } }, "ko", 90),
     "보스: 고대 핵 10초 90/120", "web boss HUD health and countdown update with the game clock");
   eq(Ui.boss({ Boss: null }, "ko", 40), "", "web boss HUD is empty without a boss");
+}
+
+// --- web weekly goals --------------------------------------------------
+{
+  eq(Config.WEEKLY_GOALS.length, 3, "web has three weekly goals");
+  eq(Config.WEEKLY_GOALS[0].Id, "WeeklyMine", "web weekly mine goal id");
+  eq(Config.WEEKLY_GOALS[0].Action, "Mine", "web weekly mine action");
+  eq(Config.WEEKLY_GOALS[0].Count, 250, "web weekly mine count");
+  eq(Config.WEEKLY_GOALS[0].Reward, 2500, "web weekly mine reward");
+  eq(Config.WEEKLY_GOALS[1].Id, "WeeklyBoss", "web weekly boss goal id");
+  eq(Config.WEEKLY_GOALS[1].Action, "Boss", "web weekly boss action");
+  eq(Config.WEEKLY_GOALS[1].Count, 3, "web weekly boss count");
+  eq(Config.WEEKLY_GOALS[1].Reward, 3000, "web weekly boss reward");
+  eq(Config.WEEKLY_GOALS[2].Id, "WeeklyRebirth", "web weekly rebirth goal id");
+  eq(Config.WEEKLY_GOALS[2].Action, "Rebirth", "web weekly rebirth action");
+  eq(Config.WEEKLY_GOALS[2].Count, 1, "web weekly rebirth count");
+  eq(Config.WEEKLY_GOALS[2].Reward, 1500, "web weekly rebirth reward");
+  eq(Config.WEEKLY_BONUS_REBIRTH_COINS, 1, "web weekly bonus rebirth coin");
+  const wDef = Config.defaultData();
+  eq(wDef.WeeklyGoalWeek, 0, "web default weekly goal week");
+  eq(wDef.WeeklyBonusWeek, 0, "web default weekly bonus week");
+  eq(Object.keys(wDef.WeeklyGoals).length, 0, "web default weekly goals empty");
+  const wNow = 1800000000;
+  const wWeek = Config.weekNumber(wNow);
+  eq(Config.weekNumber(wNow + 3600), wWeek, "web same week keeps the week number");
+  const wDay = Config.dayNumber(wNow);
+  let wToMonday = (7 - ((wDay - 4) % 7)) % 7;
+  if (wToMonday === 0) wToMonday = 7;
+  const wMonday = (wDay + wToMonday) * 86400 - Config.DAILY_DAY_OFFSET;
+  eq(Config.weekNumber(wMonday - 1), wWeek, "web one second before Monday is still this week");
+  eq(Config.weekNumber(wMonday), wWeek + 1, "web Monday midnight KST starts a new week");
+  eq(Config.weekNumber(wMonday + 6 * 86400 + 86399), wWeek + 1, "web Sunday 23:59:59 KST stays in the new week");
+  eq(Config.weekNumber(wMonday + 7 * 86400), wWeek + 2, "web next Monday starts another week");
+}
+{
+  const wk = Config.weekNumber(1800000000);
+  const { game, clock, messages, data } = newGame();
+  isolateWebGame(game, data, clock, false);
+  check(game.enterMine("Mine"), "web enter mine for the weekly mining goal");
+  const blocks = game.getMineBlocks("Mine");
+  prepWebBlocks(blocks, [0, 1], "Stone");
+  data.WeeklyGoalWeek = wk;
+  data.WeeklyGoals = { WeeklyMine: 249 };
+  data.Coins = 0;
+  data.RebirthCoins = 0;
+  clock.t += 1;
+  check(game.mineBlockAt("Mine", 0), "web 250th ore mined");
+  eq(data.WeeklyGoals.WeeklyMine, 250, "web weekly mining goal reaches its count");
+  eq(data.Coins, 2500, "web weekly mining goal pays 2500 coins");
+  eq(data.RebirthCoins, 0, "web no weekly bonus coin before every goal is done");
+  const weeklyMsg = messages[messages.length - 1];
+  check(weeklyMsg.includes("주간 목표 완료! 광물 250개 캐기 (+2500 코인)"), "web weekly mining toast");
+  check(!weeklyMsg.includes("주간 목표 완주 보너스"), "web no weekly bonus toast before every goal is done");
+  const weeklyState = game.getState();
+  eq(weeklyState.WeeklyGoalWeek, wk, "web state reports the weekly goal week");
+  eq(weeklyState.WeeklyGoals.WeeklyMine, 250, "web state reports weekly goal progress");
+  eq(weeklyState.WeeklyBonusWeek, 0, "web state reports no weekly bonus yet");
+  const weeklyNotes = messages.length;
+  clock.t += 1;
+  check(game.mineBlockAt("Mine", 1), "web next ore mined after the weekly goal");
+  eq(data.WeeklyGoals.WeeklyMine, 250, "web weekly mining progress caps at count");
+  eq(data.Coins, 2500, "web weekly mining reward is paid once");
+  eq(messages.length, weeklyNotes, "web no extra weekly toast after completion");
+}
+{
+  const wk = Config.weekNumber(1800000000);
+  const { game, clock, messages, data } = newGame();
+  isolateWebGame(game, data, clock, false);
+  check(game.enterMine("Mine"), "web enter mine for the weekly boss goal");
+  const blocks = game.getMineBlocks("Mine");
+  prepWebBlocks(blocks, Array.from({ length: 20 }, (_, i) => i), "Stone");
+  for (let i = 0; i < 19; i++) { clock.t += 1; check(game.mineBlockAt("Mine", i), "web weekly boss charge stone " + i); }
+  data.WeeklyGoalWeek = wk;
+  data.WeeklyGoals = { WeeklyMine: 250, WeeklyBoss: 2, WeeklyRebirth: 1 };
+  data.Coins = 0;
+  data.RebirthCoins = 0;
+  clock.t += 1;
+  check(game.mineBlockAt("Mine", 19), "web weekly boss spawns on the twentieth ore");
+  eq(blocks[19].oreId, "BossCore", "web weekly boss ore spawned");
+  eq(data.WeeklyGoals.WeeklyBoss, 2, "web weekly boss goal does not advance on spawn");
+  data.PickaxePower = 200;
+  clock.t += 1;
+  check(game.mineBlockAt("Mine", 19), "web weekly boss defeated");
+  eq(data.BossKills, 1, "web weekly boss kill counted");
+  eq(data.WeeklyGoals.WeeklyBoss, 3, "web weekly boss goal completes");
+  eq(data.Coins, 8000, "web weekly boss goal pays 3000 coins on top of the boss reward");
+  eq(data.RebirthCoins, 1, "web weekly completion bonus pays one rebirth coin");
+  eq(data.WeeklyBonusWeek, wk, "web weekly bonus week recorded");
+  const bossMsg = messages[messages.length - 1];
+  check(bossMsg.includes("보스 광물 격파! 고대 핵 (+5000 코인) · 누적 1번"), "web weekly boss defeat toast");
+  check(bossMsg.includes("주간 목표 완료! 보스 광물 3번 격파 (+3000 코인)"), "web weekly boss goal toast");
+  check(bossMsg.includes("주간 목표 완주 보너스! 환생 코인 +1개"), "web weekly completion bonus toast");
+  eq(game.getState().WeeklyBonusWeek, wk, "web state reports the weekly bonus week");
+}
+{
+  const wk = Config.weekNumber(1800000000);
+  const { game, clock, messages, data } = newGame();
+  isolateWebGame(game, data, clock, false);
+  data.WeeklyGoalWeek = wk;
+  data.WeeklyGoals = { WeeklyMine: 250, WeeklyBoss: 3 };
+  data.PickaxePower = Config.maxPickaxePower();
+  data.Coins = Config.rebirthCost(0);
+  data.RebirthCoins = 0;
+  check(game.rebirth(), "web weekly rebirth goal rebirth");
+  eq(data.Rebirths, 1, "web weekly rebirth goal player rebirthed");
+  eq(data.WeeklyGoals.WeeklyRebirth, 1, "web weekly rebirth goal completes");
+  eq(data.Coins, 1500, "web weekly rebirth goal pays 1500 coins after the rebirth coin reset");
+  eq(data.RebirthCoins, 2, "web base rebirth coin plus the weekly completion bonus");
+  const rebirthMsg = messages[messages.length - 1];
+  check(rebirthMsg.includes("주간 목표 완료! 환생 1회 하기 (+1500 코인)"), "web weekly rebirth toast");
+  check(rebirthMsg.includes("주간 목표 완주 보너스! 환생 코인 +1개"), "web weekly rebirth completion bonus toast");
+  data.PickaxePower = Config.maxPickaxePower();
+  data.Coins = Config.rebirthCost(1);
+  check(game.rebirth(), "web second rebirth in the same week");
+  eq(data.WeeklyGoals.WeeklyRebirth, 1, "web completed weekly rebirth goal stays complete");
+  eq(data.Coins, 0, "web no weekly reward for the second rebirth");
+  eq(data.RebirthCoins, 4, "web weekly completion bonus is not paid twice in the same week");
+
+  // Monday rollover: progress clears and the bonus can be earned again.
+  const wDay = Config.dayNumber(1800000000);
+  let wToMonday = (7 - ((wDay - 4) % 7)) % 7;
+  if (wToMonday === 0) wToMonday = 7;
+  const mondayStart = (wDay + wToMonday) * 86400 - Config.DAILY_DAY_OFFSET;
+  clock.t = mondayStart;
+  game.enterMine("Mine");
+  prepWebBlocks(game.getMineBlocks("Mine"), [0], "Stone");
+  clock.t += 1;
+  check(game.mineBlockAt("Mine", 0), "web first ore of the new week");
+  eq(data.WeeklyGoalWeek, wk + 1, "web weekly goal week rolls over on Monday");
+  eq(data.WeeklyGoals.WeeklyMine, 1, "web weekly progress resets to the new week");
+  eq(data.WeeklyGoals.WeeklyRebirth, undefined, "web new week clears the completed rebirth goal");
+  eq(data.WeeklyBonusWeek, wk, "web new week keeps the old bonus week until it is earned");
+  data.WeeklyGoals = { WeeklyMine: 250, WeeklyBoss: 3 };
+  data.PickaxePower = Config.maxPickaxePower();
+  data.Coins = Config.rebirthCost(data.Rebirths);
+  data.RebirthCoins = 0;
+  check(game.rebirth(), "web weekly rebirth goal rebirth next week");
+  eq(data.WeeklyBonusWeek, wk + 1, "web weekly bonus week moves to the new week");
+  eq(data.Coins, 1500, "web next week's rebirth goal pays its 1500 coins");
+  eq(data.Rebirths, 3, "web third rebirth happens in the new week");
+  eq(data.RebirthCoins, 4, "web third rebirth gives 3 coins plus the weekly completion bonus again");
+}
+{
+  const wk = Config.weekNumber(1800000000);
+  const { game, clock, messages, data } = newGame();
+  isolateWebGame(game, data, clock, false);
+  game.setLanguage("en");
+  check(game.enterMine("Mine"), "web enter mine for the English weekly goal");
+  prepWebBlocks(game.getMineBlocks("Mine"), [0], "Stone");
+  data.WeeklyGoalWeek = wk;
+  data.WeeklyGoals = { WeeklyMine: 249, WeeklyBoss: 3, WeeklyRebirth: 1 };
+  data.Coins = 0;
+  data.RebirthCoins = 0;
+  clock.t += 1;
+  check(game.mineBlockAt("Mine", 0), "web English weekly goal ore mined");
+  const enMsg = messages[messages.length - 1];
+  check(enMsg.includes("Weekly goal complete! Mine 250 ores (+2500 coins)"), "web English weekly goal toast");
+  check(enMsg.includes("Weekly goal bonus! +1 Rebirth coin"), "web English weekly bonus toast");
+  eq(data.Coins, 2500, "web English weekly goal reward");
+  eq(data.RebirthCoins, 1, "web English player gets the weekly bonus coin");
 }
 
 // --- web miner rank ----------------------------------------------------

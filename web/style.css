@@ -984,6 +984,9 @@ body.effects-reduced .feedback.pop { animation: none; }
 .dg-row .r-progress { left: 10px; top: 21px; width: 272px; height: 15px; font-size: 11px; line-height: 15px; color: #ffc860; }
 .dg-row .bar-bg { left: 10px; top: 39px; width: 272px; height: 5px; border-radius: 3px; }
 .dg-row .bar-fill { height: 100%; width: 0%; border-radius: 3px; }
+.dg-head { position: absolute; left: 14px; width: 200px; height: 18px; font-size: 12px; font-weight: 700; color: #ffd666; line-height: 18px; }
+.dg-bonus { position: absolute; left: 14px; width: 292px; height: 18px; font-size: 12px; font-weight: 700; color: #ffd666; line-height: 18px; white-space: nowrap; }
+#weekly-count { left: 170px; width: 82px; height: 16px; font-size: 11px; }
 
 /* collection row (2 columns) */
 .col-row { width: 192px; height: 40px; }

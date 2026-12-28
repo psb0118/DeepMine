@@ -221,6 +221,14 @@ Config.DAILY_GOALS = {
     {Id = "DailyArea",    Action = "MineArea", AreaGoal = true, Text = "오늘의 목표 광산에서 광물 8개 캐기", TextEn = "Mine 8 ores in today's goal mine", Count = 8, Reward = 300},
 }
 
+-- 주간 목표: 한국 시간 월요일 자정에 새로 시작한다. 세 목표를 모두 이루면 환생 코인을 한 번만 더 준다.
+Config.WEEKLY_GOALS = {
+    {Id = "WeeklyMine",    Action = "Mine",    Text = "광물 250개 캐기",    TextEn = "Mine 250 ores",               Count = 250, Reward = 2500},
+    {Id = "WeeklyBoss",    Action = "Boss",    Text = "보스 광물 3번 격파", TextEn = "Defeat the boss ore 3 times", Count = 3,   Reward = 3000},
+    {Id = "WeeklyRebirth", Action = "Rebirth", Text = "환생 1회 하기",      TextEn = "Rebirth once",                Count = 1,   Reward = 1500},
+}
+Config.WEEKLY_BONUS_REBIRTH_COINS = 1
+
 function Config.defaultRebirthShop()
     local levels = {}
     for _, item in ipairs(Config.REBIRTH_SHOP) do
@@ -240,7 +248,8 @@ Config.DEFAULT_DATA = {
     Stats = Config.defaultStats(), Achievements = {}, Discoveries = {}, DiscoveryRecords = {}, LastDaily = 0, DailyStreak = 0,
     QuestStep = 1, QuestProgress = 0, RepeatStep = 1, RepeatProgress = 0, LastSeen = 0,
     MinerRank = 1, SoundMuted = false, EffectsReduced = false, Language = Config.DEFAULT_LANGUAGE, VisitedMines = {}, TutorialStep = 0,
-    FoundTreasures = {}, MineGoals = {}, DailyGoalDay = 0, DailyGoals = {}, ProcessedReceipts = {},
+    FoundTreasures = {}, MineGoals = {}, DailyGoalDay = 0, DailyGoals = {},
+    WeeklyGoalWeek = 0, WeeklyGoals = {}, WeeklyBonusWeek = 0, ProcessedReceipts = {},
     StarterPackGranted = false,
 }
 
@@ -563,6 +572,11 @@ end
 -- 한국 시간 기준 날짜 번호 (자정마다 1씩 오른다)
 function Config.dayNumber(timestamp)
     return math.floor((timestamp + Config.DAILY_DAY_OFFSET) / 86400)
+end
+
+-- 한국 시간 기준 주 번호. 월요일 자정마다 1씩 오른다. (1970-01-05 월요일이 0주의 시작)
+function Config.weekNumber(timestamp)
+    return math.floor((Config.dayNumber(timestamp) - 4) / 7)
 end
 
 -- 한글 UI 글꼴 ---------------------------------------------------

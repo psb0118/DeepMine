@@ -187,6 +187,13 @@
     { Id: "DailyArea", Action: "MineArea", AreaGoal: true, TextEn: "Mine 8 ores in today's goal mine", Text: "오늘의 목표 광산에서 광물 8개 캐기", Count: 8, Reward: 300 },
   ];
 
+  Config.WEEKLY_GOALS = [
+    { Id: "WeeklyMine", Action: "Mine", TextEn: "Mine 250 ores", Text: "광물 250개 캐기", Count: 250, Reward: 2500 },
+    { Id: "WeeklyBoss", Action: "Boss", TextEn: "Defeat the boss ore 3 times", Text: "보스 광물 3번 격파", Count: 3, Reward: 3000 },
+    { Id: "WeeklyRebirth", Action: "Rebirth", TextEn: "Rebirth once", Text: "환생 1회 하기", Count: 1, Reward: 1500 },
+  ];
+  Config.WEEKLY_BONUS_REBIRTH_COINS = 1;
+
   Config.PICKAXE_UPGRADES = [
     { Power: 2, Cost: 600 },
     { Power: 3, Cost: 1800 },
@@ -333,6 +340,9 @@
       MineGoals: {},
       DailyGoalDay: 0,
       DailyGoals: {},
+      WeeklyGoalWeek: 0,
+      WeeklyGoals: {},
+      WeeklyBonusWeek: 0,
       MinerRank: 1,
     };
   };
@@ -533,6 +543,10 @@
 
   Config.dayNumber = function (timestamp) {
     return Math.floor((timestamp + Config.DAILY_DAY_OFFSET) / 86400);
+  };
+
+  Config.weekNumber = function (timestamp) {
+    return Math.floor((Config.dayNumber(timestamp) - 4) / 7);
   };
 
   root.DeepMineConfig = Config;

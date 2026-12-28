@@ -398,14 +398,14 @@ const TABLE_KEYS = [
   "ORES", "TUTORIAL_STEPS", "QUESTS", "REPEAT_QUESTS", "REBIRTH_SHOP", "ACHIEVEMENTS",
   "DAILY_GOALS", "PICKAXE_UPGRADES", "PICKAXE_TIERS", "BAG_UPGRADES", "MINE_FIRST_VISIT_REWARDS",
   "MINE_TREASURES", "MINE_GOAL_AREAS", "MINE_GOALS", "MINE_AREAS", "DAILY_MINE_ROTATION", "BOSS_ORE", "BOSS_KILL_MILESTONES",
-  "MINER_RANKS",
+  "MINER_RANKS", "WEEKLY_GOALS",
 ];
 const CONFIG_FUNCTIONS = [
   "defaultRebirthShop", "defaultStats", "oreById", "stackValue", "maxPickaxePower",
   "rebirthCost", "rebirthStartingPower", "shopItemById", "shopCost", "shopEffectText", "mineCooldown",
   "luckChance", "autoMineInterval", "offlineReward", "dailyReward", "dailyWeekBonus", "achievementProgress", "dayNumber",
   "normalizeLanguage", "textFor", "isRareOre", "multiBreakExtra", "dailyMineAreaId", "mineAreaById", "dailyGoalText",
-  "bossReward", "nextBossMilestone", "minerRankIndex",
+  "bossReward", "nextBossMilestone", "minerRankIndex", "weekNumber",
 ];
 
 let scalarCount = 0;
@@ -530,7 +530,7 @@ luaRule(dataServiceLua, /d\.QuestProgress = math\.clamp\(math\.floor\(tonumber\(
 luaRule(dataServiceLua, /local maxRepeat = math\.max\(#Config\.REPEAT_QUESTS, 1\)/, "RepeatStep max");
 luaRule(dataServiceLua, /d\.RepeatStep = math\.clamp\([^\n]*, 1, maxRepeat\)/, "RepeatStep clamp");
 luaRule(dataServiceLua, /d\.RepeatProgress = math\.clamp\(math\.floor\(tonumber\(raw\.RepeatProgress\) or 0\), 0, repeatQuest\.Count - 1\)/, "RepeatProgress clamp");
-check((dataServiceLua.match(/n = math\.clamp\(n, 0, goal\.Count\)/g) || []).length === 2, "mine goals and daily goals clamp to goal.Count");
+check((dataServiceLua.match(/n = math\.clamp\(n, 0, goal\.Count\)/g) || []).length === 3, "mine, daily and weekly goals clamp to goal.Count");
 luaRule(dataServiceLua, /and Config\.oreById\(id\) then/, "unknown ores filtered");
 
 {
@@ -862,7 +862,8 @@ const maxPickFmt = luaLiteral(mainLua, "환생하려면 곡괭이를 최고 단�
 {
   const cost = Config.rebirthCost(0);
   const { game, data, messages } = newGame({
-    data: { PickaxePower: Config.maxPickaxePower(), Coins: cost, Ores: { Stone: 3 }, RebirthShop: { RebirthGain: 2 }, Achievements: { PickaxeMax: true, Rebirth1: true, Shop1: true }, TutorialStep: -1 },
+    data: { PickaxePower: Config.maxPickaxePower(), Coins: cost, Ores: { Stone: 3 }, RebirthShop: { RebirthGain: 2 }, Achievements: { PickaxeMax: true, Rebirth1: true, Shop1: true }, TutorialStep: -1,
+      WeeklyGoalWeek: Config.weekNumber(1800000000), WeeklyGoals: { WeeklyMine: 150, WeeklyBoss: 3, WeeklyRebirth: 1 }, WeeklyBonusWeek: Config.weekNumber(1800000000) },
   });
   check(game.rebirth(), "rebirth succeeds with max pickaxe and cost");
   const reward = data.Rebirths + Config.SHOP_REBIRTH_BONUS_PER_LEVEL * data.RebirthShop.RebirthGain;
@@ -1269,6 +1270,51 @@ luaRule(mainLua, /for _, msg in ipairs\(checkAchievements\(d\)\) do\s*\n\s*lines
   eq(Config.minerRankIndex(0), 1, "web minerRankIndex first rank");
   eq(Config.minerRankIndex(25), 2, "web minerRankIndex second rank");
   eq(Config.minerRankIndex(12000), Config.MINER_RANKS.length, "web minerRankIndex last rank");
+}
+
+// --- weekly goals (GameConfig.lua/Main.lua vs web/config.js/core.js) ---
+{
+  luaRule(dataServiceLua, /d\.WeeklyGoalWeek = math\.max\(0, math\.floor\(tonumber\(raw\.WeeklyGoalWeek\) or 0\)\)/, "WeeklyGoalWeek clamp");
+  luaRule(dataServiceLua, /d\.WeeklyBonusWeek = math\.max\(0, math\.floor\(tonumber\(raw\.WeeklyBonusWeek\) or 0\)\)/, "WeeklyBonusWeek clamp");
+  luaRule(mainLua, /local function refreshWeeklyGoals\(d\)/, "Main.lua refreshes weekly goals");
+  luaRule(mainLua, /local function advanceWeeklyGoals\(player, actionId, amount\)/, "Main.lua advances weekly goals");
+  luaRule(mainLua, /local weeklyBossMsgs = advanceWeeklyGoals\(player, "Boss", 1\)/, "boss defeat advances the weekly boss goal");
+  luaRule(mainLua, /d\.WeeklyGoals\[goal\.Id\] = progress/, "weekly goal progress stored");
+  luaRule(mainLua, /d\.RebirthCoins \+= Config\.WEEKLY_BONUS_REBIRTH_COINS/, "weekly completion bonus adds rebirth coins");
+  luaRule(mainLua, /local weeklyMsgs = advanceWeeklyGoals\(player, questId, amount\)/, "actions advance weekly goals");
+  const goalFmt = luaLiteral(mainLua, "주간 목표 완료! %s (+%d 코인)");
+  const goalFmtEn = luaLiteral(mainLua, "Weekly goal complete! %s (+%d coins)");
+  const bonusFmt = luaLiteral(mainLua, "주간 목표 완주 보너스! 환생 코인 +%d개");
+  const bonusFmtEn = luaLiteral(mainLua, "Weekly goal bonus! +%d Rebirth coin");
+  const wNow = 1800000000;
+  const wWeek = Config.weekNumber(wNow);
+  const weeklyData = function (lang) {
+    return { Language: lang, WeeklyGoalWeek: wWeek, WeeklyGoals: { WeeklyMine: 249, WeeklyBoss: 3, WeeklyRebirth: 1 }, Coins: 0, RebirthCoins: 0, TutorialStep: -1,
+      Achievements: { FirstMine: true }, Discoveries: { Stone: true }, DailyGoalDay: Config.dayNumber(wNow),
+      DailyGoals: { DailyMine: 15, DailySell: 10, DailyUpgrade: 1, DailyArea: 8 } };
+  };
+  const wGoal = Config.WEEKLY_GOALS[0];
+  const ko = newGame({ data: weeklyData("ko") });
+  ko.game.enterMine("Mine");
+  const koBlocks = ko.game.getMineBlocks("Mine");
+  koBlocks[0].oreId = "Stone"; koBlocks[0].health = 1; koBlocks[0].maxHealth = 1;
+  ko.clock.t += 1;
+  check(ko.game.mineBlockAt("Mine", 0), "parity weekly goal mined ore");
+  eq(ko.data.WeeklyGoals.WeeklyMine, 250, "web weekly goal completes like Main.lua");
+  eq(ko.data.Coins, 2500, "web weekly goal reward matches Main.lua");
+  eq(ko.data.RebirthCoins, 1, "web weekly bonus coin matches Main.lua");
+  const koLines = lastMsg(ko.messages).split("\n");
+  check(koLines.includes(fmt(goalFmt, [wGoal.Text, wGoal.Reward])), "web weekly goal toast matches Main.lua");
+  check(koLines.includes(fmt(bonusFmt, [Config.WEEKLY_BONUS_REBIRTH_COINS])), "web weekly bonus toast matches Main.lua");
+  const en = newGame({ data: weeklyData("en") });
+  en.game.enterMine("Mine");
+  const enBlocks = en.game.getMineBlocks("Mine");
+  enBlocks[0].oreId = "Stone"; enBlocks[0].health = 1; enBlocks[0].maxHealth = 1;
+  en.clock.t += 1;
+  check(en.game.mineBlockAt("Mine", 0), "parity English weekly goal mined ore");
+  const enLines = lastMsg(en.messages).split("\n");
+  check(enLines.includes(fmt(goalFmtEn, [wGoal.TextEn, wGoal.Reward])), "web English weekly goal toast matches Main.lua");
+  check(enLines.includes(fmt(bonusFmtEn, [Config.WEEKLY_BONUS_REBIRTH_COINS])), "web English weekly bonus toast matches Main.lua");
 }
 
 console.log("PARITY TESTS PASSED: " + passed);
