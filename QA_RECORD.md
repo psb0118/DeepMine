@@ -291,7 +291,7 @@ Studio 빠른 확인 S1~S13는 2026-12-22 사용자 확인으로 모두 통과�
 - Lua 자동 테스트 `PASSED: 4744  FAILED: 0` (보스 보상·광부 등급·주간 목표·함께 채굴·곡괭이 외형 패스·행운 광맥·광산별 도감 완성 보상의 서버/클라이언트/저장/영어 알림 검사 포함)
 - 목 API 대조 통과, 3D 824, 웹 932, 비교 919, HUD 1198, 저장 코드 65, 출시 자료 43, 첫 환생 시뮬레이션 9, 성장 시뮬레이션 7 모두 통과
 - `python3 build.py` 두 번 실행해 같은 해시 확인: 397547바이트, sha256 `9263f5db5bbf72bbea4ed7562e673b9c8dd9d446a717766726fed7f32b53fe40`, 한글 15680자, BOM 없음, 리모트 11개·스크립트 5개
-- GitHub Actions: 커밋 `1527c27`, `25ee303`, `b871238`, `b701a3a`, `defe220`, `dfcd7d0`, `3e240c2` 모두 `web-tests` 성공, `pages build and deployment` 성공
+- GitHub Actions: 커밋 `1527c27`, `25ee303`, `b871238`, `b701a3a`, `defe220`, `dfcd7d0`, `3e240c2`, `715b2f7` 모두 `web-tests` 성공. `pages build and deployment`는 최신 커밋 `715b2f7`까지 성공(중간 커밋 `3e240c2`의 Pages 실행은 다음 커밋으로 대체되어 취소됨)
 
 ### 사용자가 할 일
 
