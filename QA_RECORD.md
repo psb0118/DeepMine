@@ -272,9 +272,9 @@ Studio 빠른 확인 S1~S13는 2026-12-22 사용자 확인으로 모두 통과�
 | 파일에서 확인한 내용 | `.rbxlx`와 `src/GameConfig.lua`의 상품 ID 5개가 모두 0이 아니며 서로 같은 값이다. |
 | 아직 확인하지 못한 내용 | 상품별 실제 결제 성공·실패 결과, 구매 직후 화면 알림과 상태 버튼 변화, `[DeepMine][Monetization]` 서버 로그(`pass_check`, `pass_purchase`, `receipt`, `grant`) 내용, 재접속 뒤 스타터 팩 중복 지급 방지·2배 코인 유지·코인 잔액 유지, 구매 취소 동작, Creator Hub Analytics의 `DeepMinePassCheck`·`DeepMineReceipt`·`DeepMineGrant` 이벤트 표시(최대 24시간 지연), Roblox Studio 화면. 사용자가 테스트한 빌드·계정·상품별 결과도 별도로 전달받지 못했다. |
 
-## 11. 2026-12-28 재미·장기 동기·수익화 개선 11종
+## 11. 2026-12-28 재미·장기 동기·수익화 개선 12종
 
-이 절은 2026-12-28 커밋 `1527c27`, `25ee303`, `b871238`, `b701a3a`, `defe220`, `dfcd7d0`, `3e240c2`, `0406e4b`, `435b0fb`, `4fa5392`, `65200bd`을 기준으로 적었다. 모든 변경은 `src/*.lua`, `web/config.js`, `web/core.js`, 테스트, `.rbxlx`에 반영했고 저장 구조(`DeepMine_PlayerData_V2`, `DATA_VERSION=4`)와 RemoteEvent 11개는 그대로다. 새 저장 필드는 저장 데이터 정리(`DataService.lua`·`web/core.js` sanitize)에서 기본값으로 채운다.
+이 절은 2026-12-28 커밋 `1527c27`, `25ee303`, `b871238`, `b701a3a`, `defe220`, `dfcd7d0`, `3e240c2`, `0406e4b`, `435b0fb`, `4fa5392`, `65200bd`, `3276e1f`를 기준으로 적었다. 모든 변경은 `src/*.lua`, `web/config.js`, `web/core.js`, 테스트, `.rbxlx`에 반영했고 저장 구조(`DeepMine_PlayerData_V2`, `DATA_VERSION=4`)와 RemoteEvent 11개는 그대로다. 새 저장 필드는 저장 데이터 정리(`DataService.lua`·`web/core.js` sanitize)에서 기본값으로 채운다.
 
 | 기능 | 커밋 | 내용 |
 | --- | --- | --- |
@@ -289,17 +289,18 @@ Studio 빠른 확인 S1~S13는 2026-12-22 사용자 확인으로 모두 통과�
 | 보스 준비 진행도 | `435b0fb` | 서버가 플레이어별로 캔 광물 수(`bossCharge`)에서 다음 보스 광물까지 남은 수를 계산해 상태의 `NextBoss`로 보낸다(`Config.nextBossRemaining`, 세는 값은 저장하지 않음). HUD 보스 줄은 보스·행운 광맥·연속 채굴 콤보·함께 채굴 표시가 없을 때 광산에서만 회색 11px `다음 보스 광물까지 N개`(English `Next boss ore in N ores`)를 보여 주고, 남은 수가 0이면 `다음 광물: 보스 출현`(English `Next ore: boss appears`)을 보여 준다. 로비에서는 숨긴다. 보스가 나타날 때 수가 다시 20개로 시작한다. 웹 미리보기도 같은 상태와 문구를 쓴다. |
 | 보스 누적 보상 진행도 | `4fa5392` | 업적 패널의 광부 등급 줄 아래에 보스 누적 격파 보상 줄을 더했다(`BossCaption`·`BossReward`·`BossCount`·`BossProgress`, 패널 높이 644). 현재 격파 수 `누적 N번 격파`와 다음 누적 보상(`Config.BOSS_KILL_MILESTONES`, `Config.nextBossMilestone`)까지의 진행도, 다음 보상 코인을 보여 주고, 모든 누적 보상을 받은 뒤에는 `모두 달성`과 초록색으로 바꾼다. 보스 격파 수(`BossKills`)가 바뀌면 패널 서명이 달라져 바로 갱신된다. English `Boss Milestones` / `N defeats` / `Next +10000 coins` / `All done`. 웹 미리보기 `HudText.bossMilestone`도 같은 규칙·문구를 쓰며, 언어를 바꾸면 두 줄의 제목도 함께 바뀐다. 저장 구조·보상 수치는 그대로다. |
 | 새 광산 해금 알림 | `65200bd` | 환생으로 광산이 새로 열리면(심층 1회, 용암 3회, 빙하 5회) 환생 완료 알림 아래에 `새 광산 열림: %s! 로비의 입장 발판에서 들어가 보세요.`(English `New mine open: %s! Enter it from the lobby gate pad.`) 줄을 붙인다(`Config.mineUnlockedAtRebirth`). 새 광산이 없는 환생에는 붙지 않는다. 보상·경제 수치는 그대로다. 웹 미리보기도 같은 문구를 쓴다. |
+| 도감 미발견 광물 위치 안내 | `3276e1f` | 광물 도감에서 아직 못 찾은 광물의 기록 칸에 어느 광산에서 나오는지 흐리게 보여 준다(`Config.oreMineArea`). 발견한 광물은 처음 발견한 광산을 금색으로 보여 준다. English에서는 광산 이름도 영어로 나온다. 보상·경제 수치는 그대로다. 웹 미리보기도 같은 안내를 쓴다. |
 
 ### 테스트·빌드
 
-- Lua 자동 테스트 `PASSED: 4867  FAILED: 0` (보스 보상·광부 등급·주간 목표·함께 채굴·곡괭이 외형 패스·행운 광맥·광산별 도감 완성 보상·연속 채굴 콤보·보스 준비 진행도·보스 누적 보상 진행도·새 광산 해금 알림의 서버/클라이언트/저장/영어 알림 검사 포함)
-- 목 API 대조 통과, 3D 824, 웹 1080, 비교 970, HUD 1248, 저장 코드 65, 출시 자료 43, 첫 환생 시뮬레이션 9, 성장 시뮬레이션 7 모두 통과
-- `python3 build.py` 두 번 실행해 같은 해시 확인: 405040바이트, sha256 `22ad538875b36f3600a621acb597c45d38f6d0c1b9e802b63e3f71922204a963`, 한글 16099자, BOM 없음, 리모트 11개·스크립트 5개
-- GitHub Actions: 커밋 `1527c27`, `25ee303`, `b871238`, `b701a3a`, `defe220`, `dfcd7d0`, `3e240c2`, `715b2f7`, `0406e4b`, `de4c59d`, `435b0fb`, `8e4df15`, `4fa5392`, `863930b`, `65200bd` 모두 `web-tests` 성공. `pages build and deployment`는 `0406e4b`, `de4c59d`, `435b0fb`, `8e4df15`, `4fa5392`, `863930b`, `65200bd`와 이 문서 커밋까지 성공(중간 커밋의 Pages 실행은 다음 커밋으로 대체되어 취소될 수 있음)
+- Lua 자동 테스트 `PASSED: 4885  FAILED: 0` (보스 보상·광부 등급·주간 목표·함께 채굴·곡괭이 외형 패스·행운 광맥·광산별 도감 완성 보상·연속 채굴 콤보·보스 준비 진행도·보스 누적 보상 진행도·새 광산 해금 알림·도감 미발견 광물 위치 안내의 서버/클라이언트/저장/영어 알림 검사 포함)
+- 목 API 대조 통과, 3D 824, 웹 1094, 비교 992, HUD 1253, 저장 코드 65, 출시 자료 43, 첫 환생 시뮬레이션 9, 성장 시뮬레이션 7 모두 통과
+- `python3 build.py` 두 번 실행해 같은 해시 확인: 405802바이트, sha256 `6b9447901ba8ee221ea919fdc8f8bf77ac55d712a450cc97c21026ce83bf989a`, 한글 16150자, BOM 없음, 리모트 11개·스크립트 5개
+- GitHub Actions: 커밋 `1527c27`, `25ee303`, `b871238`, `b701a3a`, `defe220`, `dfcd7d0`, `3e240c2`, `715b2f7`, `0406e4b`, `de4c59d`, `435b0fb`, `8e4df15`, `4fa5392`, `863930b`, `65200bd`, `1ea7f31`, `3276e1f` 모두 `web-tests` 성공. `pages build and deployment`는 `0406e4b`, `de4c59d`, `435b0fb`, `8e4df15`, `4fa5392`, `863930b`, `65200bd`, `1ea7f31`, `3276e1f`와 이 문서 커밋까지 성공(중간 커밋의 Pages 실행은 다음 커밋으로 대체되어 취소될 수 있음)
 
 ### 사용자가 할 일
 
 | 항목 | 내용 |
 | --- | --- |
 | 곡괭이 외형 패스 GamePass ID | 새 게임 패스를 판매하려면 Creator Hub에서 게임 패스를 만든 뒤 `src/GameConfig.lua`의 `Config.MONETIZATION.PICKAXE_SKIN.PassId`에 ID를 넣고 `python3 build.py`로 다시 빌드해 게시한다. ID가 0이면 정상 화면에서는 외형 패스 행이 보이지 않고, 특별 상점 버튼·다른 상품 판매에는 영향이 없다. |
-| Studio 확인 | 이 작업 환경에는 Roblox Studio가 없어 자동 검증만 했다. `CHECKLIST.md`의 `2026-12-28 새 기능 Studio 확인` 표로 열한 기능(새 광산 해금 알림, 보스 누적 보상 진행도, 보스 준비 진행도, 연속 채굴 콤보, 행운 광맥, 광산별 도감 완성 보상 포함)을 직접 플레이해 확인한다. |
+| Studio 확인 | 이 작업 환경에는 Roblox Studio가 없어 자동 검증만 했다. `CHECKLIST.md`의 `2026-12-28 새 기능 Studio 확인` 표로 열두 기능(도감 미발견 광물 위치 안내, 새 광산 해금 알림, 보스 누적 보상 진행도, 보스 준비 진행도, 연속 채굴 콤보, 행운 광맥, 광산별 도감 완성 보상 포함)을 직접 플레이해 확인한다. |
