@@ -113,7 +113,7 @@ Creator Hub의 Analytics > Explore에서 본다. 두 이벤트 모두 사용자 
 | --- | --- | --- | --- |
 | `DeepMinePassCheck` | 소유 중이거나 체험 중이면 1, 아니면 0 | 01=`pass_check`, 02=`<패스>:<시점>` (예: `DoubleCoins:join`, `StarterPack:purchase`), 03=`owned` / `active` / `none` / `error` | 접속할 때, 패스 구매 완료 신호를 받을 때 |
 | `DeepMineReceipt` | 지급한 코인 수. 중복·실패는 0 | 01=`receipt`, 02=`<ProductId>:<PurchaseId>`, 03=`granted` / `duplicate` / `save_failed` / `unknown_product` / `bad_amount` / `invalid_receipt` / `no_player` | 개발자 제품 영수증을 처리할 때 |
-| `DeepMineGrant` | 2배 패스 활성화는 2, 지급 성공은 지급한 코인 수, 나머지는 0 | 01=`grant`, 02=`<항목>:<시점>` (예: `StarterPack:purchase`, `Coins1000:receipt`), 03=`<결과>:<상세>` (예: `granted:coins=2000,rebirth_coins=1`, `failed:save_failed`) | 패스 활성화와 지급 성공·실패 때 |
+| `DeepMineGrant` | 2배 패스 활성화는 2, 곡괭이 외형 패스 활성화는 1, 지급 성공은 지급한 코인 수, 나머지는 0 | 01=`grant`, 02=`<항목>:<시점>` (예: `StarterPack:purchase`, `Coins1000:receipt`), 03=`<결과>:<상세>` (예: `granted:coins=2000,rebirth_coins=1`, `failed:save_failed`) | 패스 활성화와 지급 성공·실패 때 |
 
 분석 전송이 실패해도 구매 처리와 지급은 계속된다. 이때 `AnalyticsService` 경고가 서버당 한 번 남는다.
 
@@ -123,8 +123,8 @@ Creator Hub의 Analytics > Explore에서 본다. 두 이벤트 모두 사용자 
 
 ### 준비
 
-1. Creator Hub에서 게임 패스 2개(스타터 팩, 2배 코인 패스)와 개발자 제품 3개(코인 묶음 1,000 / 5,000 / 15,000)를 만든다. 가격은 Creator Hub에서 정한 값으로 둔다.
-2. `src/GameConfig.lua`의 `Config.MONETIZATION`에 ID를 넣는다. `STARTER_PACK.PassId`, `DOUBLE_COINS.PassId`, `COIN_PACKS[i].ProductId`이다. ID가 0인 상품은 확인하지 않는다. 상품 ID가 모두 0이면 특별 상점 버튼과 패널이 보이지 않는다.
+1. Creator Hub에서 게임 패스 3개(스타터 팩, 2배 코인 패스, 곡괭이 외형 패스)와 개발자 제품 3개(코인 묶음 1,000 / 5,000 / 15,000)를 만든다. 가격은 Creator Hub에서 정한 값으로 둔다. 곡괭이 외형 패스는 게임 패스를 만든 뒤 ID를 넣어야 판매가 열린다(기본값 0).
+2. `src/GameConfig.lua`의 `Config.MONETIZATION`에 ID를 넣는다. `STARTER_PACK.PassId`, `DOUBLE_COINS.PassId`, `PICKAXE_SKIN.PassId`, `COIN_PACKS[i].ProductId`이다. ID가 0인 상품은 판매하지 않으므로 특별 상점에 보이지 않으며 확인하지 않는다. 상품 ID가 모두 0이면 특별 상점 버튼과 패널이 보이지 않는다.
 3. ID를 바꾸면 `python3 build.py`로 다시 빌드하고 테스트 환경에 게시한다.
 4. Studio에서 저장을 시험하려면 Game Settings > Security에서 Enable Studio Access to API Services를 켠다. 이 설정이 없으면 저장이 되지 않아 스타터 팩과 코인 지급이 `save_failed`로 실패한다.
 5. 테스트 계정을 준비한다. 스타터 팩은 계정당 한 번만 지급되므로 이전에 받은 적이 없는 새 계정을 쓴다. 2배 코인 패스는 패스를 아직 사지 않은 계정으로 시험한다.
@@ -136,7 +136,7 @@ Studio에서는 Output에서 `[DeepMine][Monetization]` 로그가 나오는지�
 - 특별 상점 버튼을 눌러 패널이 열리는지 본다.
 - 상품 이름과 가격이 Creator Hub에서 정한 값과 같은지 본다.
 - 계정을 바꿔 접속해 `pass_check` 로그의 `pass_id`가 설정한 ID와 같은지 본다.
-- 패스를 사지 않은 계정에서 `grant ... item=DoubleCoins ... result=not_owned`와 `grant ... item=StarterPack ... result=not_owned`가 나오는지 본다.
+- 패스를 사지 않은 계정에서 `grant ... item=DoubleCoins ... result=not_owned`, `grant ... item=StarterPack ... result=not_owned`, `grant ... item=PickaxeSkin ... result=not_owned`(외형 패스 ID를 넣은 경우)가 나오는지 본다.
 
 ### 게시한 체험에서 실제 구매
 
@@ -151,6 +151,7 @@ Studio에서는 Output에서 `[DeepMine][Monetization]` 로그가 나오는지�
 | --- | --- | --- | --- | --- |
 | 스타터 팩 (게임 패스) | 스타터 팩을 받은 적이 없는 계정 | `스타터 팩 지급 완료: 코인 2000개, 환생 코인 1개` 알림. 상태 버튼이 `구매 완료`로 바뀜 | `pass_purchase`: `pass=StarterPack`, `result=signal_success`. `pass_check`: `context=purchase`, `result=owned`. `grant`: `item=StarterPack`, `context=purchase`, `result=granted`, `value=2000`, `detail=coins=2000,rebirth_coins=1` | 재접속 때 `grant`: `item=StarterPack`, `context=join`, `result=already_granted`, `value=0`, `detail=pass_id=<ID>,stored_flag`. 코인이 다시 늘지 않음 |
 | 2배 코인 패스 (게임 패스) | 패스를 아직 사지 않은 계정 | `2배 코인 패스 활성화: 광물 판매 코인이 2배가 됩니다.` 알림. 가방 수치가 2배로 표시됨. 광물 판매 코인이 2배가 됨. 상태 버튼이 `보유 중`으로 바뀜 | `pass_purchase`: `pass=DoubleCoins`, `result=signal_success`. `pass_check`: `context=purchase`, `result=owned`. `grant`: `item=DoubleCoins`, `context=purchase`, `result=activated`, `value=2` | 재접속 때 `pass_check`: `pass=DoubleCoins`, `result=owned`. `grant`: `item=DoubleCoins`, `result=activated`, `value=2`. 2배가 유지됨 |
+| 곡괭이 외형 패스 (게임 패스) | 패스를 아직 사지 않은 계정 | `곡괭이 외형 패스 활성화: 특별 상점에서 외형을 바꿀 수 있습니다.` 알림. 상태 버튼이 `외형 바꾸기`로 바뀌고 설명 줄이 `현재 외형: 기본 곡괭이 · 누르면 다음 외형`으로 바뀜. 버튼을 누르면 황금→수정→별빛→기본 순서로 곡괭이 머리 색이 바뀜 | `pass_purchase`: `pass=PickaxeSkin`, `result=signal_success`. `pass_check`: `context=purchase`, `result=owned`. `grant`: `item=PickaxeSkin`, `context=purchase`, `result=activated`, `value=1` | 재접속 때 `pass_check`: `pass=PickaxeSkin`, `result=owned`. `grant`: `item=PickaxeSkin`, `result=activated`, `value=1`. 고른 외형이 유지됨 |
 | 코인 묶음 1,000 / 5,000 / 15,000 (개발자 제품) | 아무 테스트 계정 | `코인 N개를 지급했습니다.` 알림. 코인 잔액이 N만큼 늘어남 | `receipt`: `product_id=<ID>`, `coins=<N>`, `result=granted`, `detail=coins_granted`. `grant`: `item=CoinsN`, `context=receipt`, `result=granted`, `value=<N>` | 다시 사도 새 구매로 처리되어 코인이 또 늘어남. 재접속 뒤에도 잔액 유지 |
 
 - 스타터 팩·2배 패스 구매를 취소하면 지급 로그와 활성화 로그가 나오지 않는다. 구매 신호가 취소로 오면 `pass_purchase ... result=cancelled_or_failed`만 남는다.
@@ -180,7 +181,7 @@ Studio에서는 Output에서 `[DeepMine][Monetization]` 로그가 나오는지�
   - `cancelled_or_failed`: 구매가 취소되었거나 실패함
   - `no_session`: 접속 세션을 찾지 못함
   - `invalid_pass_id`: 패스 ID가 0 이하임
-  - `unknown_pass`: 설정한 두 패스 ID와 다른 패스임
+  - `unknown_pass`: 설정한 패스 ID와 다른 패스임
 - `receipt`: 개발자 제품 영수증 처리 결과
   - `granted`: 이번에 지급함
   - `duplicate`: 이미 처리한 `PurchaseId`. 추가 지급하지 않음
@@ -190,7 +191,7 @@ Studio에서는 Output에서 `[DeepMine][Monetization]` 로그가 나오는지�
   - `invalid_receipt`: 영수증 정보나 `PurchaseId`가 없음
   - `no_player`: 영수증을 처리할 때 플레이어가 서버에 없음. 지급하지 않았고 Roblox가 나중에 다시 처리함
 - `grant`: 실제 지급 결과
-  - `activated`: 2배 코인 패스가 켜짐. `value=2`
+  - `activated`: 패스가 켜짐. 2배 코인 패스는 `value=2`, 곡괭이 외형 패스는 `value=1`
   - `granted`: 지급 성공. `value`가 지급 코인 수임
   - `already_granted`: 이미 지급했거나 저장된 완료 표시가 있음. 추가 지급 없음
   - `not_owned`: 패스를 소유하지 않아 지급하지 않음. `detail`의 `pass_not_owned`는 미소유, `trial_only`는 체험만 활성임

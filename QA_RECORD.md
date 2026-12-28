@@ -222,9 +222,9 @@ Studio 빠른 확인 S1~S13는 2026-12-22 사용자 확인으로 모두 통과�
 
 | # | 항목 | 상태 | 근거 / 남은 일 |
 | --- | --- | --- | --- |
-| F1 | 빌드 파일이 `src/*.lua`와 일치하고 UTF-8이다 | 통과 | `python3 build.py` 두 번 실행해 같은 해시 확인. 357192바이트, sha256 `4de2b8c6…91614`, 한글 13830자, BOM 없음, 리모트 11개·스크립트 5개. 적용 코드는 Lua 자동 테스트 4211개(실패 0)와 웹 테스트 묶음으로 확인 |
-| F2 | Lua 자동 테스트 통과 | 통과 | `PASSED: 4211  FAILED: 0` |
-| F3 | 웹·비교·HUD·3D·저장 코드·출시 자료·시뮬레이션 테스트 통과 | 통과 | 목 API 대조 통과(자기검사 포함), 3D 824, 웹 627, 비교 684, HUD 1113, 저장 65, 출시 자료 43, 첫 환생 9, 성장 7 |
+| F1 | 빌드 파일이 `src/*.lua`와 일치하고 UTF-8이다 | 통과 | `python3 build.py` 두 번 실행해 같은 해시 확인. 384325바이트, sha256 `2a651988…17324f`, 한글 15132자, BOM 없음, 리모트 11개·스크립트 5개. 적용 코드는 Lua 자동 테스트 4621개(실패 0)와 웹 테스트 묶음으로 확인 |
+| F2 | Lua 자동 테스트 통과 | 통과 | `PASSED: 4621  FAILED: 0` |
+| F3 | 웹·비교·HUD·3D·저장 코드·출시 자료·시뮬레이션 테스트 통과 | 통과 | 목 API 대조 통과(자기검사 포함), 3D 824, 웹 879, 비교 860, HUD 1178, 저장 65, 출시 자료 43, 첫 환생 9, 성장 7 |
 | F4 | GitHub Actions·Pages 성공 | 통과 | R5·R6 참고 |
 | F5 | 최신 빌드로 Studio 최종 플레이 테스트 | 부분 통과 | R8의 곡괭이·월드 상호작용 확인과 2026-12-24 사용자의 HUD 보강 빌드(`228875바이트`) PC·모바일 화면·기존 기능 확인(R10)은 통과했다. 이후 튜토리얼·보조 안내 빌드(`239448바이트`)는 Roblox Studio와 실제 휴대폰 화면 확인 전이므로 R11·R12를 확인한다. 2026-12-25 서버 확정 타격 효과·광물 탐색 캐시·이벤트 이름 수정 반영 빌드(`266317바이트`, sha256 `1fd5ba38…d5710`)의 오류 없는 시작·휘두름 채굴·서버 확정 뒤 타격 효과·가방 가득 시 무소음 휘두름·곡괭이 속도 4~5단계·E 무시·체력 바·이동 버튼·장식과 광물 배치 확인은 R14에 남겼다 |
 | F6 | 실제 DataStore 환경 테스트 D1~D12 | 통과 | R3·R4. 사용자가 실제 DataStore에서 D1~D12를 모두 확인해 통과했다 |
@@ -271,3 +271,29 @@ Studio 빠른 확인 S1~S13는 2026-12-22 사용자 확인으로 모두 통과�
 | 사용자가 확인해 준 내용 | 상품 ID 5개를 모두 넣었고, 실제 구매 테스트를 모두 마쳤다고 알려 주었다. |
 | 파일에서 확인한 내용 | `.rbxlx`와 `src/GameConfig.lua`의 상품 ID 5개가 모두 0이 아니며 서로 같은 값이다. |
 | 아직 확인하지 못한 내용 | 상품별 실제 결제 성공·실패 결과, 구매 직후 화면 알림과 상태 버튼 변화, `[DeepMine][Monetization]` 서버 로그(`pass_check`, `pass_purchase`, `receipt`, `grant`) 내용, 재접속 뒤 스타터 팩 중복 지급 방지·2배 코인 유지·코인 잔액 유지, 구매 취소 동작, Creator Hub Analytics의 `DeepMinePassCheck`·`DeepMineReceipt`·`DeepMineGrant` 이벤트 표시(최대 24시간 지연), Roblox Studio 화면. 사용자가 테스트한 빌드·계정·상품별 결과도 별도로 전달받지 못했다. |
+
+## 11. 2026-12-28 재미·장기 동기·수익화 개선 5종
+
+이 절은 2026-12-28 커밋 `1527c27`, `25ee303`, `b871238`, `b701a3a`, `defe220`을 기준으로 적었다. 모든 변경은 `src/*.lua`, `web/config.js`, `web/core.js`, 테스트, `.rbxlx`에 반영했고 저장 구조(`DeepMine_PlayerData_V2`, `DATA_VERSION=4`)와 RemoteEvent 11개는 그대로다. 새 저장 필드는 저장 데이터 정리(`DataService.lua`·`web/core.js` sanitize)에서 기본값으로 채운다.
+
+| 기능 | 커밋 | 내용 |
+| --- | --- | --- |
+| 보스 보상 차등·누적 격파 보상 | `1527c27` | 보스 격파 코인을 광산별로 일반 5000 / 심층 15000 / 용암 40000 / 빙하 100000으로 나눈다(`Config.BOSS_ORE.AreaRewards`, `Config.bossReward`). 누적 격파 5·15·40회마다 10000·30000·100000 코인을 한 번씩 더 준다(`Config.BOSS_KILL_MILESTONES`, `Config.nextBossMilestone`, 저장 필드 `BossKills`). |
+| 광부 등급 | `25ee303` | 누적 채굴 수에 따라 9단계 등급(광부 지망생~전설의 광부)을 오르고 등급마다 코인 보상을 한 번씩 준다(`Config.MINER_RANKS`, `Config.minerRankIndex`, 저장 필드 `MinerRank`). 업적 패널 맨 위에 현재 등급과 다음 등급까지 남은 개수를 보여 준다. |
+| 주간 목표 | `b871238` | 한국 시간 월요일 자정에 초기화되는 주간 목표 3개(광물 250개, 보스 3회, 환생 1회)와 각 보상, 셋을 모두 이루면 환생 코인 +1 보너스를 준다(`Config.WEEKLY_GOALS`, `Config.WEEKLY_BONUS_REBIRTH_COINS`, `Config.weekNumber`, 저장 필드 `WeeklyGoalWeek`·`WeeklyGoals`·`WeeklyBonusWeek`). 일일 목표 패널에 주간 구역을 붙였다. |
+| 같은 광산 함께 채굴 보너스 | `b701a3a` | 같은 광산에 다른 플레이어가 1명 이상이면 채굴 간격 10% 감소, 2명 이상이면 추가 광물 확률 +10%p(`Config.COOP_SPEED_BONUS`, `Config.COOP_LUCK_BONUS`, `Config.coopBonus`, `Config.coopMineCooldown`, `Config.coopLuckChance`). 로비는 제외하며 HUD 보스 줄에 `함께 채굴 N명 · 속도 +10%`(2명 이상이면 `· 행운 +10%` 추가)를 보여 준다. 웹 미리보기는 1인 플레이이므로 보너스 0으로 둔다. |
+| 곡괭이 외형 패스 | `defe220` | 외형 4종(기본·황금·수정·별빛, `Config.PICKAXE_SKINS`)을 두고, 외형 패스 소유자는 특별 상점의 `곡괭이 외형 패스` 행에서 버튼으로 외형을 순환한다(StateRequest `Skin`, 저장 필드 `PickaxeSkin`). 기본 외형은 강화 단계 색, 나머지 외형은 곡괭이 머리 색을 바꾼다. 패스가 없으면 저장된 외형이 있어도 기본 외형으로 보인다. |
+
+### 테스트·빌드
+
+- Lua 자동 테스트 `PASSED: 4621  FAILED: 0` (보스 보상·광부 등급·주간 목표·함께 채굴·곡괭이 외형 패스의 서버/클라이언트/저장/영어 알림 검사 포함)
+- 목 API 대조 통과, 3D 824, 웹 879, 비교 860, HUD 1178, 저장 코드 65, 출시 자료 43, 첫 환생 시뮬레이션 9, 성장 시뮬레이션 7 모두 통과
+- `python3 build.py` 두 번 실행해 같은 해시 확인: 384325바이트, sha256 `2a651988f9c283dfc66e808086a01ef4707c65707a8c76edbfcdc8785917324f`, 한글 15132자, BOM 없음, 리모트 11개·스크립트 5개
+- GitHub Actions: 커밋 `1527c27`, `25ee303`, `b871238`, `b701a3a`, `defe220` 모두 `web-tests` 성공, `pages build and deployment` 성공
+
+### 사용자가 할 일
+
+| 항목 | 내용 |
+| --- | --- |
+| 곡괭이 외형 패스 GamePass ID | 새 게임 패스를 판매하려면 Creator Hub에서 게임 패스를 만든 뒤 `src/GameConfig.lua`의 `Config.MONETIZATION.PICKAXE_SKIN.PassId`에 ID를 넣고 `python3 build.py`로 다시 빌드해 게시한다. ID가 0이면 정상 화면에서는 외형 패스 행이 보이지 않고, 특별 상점 버튼·다른 상품 판매에는 영향이 없다. |
+| Studio 확인 | 이 작업 환경에는 Roblox Studio가 없어 자동 검증만 했다. `CHECKLIST.md`의 `2026-12-28 새 기능 Studio 확인` 표로 다섯 기능을 직접 플레이해 확인한다. |
