@@ -3368,6 +3368,35 @@ local function testClient()
     coopState.LuckyVein.Area = "Mine"
     M.remote("StateUpdate"):FireClient(C, coopState)
     eq(status:FindFirstChild("Boss").Text, "Lucky Vein · 40s left", "lucky vein HUD English current mine text")
+
+    -- 연속 채굴 콤보: 보스·행운 광맥이 없을 때 콤보를 함께 채굴 배지보다 먼저 보여 준다.
+    M.time = 1800000000
+    coopState.Settings.Language = "ko"
+    coopState.Boss = nil
+    coopState.Coop = {Others = 1, SpeedBonus = 0.10, LuckBonus = 0}
+    coopState.LuckyVein = {Active = false, Area = nil, EndsAt = 0}
+    coopState.Combo = {Count = 7, EndsAt = M.time + 4}
+    M.remote("StateUpdate"):FireClient(C, coopState)
+    eq(status:FindFirstChild("Boss").Visible, true, "combo HUD is visible while active")
+    eq(status:FindFirstChild("Boss").Text, "연속 채굴 7콤보", "combo HUD shows the combo count")
+    eq(status:FindFirstChild("Boss").TextSize, 12, "combo HUD uses the smaller text size")
+    approx(status:FindFirstChild("Boss").TextColor3.G, 214 / 255, "combo HUD uses the gold color")
+    M.time = M.time + 5
+    M.advance(1.05)
+    eq(status:FindFirstChild("Boss").Text, "함께 채굴 2명 · 속도 +10%", "coop badge returns after the combo expires")
+    coopState.Boss = {Active = true, Area = "Mine", EndsAt = M.time + 60, Phase = "Telegraph", PhaseEndsAt = M.time + 3, WeakPointActive = false, Health = 120, MaxHealth = 120}
+    coopState.Combo = {Count = 3, EndsAt = M.time + 4}
+    M.remote("StateUpdate"):FireClient(C, coopState)
+    eq(status:FindFirstChild("Boss").Text, "파동 3초 · 120/120", "boss info replaces the combo banner")
+    coopState.Boss = nil
+    coopState.Combo = {Count = 0, EndsAt = 0}
+    coopState.Coop = {Others = 0, SpeedBonus = 0, LuckBonus = 0}
+    M.remote("StateUpdate"):FireClient(C, coopState)
+    eq(status:FindFirstChild("Boss").Visible, false, "combo HUD hides without a combo or partners")
+    coopState.Settings.Language = "en"
+    coopState.Combo = {Count = 12, EndsAt = M.time + 4}
+    M.remote("StateUpdate"):FireClient(C, coopState)
+    eq(status:FindFirstChild("Boss").Text, "Mining combo x12", "combo HUD English text")
 end
 
 -- 숨은 보물상자 ----------------------------------------------------
@@ -3663,6 +3692,8 @@ local function testMineGoals()
     d.Achievements.Rebirth1 = true
     d.Achievements.Rebirth3 = true
     d.Achievements.Shop1 = true
+    -- 연속 채굴 콤보 보너스가 광산 목표 보상 검사에 섞이지 않게 한다.
+    Config.MINING_COMBO.AreaRewards = {Mine = 0, Deep = 0, Lava = 0, Frost = 0}
     d.Discoveries = {Ruby = true, Prism = true, StarStone = true}
     d.VisitedMines = {Deep = true, Lava = true, Frost = true}
     d.Rebirths = 1
@@ -3783,7 +3814,7 @@ local function testMineGoals()
 end
 
 -- 새 기능 테스트 도우미 ---------------------------------------------
-local function isolateRewards(player, d, Config)
+local function isolateRewards(player, d, Config, keepCombo)
     d.TutorialStep = -1
     d.QuestStep = #Config.QUESTS + 1
     d.RepeatStep = 2
@@ -3793,6 +3824,10 @@ local function isolateRewards(player, d, Config)
     end
     for _, ore in ipairs(Config.ORES) do
         d.Discoveries[ore.Id] = true
+    end
+    -- 콤보 보너스 코인이 다른 보상 검사에 섞이지 않게 기본으로 끈다. (콤보 테스트만 keepCombo로 켠다)
+    if not keepCombo then
+        Config.MINING_COMBO.AreaRewards = {Mine = 0, Deep = 0, Lava = 0, Frost = 0}
     end
     d.Coins = 0
 end
@@ -4728,6 +4763,92 @@ local function testCollectionRewards()
     eq(dE.Coins, 210, "English collection completion pays stone reward and main bonus")
     eq(M.lastNotify(E), "Collection entry! Stone (+10 coins)\nMain Mine collection complete! +200 coins", "English collection completion toast")
     eq(M.lastState(E).CollectionRewards.Mine, true, "English state includes claimed collection rewards")
+    M.leavePlayer(E)
+end
+
+local function testMiningCombo()
+    local Config, DS = freshMain()
+    M.time = 1800000000
+    eq(Config.MINING_COMBO.MinRebirths, 1, "mining combo unlocks after the first rebirth")
+    eq(Config.MINING_COMBO.Window, 4, "mining combo window")
+    eq(Config.MINING_COMBO.Step, 10, "mining combo step")
+    eq(Config.miningComboReward("Mine"), 10, "mining combo main mine reward")
+    eq(Config.miningComboReward("Main"), 10, "mining combo Main alias reward")
+    eq(Config.miningComboReward("Deep"), 300, "mining combo deep mine reward")
+    eq(Config.miningComboReward("Lava"), 1200, "mining combo lava mine reward")
+    eq(Config.miningComboReward("Frost"), 5000, "mining combo frost mine reward")
+    eq(Config.miningComboReward("Unknown"), 0, "mining combo unknown mine reward")
+
+    -- 첫 환생 전에는 콤보가 쌓이지 않고 보너스도 없다.
+    local P = M.joinPlayer("ComboNew", 701)
+    M.advance(1.05)
+    local d = DS.Get(P)
+    isolateRewards(P, d, Config, true)
+    completeDailyGoals(d, Config)
+    d.MinerRank = #Config.MINER_RANKS
+    breakAsOre(P, M.mineFolder(), "Stone", 10)
+    eq(d.Coins, 0, "no combo bonus before the first rebirth")
+    eq(M.lastState(P).Combo.Count, 0, "state reports no combo before the first rebirth")
+    eq(M.lastState(P).Combo.EndsAt, 0, "state reports no combo end time before the first rebirth")
+    check(not M.notifyContains(P, "연속 채굴"), "no combo toast before the first rebirth")
+    M.leavePlayer(P)
+
+    -- 첫 환생 후 10콤보마다 일반 광산 보너스를 주고, Window가 지나면 콤보가 끊긴다.
+    M.store.data["u_702"] = {Version = 4, Rebirths = 1}
+    local A = M.joinPlayer("ComboMiner", 702)
+    M.advance(1.05)
+    local da = DS.Get(A)
+    isolateRewards(A, da, Config, true)
+    completeDailyGoals(da, Config)
+    da.MinerRank = #Config.MINER_RANKS
+    M.time = 1800000040
+    breakAsOre(A, M.mineFolder(), "Stone", 5)
+    eq(da.Coins, 0, "five combo gives no bonus yet")
+    eq(M.lastState(A).Combo.Count, 5, "state reports the combo count")
+    eq(M.lastState(A).Combo.EndsAt, M.time + Config.MINING_COMBO.Window, "state reports the combo end time")
+    check(not M.notifyContains(A, "연속 채굴"), "no combo toast before the step")
+    breakAsOre(A, M.mineFolder(), "Stone", 5)
+    eq(da.Coins, 10, "ten combo pays the main mine bonus")
+    eq(M.lastState(A).Combo.Count, 10, "state reports the ten combo count")
+    contains(M.lastNotify(A), "연속 채굴 10콤보! +10 코인", "combo toast shows the count and bonus")
+    M.advance(Config.MINING_COMBO.Window + 0.1)
+    breakAsOre(A, M.mineFolder(), "Stone", 1)
+    eq(M.lastState(A).Combo.Count, 1, "combo restarts after the window")
+    eq(da.Coins, 10, "restarted combo pays no bonus")
+    M.advance(Config.MINING_COMBO.Window + 0.1)
+    M.remote("StateRequest").OnServerEvent:Fire(A)
+    eq(M.lastState(A).Combo.Count, 0, "expired combo clears from state")
+    eq(M.lastState(A).Combo.EndsAt, 0, "expired combo clears the end time")
+    M.leavePlayer(A)
+
+    -- 20콤보에서는 보너스를 한 번 더 받는다.
+    M.store.data["u_703"] = {Version = 4, Rebirths = 1}
+    local B = M.joinPlayer("ComboTwenty", 703)
+    M.advance(1.05)
+    local db = DS.Get(B)
+    isolateRewards(B, db, Config, true)
+    completeDailyGoals(db, Config)
+    db.MinerRank = #Config.MINER_RANKS
+    breakAsOre(B, M.mineFolder(), "Stone", 20)
+    eq(db.Coins, 20, "twenty combo pays the bonus twice")
+    eq(M.lastState(B).Combo.Count, 20, "state reports the twenty combo count")
+    contains(M.lastNotify(B), "연속 채굴 20콤보! +10 코인", "second combo milestone toast")
+    M.leavePlayer(B)
+
+    -- 심층 광산은 자기 보너스를 주고, 영어 계정에는 영어로 안내한다.
+    M.store.data["u_704"] = {Version = 4, Rebirths = 1, Language = "en"}
+    local E = M.joinPlayer("ComboDeep", 704)
+    M.advance(1.05)
+    local de = DS.Get(E)
+    isolateRewards(E, de, Config, true)
+    completeDailyGoals(de, Config)
+    de.MinerRank = #Config.MINER_RANKS
+    de.VisitedMines.Deep = true
+    M.triggerPad("DeepGatePad", E)
+    breakAsOre(E, M.deepFolder(), "Stone", 10)
+    eq(de.Coins, 300, "deep mine combo pays the deep bonus")
+    eq(M.lastState(E).Combo.Count, 10, "English state reports the deep combo count")
+    contains(M.lastNotify(E), "Mining combo 10! +300 coins", "English combo toast")
     M.leavePlayer(E)
 end
 
@@ -8634,6 +8755,7 @@ testBossOre()
 testBossAreaRewards()
 testLuckyVein()
 testCollectionRewards()
+testMiningCombo()
 testMinerRank()
 testWeeklyGoals()
 testCoopMining()

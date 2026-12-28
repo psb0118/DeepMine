@@ -231,6 +231,8 @@
       autoTimer: 3,
       bossCharge: 0,
       boss: null,
+      comboCount: 0,
+      comboLast: -Infinity,
     };
 
     function notify(msg) {
@@ -393,6 +395,15 @@
         WeeklyGoals: data.WeeklyGoals || {},
         WeeklyBonusWeek: data.WeeklyBonusWeek || 0,
         Coop: config.coopBonus(0),
+        Combo: (function () {
+          const comboNow = nowSec();
+          const active = (data.Rebirths || 0) >= config.MINING_COMBO.MinRebirths && runtime.comboCount > 0
+            && (comboNow - runtime.comboLast) <= config.MINING_COMBO.Window;
+          return {
+            Count: active ? runtime.comboCount : 0,
+            EndsAt: active ? Math.floor(comboNow) + config.MINING_COMBO.Window : 0,
+          };
+        })(),
         PickaxeSkin: data.PickaxeSkin || config.DEFAULT_PICKAXE_SKIN,
         Boss: runtime.boss ? {
           Active: true,
@@ -664,6 +675,8 @@
       data.PickaxePower = config.rebirthStartingPower(data.Rebirths);
       data.BagCapacity = config.defaultData().BagCapacity;
       data.Ores = {};
+      runtime.comboCount = 0;
+      runtime.comboLast = -Infinity;
       const bonus = Math.floor((valueMultiplier() - 1) * 100 + 0.5);
       notifyAction(pick("환생 완료! " + data.Rebirths + "회차 · 광물 가치 +" + bonus + "% · 환생 코인 +" + coinReward,
         "Rebirth complete! Rebirth " + data.Rebirths + " · Ore value +" + bonus + "% · Rebirth coins +" + coinReward), "Rebirth");
@@ -784,6 +797,25 @@
     function skipTutorial() {
       data.TutorialStep = -1;
       sendState();
+    }
+
+    // 일반 광물을 부순 만큼 연속 채굴 콤보를 올린다. Window초 안에 이어서 부수면 콤보가 쌓이고
+    // Step콤보를 넘을 때마다 광산별 보너스 코인을 준다. 새로 받은 보너스 메시지를 돌려준다.
+    function registerMiningCombo(mineId, broken) {
+      const def = config.MINING_COMBO;
+      if ((data.Rebirths || 0) < def.MinRebirths) return null;
+      const now = nowSec();
+      let previous = 0;
+      if (now - runtime.comboLast <= def.Window) previous = runtime.comboCount;
+      const count = previous + broken;
+      runtime.comboCount = count;
+      runtime.comboLast = now;
+      const hits = Math.floor(count / def.Step) - Math.floor(previous / def.Step);
+      if (hits <= 0) return null;
+      const reward = config.miningComboReward(mineId) * hits;
+      if (reward <= 0) return null;
+      data.Coins += reward;
+      return pick("연속 채굴 " + count + "콤보! +" + reward + " 코인", "Mining combo " + count + "! +" + reward + " coins");
     }
 
     function breakNormalBlock(block, mineId, combo) {
@@ -950,6 +982,7 @@
         }
       }
       const combo = 1 + extras.length;
+      let brokenBlocks = 1;
       let totalGained = 0;
       const messages = [];
       const primary = breakNormalBlock(block, mineId, combo);
@@ -961,8 +994,11 @@
         const res = breakNormalBlock(extra, mineId, combo);
         totalGained += res.gained;
         if (res.actionMsg) messages.push(res.actionMsg);
+        brokenBlocks += 1;
       }
       const areaId = normalizeAreaId(mineId);
+      const comboMsg = registerMiningCombo(areaId, brokenBlocks);
+      if (comboMsg) messages.push(comboMsg);
       runtime.bossCharge = (runtime.bossCharge || 0) + totalGained;
       if (runtime.bossCharge >= config.BOSS_ORE.SpawnEvery && !runtime.boss) {
         runtime.bossCharge -= config.BOSS_ORE.SpawnEvery;

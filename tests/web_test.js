@@ -568,7 +568,10 @@ function isolateWebGame(game, data, clock, keepDaily) {
   }
   data.Coins = 0;
   data.Ores = {};
+  // 콤보 보너스 코인이 다른 보상 검사에 섞이지 않게 기본으로 끈다. (콤보 테스트만 다시 켠다)
+  Config.MINING_COMBO.AreaRewards = { Mine: 0, Deep: 0, Lava: 0, Frost: 0 };
 }
+const COMBO_REWARDS = { Mine: 10, Deep: 300, Lava: 1200, Frost: 5000 };
 function prepWebBlocks(blocks, indices, oreId) {
   for (const i of indices) {
     blocks[i].oreId = oreId || "Stone";
@@ -1259,6 +1262,103 @@ for (const scenario of [
   check(game.mineBlockAt("Mine", 0), "web mine last main ore in English");
   eq(data.Coins, 210, "web English collection completion pays stone reward and bonus");
   eq(messages[messages.length - 1], "Collection entry! Stone (+10 coins)\nMain Mine collection complete! +200 coins", "web English collection completion toast");
+}
+
+// --- web mining combo --------------------------------------------------
+{
+  Config.MINING_COMBO.AreaRewards = Object.assign({}, COMBO_REWARDS);
+  eq(Config.MINING_COMBO.MinRebirths, 1, "web combo unlocks after the first rebirth");
+  eq(Config.MINING_COMBO.Window, 4, "web combo window");
+  eq(Config.MINING_COMBO.Step, 10, "web combo step");
+  eq(Config.miningComboReward("Mine"), 10, "web combo main mine reward");
+  eq(Config.miningComboReward("Main"), 10, "web combo Main alias reward");
+  eq(Config.miningComboReward("Deep"), 300, "web combo deep reward");
+  eq(Config.miningComboReward("Lava"), 1200, "web combo lava reward");
+  eq(Config.miningComboReward("Frost"), 5000, "web combo frost reward");
+  eq(Config.miningComboReward("Unknown"), 0, "web combo unknown reward");
+
+  const fresh = newGame();
+  isolateWebGame(fresh.game, fresh.data, fresh.clock, false);
+  Config.MINING_COMBO.AreaRewards = Object.assign({}, COMBO_REWARDS);
+  fresh.data.MinerRank = Config.MINER_RANKS.length;
+  check(fresh.game.enterMine("Mine"), "web enter mine for combo before rebirth");
+  const freshBlocks = fresh.game.getMineBlocks("Mine");
+  prepWebBlocks(freshBlocks, Array.from({ length: 10 }, (_, i) => i), "Stone");
+  for (let i = 0; i < 10; i++) {
+    fresh.clock.t += 0.31;
+    check(fresh.game.mineBlockAt("Mine", i), "web pre-rebirth combo ore " + i);
+  }
+  eq(fresh.data.Coins, 0, "web no combo bonus before the first rebirth");
+  eq(fresh.game.getState().Combo.Count, 0, "web state has no combo before the first rebirth");
+  check(!fresh.messages.some((m) => m.includes("연속 채굴")), "web no combo toast before the first rebirth");
+}
+{
+  const { game, clock, messages, data } = newGame();
+  isolateWebGame(game, data, clock, false);
+  Config.MINING_COMBO.AreaRewards = Object.assign({}, COMBO_REWARDS);
+  data.MinerRank = Config.MINER_RANKS.length;
+  data.Rebirths = 1;
+  check(game.enterMine("Mine"), "web enter mine for combo rewards");
+  const blocks = game.getMineBlocks("Mine");
+  prepWebBlocks(blocks, Array.from({ length: 22 }, (_, i) => i), "Stone");
+  for (let i = 0; i < 5; i++) {
+    clock.t += 0.31;
+    check(game.mineBlockAt("Mine", i), "web combo ore " + i);
+  }
+  eq(data.Coins, 0, "web five combo gives no bonus yet");
+  eq(game.getState().Combo.Count, 5, "web state reports the combo count");
+  eq(game.getState().Combo.EndsAt, Math.floor(clock.t) + Config.MINING_COMBO.Window, "web state reports the combo end time");
+  check(!messages.some((m) => m.includes("연속 채굴")), "web no combo toast before the step");
+  for (let i = 5; i < 10; i++) {
+    clock.t += 0.31;
+    check(game.mineBlockAt("Mine", i), "web combo ore " + i);
+  }
+  eq(data.Coins, 10, "web ten combo pays the main mine bonus");
+  eq(messages[messages.length - 1], "연속 채굴 10콤보! +10 코인", "web combo toast shows the count and bonus");
+  eq(game.getState().Combo.Count, 10, "web state reports the ten combo count");
+  clock.t += Config.MINING_COMBO.Window + 0.1;
+  check(game.mineBlockAt("Mine", 10), "web combo ore after the window");
+  eq(game.getState().Combo.Count, 1, "web combo restarts after the window");
+  eq(data.Coins, 10, "web restarted combo pays no bonus");
+  clock.t += Config.MINING_COMBO.Window + 0.1;
+  eq(game.getState().Combo.Count, 0, "web expired combo clears from state");
+  eq(game.getState().Combo.EndsAt, 0, "web expired combo clears the end time");
+}
+{
+  const { game, clock, messages, data } = newGame();
+  isolateWebGame(game, data, clock, false);
+  Config.MINING_COMBO.AreaRewards = Object.assign({}, COMBO_REWARDS);
+  data.MinerRank = Config.MINER_RANKS.length;
+  data.Rebirths = 1;
+  check(game.enterMine("Mine"), "web enter mine for twenty combo");
+  const blocks = game.getMineBlocks("Mine");
+  prepWebBlocks(blocks, Array.from({ length: 20 }, (_, i) => i), "Stone");
+  for (let i = 0; i < 20; i++) {
+    clock.t += 0.31;
+    check(game.mineBlockAt("Mine", i), "web twenty combo ore " + i);
+  }
+  eq(data.Coins, 20, "web twenty combo pays the bonus twice");
+  eq(game.getState().Combo.Count, 20, "web state reports the twenty combo count");
+  eq(messages[messages.length - 1], "연속 채굴 20콤보! +10 코인", "web second combo milestone toast");
+}
+{
+  const { game, clock, messages, data } = newGame();
+  isolateWebGame(game, data, clock, false);
+  Config.MINING_COMBO.AreaRewards = Object.assign({}, COMBO_REWARDS);
+  game.setLanguage("en");
+  data.MinerRank = Config.MINER_RANKS.length;
+  data.Rebirths = 1;
+  data.VisitedMines = { Deep: true };
+  check(game.enterMine("Deep"), "web enter deep mine for English combo");
+  const blocks = game.getMineBlocks("Deep");
+  prepWebBlocks(blocks, Array.from({ length: 10 }, (_, i) => i), "Obsidian");
+  for (let i = 0; i < 10; i++) {
+    clock.t += 0.31;
+    check(game.mineBlockAt("Deep", i), "web deep combo ore " + i);
+  }
+  eq(data.Coins, 300, "web deep mine combo pays the deep bonus");
+  eq(messages[messages.length - 1], "Mining combo 10! +300 coins", "web English deep combo toast");
+  eq(game.getState().Combo.Count, 10, "web English state reports the combo count");
 }
 
 // --- web pickaxe skins ------------------------------------------------

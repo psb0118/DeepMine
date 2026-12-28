@@ -27,6 +27,7 @@ local bossToken = 0
 local bossCharge = {} -- 플레이어별로 보스 광물이 나타나기까지 캔 광물 수
 local shownArea = {} -- HUD에 마지막으로 보낸 현재 위치 Id
 local shownCoop = {} -- HUD에 마지막으로 보낸 함께 채굴 인원
+local miningCombo = {} -- 플레이어별 연속 채굴 콤보: {Count = 쌓인 콤보, Last = 마지막으로 광물을 부순 os.clock()}
 local sessionStart = {} -- 접속한 시각. 첫 환생 로그에 사용한다.
 local funnelLogged = {} -- 접속 중 이미 기록한 초반 진행 단계
 local progressionCheckpoint = {} -- 플레이 시간 통계를 마지막으로 반영한 os.clock()
@@ -140,6 +141,7 @@ local function clearPlayerRuntime(player)
     stationsUsed[player] = nil
     bossCharge[player] = nil
     wavePenaltyUntil[player] = nil
+    miningCombo[player] = nil
     stateRequestBuckets[player] = nil
     actionRequestBuckets[player] = nil
     doubleCoinsActive[player] = nil
@@ -612,6 +614,9 @@ local function sendState(player)
     shownArea[player] = area
     local coop = Config.coopBonus(coopOthers(player))
     shownCoop[player] = coop.Others
+    local combo = miningCombo[player]
+    local comboActive = (d.Rebirths or 0) >= Config.MINING_COMBO.MinRebirths and combo ~= nil
+        and (os.clock() - (combo.Last or 0) <= Config.MINING_COMBO.Window)
     refreshDailyGoals(d)
     refreshWeeklyGoals(d)
     local coinMultiplier = coinMultiplierFor(player)
@@ -657,6 +662,10 @@ local function sendState(player)
         WeeklyGoals = d.WeeklyGoals or {},
         WeeklyBonusWeek = d.WeeklyBonusWeek or 0,
         Coop = coop,
+        Combo = {
+            Count = comboActive and (combo.Count or 0) or 0,
+            EndsAt = comboActive and (os.time() + Config.MINING_COMBO.Window) or 0,
+        },
         Boss = (bossState and bossState.Block and bossState.Block.Parent) and {
             Active = true,
             Area = bossState.Area,
@@ -1190,6 +1199,7 @@ local function rebirth(player)
     d.Coins = 0
     d.PickaxePower = Config.rebirthStartingPower(d.Rebirths)
     d.BagCapacity = Config.DEFAULT_DATA.BagCapacity
+    miningCombo[player] = nil
     table.clear(d.Ores)
     updateTool(player)
     local bonus = math.floor((valueMultiplier(d) - 1) * 100 + 0.5)
@@ -1816,6 +1826,27 @@ local function hasMiningLineOfSight(character, hrp, block)
 end
 
 -- 광산별 도감 완성 보상: 그 광산의 광물을 모두 발견하면 한 번만 코인을 주고 알림 문구를 돌려준다.
+-- 일반 광물을 부순 만큼 연속 채굴 콤보를 올린다. Window 초 안에 이어서 부수면 콤보가 쌓이고
+-- Step콤보를 넘을 때마다 광산별 보너스 코인을 준다. 새로 받은 보너스 알림 문구를 돌려준다.
+local function registerMiningCombo(player, d, areaId, broken)
+    local def = Config.MINING_COMBO
+    if (d.Rebirths or 0) < def.MinRebirths then return nil end
+    local now = os.clock()
+    local entry = miningCombo[player]
+    local previous = 0
+    if entry and now - (entry.Last or 0) <= def.Window then
+        previous = entry.Count or 0
+    end
+    local count = previous + broken
+    miningCombo[player] = {Count = count, Last = now}
+    local hits = math.floor(count / def.Step) - math.floor(previous / def.Step)
+    if hits <= 0 then return nil end
+    local reward = Config.miningComboReward(areaId) * hits
+    if reward <= 0 then return nil end
+    d.Coins += reward
+    return tr(d, "연속 채굴 %d콤보! +%d 코인", "Mining combo %d! +%d coins", count, reward)
+end
+
 local function claimCollectionReward(d, areaId)
     local id = normalizeMineAreaId(areaId)
     local reward = Config.collectionReward(id)
@@ -1976,6 +2007,7 @@ local function mineBlock(player, block, ore, swingResult)
             end
         end
         local combo = 1 + #extraList
+        local brokenBlocks = 1
         local totalGained = 0
         local messages = {}
         local gained, actionMsg, primaryPos, primaryFolder, primaryMaxDepth = breakNormalOre(player, d, block, ore, area, combo)
@@ -1989,8 +2021,11 @@ local function mineBlock(player, block, ore, swingResult)
             totalGained += eg
             if emsg then messages[#messages + 1] = emsg end
             respawns[#respawns + 1] = {Ore = entry.Ore, Pos = epos, Folder = efolder, MaxDepth = emaxDepth}
+            brokenBlocks += 1
         end
         local areaId = normalizeMineAreaId(area and area.Id)
+        local comboMsg = registerMiningCombo(player, d, areaId, brokenBlocks)
+        if comboMsg then messages[#messages + 1] = comboMsg end
         local combined = #messages > 0 and table.concat(messages, "\n") or nil
         -- 일정 수를 캐면 보스 광물이 제한 시간 동안 나타난다.
         bossCharge[player] = (bossCharge[player] or 0) + totalGained

@@ -229,9 +229,16 @@
     },
     boss: function (state, lang, now) {
       state = state || {};
-      const boss = state.Boss;
-      if (!boss) return "";
       const clock = Number.isFinite(Number(now)) ? Number(now) : Date.now() / 1000;
+      const boss = state.Boss;
+      if (!boss) {
+        const combo = state.Combo;
+        const count = combo ? Math.max(0, Math.floor(Number(combo.Count) || 0)) : 0;
+        if (count > 0 && clock < Number(combo.EndsAt || 0)) {
+          return pickLang(lang, "연속 채굴 " + count + "콤보", "Mining combo x" + count);
+        }
+        return "";
+      }
       const remaining = Math.max(0, Math.floor((Number(boss.EndsAt) || 0) - clock));
       const name = entryText(Config.BOSS_ORE, "Name", lang);
       const health = Math.floor(Number(boss.Health) || 0);
@@ -1825,8 +1832,9 @@
       const dt = Math.min(1, (now - lastTick) / 1000);
       lastTick = now;
       const changed = core.tick(dt);
+      const state = core.getState();
       if (changed) renderAll();
-      else if (core.getState().Boss) renderStatus(core.getState());
+      else if (state.Boss || (state.Combo && state.Combo.Count > 0)) renderStatus(state);
     }, 100);
     setInterval(saveNow, 5000);
 

@@ -964,7 +964,21 @@ for (const call of ["HudText.initialHud(", "HudText.status(", "HudText.quest(", 
   luaRule(/if luckyActive then\s*\n\s*local remaining = math\.max\(0, math\.floor\(\(tonumber\(lucky\.EndsAt\) or 0\) - os\.time\(\)\)\)/, "lucky vein banner counts down from the end time");
   luaRule(/setShownText\(bossLabel, \("행운 광맥 · 남은 %d초"\):format\(remaining\)\)/, "lucky vein banner in its mine");
   luaRule(/setShownText\(bossLabel, \("%s 행운 광맥 · 남은 %d초"\):format\(title, remaining\)\)/, "lucky vein banner names another mine");
-  luaRule(/or \(type\(currentState\.LuckyVein\) == "table" and currentState\.LuckyVein\.Active == true\)\) then\s*\n\s*refreshBossLabel\(\)/, "lucky vein countdown refreshes every second");
+  luaRule(/or \(type\(currentState\.LuckyVein\) == "table" and currentState\.LuckyVein\.Active == true\)\s*\n\s*or comboShown\) then\s*\n\s*refreshBossLabel\(\)/, "lucky vein countdown refreshes every second");
+}
+
+// --- mining combo HUD (Client.lua vs web/ui.js) ---
+{
+  lit("연속 채굴 %d콤보");
+  luaRule(/local combo = type\(state\) == "table" and state\.Combo or nil\s*\n\s*local comboCount = type\(combo\) == "table" and math\.max\(0, math\.floor\(tonumber\(combo\.Count\) or 0\)\) or 0\s*\n\s*local comboActive = comboCount > 0 and os\.time\(\) < \(tonumber\(combo\.EndsAt\) or 0\)/, "client reads the combo state");
+  luaRule(/elseif comboActive then\s*\n\s*bossLabel\.TextSize = 12\s*\n\s*setShown\(bossLabel, "TextColor3", GOLD\)/, "combo HUD uses the smaller gold text");
+  luaRule(/setShownText\(bossLabel, pick\(\("연속 채굴 %d콤보"\):format\(comboCount\), \("Mining combo x%d"\):format\(comboCount\)\)\)/, "combo HUD text matches Client.lua");
+  luaRule(/if comboShown and os\.time\(\) >= \(tonumber\(combo\.EndsAt\) or 0\) then\s*\n\s*combo\.Count = 0/, "client clears an expired combo");
+  eq(Ui.boss({ Combo: { Count: 7, EndsAt: 100 } }, "ko", 90), fmt(lit("연속 채굴 %d콤보"), [7]), "web combo HUD Korean text");
+  eq(Ui.boss({ Combo: { Count: 7, EndsAt: 100 } }, "en", 90), "Mining combo x7", "web combo HUD English text");
+  eq(Ui.boss({ Combo: { Count: 7, EndsAt: 100 } }, "ko", 100), "", "web combo HUD hides after the end time");
+  check(Ui.boss({ Boss: { EndsAt: 200, Health: 90, MaxHealth: 120 }, Combo: { Count: 7, EndsAt: 300 } }, "ko", 100).indexOf("보스") === 0, "web boss HUD keeps priority over the combo");
+  check(uiSource.includes("const state = core.getState();\n      if (changed) renderAll();\n      else if (state.Boss || (state.Combo && state.Combo.Count > 0)) renderStatus(state);"), "web HUD re-renders while a combo is active");
 }
 
 console.log("UI PARITY TESTS PASSED: " + passed);

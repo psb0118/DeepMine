@@ -399,7 +399,7 @@ const TABLE_KEYS = [
   "ORES", "TUTORIAL_STEPS", "QUESTS", "REPEAT_QUESTS", "REBIRTH_SHOP", "ACHIEVEMENTS",
   "DAILY_GOALS", "PICKAXE_UPGRADES", "PICKAXE_TIERS", "BAG_UPGRADES", "MINE_FIRST_VISIT_REWARDS",
   "MINE_TREASURES", "MINE_GOAL_AREAS", "MINE_GOALS", "MINE_AREAS", "DAILY_MINE_ROTATION", "BOSS_ORE", "BOSS_KILL_MILESTONES",
-  "MINER_RANKS", "WEEKLY_GOALS", "PICKAXE_SKINS", "LUCKY_VEIN", "COLLECTION_REWARDS",
+  "MINER_RANKS", "WEEKLY_GOALS", "PICKAXE_SKINS", "LUCKY_VEIN", "COLLECTION_REWARDS", "MINING_COMBO",
 ];
 const CONFIG_FUNCTIONS = [
   "defaultRebirthShop", "defaultStats", "oreById", "stackValue", "maxPickaxePower",
@@ -409,7 +409,7 @@ const CONFIG_FUNCTIONS = [
   "bossReward", "nextBossMilestone", "minerRankIndex", "weekNumber",
   "coopBonus", "coopMineCooldown", "coopLuckChance",
   "pickaxeSkinById", "normalizePickaxeSkin", "nextPickaxeSkin",
-  "luckyVeinReward", "collectionReward", "mineOres", "mineCollectionDone",
+  "luckyVeinReward", "collectionReward", "mineOres", "mineCollectionDone", "miningComboReward",
 ];
 
 let scalarCount = 0;
@@ -1439,6 +1439,28 @@ luaRule(mainLua, /for _, msg in ipairs\(checkAchievements\(d\)\) do\s*\n\s*lines
   eq(clean.Coins, 5, "web sanitize pays no retroactive collection coins");
   eq(clean.CollectionRewards.Deep, true, "web sanitize marks full collections as rewarded");
   eq(clean.CollectionRewards.Mine, undefined, "web sanitize leaves incomplete collections open");
+}
+
+// --- mining combo (GameConfig/Main/Client vs web) ---
+{
+  luaRule(gameConfigLua, /function Config\.miningComboReward\(areaId\)/, "GameConfig.lua defines miningComboReward");
+  luaRule(gameConfigLua, /AreaRewards = \{Mine = 10, Deep = 300, Lava = 1200, Frost = 5000\}/, "mining combo rewards scale by mine");
+  luaRule(mainLua, /local function registerMiningCombo\(player, d, areaId, broken\)/, "Main.lua registers mining combo breaks");
+  luaRule(mainLua, /if \(d\.Rebirths or 0\) < def\.MinRebirths then return nil end/, "mining combo unlocks after the first rebirth");
+  luaRule(mainLua, /local hits = math\.floor\(count \/ def\.Step\) - math\.floor\(previous \/ def\.Step\)/, "mining combo pays only new milestones");
+  luaRule(mainLua, /return tr\(d, "연속 채굴 %d콤보! \+%d 코인", "Mining combo %d! \+%d coins", count, reward\)/, "mining combo toast is localized");
+  luaRule(mainLua, /local comboMsg = registerMiningCombo\(player, d, areaId, brokenBlocks\)/, "Main.lua registers combos after normal ore breaks");
+  luaRule(mainLua, /Combo = \{\s*\n\s*Count = comboActive and \(combo\.Count or 0\) or 0,/, "state includes the mining combo");
+  luaRule(clientLua, /local comboCount = type\(combo\) == "table" and math\.max\(0, math\.floor\(tonumber\(combo\.Count\) or 0\)\) or 0/, "Client reads the combo count from state");
+  luaRule(clientLua, /local comboActive = comboCount > 0 and os\.time\(\) < \(tonumber\(combo\.EndsAt\) or 0\)/, "Client checks the combo end time");
+  luaRule(clientLua, /setShownText\(bossLabel, pick\(\("연속 채굴 %d콤보"\):format\(comboCount\), \("Mining combo x%d"\):format\(comboCount\)\)\)/, "Client shows the mining combo");
+  eq(Config.miningComboReward("Mine"), 10, "web main mine combo reward matches");
+  eq(Config.miningComboReward("Main"), 10, "web Main alias combo reward matches");
+  eq(Config.miningComboReward("Deep"), 300, "web deep combo reward matches");
+  eq(Config.miningComboReward("Lava"), 1200, "web lava combo reward matches");
+  eq(Config.miningComboReward("Frost"), 5000, "web frost combo reward matches");
+  eq(Config.miningComboReward("Unknown"), 0, "web unknown mine combo reward matches");
+  eq(JSON.stringify(newGame().game.getState().Combo), JSON.stringify({ Count: 0, EndsAt: 0 }), "web state starts without a combo");
 }
 
 console.log("PARITY TESTS PASSED: " + passed);

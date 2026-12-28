@@ -93,6 +93,11 @@
     Color: "#ffd640", Material: "Neon",
     AreaRewards: { Mine: 600, Deep: 2000, Lava: 5000, Frost: 12000 },
   };
+  // 연속 채굴 콤보: 첫 환생 후부터 Window초 안에 일반 광물을 계속 부수면 콤보가 이어지고, Step콤보마다 광산별 보너스 코인을 준다.
+  Config.MINING_COMBO = {
+    MinRebirths: 1, Window: 4, Step: 10,
+    AreaRewards: { Mine: 10, Deep: 300, Lava: 1200, Frost: 5000 },
+  };
 
   Config.MINE_AREAS = [
     { Id: "Mine", Title: "일반 광산", TitleEn: "Main Mine", Short: "일반", ShortEn: "Main", Required: 0, MinDepth: 0, MaxDepth: 3 },
@@ -392,6 +397,13 @@
     const id = areaId === "Main" ? "Mine" : areaId;
     const reward = rewards && typeof rewards === "object" ? rewards[id] : undefined;
     return typeof reward === "number" ? reward : Config.LUCKY_VEIN.Reward;
+  };
+
+  Config.miningComboReward = function (areaId) {
+    const rewards = Config.MINING_COMBO.AreaRewards;
+    const id = areaId === "Main" ? "Mine" : areaId;
+    const reward = rewards && typeof rewards === "object" ? rewards[id] : undefined;
+    return typeof reward === "number" ? reward : 0;
   };
 
   Config.oreById = function (id) {

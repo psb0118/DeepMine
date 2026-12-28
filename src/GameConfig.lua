@@ -122,6 +122,13 @@ Config.LUCKY_VEIN = {
     AreaRewards = {Mine = 600, Deep = 2000, Lava = 5000, Frost = 12000},
 }
 
+-- 연속 채굴 콤보: 첫 환생 후부터 Window초 안에 일반 광물을 계속 부수면 콤보가 이어지고,
+-- Step콤보마다 광산별 보너스 코인을 준다. 저장하지 않으며 시간이 지나면 끊긴다.
+Config.MINING_COMBO = {
+    MinRebirths = 1, Window = 4, Step = 10,
+    AreaRewards = {Mine = 10, Deep = 300, Lava = 1200, Frost = 5000},
+}
+
 -- HUD의 현재 위치·광물 안내에 쓰는 광산 목록. MinDepth~MaxDepth 광물이 나온다.
 Config.MINE_AREAS = {
     {Id = "Mine",  Title = "일반 광산", TitleEn = "Main Mine",  Short = "일반", ShortEn = "Main",  Required = 0, MinDepth = 0, MaxDepth = 3},
@@ -349,6 +356,15 @@ function Config.luckyVeinReward(areaId)
     local reward = type(rewards) == "table" and rewards[id] or nil
     if type(reward) == "number" then return reward end
     return Config.LUCKY_VEIN.Reward
+end
+
+-- 광산 Id에 맞는 연속 채굴 콤보 보상. 표에 없으면 0을 돌려준다.
+function Config.miningComboReward(areaId)
+    local rewards = Config.MINING_COMBO.AreaRewards
+    local id = areaId == "Main" and "Mine" or areaId
+    local reward = type(rewards) == "table" and rewards[id] or nil
+    if type(reward) == "number" then return reward end
+    return 0
 end
 
 -- 누적 보스 격파 수(kills) 다음에 있는 누적 보상. 반환: index, milestone (없으면 nil)

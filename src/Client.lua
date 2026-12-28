@@ -441,7 +441,7 @@ refreshBossLabel = function(state)
             end
         end
         -- 광산 이름이 붙으면 휴대폰 너비에서도 잘리지 않게 글자를 한 단계 줄인다.
-        bossLabel.TextColor3 = Color3.fromRGB(188, 146, 255)
+        setShown(bossLabel, "TextColor3", Color3.fromRGB(188, 146, 255))
         bossLabel.TextSize = (areaPrefix ~= "") and 12 or 13
         -- 광산 이름이 붙어도 휴대폰 너비에 들어가게 단계 문구는 짧게 쓴다.
         if language == "en" then
@@ -456,6 +456,9 @@ refreshBossLabel = function(state)
         -- 보스가 없을 때는 행운 광맥, 그다음으로 함께 채굴 보너스를 보여 준다.
         local lucky = type(state) == "table" and state.LuckyVein or nil
         local luckyActive = type(lucky) == "table" and lucky.Active == true
+        local combo = type(state) == "table" and state.Combo or nil
+        local comboCount = type(combo) == "table" and math.max(0, math.floor(tonumber(combo.Count) or 0)) or 0
+        local comboActive = comboCount > 0 and os.time() < (tonumber(combo.EndsAt) or 0)
         local coop = type(state) == "table" and state.Coop or nil
         local others = type(coop) == "table" and math.max(0, math.floor(tonumber(coop.Others) or 0)) or 0
         if luckyActive then
@@ -475,6 +478,11 @@ refreshBossLabel = function(state)
             else
                 setShownText(bossLabel, ("행운 광맥 · 남은 %d초"):format(remaining))
             end
+            bossLabel.Visible = true
+        elseif comboActive then
+            bossLabel.TextSize = 12
+            setShown(bossLabel, "TextColor3", GOLD)
+            setShownText(bossLabel, pick(("연속 채굴 %d콤보"):format(comboCount), ("Mining combo x%d"):format(comboCount)))
             bossLabel.Visible = true
         elseif others > 0 then
             local bonus = Config.coopBonus(others)
@@ -698,13 +706,22 @@ local quickButtons = {
         Name = "가방", NameEn = "Bag"},
 }
 local guideOpen = false
--- 보스 광물이 살아 있는 동안 1초마다 남은 시간을 다시 계산해 HUD에 반영한다.
+-- 보스·행운 광맥·연속 채굴 콤보가 살아 있는 동안 1초마다 표시를 다시 계산해 HUD에 반영한다.
 task.spawn(function()
     while true do
         task.wait(1)
-        if currentState and (type(currentState.Boss) == "table"
-            or (type(currentState.LuckyVein) == "table" and currentState.LuckyVein.Active == true)) then
-            refreshBossLabel()
+        if currentState then
+            local combo = type(currentState.Combo) == "table" and currentState.Combo or nil
+            local comboShown = combo ~= nil and (tonumber(combo.Count) or 0) > 0
+            if comboShown and os.time() >= (tonumber(combo.EndsAt) or 0) then
+                combo.Count = 0
+                combo.EndsAt = 0
+            end
+            if (type(currentState.Boss) == "table"
+                or (type(currentState.LuckyVein) == "table" and currentState.LuckyVein.Active == true)
+                or comboShown) then
+                refreshBossLabel()
+            end
         end
     end
 end)
