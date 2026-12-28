@@ -226,7 +226,7 @@ eq(L.noneQuest.hint, lit("이제 자유롭게 플레이하세요."), "no-quest h
   eq(init.pickaxe, "나무 곡괭이 · 1/5단계", "initial pickaxe info matches Client.lua");
   eq(init.area, "위치: 로비", "initial area label matches Client.lua");
   eq(init.areaOres, "광산 입장 발판으로 이동하세요", "initial area ores hint matches Client.lua");
-  eq(init.nextArea, "", "initial next area is empty in lobby");
+  eq(init.nextArea, "다음: 심층 광산 (환생 1회 필요)", "initial next mine hint in lobby");
   eq(init.questText, Config.QUESTS[0].Text, "initial quest text comes from first quest");
   eq(init.questReward, fmt(lit("보상 %d 코인"), [Config.QUESTS[0].Reward]), "initial quest reward matches Client.lua");
   eq(init.questHint, Config.QUESTS[0].Hint, "initial quest hint comes from first quest");
@@ -253,7 +253,7 @@ luaRule(/local areaTexts = areaInfoTexts\(state\.Area or "Lobby", state\.Rebirth
 luaRule(/setShownText\(areaLabel, areaTexts\.area\)/, "status area line");
 luaRule(/setShownText\(areaOresLabel, areaTexts\.ores\)/, "status area ores line");
 luaRule(/setShownText\(nextAreaLabel, areaTexts\.nextArea\)/, "status next area line");
-for (const text of [" · Lv ", "단계", "위치: 로비", "Location: Lobby", "광산 입장 발판으로 이동하세요", "Use a mine gate pad to enter", "위치: ", "Location: ", "광물: ", "Ores: ", "최종 구역입니다", "Final area", "다음: %s (입장 가능)", "Next: %s (open)", "다음: %s (환생 %d회 필요)", "Next: %s (Rebirth %d required)"]) {
+for (const text of [" · Lv ", "단계", "위치: 로비", "Location: Lobby", "광산 입장 발판으로 이동하세요", "Use a mine gate pad to enter", "위치: ", "Location: ", "광물: ", "Ores: ", "최종 구역입니다", "Final area", "다음: %s (입장 가능)", "Next: %s (open)", "다음: %s (환생 %d회 필요)", "Next: %s (Rebirth %d required)", "모든 광산 입장 가능", "All mines open"]) {
   lit(text);
 }
 // 곡괭이 단계는 공격력 경계값마다 이름과 단계 표시를 직접 확인한다.
@@ -277,6 +277,10 @@ for (const [state, lang, expected] of [
   [{ Area: "Deep", Rebirths: 3 }, "ko", { pickaxe: "나무 곡괭이 · 1/5단계", area: "위치: 심층 광산", areaOres: "광물: 흑요석, 루비, 다이아", nextArea: "다음: 용암 광산 (입장 가능)" }],
   [{ Area: "Lava", Rebirths: 3 }, "en", { pickaxe: "Wooden Pickaxe · Lv 1/5", area: "Location: Lava Mine", areaOres: "Ores: Magma, Prism", nextArea: "Next: Frost Mine (Rebirth 5 required)" }],
   [{ Area: "Frost", Rebirths: 5 }, "ko", { pickaxe: "나무 곡괭이 · 1/5단계", area: "위치: 빙하 광산", areaOres: "광물: 사파이어, 별빛석", nextArea: "최종 구역입니다" }],
+  [{ Area: "Lobby", Rebirths: 0 }, "ko", { pickaxe: "나무 곡괭이 · 1/5단계", area: "위치: 로비", areaOres: "광산 입장 발판으로 이동하세요", nextArea: "다음: 심층 광산 (환생 1회 필요)" }],
+  [{ Area: "Lobby", Rebirths: 1 }, "en", { pickaxe: "Wooden Pickaxe · Lv 1/5", area: "Location: Lobby", areaOres: "Use a mine gate pad to enter", nextArea: "Next: Lava Mine (Rebirth 3 required)" }],
+  [{ Area: "Lobby", Rebirths: 5 }, "ko", { pickaxe: "나무 곡괭이 · 1/5단계", area: "위치: 로비", areaOres: "광산 입장 발판으로 이동하세요", nextArea: "모든 광산 입장 가능" }],
+  [{ Area: "Lobby", Rebirths: 5 }, "en", { pickaxe: "Wooden Pickaxe · Lv 1/5", area: "Location: Lobby", areaOres: "Use a mine gate pad to enter", nextArea: "All mines open" }],
 ]) {
   const st = Ui.status(state, lang);
   eq({ pickaxe: st.pickaxe, area: st.area, areaOres: st.areaOres, nextArea: st.nextArea }, expected, "area info " + state.Area + " " + lang);
@@ -297,7 +301,9 @@ for (const [state, lang, expected] of [
       power: fmt(lit("곡괭이 공격력 %d"), [Math.floor(luaOr(s.Power, 1))]),
       rebirth: fmt(lit("환생 %d회 · 광물 가치 +%d%%"), [Math.floor(luaOr(s.Rebirths, 0)), bonus]),
       pickaxe: s.pickaxe,
-      area: "위치: 로비", areaOres: "광산 입장 발판으로 이동하세요", nextArea: "", boss: "",
+      area: "위치: 로비", areaOres: "광산 입장 발판으로 이동하세요",
+      nextArea: luaOr(s.Rebirths, 0) >= 5 ? "모든 광산 입장 가능" : (luaOr(s.Rebirths, 0) >= 3 ? "다음: 빙하 광산 (환생 5회 필요)" : (luaOr(s.Rebirths, 0) >= 1 ? "다음: 용암 광산 (환생 3회 필요)" : "다음: 심층 광산 (환생 1회 필요)")),
+      boss: "",
     };
     eq(Ui.status(s), expected, "status values match Client.lua for " + JSON.stringify(s));
   }
@@ -753,7 +759,7 @@ for (const call of ["HudText.initialHud(", "HudText.status(", "HudText.quest(", 
   eq(init.pickaxe, "Wooden Pickaxe · Lv 1/5", "English initial pickaxe info");
   eq(init.area, "Location: Lobby", "English initial area label");
   eq(init.areaOres, "Use a mine gate pad to enter", "English initial area ores hint");
-  eq(init.nextArea, "", "English initial next area is empty in lobby");
+  eq(init.nextArea, "Next: Deep Mine (Rebirth 1 required)", "English initial next mine hint in lobby");
   eq(init.questText, Config.QUESTS[0].TextEn, "English initial quest text");
   eq(init.questReward, "+" + Config.QUESTS[0].Reward + " coins", "English initial quest reward");
   eq(init.questHint, Config.QUESTS[0].HintEn, "English initial quest hint");
@@ -772,7 +778,7 @@ for (const call of ["HudText.initialHud(", "HudText.status(", "HudText.quest(", 
   eq(Ui.status(s, "en"), {
     coins: "Coins 1,234", bag: "Bag 2 / 30", power: "Pickaxe power 3", rebirth: "Rebirth 1 · Ore value +25%",
     pickaxe: "Iron Pickaxe · Lv 3/5",
-    area: "Location: Lobby", areaOres: "Use a mine gate pad to enter", nextArea: "", boss: "",
+    area: "Location: Lobby", areaOres: "Use a mine gate pad to enter", nextArea: "Next: Lava Mine (Rebirth 3 required)", boss: "",
   }, "English status values match Client.lua");
   const q = { Step: 2, Total: Config.QUESTS.length, Text: "Mine 3 ores", Hint: "Hint", Progress: 2, Count: 4, Reward: 1234 };
   eq(Ui.quest(q, "en"), {

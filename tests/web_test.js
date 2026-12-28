@@ -632,6 +632,14 @@ function prepWebBlocks(blocks, indices, oreId) {
   for (const id of ["Sapphire", "StarStone"]) eq(Config.oreMineArea(id).Id, "Frost", "web " + id + " comes from the frost mine");
   eq(Config.oreMineArea("BossCore"), null, "web boss core has no collection source mine");
   eq(Config.oreMineArea("Nope"), null, "web unknown ore has no source mine");
+  eq(Config.nextLockedMine(0).Id, "Deep", "web next locked mine at rebirth zero");
+  eq(Config.nextLockedMine(1).Id, "Lava", "web next locked mine at rebirth one");
+  eq(Config.nextLockedMine(2).Id, "Lava", "web next locked mine at rebirth two");
+  eq(Config.nextLockedMine(3).Id, "Frost", "web next locked mine at rebirth three");
+  eq(Config.nextLockedMine(4).Id, "Frost", "web next locked mine at rebirth four");
+  eq(Config.nextLockedMine(5), null, "web all mines open at rebirth five");
+  eq(Config.nextLockedMine(6), null, "web all mines open after rebirth five");
+  eq(Config.nextLockedMine(-1).Id, "Deep", "web negative rebirths still need the deep mine");
 }
 
 // --- web sanitize for records and stage locks -------------------------

@@ -197,11 +197,21 @@
         if (Config.MINE_AREAS[i].Id === areaId) { area = Config.MINE_AREAS[i]; areaIndex = i; break; }
       }
       if (!area) {
-        // 로비에서는 광물 대신 입장 안내만 보여 주고 다음 구역 줄은 비운다.
+        // 로비에서는 광물 대신 입장 안내와 아직 안 열린 다음 광산 조건을 보여 준다.
+        const nextMine = Config.nextLockedMine(luaOr(state.Rebirths, 0));
+        let nextText;
+        if (nextMine) {
+          const nextName = entryText(nextMine, "Title", lang);
+          nextText = langCode(lang) === "en"
+            ? "Next: " + nextName + " (Rebirth " + nextMine.Required + " required)"
+            : "다음: " + nextName + " (환생 " + nextMine.Required + "회 필요)";
+        } else {
+          nextText = pickLang(lang, "모든 광산 입장 가능", "All mines open");
+        }
         return {
           area: pickLang(lang, "위치: 로비", "Location: Lobby"),
           ores: pickLang(lang, "광산 입장 발판으로 이동하세요", "Use a mine gate pad to enter"),
-          nextArea: "",
+          nextArea: nextText,
         };
       }
       const names = [];

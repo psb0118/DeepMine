@@ -410,7 +410,7 @@ const CONFIG_FUNCTIONS = [
   "coopBonus", "coopMineCooldown", "coopLuckChance",
   "pickaxeSkinById", "normalizePickaxeSkin", "nextPickaxeSkin",
   "luckyVeinReward", "collectionReward", "mineOres", "mineCollectionDone", "miningComboReward", "nextBossRemaining",
-  "mineUnlockedAtRebirth", "oreMineArea",
+  "mineUnlockedAtRebirth", "oreMineArea", "nextLockedMine",
 ];
 
 let scalarCount = 0;
@@ -1514,6 +1514,23 @@ luaRule(mainLua, /for _, msg in ipairs\(checkAchievements\(d\)\) do\s*\n\s*lines
   for (const id of ["Sapphire", "StarStone"]) eq(Config.oreMineArea(id).Id, "Frost", "web " + id + " comes from the frost mine");
   eq(Config.oreMineArea("BossCore"), null, "web boss core has no collection source mine");
   eq(Config.oreMineArea("Nope"), null, "web unknown ore has no source mine");
+}
+
+// --- lobby next mine hint (GameConfig/Client vs web) ---
+{
+  luaRule(gameConfigLua, /function Config\.nextLockedMine\(rebirths\)/, "GameConfig.lua defines nextLockedMine");
+  luaRule(clientLua, /local nextMine = Config\.nextLockedMine\(rebirths\)/, "Client looks up the next locked mine in the lobby");
+  luaRule(clientLua, /nextText = pick\("모든 광산 입장 가능", "All mines open"\)/, "Client lobby hint covers every mine being open");
+  check(webUi.includes("Config.nextLockedMine(luaOr(state.Rebirths, 0))"), "web UI looks up the next locked mine in the lobby");
+  check(webUi.includes('pickLang(lang, "모든 광산 입장 가능", "All mines open")'), "web lobby hint covers every mine being open");
+  eq(Config.nextLockedMine(0).Id, "Deep", "web next locked mine at rebirth zero");
+  eq(Config.nextLockedMine(1).Id, "Lava", "web next locked mine at rebirth one");
+  eq(Config.nextLockedMine(2).Id, "Lava", "web next locked mine at rebirth two");
+  eq(Config.nextLockedMine(3).Id, "Frost", "web next locked mine at rebirth three");
+  eq(Config.nextLockedMine(4).Id, "Frost", "web next locked mine at rebirth four");
+  eq(Config.nextLockedMine(5), null, "web all mines open at rebirth five");
+  eq(Config.nextLockedMine(6), null, "web all mines open after rebirth five");
+  eq(Config.nextLockedMine(-1).Id, "Deep", "web negative rebirths still need the deep mine");
 }
 
 console.log("PARITY TESTS PASSED: " + passed);

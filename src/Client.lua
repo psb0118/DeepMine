@@ -78,11 +78,18 @@ local function areaInfoTexts(areaId, rebirths)
         end
     end
     if not area then
-        -- 로비에서는 광물 대신 입장 안내만 보여 주고 다음 구역 줄은 비운다.
+        -- 로비에서는 광물 대신 입장 안내와 아직 안 열린 다음 광산 조건을 보여 준다.
+        local nextMine = Config.nextLockedMine(rebirths)
+        local nextText
+        if nextMine then
+            nextText = pick("다음: %s (환생 %d회 필요)", "Next: %s (Rebirth %d required)"):format(defText(nextMine, "Title"), nextMine.Required)
+        else
+            nextText = pick("모든 광산 입장 가능", "All mines open")
+        end
         return {
             area = pick("위치: 로비", "Location: Lobby"),
             ores = pick("광산 입장 발판으로 이동하세요", "Use a mine gate pad to enter"),
-            nextArea = "",
+            nextArea = nextText,
         }
     end
     local names = {}

@@ -442,6 +442,19 @@ function Config.mineUnlockedAtRebirth(rebirths)
     return nil
 end
 
+-- 환생 횟수(rebirths)에서 아직 열리지 않은 가장 가까운 광산. 모두 열렸으면 nil이다.
+function Config.nextLockedMine(rebirths)
+    local count = math.max(0, math.floor(tonumber(rebirths) or 0))
+    local best
+    for _, info in ipairs(Config.MINE_AREAS) do
+        local required = info.Required or 0
+        if required > count and (not best or required < (best.Required or 0)) then
+            best = info
+        end
+    end
+    return best
+end
+
 local function collectionAreaId(areaId)
     if areaId == "Main" then return "Mine" end
     return areaId

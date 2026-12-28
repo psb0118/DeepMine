@@ -1622,6 +1622,19 @@ function Config.mineUnlockedAtRebirth(rebirths)
     return nil
 end
 
+-- 환생 횟수(rebirths)에서 아직 열리지 않은 가장 가까운 광산. 모두 열렸으면 nil이다.
+function Config.nextLockedMine(rebirths)
+    local count = math.max(0, math.floor(tonumber(rebirths) or 0))
+    local best
+    for _, info in ipairs(Config.MINE_AREAS) do
+        local required = info.Required or 0
+        if required > count and (not best or required < (best.Required or 0)) then
+            best = info
+        end
+    end
+    return best
+end
+
 local function collectionAreaId(areaId)
     if areaId == "Main" then return "Mine" end
     return areaId
@@ -6586,11 +6599,18 @@ local function areaInfoTexts(areaId, rebirths)
         end
     end
     if not area then
-        -- 로비에서는 광물 대신 입장 안내만 보여 주고 다음 구역 줄은 비운다.
+        -- 로비에서는 광물 대신 입장 안내와 아직 안 열린 다음 광산 조건을 보여 준다.
+        local nextMine = Config.nextLockedMine(rebirths)
+        local nextText
+        if nextMine then
+            nextText = pick("다음: %s (환생 %d회 필요)", "Next: %s (Rebirth %d required)"):format(defText(nextMine, "Title"), nextMine.Required)
+        else
+            nextText = pick("모든 광산 입장 가능", "All mines open")
+        end
         return {
             area = pick("위치: 로비", "Location: Lobby"),
             ores = pick("광산 입장 발판으로 이동하세요", "Use a mine gate pad to enter"),
-            nextArea = "",
+            nextArea = nextText,
         }
     end
     local names = {}
@@ -10019,6 +10039,14 @@ local function testConfig()
     end
     eq(Config.oreMineArea("BossCore"), nil, "boss core has no collection source mine")
     eq(Config.oreMineArea("Nope"), nil, "unknown ore has no source mine")
+    eq(Config.nextLockedMine(0).Id, "Deep", "next locked mine at rebirth zero")
+    eq(Config.nextLockedMine(1).Id, "Lava", "next locked mine at rebirth one")
+    eq(Config.nextLockedMine(2).Id, "Lava", "next locked mine at rebirth two")
+    eq(Config.nextLockedMine(3).Id, "Frost", "next locked mine at rebirth three")
+    eq(Config.nextLockedMine(4).Id, "Frost", "next locked mine at rebirth four")
+    eq(Config.nextLockedMine(5), nil, "all mines open at rebirth five")
+    eq(Config.nextLockedMine(6), nil, "all mines open after rebirth five")
+    eq(Config.nextLockedMine(-1).Id, "Deep", "negative rebirths still need the deep mine")
     eq(Config.dailyGoalText(dailyArea, 1, "ko"), "오늘의 목표 광산: 일반 광산에서 광물 8개 캐기", "daily area Korean text")
     eq(Config.dailyGoalText(dailyArea, 2, "ko"), "오늘의 목표 광산: 심층 광산에서 광물 8개 캐기", "daily area Korean text follows the day")
     eq(Config.dailyGoalText(dailyArea, 3, "en"), "Today's goal: Mine 8 ores in Lava Mine", "daily area English text follows the day")
@@ -12225,7 +12253,14 @@ local function testClient()
     eq(status:FindFirstChild("PickaxeInfo").Text, "나무 곡괭이 · 1/5단계", "client initial pickaxe info")
     eq(status:FindFirstChild("Area").Text, "위치: 로비", "client initial area label")
     eq(status:FindFirstChild("AreaOres").Text, "광산 입장 발판으로 이동하세요", "client initial area ores hint")
-    eq(status:FindFirstChild("NextArea").Text, "", "client initial next area is empty")
+    eq(status:FindFirstChild("NextArea").Text, "다음: 심층 광산 (환생 1회 필요)", "client initial lobby next mine hint")
+    local lobbySavedRebirths = d.Rebirths
+    d.Rebirths = 5
+    sendState()
+    eq(status:FindFirstChild("NextArea").Text, "모든 광산 입장 가능", "client lobby next area when all mines are open")
+    d.Rebirths = lobbySavedRebirths
+    sendState()
+    eq(status:FindFirstChild("NextArea").Text, "다음: 심층 광산 (환생 1회 필요)", "client lobby next mine hint restored")
     -- 다음 보스 광물까지 남은 광물 수는 로비에서 숨기고 광산에서만 보여 준다.
     eq(M.lastState(C).NextBoss, Config.BOSS_ORE.SpawnEvery, "state reports the next boss count in the lobby")
     eq(status:FindFirstChild("Boss").Visible, false, "next boss HUD is hidden in the lobby")
@@ -16084,7 +16119,7 @@ local function testLanguage()
     eq(status:FindFirstChild("PickaxeInfo").Text, "Wooden Pickaxe · Lv 1/5", "English pickaxe info")
     eq(status:FindFirstChild("Area").Text, "Location: Lobby", "English area label")
     eq(status:FindFirstChild("AreaOres").Text, "Use a mine gate pad to enter", "English area ores hint")
-    eq(status:FindFirstChild("NextArea").Text, "", "English next area hint is empty in lobby")
+    eq(status:FindFirstChild("NextArea").Text, "Next: Deep Mine (Rebirth 1 required)", "English lobby next mine hint")
     eq(status:FindFirstChild("Rebirth").Text, "Rebirth 0 · Ore value +0%", "English rebirth status")
     eq(status:FindFirstChild("QuestStep").Text, "Quest 1 / 5", "English quest step label")
     eq(status:FindFirstChild("QuestText").Text, "Mine 3 ores", "English quest text label")
@@ -16331,7 +16366,7 @@ local function testLanguage()
     eq(status:FindFirstChild("PickaxeInfo").Text, "나무 곡괭이 · 1/5단계", "Korean pickaxe info after toggle")
     eq(status:FindFirstChild("Area").Text, "위치: 로비", "Korean area label after toggle")
     eq(status:FindFirstChild("AreaOres").Text, "광산 입장 발판으로 이동하세요", "Korean area ores hint after toggle")
-    eq(status:FindFirstChild("NextArea").Text, "", "Korean next area is empty in lobby")
+    eq(status:FindFirstChild("NextArea").Text, "다음: 심층 광산 (환생 1회 필요)", "Korean lobby next mine hint after toggle")
     eq(status:FindFirstChild("Rebirth").Text, "환생 0회 · 광물 가치 +0%", "Korean rebirth status after toggle")
     eq(status:FindFirstChild("QuestStep").Text, "목표 1 / 5", "Korean quest step after toggle")
     eq(status:FindFirstChild("QuestText").Text, "광물 3개 캐기", "Korean quest text after toggle")

@@ -455,6 +455,17 @@
     return null;
   };
 
+  // 환생 횟수(rebirths)에서 아직 열리지 않은 가장 가까운 광산. 모두 열렸으면 null이다.
+  Config.nextLockedMine = function (rebirths) {
+    const count = Math.max(0, Math.floor(Number(rebirths) || 0));
+    let best = null;
+    for (const info of Config.MINE_AREAS) {
+      const required = info.Required || 0;
+      if (required > count && (!best || required < (best.Required || 0))) best = info;
+    }
+    return best;
+  };
+
   function collectionAreaId(areaId) {
     return areaId === "Main" ? "Mine" : areaId;
   }
