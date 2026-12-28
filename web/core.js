@@ -395,6 +395,7 @@
         WeeklyGoals: data.WeeklyGoals || {},
         WeeklyBonusWeek: data.WeeklyBonusWeek || 0,
         Coop: config.coopBonus(0),
+        NextBoss: config.nextBossRemaining(runtime.bossCharge),
         Combo: (function () {
           const comboNow = nowSec();
           const active = (data.Rebirths || 0) >= config.MINING_COMBO.MinRebirths && runtime.comboCount > 0

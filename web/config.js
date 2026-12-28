@@ -637,6 +637,12 @@
     return Math.min(1, Config.luckChance(level) + bonus.LuckBonus);
   };
 
+  // 연속으로 캔 광물 수(charge)로 다음 보스 광물 출현까지 남은 광물 수를 구한다.
+  Config.nextBossRemaining = function (charge) {
+    const count = Math.max(0, Math.floor(Number(charge) || 0));
+    return Math.max(0, Config.BOSS_ORE.SpawnEvery - count);
+  };
+
   Config.pickaxeSkinById = function (skinId) {
     for (const skin of Config.PICKAXE_SKINS) if (skin.Id === skinId) return skin;
     return Config.PICKAXE_SKINS[0];

@@ -237,6 +237,14 @@
         if (count > 0 && clock < Number(combo.EndsAt || 0)) {
           return pickLang(lang, "연속 채굴 " + count + "콤보", "Mining combo x" + count);
         }
+        // 다음 보스 광물까지 남은 광물 수를 보여 준다.
+        if (typeof state.Area === "string" && state.Area !== "Lobby" && typeof state.NextBoss === "number") {
+          const remaining = Math.max(0, Math.floor(state.NextBoss));
+          if (remaining > 0) {
+            return pickLang(lang, "다음 보스 광물까지 " + remaining + "개", "Next boss ore in " + remaining + " ores");
+          }
+          return pickLang(lang, "다음 광물: 보스 출현", "Next ore: boss appears");
+        }
         return "";
       }
       const remaining = Math.max(0, Math.floor((Number(boss.EndsAt) || 0) - clock));

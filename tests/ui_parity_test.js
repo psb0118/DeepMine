@@ -981,4 +981,21 @@ for (const call of ["HudText.initialHud(", "HudText.status(", "HudText.quest(", 
   check(uiSource.includes("const state = core.getState();\n      if (changed) renderAll();\n      else if (state.Boss || (state.Combo && state.Combo.Count > 0)) renderStatus(state);"), "web HUD re-renders while a combo is active");
 }
 
+// --- next boss ore HUD (Client.lua vs web/ui.js) ---
+{
+  lit("다음 보스 광물까지 %d개");
+  lit("다음 광물: 보스 출현");
+  luaRule(/elseif type\(state\) == "table" and type\(state\.Area\) == "string" and state\.Area ~= "Lobby" and type\(state\.NextBoss\) == "number" then/, "client shows next boss text only in a mine");
+  luaRule(/bossLabel\.TextSize = 11\s*\n\s*setShown\(bossLabel, "TextColor3", MUTED\)/, "next boss HUD uses the small muted text");
+  luaRule(/setShownText\(bossLabel, pick\(\("다음 보스 광물까지 %d개"\):format\(remaining\), \("Next boss ore in %d ores"\):format\(remaining\)\)\)/, "next boss HUD text matches Client.lua");
+  luaRule(/setShownText\(bossLabel, pick\("다음 광물: 보스 출현", "Next ore: boss appears"\)\)/, "next boss HUD next-ore text matches Client.lua");
+  eq(Ui.boss({ Area: "Mine", NextBoss: 20 }, "ko", 90), fmt(lit("다음 보스 광물까지 %d개"), [20]), "web next boss HUD Korean text");
+  eq(Ui.boss({ Area: "Deep", NextBoss: 7 }, "en", 90), "Next boss ore in 7 ores", "web next boss HUD English text");
+  eq(Ui.boss({ Area: "Mine", NextBoss: 0 }, "ko", 90), lit("다음 광물: 보스 출현"), "web next boss HUD next-ore Korean text");
+  eq(Ui.boss({ Area: "Mine", NextBoss: 0 }, "en", 90), "Next ore: boss appears", "web next boss HUD next-ore English text");
+  eq(Ui.boss({ Area: "Lobby", NextBoss: 20 }, "ko", 90), "", "web next boss HUD hides in the lobby");
+  eq(Ui.boss({ Area: "Mine", NextBoss: 3, Combo: { Count: 2, EndsAt: 100 } }, "ko", 90), fmt(lit("연속 채굴 %d콤보"), [2]), "web combo keeps priority over the next boss HUD");
+  check(Ui.boss({ Area: "Mine", NextBoss: 3, Boss: { EndsAt: 200, Health: 90, MaxHealth: 120 } }, "ko", 90).indexOf("보스") === 0, "web boss keeps priority over the next boss HUD");
+}
+
 console.log("UI PARITY TESTS PASSED: " + passed);

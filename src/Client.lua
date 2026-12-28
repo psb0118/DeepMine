@@ -496,6 +496,17 @@ refreshBossLabel = function(state)
                 setShownText(bossLabel, pick(("함께 채굴 %d명 · 속도 +%d%%"):format(others + 1, speedPct), ("Mining together x%d · speed +%d%%"):format(others + 1, speedPct)))
             end
             bossLabel.Visible = true
+        elseif type(state) == "table" and type(state.Area) == "string" and state.Area ~= "Lobby" and type(state.NextBoss) == "number" then
+            -- 다음 보스 광물까지 남은 광물 수를 보여 준다.
+            local remaining = math.max(0, math.floor(state.NextBoss))
+            bossLabel.TextSize = 11
+            setShown(bossLabel, "TextColor3", MUTED)
+            if remaining > 0 then
+                setShownText(bossLabel, pick(("다음 보스 광물까지 %d개"):format(remaining), ("Next boss ore in %d ores"):format(remaining)))
+            else
+                setShownText(bossLabel, pick("다음 광물: 보스 출현", "Next ore: boss appears"))
+            end
+            bossLabel.Visible = true
         else
             setShownText(bossLabel, "")
             bossLabel.Visible = false

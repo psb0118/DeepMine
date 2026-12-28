@@ -376,6 +376,12 @@ function Config.nextBossMilestone(kills)
     return nil
 end
 
+-- 연속으로 캔 광물 수(charge)로 다음 보스 광물 출현까지 남은 광물 수를 구한다.
+function Config.nextBossRemaining(charge)
+    local count = math.max(0, math.floor(tonumber(charge) or 0))
+    return math.max(0, Config.BOSS_ORE.SpawnEvery - count)
+end
+
 function Config.oreById(id)
     for _, ore in ipairs(Config.ORES) do
         if ore.Id == id then

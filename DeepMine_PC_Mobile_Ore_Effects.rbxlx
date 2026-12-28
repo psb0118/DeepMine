@@ -389,6 +389,12 @@ function Config.nextBossMilestone(kills)
     return nil
 end
 
+-- 연속으로 캔 광물 수(charge)로 다음 보스 광물 출현까지 남은 광물 수를 구한다.
+function Config.nextBossRemaining(charge)
+    local count = math.max(0, math.floor(tonumber(charge) or 0))
+    return math.max(0, Config.BOSS_ORE.SpawnEvery - count)
+end
+
 function Config.oreById(id)
     for _, ore in ipairs(Config.ORES) do
         if ore.Id == id then
@@ -2246,6 +2252,7 @@ local function sendState(player)
         WeeklyGoals = d.WeeklyGoals or {},
         WeeklyBonusWeek = d.WeeklyBonusWeek or 0,
         Coop = coop,
+        NextBoss = Config.nextBossRemaining(bossCharge[player]),
         Combo = {
             Count = comboActive and (combo.Count or 0) or 0,
             EndsAt = comboActive and (os.time() + Config.MINING_COMBO.Window) or 0,
@@ -6422,6 +6429,17 @@ refreshBossLabel = function(state)
                 setShownText(bossLabel, pick(("함께 채굴 %d명 · 속도 +%d%% · 행운 +%d%%"):format(others + 1, speedPct, luckPct), ("Mining together x%d · speed +%d%% · luck +%d%%"):format(others + 1, speedPct, luckPct)))
             else
                 setShownText(bossLabel, pick(("함께 채굴 %d명 · 속도 +%d%%"):format(others + 1, speedPct), ("Mining together x%d · speed +%d%%"):format(others + 1, speedPct)))
+            end
+            bossLabel.Visible = true
+        elseif type(state) == "table" and type(state.Area) == "string" and state.Area ~= "Lobby" and type(state.NextBoss) == "number" then
+            -- 다음 보스 광물까지 남은 광물 수를 보여 준다.
+            local remaining = math.max(0, math.floor(state.NextBoss))
+            bossLabel.TextSize = 11
+            setShown(bossLabel, "TextColor3", MUTED)
+            if remaining &gt; 0 then
+                setShownText(bossLabel, pick(("다음 보스 광물까지 %d개"):format(remaining), ("Next boss ore in %d ores"):format(remaining)))
+            else
+                setShownText(bossLabel, pick("다음 광물: 보스 출현", "Next ore: boss appears"))
             end
             bossLabel.Visible = true
         else

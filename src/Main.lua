@@ -662,6 +662,7 @@ local function sendState(player)
         WeeklyGoals = d.WeeklyGoals or {},
         WeeklyBonusWeek = d.WeeklyBonusWeek or 0,
         Coop = coop,
+        NextBoss = Config.nextBossRemaining(bossCharge[player]),
         Combo = {
             Count = comboActive and (combo.Count or 0) or 0,
             EndsAt = comboActive and (os.time() + Config.MINING_COMBO.Window) or 0,

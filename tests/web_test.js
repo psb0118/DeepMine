@@ -611,6 +611,12 @@ function prepWebBlocks(blocks, indices, oreId) {
   eq(Config.BOSS_ORE.HealthBase, 120, "web boss base health");
   eq(Config.BOSS_ORE.SpawnEvery, 20, "web boss spawn interval");
   eq(Config.BOSS_ORE.Duration, 60, "web boss time limit");
+  eq(Config.nextBossRemaining(0), 20, "web next boss remaining at zero");
+  eq(Config.nextBossRemaining(7), 13, "web next boss remaining after seven ores");
+  eq(Config.nextBossRemaining(20), 0, "web next boss remaining at full charge");
+  eq(Config.nextBossRemaining(26), 0, "web next boss remaining never goes negative");
+  eq(Config.nextBossRemaining(-3), 20, "web next boss remaining ignores negative charge");
+  eq(Config.nextBossRemaining(null), 20, "web next boss remaining handles missing charge");
 }
 
 // --- web sanitize for records and stage locks -------------------------
@@ -966,10 +972,17 @@ for (const scenario of [
   game.setLanguage("en");
   data.Rebirths = 2;
   check(game.enterMine("Mine"), "web enter main mine for boss timer test");
+  eq(game.getState().NextBoss, 20, "web state starts with a full next boss count in the mine");
   const blocks = game.getMineBlocks("Mine");
   prepWebBlocks(blocks, Array.from({ length: 20 }, (_, i) => i), "Stone");
-  for (let i = 0; i < 20; i++) { clock.t += 1; check(game.mineBlockAt("Mine", i), "web timer stone " + i); }
+  for (let i = 0; i < 20; i++) {
+    clock.t += 1;
+    check(game.mineBlockAt("Mine", i), "web timer stone " + i);
+    if (i === 0) eq(game.getState().NextBoss, 19, "web next boss count follows the first mined ore");
+    if (i === 18) eq(game.getState().NextBoss, 1, "web next boss count shows one ore left");
+  }
   const boss = blocks[19];
+  eq(game.getState().NextBoss, 20, "web next boss count restarts when the boss spawns");
   eq(boss.maxHealth, 200, "web boss health scales with rebirths");
   eq(boss.health, 200, "web boss starts at scaled health");
   let state = game.getState();
@@ -981,6 +994,7 @@ for (const scenario of [
   clock.t += 2;
   eq(game.tick(0), true, "web tick ends the expired boss");
   eq(game.getState().Boss, null, "web state clears the expired boss");
+  eq(game.getState().NextBoss, 20, "web next boss count restarts after the boss expires");
   eq(boss.alive, false, "web expired boss block is removed");
   eq(boss.boss, false, "web expired boss flag cleared");
   eq(boss.oreId, "Stone", "web expired boss restores the original ore");
@@ -995,6 +1009,15 @@ for (const scenario of [
   eq(Ui.boss({ Boss: { Active: true, Area: "Mine", EndsAt: 100, Health: 90, MaxHealth: 120 } }, "ko", 90),
     "보스: 고대 핵 10초 90/120", "web boss HUD health and countdown update with the game clock");
   eq(Ui.boss({ Boss: null }, "ko", 40), "", "web boss HUD is empty without a boss");
+  eq(Ui.boss({ Area: "Mine", NextBoss: 20 }, "ko", 40), "다음 보스 광물까지 20개", "web next boss HUD Korean text");
+  eq(Ui.boss({ Area: "Deep", NextBoss: 7 }, "en", 40), "Next boss ore in 7 ores", "web next boss HUD English text");
+  eq(Ui.boss({ Area: "Mine", NextBoss: 0 }, "ko", 40), "다음 광물: 보스 출현", "web next boss HUD next-ore Korean text");
+  eq(Ui.boss({ Area: "Mine", NextBoss: 0 }, "en", 40), "Next ore: boss appears", "web next boss HUD next-ore English text");
+  eq(Ui.boss({ Area: "Lobby", NextBoss: 20 }, "ko", 40), "", "web next boss HUD hides in the lobby");
+  eq(Ui.boss({ Area: "Mine", NextBoss: 3, Combo: { Count: 2, EndsAt: 100 } }, "ko", 90), "연속 채굴 2콤보", "web combo keeps priority over the next boss HUD");
+  eq(Ui.boss({ Area: "Mine", NextBoss: 3, Boss: { Active: true, Area: "Mine", EndsAt: 100, Health: 90, MaxHealth: 120 } }, "ko", 90), "보스: 고대 핵 10초 90/120", "web boss keeps priority over the next boss HUD");
+  eq(newGame().game.getState().Area, "Lobby", "web new game starts in the lobby");
+  eq(newGame().game.getState().NextBoss, 20, "web state starts with a full next boss count");
 }
 
 // --- web weekly goals --------------------------------------------------

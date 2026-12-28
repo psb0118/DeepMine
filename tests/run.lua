@@ -1556,6 +1556,12 @@ function Config.nextBossMilestone(kills)
     return nil
 end
 
+-- 연속으로 캔 광물 수(charge)로 다음 보스 광물 출현까지 남은 광물 수를 구한다.
+function Config.nextBossRemaining(charge)
+    local count = math.max(0, math.floor(tonumber(charge) or 0))
+    return math.max(0, Config.BOSS_ORE.SpawnEvery - count)
+end
+
 function Config.oreById(id)
     for _, ore in ipairs(Config.ORES) do
         if ore.Id == id then
@@ -3332,6 +3338,7 @@ local function sendState(player)
         WeeklyGoals = d.WeeklyGoals or {},
         WeeklyBonusWeek = d.WeeklyBonusWeek or 0,
         Coop = coop,
+        NextBoss = Config.nextBossRemaining(bossCharge[player]),
         Combo = {
             Count = comboActive and (combo.Count or 0) or 0,
             EndsAt = comboActive and (os.time() + Config.MINING_COMBO.Window) or 0,
@@ -6971,6 +6978,17 @@ refreshBossLabel = function(state)
                 setShownText(bossLabel, pick(("함께 채굴 %d명 · 속도 +%d%%"):format(others + 1, speedPct), ("Mining together x%d · speed +%d%%"):format(others + 1, speedPct)))
             end
             bossLabel.Visible = true
+        elseif type(state) == "table" and type(state.Area) == "string" and state.Area ~= "Lobby" and type(state.NextBoss) == "number" then
+            -- 다음 보스 광물까지 남은 광물 수를 보여 준다.
+            local remaining = math.max(0, math.floor(state.NextBoss))
+            bossLabel.TextSize = 11
+            setShown(bossLabel, "TextColor3", MUTED)
+            if remaining > 0 then
+                setShownText(bossLabel, pick(("다음 보스 광물까지 %d개"):format(remaining), ("Next boss ore in %d ores"):format(remaining)))
+            else
+                setShownText(bossLabel, pick("다음 광물: 보스 출현", "Next ore: boss appears"))
+            end
+            bossLabel.Visible = true
         else
             setShownText(bossLabel, "")
             bossLabel.Visible = false
@@ -9938,6 +9956,12 @@ local function testConfig()
     eq(Config.BOSS_ORE.Reward, 5000, "boss ore reward")
     eq(Config.BOSS_ORE.HealthBase, 120, "boss ore base health")
     eq(Config.BOSS_ORE.SpawnEvery, 20, "boss ore spawn interval")
+    eq(Config.nextBossRemaining(0), 20, "next boss remaining at zero charge")
+    eq(Config.nextBossRemaining(7), 13, "next boss remaining after seven ores")
+    eq(Config.nextBossRemaining(20), 0, "next boss remaining at full charge")
+    eq(Config.nextBossRemaining(26), 0, "next boss remaining never goes negative")
+    eq(Config.nextBossRemaining(-3), 20, "next boss remaining ignores negative charge")
+    eq(Config.nextBossRemaining(nil), 20, "next boss remaining handles missing charge")
     eq(Config.BOSS_ORE.Duration, 60, "boss ore time limit")
     eq(Config.BOSS_ORE.WaveRadius, 16, "boss wave radius")
     eq(Config.BOSS_ORE.WavePenaltyDuration, 2, "boss wave mining penalty duration")
@@ -12122,12 +12146,36 @@ local function testClient()
     eq(status:FindFirstChild("Area").Text, "위치: 로비", "client initial area label")
     eq(status:FindFirstChild("AreaOres").Text, "광산 입장 발판으로 이동하세요", "client initial area ores hint")
     eq(status:FindFirstChild("NextArea").Text, "", "client initial next area is empty")
+    -- 다음 보스 광물까지 남은 광물 수는 로비에서 숨기고 광산에서만 보여 준다.
+    eq(M.lastState(C).NextBoss, Config.BOSS_ORE.SpawnEvery, "state reports the next boss count in the lobby")
+    eq(status:FindFirstChild("Boss").Visible, false, "next boss HUD is hidden in the lobby")
     -- 걸어서 광산에 들어가도 1초 위치 점검이 HUD 위치·광물·다음 구역을 갱신한다.
     local savedPower, savedRebirths = d.PickaxePower, d.Rebirths
     d.PickaxePower = 8
     M.placeNear(C, Vector3.new(0, 4, -100))
     M.advance(1.05)
     eq(M.lastState(C).Area, "Mine", "walking into main mine reports mine area")
+    eq(status:FindFirstChild("Boss").Visible, true, "next boss HUD is visible in a mine")
+    eq(status:FindFirstChild("Boss").Text, "다음 보스 광물까지 20개", "next boss HUD shows the remaining ores")
+    eq(status:FindFirstChild("Boss").TextSize, 11, "next boss HUD uses the small text size")
+    approx(status:FindFirstChild("Boss").TextColor3.G, 166 / 255, "next boss HUD uses the muted color")
+    local nextBossState = M.lastState(C)
+    nextBossState.NextBoss = 7
+    M.remote("StateUpdate"):FireClient(C, nextBossState)
+    eq(status:FindFirstChild("Boss").Text, "다음 보스 광물까지 7개", "next boss HUD follows the mined ore count")
+    nextBossState.NextBoss = 0
+    M.remote("StateUpdate"):FireClient(C, nextBossState)
+    eq(status:FindFirstChild("Boss").Text, "다음 광물: 보스 출현", "next boss HUD announces the next ore boss")
+    nextBossState.NextBoss = 7
+    nextBossState.Settings.Language = "en"
+    M.remote("StateUpdate"):FireClient(C, nextBossState)
+    eq(status:FindFirstChild("Boss").Text, "Next boss ore in 7 ores", "next boss HUD English text")
+    nextBossState.NextBoss = 0
+    M.remote("StateUpdate"):FireClient(C, nextBossState)
+    eq(status:FindFirstChild("Boss").Text, "Next ore: boss appears", "next boss HUD English next-ore text")
+    nextBossState.NextBoss = Config.BOSS_ORE.SpawnEvery
+    nextBossState.Settings.Language = "ko"
+    M.remote("StateUpdate"):FireClient(C, nextBossState)
     eq(status:FindFirstChild("PickaxeInfo").Text, "다이아 곡괭이 · 5/5단계", "client max pickaxe info")
     eq(status:FindFirstChild("Area").Text, "위치: 일반 광산", "client main mine area label")
     eq(status:FindFirstChild("AreaOres").Text, "광물: 돌, 구리, 철, 금, 수정", "client main mine ores label")
@@ -12144,6 +12192,8 @@ local function testClient()
     M.placeNear(C, Vector3.new(0, 4, 28))
     M.advance(1.05)
     eq(M.lastState(C).Area, "Lobby", "returning to lobby reports lobby area")
+    eq(status:FindFirstChild("Boss").Visible, false, "next boss HUD hides again in the lobby")
+    eq(status:FindFirstChild("Boss").Text, "", "next boss HUD text clears in the lobby")
     eq(status:FindFirstChild("PickaxeInfo").Text, "나무 곡괭이 · 1/5단계", "client pickaxe info restored")
     local tutorial = hud:FindFirstChild("Tutorial")
     check(tutorial ~= nil, "tutorial frame exists")
@@ -12918,8 +12968,8 @@ local function testClient()
     eq(status:FindFirstChild("Boss").TextSize, 12, "boss HUD shrinks text when it shows the mine name")
     bossState.Boss = nil
     M.remote("StateUpdate"):FireClient(C, bossState)
-    eq(status:FindFirstChild("Boss").Visible, false, "boss HUD hidden when boss is gone")
-    eq(status:FindFirstChild("Boss").Text, "", "boss HUD empty when boss is gone")
+    eq(status:FindFirstChild("Boss").Visible, true, "next boss HUD shows when the boss is gone")
+    eq(status:FindFirstChild("Boss").Text, "다음 보스 광물까지 20개", "next boss HUD replaces the boss line when the boss is gone")
 
     -- 보스가 없을 때 같은 광산에 다른 플레이어가 있으면 함께 채굴 보너스를 보여 준다.
     local coopState = M.lastState(C)
@@ -12937,8 +12987,8 @@ local function testClient()
     approx(C:GetAttribute("MiningCooldown"), Config.coopMineCooldown(0, 2), "three miners use the same speed bonus")
     coopState.Coop = {Others = 0, SpeedBonus = 0, LuckBonus = 0}
     M.remote("StateUpdate"):FireClient(C, coopState)
-    eq(status:FindFirstChild("Boss").Visible, false, "coop HUD badge hides without partners")
-    eq(status:FindFirstChild("Boss").Text, "", "coop HUD badge is empty without partners")
+    eq(status:FindFirstChild("Boss").Visible, true, "next boss HUD returns without partners")
+    eq(status:FindFirstChild("Boss").Text, "다음 보스 광물까지 20개", "coop HUD badge is replaced by the next boss HUD without partners")
     approx(C:GetAttribute("MiningCooldown"), Config.mineCooldown(0), "solo mining cooldown returns to base")
     -- 보스가 나타나면 함께 채굴 배지 대신 보스 정보를 보여 주고, 보스가 사라지면 배지가 다시 보인다.
     M.time = 1800000000
@@ -12950,7 +13000,8 @@ local function testClient()
     coopState.Boss = nil
     coopState.Coop = {Others = 0, SpeedBonus = 0, LuckBonus = 0}
     M.remote("StateUpdate"):FireClient(C, coopState)
-    eq(status:FindFirstChild("Boss").Visible, false, "coop badge stays hidden after the boss leaves")
+    eq(status:FindFirstChild("Boss").Visible, true, "next boss HUD returns after the boss leaves")
+    eq(status:FindFirstChild("Boss").Text, "다음 보스 광물까지 20개", "next boss HUD follows the boss and coop badges")
 
     -- 행운 광맥: 보스가 없을 때 남은 시간과 위치를 보여 주고, 함께 채굴 배지보다 먼저 보여 준다.
     M.time = 1800000000
@@ -13013,11 +13064,41 @@ local function testClient()
     coopState.Combo = {Count = 0, EndsAt = 0}
     coopState.Coop = {Others = 0, SpeedBonus = 0, LuckBonus = 0}
     M.remote("StateUpdate"):FireClient(C, coopState)
-    eq(status:FindFirstChild("Boss").Visible, false, "combo HUD hides without a combo or partners")
+    eq(status:FindFirstChild("Boss").Visible, true, "next boss HUD returns without a combo or partners")
+    eq(status:FindFirstChild("Boss").Text, "다음 보스 광물까지 20개", "combo HUD is replaced by the next boss HUD after it ends")
     coopState.Settings.Language = "en"
     coopState.Combo = {Count = 12, EndsAt = M.time + 4}
     M.remote("StateUpdate"):FireClient(C, coopState)
     eq(status:FindFirstChild("Boss").Text, "Mining combo x12", "combo HUD English text")
+
+    -- 다음 보스 HUD는 보스·행운 광맥·콤보·함께 채굴 표시가 없을 때 광산에서만 보인다.
+    local nextState = M.lastState(C)
+    nextState.Area = "Mine"
+    nextState.Boss = nil
+    nextState.LuckyVein = {Active = false, Area = nil, EndsAt = 0}
+    nextState.Combo = {Count = 0, EndsAt = 0}
+    nextState.Coop = {Others = 0, SpeedBonus = 0, LuckBonus = 0}
+    nextState.NextBoss = 5
+    nextState.Settings.Language = "ko"
+    M.remote("StateUpdate"):FireClient(C, nextState)
+    eq(status:FindFirstChild("Boss").Visible, true, "next boss HUD shows without other badges")
+    eq(status:FindFirstChild("Boss").Text, "다음 보스 광물까지 5개", "next boss HUD text in the mine")
+    nextState.Coop = {Others = 1, SpeedBonus = 0.10, LuckBonus = 0}
+    M.remote("StateUpdate"):FireClient(C, nextState)
+    eq(status:FindFirstChild("Boss").Text, "함께 채굴 2명 · 속도 +10%", "coop badge keeps priority over next boss HUD")
+    nextState.Coop = {Others = 0, SpeedBonus = 0, LuckBonus = 0}
+    nextState.Combo = {Count = 4, EndsAt = M.time + 4}
+    M.remote("StateUpdate"):FireClient(C, nextState)
+    eq(status:FindFirstChild("Boss").Text, "연속 채굴 4콤보", "combo badge keeps priority over next boss HUD")
+    nextState.Combo = {Count = 0, EndsAt = 0}
+    nextState.Boss = {Active = true, Area = "Mine", EndsAt = M.time + 60, Phase = "Telegraph", PhaseEndsAt = M.time + 3, WeakPointActive = false, Health = 120, MaxHealth = 120}
+    M.remote("StateUpdate"):FireClient(C, nextState)
+    eq(status:FindFirstChild("Boss").Text, "파동 3초 · 120/120", "boss info keeps priority over next boss HUD")
+    nextState.Boss = nil
+    nextState.Area = "Lobby"
+    M.remote("StateUpdate"):FireClient(C, nextState)
+    eq(status:FindFirstChild("Boss").Visible, false, "next boss HUD stays hidden in the lobby")
+    eq(status:FindFirstChild("Boss").Text, "", "next boss HUD has no text in the lobby")
 end
 
 -- 숨은 보물상자 ----------------------------------------------------
@@ -13857,6 +13938,7 @@ local function testBossOre()
     end
     check(mine:FindFirstChild("BossCore") == nil, "no boss ore before twenty mined ores")
     eq(M.lastState(B).Boss, nil, "state has no boss before twenty mined ores")
+    eq(M.lastState(B).NextBoss, 1, "state shows one ore left before the boss")
     local C = M.joinPlayer("BossWatcher", 642)
     M.advance(1.05)
     local block20 = blocks[20]
@@ -13876,6 +13958,7 @@ local function testBossOre()
     eq(boss.Size.Y, 8, "boss height")
     eq(boss.Size.Z, 8, "boss depth")
     check((boss.Position - bossPos).Magnitude < 0.01, "boss appears at the mined ore spot")
+    eq(M.lastState(B).NextBoss, 20, "state restarts the next boss count when the boss spawns")
     local bossStateData = M.lastState(B).Boss
     check(bossStateData ~= nil, "state includes the boss")
     if bossStateData then
@@ -13982,6 +14065,7 @@ local function testBossOre()
     check(mine2:FindFirstChild("BossCore") == nil, "boss disappears after the time limit")
     eq(timedBoss.Parent, nil, "expired boss block is destroyed")
     eq(M.lastState(D).Boss, nil, "state clears the expired boss")
+    eq(M.lastState(D).NextBoss, 20, "next boss count restarts after the boss expires")
     check(M.notifyContains(D, "일반 광산의 보스 광물이 사라졌습니다."), "boss expiry toast")
 end
 

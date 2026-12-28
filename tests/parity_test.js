@@ -409,7 +409,7 @@ const CONFIG_FUNCTIONS = [
   "bossReward", "nextBossMilestone", "minerRankIndex", "weekNumber",
   "coopBonus", "coopMineCooldown", "coopLuckChance",
   "pickaxeSkinById", "normalizePickaxeSkin", "nextPickaxeSkin",
-  "luckyVeinReward", "collectionReward", "mineOres", "mineCollectionDone", "miningComboReward",
+  "luckyVeinReward", "collectionReward", "mineOres", "mineCollectionDone", "miningComboReward", "nextBossRemaining",
 ];
 
 let scalarCount = 0;
@@ -1461,6 +1461,21 @@ luaRule(mainLua, /for _, msg in ipairs\(checkAchievements\(d\)\) do\s*\n\s*lines
   eq(Config.miningComboReward("Frost"), 5000, "web frost combo reward matches");
   eq(Config.miningComboReward("Unknown"), 0, "web unknown mine combo reward matches");
   eq(JSON.stringify(newGame().game.getState().Combo), JSON.stringify({ Count: 0, EndsAt: 0 }), "web state starts without a combo");
+}
+
+// --- next boss ore HUD (GameConfig/Main/Client vs web) ---
+{
+  luaRule(gameConfigLua, /function Config\.nextBossRemaining\(charge\)/, "GameConfig.lua defines nextBossRemaining");
+  luaRule(mainLua, /NextBoss = Config\.nextBossRemaining\(bossCharge\[player\]\)/, "state includes the next boss ore count");
+  luaRule(clientLua, /setShownText\(bossLabel, pick\(\("다음 보스 광물까지 %d개"\):format\(remaining\), \("Next boss ore in %d ores"\):format\(remaining\)\)\)/, "Client shows the next boss ore count");
+  luaRule(clientLua, /setShownText\(bossLabel, pick\("다음 광물: 보스 출현", "Next ore: boss appears"\)\)/, "Client shows the next ore boss text");
+  eq(Config.nextBossRemaining(0), 20, "web next boss remaining at zero");
+  eq(Config.nextBossRemaining(7), 13, "web next boss remaining after seven ores");
+  eq(Config.nextBossRemaining(20), 0, "web next boss remaining at full charge");
+  eq(Config.nextBossRemaining(26), 0, "web next boss remaining never goes negative");
+  eq(Config.nextBossRemaining(-3), 20, "web next boss remaining ignores negative charge");
+  eq(Config.nextBossRemaining(null), 20, "web next boss remaining handles missing charge");
+  eq(newGame().game.getState().NextBoss, 20, "web state starts with a full next boss count");
 }
 
 console.log("PARITY TESTS PASSED: " + passed);
