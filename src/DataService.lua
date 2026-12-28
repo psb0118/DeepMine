@@ -59,7 +59,7 @@ local function defaults()
         RepeatStep = d.RepeatStep, RepeatProgress = d.RepeatProgress, LastSeen = 0,
         SoundMuted = d.SoundMuted == true, EffectsReduced = d.EffectsReduced == true,
         Language = Config.normalizeLanguage(d.Language), VisitedMines = {},
-        TutorialStep = 0, FoundTreasures = {}, MineGoals = {}, DailyGoalDay = 0, DailyGoals = {},
+        TutorialStep = 0, FoundTreasures = {}, MineGoals = {}, DailyGoalDay = 0, DailyGoals = {}, MinerRank = 1,
         ProcessedReceipts = {}, ProcessedReceiptOrder = {}, StarterPackGranted = false,
     }
 end
@@ -193,6 +193,7 @@ local function sanitize(raw)
     end
     d.LastDaily = math.max(0, math.floor(tonumber(raw.LastDaily) or 0))
     d.DailyStreak = math.clamp(math.floor(tonumber(raw.DailyStreak) or 0), 0, 1000000)
+    d.MinerRank = math.clamp(math.floor(tonumber(raw.MinerRank) or 1), 1, #Config.MINER_RANKS)
     d.LastSeen = math.max(0, math.floor(tonumber(raw.LastSeen) or 0))
     d.TutorialStep = math.clamp(math.floor(tonumber(raw.TutorialStep) or 0), -1, #Config.TUTORIAL_STEPS)
     d.SoundMuted = raw.SoundMuted == true

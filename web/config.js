@@ -160,6 +160,18 @@
     { Id: "Explorer", NameEn: "Treasure Explorer", Name: "숨은 보물 탐험가", TextEn: "Open all 3 hidden treasure chests", Text: "숨은 보물상자 3개 모두 열기", Stat: "Treasures", Goal: 3, Reward: 3000 },
   ];
 
+  Config.MINER_RANKS = [
+    { Mined: 0, NameEn: "Rookie Miner", Name: "광부 지망생", Reward: 0 },
+    { Mined: 25, NameEn: "Apprentice Miner", Name: "견습 광부", Reward: 100 },
+    { Mined: 100, NameEn: "Rock Breaker", Name: "돌깨기", Reward: 300 },
+    { Mined: 300, NameEn: "Cave Explorer", Name: "동굴 탐험가", Reward: 800 },
+    { Mined: 700, NameEn: "Skilled Miner", Name: "숙련 광부", Reward: 2000 },
+    { Mined: 1500, NameEn: "Mine Engineer", Name: "광산 기술자", Reward: 5000 },
+    { Mined: 3000, NameEn: "Ore Appraiser", Name: "광물 감정사", Reward: 12000 },
+    { Mined: 6000, NameEn: "Deep Pioneer", Name: "심층 개척자", Reward: 30000 },
+    { Mined: 12000, NameEn: "Legendary Miner", Name: "전설의 광부", Reward: 60000 },
+  ];
+
   Config.DAILY_REWARD = 100;
   Config.DAILY_STREAK_BONUS = 50;
   Config.DAILY_STREAK_CAP = 7;
@@ -321,6 +333,7 @@
       MineGoals: {},
       DailyGoalDay: 0,
       DailyGoals: {},
+      MinerRank: 1,
     };
   };
 
@@ -507,6 +520,15 @@
       return count;
     }
     return 0;
+  };
+
+  Config.minerRankIndex = function (mined) {
+    let best = 1;
+    const count = Math.max(0, Math.floor(Number(mined) || 0));
+    for (let i = 0; i < Config.MINER_RANKS.length; i++) {
+      if (count >= Config.MINER_RANKS[i].Mined) best = i + 1;
+    }
+    return best;
   };
 
   Config.dayNumber = function (timestamp) {

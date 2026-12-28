@@ -979,4 +979,78 @@ for (const scenario of [
   eq(Ui.boss({ Boss: null }, "ko", 40), "", "web boss HUD is empty without a boss");
 }
 
+// --- web miner rank ----------------------------------------------------
+{
+  eq(Config.MINER_RANKS.length, 9, "web has nine miner ranks");
+  eq(Config.MINER_RANKS[0].Mined, 0, "web first miner rank needs no mining");
+  eq(Config.MINER_RANKS[0].Reward, 0, "web first miner rank gives no reward");
+  eq(Config.MINER_RANKS[Config.MINER_RANKS.length - 1].NameEn, "Legendary Miner", "web last miner rank");
+  eq(Config.minerRankIndex(0), 1, "web rank index 0");
+  eq(Config.minerRankIndex(24), 1, "web rank index 24");
+  eq(Config.minerRankIndex(25), 2, "web rank index 25");
+  eq(Config.minerRankIndex(99), 2, "web rank index 99");
+  eq(Config.minerRankIndex(100), 3, "web rank index 100");
+  eq(Config.minerRankIndex(700), 5, "web rank index 700");
+  eq(Config.minerRankIndex(12000), 9, "web rank index 12000");
+  eq(Config.minerRankIndex(999999), 9, "web rank index caps");
+  eq(Config.defaultData().MinerRank, 1, "web default miner rank");
+  eq(Core.sanitize({ MinerRank: 0 }).MinerRank, 1, "web sanitize raises low miner rank");
+  eq(Core.sanitize({ MinerRank: -4 }).MinerRank, 1, "web sanitize raises negative miner rank");
+  eq(Core.sanitize({ MinerRank: 999 }).MinerRank, 9, "web sanitize caps high miner rank");
+  eq(Core.sanitize({}).MinerRank, 1, "web sanitize defaults miner rank");
+}
+{
+  const { game, clock, messages, data } = newGame();
+  isolateWebGame(game, data, clock, false);
+  data.MinerRank = 1;
+  data.Stats.Mined = 24;
+  data.Coins = 0;
+  check(game.enterMine("Mine"), "web enter mine for miner rank test");
+  const blocks = game.getMineBlocks("Mine");
+  prepWebBlocks(blocks, [0, 1], "Stone");
+  clock.t += 1;
+  check(game.mineBlockAt("Mine", 0), "web 25th ore mined");
+  eq(data.Stats.Mined, 25, "web mined count reaches the rank threshold");
+  eq(data.MinerRank, 2, "web rank promotes at 25 mined");
+  eq(data.Coins, 100, "web rank reward paid");
+  eq(game.getState().MinerRank, 2, "web state reports the miner rank");
+  check(messages[messages.length - 1].split("\n").includes("광부 등급 승급! 견습 광부 (+100 코인)"), "web rank up toast");
+  const notesBefore = messages.length;
+  clock.t += 1;
+  check(game.mineBlockAt("Mine", 1), "web next ore mined after promotion");
+  eq(data.MinerRank, 2, "web rank stays after more mining");
+  eq(data.Coins, 100, "web rank reward is not paid again");
+  eq(messages.length, notesBefore, "web no extra rank toast after the promotion");
+}
+{
+  const { game, clock, messages, data } = newGame();
+  isolateWebGame(game, data, clock, false);
+  game.setLanguage("en");
+  data.MinerRank = 1;
+  data.Stats.Mined = 24;
+  data.Coins = 0;
+  check(game.enterMine("Mine"), "web enter mine for English miner rank test");
+  prepWebBlocks(game.getMineBlocks("Mine"), [0], "Stone");
+  clock.t += 1;
+  check(game.mineBlockAt("Mine", 0), "web English rank mined ore");
+  check(messages[messages.length - 1].split("\n").includes("Miner rank up! Apprentice Miner (+100 coins)"), "web English rank up toast");
+}
+{
+  const { game, clock, messages, data } = newGame();
+  isolateWebGame(game, data, clock, false);
+  data.MinerRank = 1;
+  data.Stats.Mined = 350;
+  data.Coins = 0;
+  check(game.enterMine("Mine"), "web enter mine for miner rank catch-up test");
+  prepWebBlocks(game.getMineBlocks("Mine"), [0], "Stone");
+  clock.t += 1;
+  check(game.mineBlockAt("Mine", 0), "web catch-up mined ore");
+  eq(data.MinerRank, 4, "web old save catches up to its mined rank");
+  eq(data.Coins, 1200, "web skipped rank rewards are paid");
+  const lines = messages[messages.length - 1].split("\n");
+  check(lines.includes("광부 등급 승급! 견습 광부 (+100 코인)"), "web catch-up apprentice toast");
+  check(lines.includes("광부 등급 승급! 돌깨기 (+300 코인)"), "web catch-up rock breaker toast");
+  check(lines.includes("광부 등급 승급! 동굴 탐험가 (+800 코인)"), "web catch-up cave explorer toast");
+}
+
 console.log("WEB TESTS PASSED: " + passed);

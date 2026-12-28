@@ -858,4 +858,37 @@ for (const call of ["HudText.initialHud(", "HudText.status(", "HudText.quest(", 
   check(Config.textFor(Config.QUESTS[0], "Text", "fr") === Config.QUESTS[0].Text, "unknown language falls back to Korean");
 }
 
+// --- miner rank row (Client.lua vs web/ui.js) ---
+{
+  luaRule(/Caption = label\(achievementsPanel, "RankCaption", "광부 등급"/, "miner rank caption label");
+  luaRule(/Name = label\(achievementsPanel, "RankName", "광부 지망생"/, "miner rank name label");
+  luaRule(/setShownText\(minerRankUI\.Reward, pick\("다음 \+%d 코인", "Next \+%d coins"\):format\(nextRank\.Reward\)\)/, "miner rank next reward text");
+  luaRule(/setShownText\(minerRankUI\.Progress, \("%d \/ %d"\):format\(math\.clamp\(mined, 0, nextRank\.Mined\), nextRank\.Mined\)\)/, "miner rank progress text");
+  luaRule(/setShownText\(minerRankUI\.Progress, pick\("최고 등급", "Max rank"\)\)/, "miner rank max text");
+  lit("광부 등급");
+  lit("최고 등급");
+  eq(Ui.minerRank.caption("ko"), lit("광부 등급"), "miner rank caption matches Client.lua");
+  eq(Ui.minerRank.caption("en"), "Miner Rank", "English miner rank caption");
+  const nextRank = Config.MINER_RANKS[1];
+  eq(Ui.minerRank.row(1, 14, "ko"), {
+    name: fmt(lit("광부 지망생"), []),
+    reward: fmt(lit("다음 +%d 코인"), [nextRank.Reward]),
+    progress: fmt(lit("%d / %d"), [14, nextRank.Mined]),
+    maxed: false,
+  }, "miner rank row matches Client.lua");
+  eq(Ui.minerRank.row(1, 99, "ko").progress, fmt(lit("%d / %d"), [nextRank.Mined, nextRank.Mined]), "miner rank progress caps at the next threshold");
+  const lastIndex = Config.MINER_RANKS.length;
+  eq(Ui.minerRank.row(lastIndex, 99999, "ko"), {
+    name: Config.MINER_RANKS[lastIndex - 1].Name, reward: "", progress: lit("최고 등급"), maxed: true,
+  }, "max miner rank row matches Client.lua");
+  eq(Ui.minerRank.row(1, 14, "en"), {
+    name: Config.MINER_RANKS[0].NameEn,
+    reward: "Next +" + nextRank.Reward + " coins",
+    progress: "14 / " + nextRank.Mined,
+    maxed: false,
+  }, "English miner rank row");
+  eq(Ui.minerRank.row(lastIndex, 99999, "en").progress, "Max rank", "English max miner rank text");
+  check(uiSource.includes("id=\"miner-rank-row\"") && uiSource.includes("const ACHIEVEMENTS_RANK_ROW_HEIGHT = 46;"), "web achievements panel reserves the miner rank row");
+}
+
 console.log("UI PARITY TESTS PASSED: " + passed);

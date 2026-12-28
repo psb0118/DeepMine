@@ -148,7 +148,7 @@ uiLayout.ButtonX2 = uiLayout.ButtonWidth + uiLayout.ButtonGap
 uiLayout.ButtonX3 = uiLayout.ButtonX2 * 2
 uiLayout.RequiredWidth = uiLayout.StatusWidth + uiLayout.BagWidth + 24
 local SHOP_PANEL_HEIGHT = 52 + #Config.REBIRTH_SHOP * 46 + 10
-local ACHIEVEMENTS_PANEL_HEIGHT = 40 + #Config.ACHIEVEMENTS * 46 + 6
+local ACHIEVEMENTS_PANEL_HEIGHT = 40 + 46 + #Config.ACHIEVEMENTS * 46 + 6
 local COLLECTION_COLUMNS = 2
 local COLLECTION_PANEL_WIDTH = 420
 local COLLECTION_PANEL_HEIGHT = 52 + math.ceil(#Config.ORES / COLLECTION_COLUMNS) * 44 + 10
@@ -974,13 +974,21 @@ local achievementCountLabel = label(achievementsPanel, "Count", ("0 / %d"):forma
 
 makeCloseButton(achievementsPanel, 262)
 
+-- 업적 맨 위에는 지금 광부 등급과 다음 등급까지의 진행도를 보여 준다.
+local minerRankUI = {
+    Caption = label(achievementsPanel, "RankCaption", "광부 등급", UDim2.fromOffset(14, 44), UDim2.fromOffset(140, 18), 13, GOLD, Enum.Font.SourceSansBold),
+    Reward = label(achievementsPanel, "RankReward", "", UDim2.fromOffset(154, 44), UDim2.fromOffset(152, 18), 11, GOLD, Enum.Font.SourceSans, Enum.TextXAlignment.Right),
+    Name = label(achievementsPanel, "RankName", "광부 지망생", UDim2.fromOffset(14, 62), UDim2.fromOffset(170, 16), 11, ACCENT, Enum.Font.SourceSans),
+    Progress = label(achievementsPanel, "RankProgress", "", UDim2.fromOffset(184, 62), UDim2.fromOffset(122, 16), 11, ACCENT, Enum.Font.SourceSans, Enum.TextXAlignment.Right),
+}
+
 local achievementRows = {}
 for i, achievement in ipairs(Config.ACHIEVEMENTS) do
     local row = Instance.new("Frame")
     row.Name = achievement.Id
     row.BackgroundColor3 = PANEL_ROW
     row.BackgroundTransparency = 0.35
-    row.Position = UDim2.fromOffset(14, 40 + (i - 1) * 46)
+    row.Position = UDim2.fromOffset(14, 40 + 46 + (i - 1) * 46)
     row.Size = UDim2.fromOffset(292, 42)
     row.Parent = achievementsPanel
     corner(row, 8)
@@ -1000,6 +1008,7 @@ local function achievementSignature(state)
     local shop = state.Shop or {}
     local parts = {
         "m" .. tostring(stats.Mined or 0),
+        "k" .. tostring(state.MinerRank or 1),
         "s" .. tostring(stats.Sold or 0),
         "p" .. tostring(state.Power or 1),
         "c" .. tostring(state.Capacity or 0),
@@ -1037,6 +1046,21 @@ local function updateAchievements(state)
         Discoveries = state.Discoveries or {},
         FoundTreasures = state.FoundTreasures or {},
     }
+    -- 광부 등급: 지금 등급 이름과 다음 등급까지의 누적 채굴 수를 보여 준다.
+    local rankIndex = math.clamp(math.floor(tonumber(state.MinerRank) or 1), 1, #Config.MINER_RANKS)
+    local rank = Config.MINER_RANKS[rankIndex] or Config.MINER_RANKS[1]
+    local nextRank = Config.MINER_RANKS[rankIndex + 1]
+    local mined = math.max(0, math.floor(tonumber((state.Stats or {}).Mined) or 0))
+    setShownText(minerRankUI.Name, Config.textFor(rank, "Name", language))
+    if nextRank then
+        setShownText(minerRankUI.Reward, pick("다음 +%d 코인", "Next +%d coins"):format(nextRank.Reward))
+        setShownText(minerRankUI.Progress, ("%d / %d"):format(math.clamp(mined, 0, nextRank.Mined), nextRank.Mined))
+        setShown(minerRankUI.Progress, "TextColor3", ACCENT)
+    else
+        setShownText(minerRankUI.Reward, "")
+        setShownText(minerRankUI.Progress, pick("최고 등급", "Max rank"))
+        setShown(minerRankUI.Progress, "TextColor3", GREEN)
+    end
     local doneCount = 0
     for _, achievement in ipairs(Config.ACHIEVEMENTS) do
         local row = achievementRows[achievement.Id]
@@ -2018,6 +2042,7 @@ applyLanguageUI = function()
     for _, item in ipairs(Config.REBIRTH_SHOP) do
         setShownText(shopRows[item.Id].Name, Config.textFor(item, "Name", language))
     end
+    setShownText(minerRankUI.Caption, pick("광부 등급", "Miner Rank"))
     for _, achievement in ipairs(Config.ACHIEVEMENTS) do
         local row = achievementRows[achievement.Id]
         setShownText(row.Name, Config.textFor(achievement, "Name", language))

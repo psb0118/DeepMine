@@ -1370,6 +1370,19 @@ Config.ACHIEVEMENTS = {
     {Id = "Explorer",   Name = "숨은 보물 탐험가", NameEn = "Treasure Explorer", Text = "숨은 보물상자 3개 모두 열기", TextEn = "Open all 3 hidden treasure chests", Stat = "Treasures", Goal = 3, Reward = 3000},
 }
 
+-- 광부 등급: 누적 채굴 수(Stats.Mined)가 기준에 닿으면 승급하고 한 번만 보상을 준다.
+Config.MINER_RANKS = {
+    {Mined = 0,     Name = "광부 지망생", NameEn = "Rookie Miner",     Reward = 0},
+    {Mined = 25,    Name = "견습 광부",   NameEn = "Apprentice Miner", Reward = 100},
+    {Mined = 100,   Name = "돌깨기",      NameEn = "Rock Breaker",     Reward = 300},
+    {Mined = 300,   Name = "동굴 탐험가", NameEn = "Cave Explorer",    Reward = 800},
+    {Mined = 700,   Name = "숙련 광부",   NameEn = "Skilled Miner",    Reward = 2000},
+    {Mined = 1500,  Name = "광산 기술자", NameEn = "Mine Engineer",    Reward = 5000},
+    {Mined = 3000,  Name = "광물 감정사", NameEn = "Ore Appraiser",    Reward = 12000},
+    {Mined = 6000,  Name = "심층 개척자", NameEn = "Deep Pioneer",     Reward = 30000},
+    {Mined = 12000, Name = "전설의 광부", NameEn = "Legendary Miner",  Reward = 60000},
+}
+
 -- 일일 보상: 한국 시간 자정이 지나면 다시 받는다. 연속 출석(최대 7일)과 환생 횟수에 따라 커진다.
 Config.DAILY_REWARD = 100
 Config.DAILY_STREAK_BONUS = 50
@@ -1406,7 +1419,7 @@ Config.DEFAULT_DATA = {
     RebirthCoins = 0, BossKills = 0, RebirthShop = Config.defaultRebirthShop(),
     Stats = Config.defaultStats(), Achievements = {}, Discoveries = {}, DiscoveryRecords = {}, LastDaily = 0, DailyStreak = 0,
     QuestStep = 1, QuestProgress = 0, RepeatStep = 1, RepeatProgress = 0, LastSeen = 0,
-    SoundMuted = false, EffectsReduced = false, Language = Config.DEFAULT_LANGUAGE, VisitedMines = {}, TutorialStep = 0,
+    MinerRank = 1, SoundMuted = false, EffectsReduced = false, Language = Config.DEFAULT_LANGUAGE, VisitedMines = {}, TutorialStep = 0,
     FoundTreasures = {}, MineGoals = {}, DailyGoalDay = 0, DailyGoals = {}, ProcessedReceipts = {},
     StarterPackGranted = false,
 }
@@ -1717,6 +1730,16 @@ function Config.achievementProgress(d, achievement)
     return 0
 end
 
+-- 누적 채굴 수에 맞는 광부 등급 번호(1부터). 첫 등급 밑으로는 내려가지 않는다.
+function Config.minerRankIndex(mined)
+    local best = 1
+    local count = math.max(0, math.floor(tonumber(mined) or 0))
+    for index, rank in ipairs(Config.MINER_RANKS) do
+        if count >= rank.Mined then best = index end
+    end
+    return best
+end
+
 -- 한국 시간 기준 날짜 번호 (자정마다 1씩 오른다)
 function Config.dayNumber(timestamp)
     return math.floor((timestamp + Config.DAILY_DAY_OFFSET) / 86400)
@@ -1804,7 +1827,7 @@ local function defaults()
         RepeatStep = d.RepeatStep, RepeatProgress = d.RepeatProgress, LastSeen = 0,
         SoundMuted = d.SoundMuted == true, EffectsReduced = d.EffectsReduced == true,
         Language = Config.normalizeLanguage(d.Language), VisitedMines = {},
-        TutorialStep = 0, FoundTreasures = {}, MineGoals = {}, DailyGoalDay = 0, DailyGoals = {},
+        TutorialStep = 0, FoundTreasures = {}, MineGoals = {}, DailyGoalDay = 0, DailyGoals = {}, MinerRank = 1,
         ProcessedReceipts = {}, ProcessedReceiptOrder = {}, StarterPackGranted = false,
     }
 end
@@ -1938,6 +1961,7 @@ local function sanitize(raw)
     end
     d.LastDaily = math.max(0, math.floor(tonumber(raw.LastDaily) or 0))
     d.DailyStreak = math.clamp(math.floor(tonumber(raw.DailyStreak) or 0), 0, 1000000)
+    d.MinerRank = math.clamp(math.floor(tonumber(raw.MinerRank) or 1), 1, #Config.MINER_RANKS)
     d.LastSeen = math.max(0, math.floor(tonumber(raw.LastSeen) or 0))
     d.TutorialStep = math.clamp(math.floor(tonumber(raw.TutorialStep) or 0), -1, #Config.TUTORIAL_STEPS)
     d.SoundMuted = raw.SoundMuted == true
@@ -2942,6 +2966,24 @@ local function checkAchievements(d)
     return messages
 end
 
+-- 누적 채굴 수가 다음 광부 등급 기준에 닿으면 승급하고 보상을 준다. 새로 오른 등급의 알림 문구를 돌려준다.
+local function checkMinerRank(d)
+    local messages = {}
+    if not d or not d.Stats then return messages end
+    local current = math.clamp(math.floor(tonumber(d.MinerRank) or 1), 1, #Config.MINER_RANKS)
+    local earned = Config.minerRankIndex(d.Stats.Mined or 0)
+    while current < earned do
+        current += 1
+        local rank = Config.MINER_RANKS[current]
+        if not rank then break end
+        local reward = rank.Reward or 0
+        d.Coins += reward
+        messages[#messages + 1] = tr(d, "광부 등급 승급! %s (+%d 코인)", "Miner rank up! %s (+%d coins)", textOf(rank, "Name", d), reward)
+    end
+    d.MinerRank = current
+    return messages
+end
+
 -- 동작, 목표 완료, 업적 달성 알림을 한 번에 보낸다. 여러 개면 줄을 나눠 보여 준다.
 local function notifyAction(player, actionMsg, questId, amount, areaId)
     local d = DataService.Get(player)
@@ -2957,6 +2999,9 @@ local function notifyAction(player, actionMsg, questId, amount, areaId)
     end
     if d then
         for _, msg in ipairs(checkAchievements(d)) do
+            lines[#lines + 1] = msg
+        end
+        for _, msg in ipairs(checkMinerRank(d)) do
             lines[#lines + 1] = msg
         end
     end
@@ -2998,6 +3043,7 @@ local function sendState(player)
         Rebirths = d.Rebirths,
         RebirthCoins = d.RebirthCoins,
         BossKills = d.BossKills or 0,
+        MinerRank = d.MinerRank or 1,
         Shop = d.RebirthShop,
         Stats = d.Stats,
         Achievements = d.Achievements,
@@ -6038,7 +6084,7 @@ uiLayout.ButtonX2 = uiLayout.ButtonWidth + uiLayout.ButtonGap
 uiLayout.ButtonX3 = uiLayout.ButtonX2 * 2
 uiLayout.RequiredWidth = uiLayout.StatusWidth + uiLayout.BagWidth + 24
 local SHOP_PANEL_HEIGHT = 52 + #Config.REBIRTH_SHOP * 46 + 10
-local ACHIEVEMENTS_PANEL_HEIGHT = 40 + #Config.ACHIEVEMENTS * 46 + 6
+local ACHIEVEMENTS_PANEL_HEIGHT = 40 + 46 + #Config.ACHIEVEMENTS * 46 + 6
 local COLLECTION_COLUMNS = 2
 local COLLECTION_PANEL_WIDTH = 420
 local COLLECTION_PANEL_HEIGHT = 52 + math.ceil(#Config.ORES / COLLECTION_COLUMNS) * 44 + 10
@@ -6864,13 +6910,21 @@ local achievementCountLabel = label(achievementsPanel, "Count", ("0 / %d"):forma
 
 makeCloseButton(achievementsPanel, 262)
 
+-- 업적 맨 위에는 지금 광부 등급과 다음 등급까지의 진행도를 보여 준다.
+local minerRankUI = {
+    Caption = label(achievementsPanel, "RankCaption", "광부 등급", UDim2.fromOffset(14, 44), UDim2.fromOffset(140, 18), 13, GOLD, Enum.Font.SourceSansBold),
+    Reward = label(achievementsPanel, "RankReward", "", UDim2.fromOffset(154, 44), UDim2.fromOffset(152, 18), 11, GOLD, Enum.Font.SourceSans, Enum.TextXAlignment.Right),
+    Name = label(achievementsPanel, "RankName", "광부 지망생", UDim2.fromOffset(14, 62), UDim2.fromOffset(170, 16), 11, ACCENT, Enum.Font.SourceSans),
+    Progress = label(achievementsPanel, "RankProgress", "", UDim2.fromOffset(184, 62), UDim2.fromOffset(122, 16), 11, ACCENT, Enum.Font.SourceSans, Enum.TextXAlignment.Right),
+}
+
 local achievementRows = {}
 for i, achievement in ipairs(Config.ACHIEVEMENTS) do
     local row = Instance.new("Frame")
     row.Name = achievement.Id
     row.BackgroundColor3 = PANEL_ROW
     row.BackgroundTransparency = 0.35
-    row.Position = UDim2.fromOffset(14, 40 + (i - 1) * 46)
+    row.Position = UDim2.fromOffset(14, 40 + 46 + (i - 1) * 46)
     row.Size = UDim2.fromOffset(292, 42)
     row.Parent = achievementsPanel
     corner(row, 8)
@@ -6890,6 +6944,7 @@ local function achievementSignature(state)
     local shop = state.Shop or {}
     local parts = {
         "m" .. tostring(stats.Mined or 0),
+        "k" .. tostring(state.MinerRank or 1),
         "s" .. tostring(stats.Sold or 0),
         "p" .. tostring(state.Power or 1),
         "c" .. tostring(state.Capacity or 0),
@@ -6927,6 +6982,21 @@ local function updateAchievements(state)
         Discoveries = state.Discoveries or {},
         FoundTreasures = state.FoundTreasures or {},
     }
+    -- 광부 등급: 지금 등급 이름과 다음 등급까지의 누적 채굴 수를 보여 준다.
+    local rankIndex = math.clamp(math.floor(tonumber(state.MinerRank) or 1), 1, #Config.MINER_RANKS)
+    local rank = Config.MINER_RANKS[rankIndex] or Config.MINER_RANKS[1]
+    local nextRank = Config.MINER_RANKS[rankIndex + 1]
+    local mined = math.max(0, math.floor(tonumber((state.Stats or {}).Mined) or 0))
+    setShownText(minerRankUI.Name, Config.textFor(rank, "Name", language))
+    if nextRank then
+        setShownText(minerRankUI.Reward, pick("다음 +%d 코인", "Next +%d coins"):format(nextRank.Reward))
+        setShownText(minerRankUI.Progress, ("%d / %d"):format(math.clamp(mined, 0, nextRank.Mined), nextRank.Mined))
+        setShown(minerRankUI.Progress, "TextColor3", ACCENT)
+    else
+        setShownText(minerRankUI.Reward, "")
+        setShownText(minerRankUI.Progress, pick("최고 등급", "Max rank"))
+        setShown(minerRankUI.Progress, "TextColor3", GREEN)
+    end
     local doneCount = 0
     for _, achievement in ipairs(Config.ACHIEVEMENTS) do
         local row = achievementRows[achievement.Id]
@@ -7908,6 +7978,7 @@ applyLanguageUI = function()
     for _, item in ipairs(Config.REBIRTH_SHOP) do
         setShownText(shopRows[item.Id].Name, Config.textFor(item, "Name", language))
     end
+    setShownText(minerRankUI.Caption, pick("광부 등급", "Miner Rank"))
     for _, achievement in ipairs(Config.ACHIEVEMENTS) do
         local row = achievementRows[achievement.Id]
         setShownText(row.Name, Config.textFor(achievement, "Name", language))
@@ -11473,6 +11544,29 @@ local function testClient()
     local explorerRow = achievementsPanel:FindFirstChild("Explorer")
     check(explorerRow ~= nil, "explorer achievement row exists")
     eq(explorerRow:FindFirstChild("Progress").Text, "0 / 3", "explorer progress starts at zero")
+    local rankState = M.lastState(C)
+    local rankIndex = math.clamp(math.floor(tonumber(rankState.MinerRank) or 1), 1, #Config.MINER_RANKS)
+    local rank = Config.MINER_RANKS[rankIndex]
+    local nextRank = Config.MINER_RANKS[rankIndex + 1]
+    eq(achievementsPanel:FindFirstChild("RankCaption").Text, "광부 등급", "miner rank row caption")
+    eq(achievementsPanel:FindFirstChild("RankName").Text, rank.Name, "miner rank row name")
+    if nextRank then
+        eq(achievementsPanel:FindFirstChild("RankReward").Text, ("다음 +%d 코인"):format(nextRank.Reward), "miner rank next reward text")
+        local mined = math.clamp(math.floor(tonumber((rankState.Stats or {}).Mined) or 0), 0, nextRank.Mined)
+        eq(achievementsPanel:FindFirstChild("RankProgress").Text, ("%d / %d"):format(mined, nextRank.Mined), "miner rank progress text")
+    else
+        eq(achievementsPanel:FindFirstChild("RankReward").Text, "", "max miner rank has no next reward")
+        eq(achievementsPanel:FindFirstChild("RankProgress").Text, "최고 등급", "max miner rank text")
+    end
+    d.MinerRank = #Config.MINER_RANKS
+    M.advance(0.6)
+    sendState()
+    eq(achievementsPanel:FindFirstChild("RankName").Text, Config.MINER_RANKS[#Config.MINER_RANKS].Name, "max miner rank name is shown")
+    eq(achievementsPanel:FindFirstChild("RankReward").Text, "", "max miner rank hides the next reward")
+    eq(achievementsPanel:FindFirstChild("RankProgress").Text, "최고 등급", "max miner rank shows max text")
+    d.MinerRank = rankState.MinerRank
+    M.advance(0.6)
+    sendState()
     achievementsPanel:FindFirstChild("Close").Activated:Fire()
     eq(achievementsPanel.Visible, false, "achievements close hides panel")
 
@@ -11902,8 +11996,11 @@ local function testClient()
     approx(uiScale.Scale, expected, "HUD scale at 360x640 width")
     camera.ViewportSize = Vector2.new(640, 360)
     camera:GetPropertyChangedSignal("ViewportSize"):Fire()
-    local expectedHeight = (360 - 8) / 568
-    approx(uiScale.Scale, expectedHeight, "HUD scale limited by height in landscape")
+    -- 업적 패널에 광부 등급 줄이 붙어 640x360 가로에서는 높이 비율이 최소 배율(0.58)보다 작아진다.
+    approx(uiScale.Scale, 0.58, "HUD scale at 640x360 landscape reaches the lower clamp")
+    camera.ViewportSize = Vector2.new(760, 420)
+    camera:GetPropertyChangedSignal("ViewportSize"):Fire()
+    approx(uiScale.Scale, (420 - 8) / 614, "HUD scale limited by height in landscape")
     camera.ViewportSize = Vector2.new(200, 640)
     camera:GetPropertyChangedSignal("ViewportSize"):Fire()
     approx(uiScale.Scale, 0.58, "HUD scale lower clamp")
@@ -13057,6 +13154,72 @@ local function testBossAreaRewards()
     eq(M.lastNotify(B), "보스 광물 격파! 고대 핵 (+15000 코인) · 누적 3번", "no milestone line before the target")
 end
 
+local function testMinerRank()
+    local Config, DS = freshMain()
+    M.time = 1800000000
+    eq(#Config.MINER_RANKS, 9, "nine miner ranks")
+    eq(Config.MINER_RANKS[1].Mined, 0, "first miner rank needs no mining")
+    eq(Config.MINER_RANKS[1].Reward, 0, "first miner rank gives no reward")
+    eq(Config.MINER_RANKS[#Config.MINER_RANKS].NameEn, "Legendary Miner", "last miner rank is the legendary miner")
+    eq(Config.minerRankIndex(0), 1, "new player is the first rank")
+    eq(Config.minerRankIndex(24), 1, "24 mined stays at the first rank")
+    eq(Config.minerRankIndex(25), 2, "25 mined promotes to the second rank")
+    eq(Config.minerRankIndex(99), 2, "99 mined stays at the second rank")
+    eq(Config.minerRankIndex(100), 3, "100 mined promotes to the third rank")
+    eq(Config.minerRankIndex(700), 5, "700 mined reaches the fifth rank")
+    eq(Config.minerRankIndex(12000), 9, "12000 mined reaches the last rank")
+    eq(Config.minerRankIndex(999999), 9, "huge mined count stays at the last rank")
+
+    local A = M.joinPlayer("RankMiner", 661)
+    M.advance(1.05)
+    local d = DS.Get(A)
+    isolateRewards(A, d, Config)
+    completeDailyGoals(d, Config)
+    d.MinerRank = 1
+    d.Stats.Mined = 24
+    local mine = M.mineFolder()
+    local blocks = M.oresIn(mine)
+    local first = blocks[1]
+    first:SetAttribute("OreId", "Stone")
+    first:SetAttribute("Health", 1)
+    first:SetAttribute("MaxHealth", 1)
+    strike(A, first)
+    eq(d.Stats.Mined, 25, "25th ore mined")
+    eq(d.MinerRank, 2, "rank promotes at 25 mined")
+    eq(d.Coins, 100, "rank reward paid once")
+    eq(M.lastState(A).MinerRank, 2, "state reports the miner rank")
+    check(M.notifyContains(A, "광부 등급 승급! 견습 광부 (+100 코인)"), "rank up toast")
+    local notesBefore = #M.notifications(A)
+    local second = blocks[2]
+    second:SetAttribute("OreId", "Stone")
+    second:SetAttribute("Health", 1)
+    second:SetAttribute("MaxHealth", 1)
+    strike(A, second)
+    eq(d.Stats.Mined, 26, "another ore mined after the promotion")
+    eq(d.MinerRank, 2, "rank stays after more mining")
+    eq(d.Coins, 100, "rank reward is not paid again")
+    eq(#M.notifications(A), notesBefore, "no extra rank toast after the promotion")
+
+    -- 예전 저장처럼 누적 채굴 수가 등급보다 높으면 다음 행동 때 밀린 등급을 한 번에 올린다.
+    local B = M.joinPlayer("RankCatchup", 662)
+    M.advance(1.05)
+    local dB = DS.Get(B)
+    isolateRewards(B, dB, Config)
+    completeDailyGoals(dB, Config)
+    dB.MinerRank = 1
+    dB.Stats.Mined = 350
+    local third = blocks[3]
+    third:SetAttribute("OreId", "Stone")
+    third:SetAttribute("Health", 1)
+    third:SetAttribute("MaxHealth", 1)
+    strike(B, third)
+    eq(dB.MinerRank, 4, "old save catches up to the rank matching its mined count")
+    eq(dB.Coins, 1200, "all skipped rank rewards are paid")
+    check(M.notifyContains(B, "광부 등급 승급! 견습 광부 (+100 코인)"), "catch-up pays the apprentice rank")
+    check(M.notifyContains(B, "광부 등급 승급! 돌깨기 (+300 코인)"), "catch-up pays the rock breaker rank")
+    check(M.notifyContains(B, "광부 등급 승급! 동굴 탐험가 (+800 코인)"), "catch-up pays the cave explorer rank")
+end
+
 local function bossWaveRingParts(boss)
     local out = {}
     for _, child in ipairs(boss:GetChildren()) do
@@ -14091,6 +14254,10 @@ local function testLanguage()
     eq(shopPanel:FindFirstChild("MiningSpeed"):FindFirstChild("Name").Text, "Mine Speed", "English mining speed name")
     eq(shopPanel:FindFirstChild("MiningSpeed"):FindFirstChild("Effect").Text, "Mining interval 0.27s", "English mining speed effect")
     eq(achievementsPanel:FindFirstChild("Title").Text, "Achievements", "English achievements title")
+    eq(achievementsPanel:FindFirstChild("RankCaption").Text, "Miner Rank", "English miner rank caption")
+    local enRankState = M.lastState(C)
+    local enRankIndex = math.clamp(math.floor(tonumber(enRankState.MinerRank) or 1), 1, #Config.MINER_RANKS)
+    eq(achievementsPanel:FindFirstChild("RankName").Text, Config.MINER_RANKS[enRankIndex].NameEn, "English miner rank name")
     local firstMineRow = achievementsPanel:FindFirstChild("FirstMine")
     eq(firstMineRow:FindFirstChild("Name").Text, "First Mine", "English achievement name")
     eq(firstMineRow:FindFirstChild("Text").Text, "Mine 1 ore", "English achievement text")
@@ -16267,6 +16434,7 @@ testMineGoalStages()
 testDailyAreaRotation()
 testBossOre()
 testBossAreaRewards()
+testMinerRank()
 testBossEnergyWave()
 testBossWaveTerrain()
 testDailyGoals()

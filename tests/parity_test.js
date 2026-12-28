@@ -398,13 +398,14 @@ const TABLE_KEYS = [
   "ORES", "TUTORIAL_STEPS", "QUESTS", "REPEAT_QUESTS", "REBIRTH_SHOP", "ACHIEVEMENTS",
   "DAILY_GOALS", "PICKAXE_UPGRADES", "PICKAXE_TIERS", "BAG_UPGRADES", "MINE_FIRST_VISIT_REWARDS",
   "MINE_TREASURES", "MINE_GOAL_AREAS", "MINE_GOALS", "MINE_AREAS", "DAILY_MINE_ROTATION", "BOSS_ORE", "BOSS_KILL_MILESTONES",
+  "MINER_RANKS",
 ];
 const CONFIG_FUNCTIONS = [
   "defaultRebirthShop", "defaultStats", "oreById", "stackValue", "maxPickaxePower",
   "rebirthCost", "rebirthStartingPower", "shopItemById", "shopCost", "shopEffectText", "mineCooldown",
   "luckChance", "autoMineInterval", "offlineReward", "dailyReward", "dailyWeekBonus", "achievementProgress", "dayNumber",
   "normalizeLanguage", "textFor", "isRareOre", "multiBreakExtra", "dailyMineAreaId", "mineAreaById", "dailyGoalText",
-  "bossReward", "nextBossMilestone",
+  "bossReward", "nextBossMilestone", "minerRankIndex",
 ];
 
 let scalarCount = 0;
@@ -518,6 +519,7 @@ luaRule(dataServiceLua, /d\.Version = Config\.DATA_VERSION/, "Version reset");
 luaRule(dataServiceLua, /d\.Coins = math\.max\(0, math\.floor\(tonumber\(raw\.Coins\) or 0\)\)/, "Coins clamp");
 luaRule(dataServiceLua, /d\.Rebirths = math\.max\(0, math\.floor\(tonumber\(raw\.Rebirths\) or 0\)\)/, "Rebirths clamp");
 luaRule(dataServiceLua, /d\.BossKills = math\.clamp\(math\.floor\(tonumber\(raw\.BossKills\) or 0\), 0, 1000000000\)/, "BossKills clamp");
+luaRule(dataServiceLua, /d\.MinerRank = math\.clamp\(math\.floor\(tonumber\(raw\.MinerRank\) or 1\), 1, #Config\.MINER_RANKS\)/, "MinerRank clamp");
 luaRule(dataServiceLua, /d\.SoundMuted = raw\.SoundMuted == true/, "SoundMuted boolean rule");
 luaRule(dataServiceLua, /d\.EffectsReduced = raw\.EffectsReduced == true/, "EffectsReduced boolean rule");
 luaRule(dataServiceLua, /d\.Language = Config\.normalizeLanguage\(raw\.Language\)/, "Language normalize rule");
@@ -1238,6 +1240,35 @@ luaRule(mainLua, /for _, msg in ipairs\(checkAchievements\(d\)\) do\s*\n\s*lines
   check(Config.nextBossMilestone(15).Kills === 40, "nextBossMilestone points at the third target");
   const m2 = luaLiteral(mainLua, "Boss milestone! %d defeats (+%d coins)");
   eq(m2, milestoneFmtEn, "boss milestone English template matches Main.lua");
+}
+
+// --- miner rank track (GameConfig.lua/Main.lua vs web/config.js/core.js) ---
+{
+  luaRule(gameConfigLua, /if count < milestone\.Kills then return index, milestone end/, "GameConfig lists boss milestones in order");
+  luaRule(mainLua, /local function checkMinerRank\(d\)/, "Main.lua checks the miner rank after actions");
+  luaRule(mainLua, /for _, msg in ipairs\(checkMinerRank\(d\)\) do\s*\n\s*lines\[#lines \+ 1\] = msg/, "miner rank checks run after achievements");
+  const rankFmt = luaLiteral(mainLua, "광부 등급 승급! %s (+%d 코인)");
+  const rankFmtEn = luaLiteral(mainLua, "Miner rank up! %s (+%d coins)");
+  const ko = newGame({ data: { MinerRank: 1, Stats: { Mined: 24, Sold: 0 }, Coins: 0, TutorialStep: -1, Achievements: { FirstMine: true }, Discoveries: { Stone: true } } });
+  ko.game.enterMine("Mine");
+  const koBlocks = ko.game.getMineBlocks("Mine");
+  koBlocks[0].oreId = "Stone"; koBlocks[0].health = 1; koBlocks[0].maxHealth = 1;
+  ko.clock.t += 1;
+  check(ko.game.mineBlockAt("Mine", 0), "parity miner rank mined ore");
+  const rank = Config.MINER_RANKS[1];
+  eq(ko.data.MinerRank, 2, "web miner rank promotes like Main.lua");
+  check(lastMsg(ko.messages).split("\n").includes(fmt(rankFmt, [rank.Name, rank.Reward])), "web miner rank toast matches Main.lua");
+  eq(ko.data.Coins, rank.Reward, "web miner rank reward matches Main.lua");
+  const en = newGame({ data: { Language: "en", MinerRank: 1, Stats: { Mined: 24, Sold: 0 }, Coins: 0, TutorialStep: -1, Achievements: { FirstMine: true }, Discoveries: { Stone: true } } });
+  en.game.enterMine("Mine");
+  const enBlocks = en.game.getMineBlocks("Mine");
+  enBlocks[0].oreId = "Stone"; enBlocks[0].health = 1; enBlocks[0].maxHealth = 1;
+  en.clock.t += 1;
+  check(en.game.mineBlockAt("Mine", 0), "parity English miner rank mined ore");
+  check(lastMsg(en.messages).split("\n").includes(fmt(rankFmtEn, [rank.NameEn, rank.Reward])), "web English miner rank toast matches Main.lua");
+  eq(Config.minerRankIndex(0), 1, "web minerRankIndex first rank");
+  eq(Config.minerRankIndex(25), 2, "web minerRankIndex second rank");
+  eq(Config.minerRankIndex(12000), Config.MINER_RANKS.length, "web minerRankIndex last rank");
 }
 
 console.log("PARITY TESTS PASSED: " + passed);

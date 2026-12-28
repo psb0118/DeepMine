@@ -470,6 +470,24 @@ local function checkAchievements(d)
     return messages
 end
 
+-- 누적 채굴 수가 다음 광부 등급 기준에 닿으면 승급하고 보상을 준다. 새로 오른 등급의 알림 문구를 돌려준다.
+local function checkMinerRank(d)
+    local messages = {}
+    if not d or not d.Stats then return messages end
+    local current = math.clamp(math.floor(tonumber(d.MinerRank) or 1), 1, #Config.MINER_RANKS)
+    local earned = Config.minerRankIndex(d.Stats.Mined or 0)
+    while current < earned do
+        current += 1
+        local rank = Config.MINER_RANKS[current]
+        if not rank then break end
+        local reward = rank.Reward or 0
+        d.Coins += reward
+        messages[#messages + 1] = tr(d, "광부 등급 승급! %s (+%d 코인)", "Miner rank up! %s (+%d coins)", textOf(rank, "Name", d), reward)
+    end
+    d.MinerRank = current
+    return messages
+end
+
 -- 동작, 목표 완료, 업적 달성 알림을 한 번에 보낸다. 여러 개면 줄을 나눠 보여 준다.
 local function notifyAction(player, actionMsg, questId, amount, areaId)
     local d = DataService.Get(player)
@@ -485,6 +503,9 @@ local function notifyAction(player, actionMsg, questId, amount, areaId)
     end
     if d then
         for _, msg in ipairs(checkAchievements(d)) do
+            lines[#lines + 1] = msg
+        end
+        for _, msg in ipairs(checkMinerRank(d)) do
             lines[#lines + 1] = msg
         end
     end
@@ -526,6 +547,7 @@ local function sendState(player)
         Rebirths = d.Rebirths,
         RebirthCoins = d.RebirthCoins,
         BossKills = d.BossKills or 0,
+        MinerRank = d.MinerRank or 1,
         Shop = d.RebirthShop,
         Stats = d.Stats,
         Achievements = d.Achievements,

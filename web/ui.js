@@ -24,7 +24,8 @@
   };
 
   const SHOP_PANEL_HEIGHT = 52 + Config.REBIRTH_SHOP.length * 46 + 10;
-  const ACHIEVEMENTS_PANEL_HEIGHT = 40 + Config.ACHIEVEMENTS.length * 46 + 6;
+  const ACHIEVEMENTS_RANK_ROW_HEIGHT = 46;
+  const ACHIEVEMENTS_PANEL_HEIGHT = 40 + ACHIEVEMENTS_RANK_ROW_HEIGHT + Config.ACHIEVEMENTS.length * 46 + 6;
   const COLLECTION_PANEL_WIDTH = 420;
   const COLLECTION_PANEL_HEIGHT = 52 + Math.ceil(Config.ORES.length / 2) * 44 + 10;
   let MINE_GOAL_TOTAL = 0;
@@ -369,6 +370,28 @@
         return row;
       },
     },
+    minerRank: {
+      caption: function (lang) {
+        return pickLang(lang, "광부 등급", "Miner Rank");
+      },
+      row: function (rankIndex, mined, lang) {
+        const ranks = Config.MINER_RANKS;
+        const index = clamp(Math.floor(Number(luaOr(rankIndex, 1)) || 1), 1, ranks.length);
+        const rank = ranks[index - 1] || ranks[0];
+        const nextRank = ranks[index];
+        const name = entryText(rank, "Name", lang);
+        if (!nextRank) {
+          return { name: name, reward: "", progress: pickLang(lang, "최고 등급", "Max rank"), maxed: true };
+        }
+        const progress = clamp(Math.floor(Number(luaOr(mined, 0)) || 0), 0, nextRank.Mined);
+        return {
+          name: name,
+          reward: pickLang(lang, "다음 +" + nextRank.Reward + " 코인", "Next +" + nextRank.Reward + " coins"),
+          progress: progress + " / " + nextRank.Mined,
+          maxed: false,
+        };
+      },
+    },
     achievement: {
       reward: function (reward, lang) {
         return pickLang(lang, "+" + reward + " 코인", "+" + reward + " coins");
@@ -590,8 +613,14 @@
       </div>`;
     }).join("");
 
+    const rankRowHtml = `<div class="ach-row popup-row" id="miner-rank-row" style="top:40px">
+        <span class="r-name">${HudText.minerRank.caption(lang)}</span>
+        <span class="r-reward" data-field="rank-reward"></span>
+        <span class="r-text" data-field="rank-name"></span>
+        <span class="r-progress" data-field="rank-progress"></span>
+      </div>`;
     const achRowsHtml = Config.ACHIEVEMENTS.map(function (a, i) {
-      return `<div class="ach-row popup-row" data-ach="${a.Id}" style="top:${40 + i * 46}px">
+      return `<div class="ach-row popup-row" data-ach="${a.Id}" style="top:${40 + ACHIEVEMENTS_RANK_ROW_HEIGHT + i * 46}px">
         <span class="r-name">${entryText(a, "Name", lang)}</span>
         <span class="r-reward">${HudText.achievement.reward(a.Reward, lang)}</span>
         <span class="r-text">${entryText(a, "Text", lang)}</span>
@@ -705,6 +734,7 @@
         <div class="popup-title">${L.achievements}</div>
         <div class="popup-count" id="achievements-count">${init.counts.achievements}</div>
         <button class="mini-btn popup-close" data-close="achievements-panel" style="left:262px">${L.close}</button>
+        ${rankRowHtml}
         ${achRowsHtml}
       </div>
 
@@ -824,6 +854,9 @@
     $all("[data-shop]", hud).forEach(function (row) { el.shopRows[row.dataset.shop] = row; });
     el.achRows = {};
     $all("[data-ach]", hud).forEach(function (row) { el.achRows[row.dataset.ach] = row; });
+    el.minerRankName = $("#miner-rank-row [data-field=\"rank-name\"]", hud);
+    el.minerRankReward = $("#miner-rank-row [data-field=\"rank-reward\"]", hud);
+    el.minerRankProgress = $("#miner-rank-row [data-field=\"rank-progress\"]", hud);
     el.mineGoalRows = {};
     $all("[data-mine-goal]", hud).forEach(function (row) { el.mineGoalRows[row.dataset.mineGoal] = row; });
     el.dailyGoalRows = {};
@@ -1126,6 +1159,11 @@
       Rebirths: luaOr(state.Rebirths, 0), RebirthShop: state.Shop || {}, Discoveries: state.Discoveries || {},
       FoundTreasures: state.FoundTreasures || {},
     };
+    const rankInfo = HudText.minerRank.row(state.MinerRank, luaOr(state.Stats && state.Stats.Mined, 0), lang);
+    el.minerRankName.textContent = rankInfo.name;
+    el.minerRankReward.textContent = rankInfo.reward;
+    el.minerRankProgress.textContent = rankInfo.progress;
+    el.minerRankProgress.style.color = rankInfo.maxed ? COLORS.green : COLORS.accent;
     let achDone = 0;
     for (const achievement of Config.ACHIEVEMENTS) {
       const row = el.achRows[achievement.Id];

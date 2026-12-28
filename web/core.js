@@ -61,6 +61,7 @@
     }
     d.LastDaily = Math.max(0, Math.floor(num(raw.LastDaily, 0)));
     d.DailyStreak = clamp(Math.floor(num(raw.DailyStreak, 0)), 0, 1000000);
+    d.MinerRank = clamp(Math.floor(num(raw.MinerRank, 1)), 1, config.MINER_RANKS.length);
     d.LastSeen = Math.max(0, Math.floor(num(raw.LastSeen, 0)));
     d.TutorialStep = clamp(Math.floor(num(raw.TutorialStep, 0)), -1, config.TUTORIAL_STEPS.length);
     d.SoundMuted = raw.SoundMuted === true;
@@ -331,6 +332,7 @@
         Rebirths: data.Rebirths,
         RebirthCoins: data.RebirthCoins,
         BossKills: data.BossKills || 0,
+        MinerRank: data.MinerRank || 1,
         Shop: data.RebirthShop,
         Stats: data.Stats,
         Achievements: data.Achievements,
@@ -471,6 +473,23 @@
       return messages;
     }
 
+    function checkMinerRank() {
+      const messages = [];
+      const ranks = config.MINER_RANKS;
+      let current = clamp(Math.floor(num(data.MinerRank, 1)), 1, ranks.length);
+      const earned = config.minerRankIndex(data.Stats.Mined || 0);
+      while (current < earned) {
+        current += 1;
+        const rank = ranks[current - 1];
+        if (!rank) break;
+        const reward = rank.Reward || 0;
+        data.Coins += reward;
+        messages.push(pick("광부 등급 승급! ", "Miner rank up! ") + textOf(rank, "Name") + " (+" + reward + pick(" 코인)", " coins)"));
+      }
+      data.MinerRank = current;
+      return messages;
+    }
+
     function notifyAction(actionMsg, questId, amount, areaId) {
       const lines = [];
       if (actionMsg) lines.push(actionMsg);
@@ -479,6 +498,7 @@
       const dailyMsgs = advanceDailyGoals(questId, amount, areaId);
       if (dailyMsgs) for (const msg of dailyMsgs) lines.push(msg);
       for (const msg of checkAchievements()) lines.push(msg);
+      for (const msg of checkMinerRank()) lines.push(msg);
       if (lines.length > 0) notify(lines.join("\n"));
     }
 

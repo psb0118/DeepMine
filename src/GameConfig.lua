@@ -190,6 +190,19 @@ Config.ACHIEVEMENTS = {
     {Id = "Explorer",   Name = "숨은 보물 탐험가", NameEn = "Treasure Explorer", Text = "숨은 보물상자 3개 모두 열기", TextEn = "Open all 3 hidden treasure chests", Stat = "Treasures", Goal = 3, Reward = 3000},
 }
 
+-- 광부 등급: 누적 채굴 수(Stats.Mined)가 기준에 닿으면 승급하고 한 번만 보상을 준다.
+Config.MINER_RANKS = {
+    {Mined = 0,     Name = "광부 지망생", NameEn = "Rookie Miner",     Reward = 0},
+    {Mined = 25,    Name = "견습 광부",   NameEn = "Apprentice Miner", Reward = 100},
+    {Mined = 100,   Name = "돌깨기",      NameEn = "Rock Breaker",     Reward = 300},
+    {Mined = 300,   Name = "동굴 탐험가", NameEn = "Cave Explorer",    Reward = 800},
+    {Mined = 700,   Name = "숙련 광부",   NameEn = "Skilled Miner",    Reward = 2000},
+    {Mined = 1500,  Name = "광산 기술자", NameEn = "Mine Engineer",    Reward = 5000},
+    {Mined = 3000,  Name = "광물 감정사", NameEn = "Ore Appraiser",    Reward = 12000},
+    {Mined = 6000,  Name = "심층 개척자", NameEn = "Deep Pioneer",     Reward = 30000},
+    {Mined = 12000, Name = "전설의 광부", NameEn = "Legendary Miner",  Reward = 60000},
+}
+
 -- 일일 보상: 한국 시간 자정이 지나면 다시 받는다. 연속 출석(최대 7일)과 환생 횟수에 따라 커진다.
 Config.DAILY_REWARD = 100
 Config.DAILY_STREAK_BONUS = 50
@@ -226,7 +239,7 @@ Config.DEFAULT_DATA = {
     RebirthCoins = 0, BossKills = 0, RebirthShop = Config.defaultRebirthShop(),
     Stats = Config.defaultStats(), Achievements = {}, Discoveries = {}, DiscoveryRecords = {}, LastDaily = 0, DailyStreak = 0,
     QuestStep = 1, QuestProgress = 0, RepeatStep = 1, RepeatProgress = 0, LastSeen = 0,
-    SoundMuted = false, EffectsReduced = false, Language = Config.DEFAULT_LANGUAGE, VisitedMines = {}, TutorialStep = 0,
+    MinerRank = 1, SoundMuted = false, EffectsReduced = false, Language = Config.DEFAULT_LANGUAGE, VisitedMines = {}, TutorialStep = 0,
     FoundTreasures = {}, MineGoals = {}, DailyGoalDay = 0, DailyGoals = {}, ProcessedReceipts = {},
     StarterPackGranted = false,
 }
@@ -535,6 +548,16 @@ function Config.achievementProgress(d, achievement)
         return count
     end
     return 0
+end
+
+-- 누적 채굴 수에 맞는 광부 등급 번호(1부터). 첫 등급 밑으로는 내려가지 않는다.
+function Config.minerRankIndex(mined)
+    local best = 1
+    local count = math.max(0, math.floor(tonumber(mined) or 0))
+    for index, rank in ipairs(Config.MINER_RANKS) do
+        if count >= rank.Mined then best = index end
+    end
+    return best
 end
 
 -- 한국 시간 기준 날짜 번호 (자정마다 1씩 오른다)
