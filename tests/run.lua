@@ -1602,6 +1602,16 @@ function Config.mineAreaById(id)
     return nil
 end
 
+-- 환생 횟수(rebirths)에서 새로 열리는 광산. 없으면 nil이다. 일반 광산(Required 0)은 제외한다.
+function Config.mineUnlockedAtRebirth(rebirths)
+    local count = math.floor(tonumber(rebirths) or 0)
+    if count <= 0 then return nil end
+    for _, info in ipairs(Config.MINE_AREAS) do
+        if (info.Required or 0) == count then return info end
+    end
+    return nil
+end
+
 local function collectionAreaId(areaId)
     if areaId == "Main" then return "Mine" end
     return areaId
@@ -3880,7 +3890,13 @@ local function rebirth(player)
     table.clear(d.Ores)
     updateTool(player)
     local bonus = math.floor((valueMultiplier(d) - 1) * 100 + 0.5)
-    notifyAction(player, tr(d, "환생 완료! %d회차 · 광물 가치 +%d%% · 환생 코인 +%d", "Rebirth complete! Rebirth %d · Ore value +%d%% · Rebirth coins +%d", d.Rebirths, bonus, coinReward), "Rebirth")
+    local rebirthMsg = tr(d, "환생 완료! %d회차 · 광물 가치 +%d%% · 환생 코인 +%d", "Rebirth complete! Rebirth %d · Ore value +%d%% · Rebirth coins +%d", d.Rebirths, bonus, coinReward)
+    -- 이번 환생으로 새 광산이 열렸으면 어디로 가야 하는지 함께 알려 준다.
+    local unlockedMine = Config.mineUnlockedAtRebirth(d.Rebirths)
+    if unlockedMine then
+        rebirthMsg ..= "\n" .. tr(d, "새 광산 열림: %s! 로비의 입장 발판에서 들어가 보세요.", "New mine open: %s! Enter it from the lobby gate pad.", textOf(unlockedMine, "Title", d))
+    end
+    notifyAction(player, rebirthMsg, "Rebirth")
     sendState(player)
 end
 
@@ -9967,6 +9983,14 @@ local function testConfig()
     eq(Config.dailyMineAreaId(-7), Config.dailyMineAreaId(-3), "rotation repeats for negative days")
     eq(Config.mineAreaById("Deep").Title, "심층 광산", "mineAreaById finds the deep mine")
     eq(Config.mineAreaById("Nope"), nil, "mineAreaById rejects unknown ids")
+    eq(Config.mineUnlockedAtRebirth(0), nil, "no mine unlocks at rebirth zero")
+    eq(Config.mineUnlockedAtRebirth(-1), nil, "no mine unlocks at negative rebirths")
+    eq(Config.mineUnlockedAtRebirth(1).Id, "Deep", "deep mine unlocks at rebirth one")
+    eq(Config.mineUnlockedAtRebirth(2), nil, "no mine unlocks at rebirth two")
+    eq(Config.mineUnlockedAtRebirth(3).Id, "Lava", "lava mine unlocks at rebirth three")
+    eq(Config.mineUnlockedAtRebirth(4), nil, "no mine unlocks at rebirth four")
+    eq(Config.mineUnlockedAtRebirth(5).Id, "Frost", "frost mine unlocks at rebirth five")
+    eq(Config.mineUnlockedAtRebirth(6), nil, "no mine unlocks after rebirth five")
     eq(Config.dailyGoalText(dailyArea, 1, "ko"), "오늘의 목표 광산: 일반 광산에서 광물 8개 캐기", "daily area Korean text")
     eq(Config.dailyGoalText(dailyArea, 2, "ko"), "오늘의 목표 광산: 심층 광산에서 광물 8개 캐기", "daily area Korean text follows the day")
     eq(Config.dailyGoalText(dailyArea, 3, "en"), "Today's goal: Mine 8 ores in Lava Mine", "daily area English text follows the day")
@@ -11154,6 +11178,7 @@ local function testMain()
     local rebirthMsg = M.lastNotify(A)
     contains(rebirthMsg, "반복 목표 완료! 환생하기 (+800 코인)", "repeat rebirth toast")
     contains(rebirthMsg, "업적 달성! 첫 환생 (+200 코인)", "rebirth achievement toast")
+    contains(rebirthMsg, "새 광산 열림: 심층 광산! 로비의 입장 발판에서 들어가 보세요.", "first rebirth unlock toast")
     approx(M.lastState(A).Multiplier, 1.25, "multiplier after first rebirth")
 
     -- luck gives 2 ores and both count toward repeat mine
@@ -13982,6 +14007,39 @@ local function testDailyAreaRotation()
     contains(rotatedMsg, "오늘의 목표 광산: 심층 광산에서 광물 8개 캐기 (+300 코인)", "rotated goal mine toast")
     eq(M.lastState(A).DailyMineArea, "Deep", "state keeps the rotated goal mine")
     eq(d.DailyGoalDay, tomorrow, "daily goal day advanced")
+end
+
+local function testMineUnlockNotice()
+    local Config, DS = freshMain()
+    M.time = 1800000000
+    local P = M.joinPlayer("UnlockMiner", 731)
+    M.advance(1.05)
+    local d = DS.Get(P)
+    isolateRewards(P, d, Config)
+    local function rebirthOnce(expected, label)
+        d.PickaxePower = 8
+        d.Coins = Config.rebirthCost(d.Rebirths)
+        M.triggerPad("RebirthPad", P)
+        eq(d.Rebirths, expected, label .. " rebirth count")
+        return M.lastNotify(P)
+    end
+    local msg = rebirthOnce(1, "unlock first")
+    contains(msg, "새 광산 열림: 심층 광산! 로비의 입장 발판에서 들어가 보세요.", "first rebirth announces the deep mine")
+    msg = rebirthOnce(2, "unlock second")
+    check(not string.find(msg, "새 광산 열림", 1, true), "second rebirth announces no new mine")
+    msg = rebirthOnce(3, "unlock third")
+    contains(msg, "새 광산 열림: 용암 광산! 로비의 입장 발판에서 들어가 보세요.", "third rebirth announces the lava mine")
+    msg = rebirthOnce(4, "unlock fourth")
+    check(not string.find(msg, "새 광산 열림", 1, true), "fourth rebirth announces no new mine")
+    msg = rebirthOnce(5, "unlock fifth")
+    contains(msg, "새 광산 열림: 빙하 광산! 로비의 입장 발판에서 들어가 보세요.", "fifth rebirth announces the frost mine")
+    msg = rebirthOnce(6, "unlock sixth")
+    check(not string.find(msg, "새 광산 열림", 1, true), "sixth rebirth announces no new mine")
+    -- 영어 저장 계정에서는 영어 문구로 알린다.
+    d.Language = "en"
+    d.Rebirths = 0
+    msg = rebirthOnce(1, "English unlock")
+    contains(msg, "New mine open: Deep Mine! Enter it from the lobby gate pad.", "English first rebirth announces the deep mine")
 end
 
 local function testBossOre()
@@ -18544,6 +18602,7 @@ testMultiPlayer()
 testNoDataStore()
 testKoreanFont()
 testShutdown()
+testMineUnlockNotice()
 testClient()
 testActionFeedback()
 testActionFeedbackEnglish()

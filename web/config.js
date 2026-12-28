@@ -435,6 +435,16 @@
     return null;
   };
 
+  // 환생 횟수(rebirths)에서 새로 열리는 광산. 없으면 null이다. 일반 광산(Required 0)은 제외한다.
+  Config.mineUnlockedAtRebirth = function (rebirths) {
+    const count = Math.floor(Number(rebirths) || 0);
+    if (count <= 0) return null;
+    for (const info of Config.MINE_AREAS) {
+      if ((info.Required || 0) === count) return info;
+    }
+    return null;
+  };
+
   function collectionAreaId(areaId) {
     return areaId === "Main" ? "Mine" : areaId;
   }

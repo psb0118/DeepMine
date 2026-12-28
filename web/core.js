@@ -679,8 +679,15 @@
       runtime.comboCount = 0;
       runtime.comboLast = -Infinity;
       const bonus = Math.floor((valueMultiplier() - 1) * 100 + 0.5);
-      notifyAction(pick("환생 완료! " + data.Rebirths + "회차 · 광물 가치 +" + bonus + "% · 환생 코인 +" + coinReward,
-        "Rebirth complete! Rebirth " + data.Rebirths + " · Ore value +" + bonus + "% · Rebirth coins +" + coinReward), "Rebirth");
+      let rebirthMsg = pick("환생 완료! " + data.Rebirths + "회차 · 광물 가치 +" + bonus + "% · 환생 코인 +" + coinReward,
+        "Rebirth complete! Rebirth " + data.Rebirths + " · Ore value +" + bonus + "% · Rebirth coins +" + coinReward);
+      // 이번 환생으로 새 광산이 열렸으면 어디로 가야 하는지 함께 알려 준다.
+      const unlockedMine = config.mineUnlockedAtRebirth(data.Rebirths);
+      if (unlockedMine) {
+        const title = textOf(unlockedMine, "Title");
+        rebirthMsg += "\n" + pick("새 광산 열림: " + title + "! 로비의 입장 발판에서 들어가 보세요.", "New mine open: " + title + "! Enter it from the lobby gate pad.");
+      }
+      notifyAction(rebirthMsg, "Rebirth");
       sendState();
       return true;
     }

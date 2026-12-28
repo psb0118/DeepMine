@@ -435,6 +435,16 @@ function Config.mineAreaById(id)
     return nil
 end
 
+-- 환생 횟수(rebirths)에서 새로 열리는 광산. 없으면 nil이다. 일반 광산(Required 0)은 제외한다.
+function Config.mineUnlockedAtRebirth(rebirths)
+    local count = math.floor(tonumber(rebirths) or 0)
+    if count &lt;= 0 then return nil end
+    for _, info in ipairs(Config.MINE_AREAS) do
+        if (info.Required or 0) == count then return info end
+    end
+    return nil
+end
+
 local function collectionAreaId(areaId)
     if areaId == "Main" then return "Mine" end
     return areaId
@@ -2794,7 +2804,13 @@ local function rebirth(player)
     table.clear(d.Ores)
     updateTool(player)
     local bonus = math.floor((valueMultiplier(d) - 1) * 100 + 0.5)
-    notifyAction(player, tr(d, "환생 완료! %d회차 · 광물 가치 +%d%% · 환생 코인 +%d", "Rebirth complete! Rebirth %d · Ore value +%d%% · Rebirth coins +%d", d.Rebirths, bonus, coinReward), "Rebirth")
+    local rebirthMsg = tr(d, "환생 완료! %d회차 · 광물 가치 +%d%% · 환생 코인 +%d", "Rebirth complete! Rebirth %d · Ore value +%d%% · Rebirth coins +%d", d.Rebirths, bonus, coinReward)
+    -- 이번 환생으로 새 광산이 열렸으면 어디로 가야 하는지 함께 알려 준다.
+    local unlockedMine = Config.mineUnlockedAtRebirth(d.Rebirths)
+    if unlockedMine then
+        rebirthMsg ..= "\n" .. tr(d, "새 광산 열림: %s! 로비의 입장 발판에서 들어가 보세요.", "New mine open: %s! Enter it from the lobby gate pad.", textOf(unlockedMine, "Title", d))
+    end
+    notifyAction(player, rebirthMsg, "Rebirth")
     sendState(player)
 end
 

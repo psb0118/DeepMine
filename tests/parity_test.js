@@ -410,6 +410,7 @@ const CONFIG_FUNCTIONS = [
   "coopBonus", "coopMineCooldown", "coopLuckChance",
   "pickaxeSkinById", "normalizePickaxeSkin", "nextPickaxeSkin",
   "luckyVeinReward", "collectionReward", "mineOres", "mineCollectionDone", "miningComboReward", "nextBossRemaining",
+  "mineUnlockedAtRebirth",
 ];
 
 let scalarCount = 0;
@@ -1476,6 +1477,27 @@ luaRule(mainLua, /for _, msg in ipairs\(checkAchievements\(d\)\) do\s*\n\s*lines
   eq(Config.nextBossRemaining(-3), 20, "web next boss remaining ignores negative charge");
   eq(Config.nextBossRemaining(null), 20, "web next boss remaining handles missing charge");
   eq(newGame().game.getState().NextBoss, 20, "web state starts with a full next boss count");
+}
+
+// --- new mine unlock notice (GameConfig/Main vs web) ---
+{
+  luaRule(gameConfigLua, /function Config\.mineUnlockedAtRebirth\(rebirths\)/, "GameConfig.lua defines mineUnlockedAtRebirth");
+  luaRule(mainLua, /local unlockedMine = Config\.mineUnlockedAtRebirth\(d\.Rebirths\)/, "Main.lua checks for a newly unlocked mine on rebirth");
+  luaRule(mainLua, /새 광산 열림: %s! 로비의 입장 발판에서 들어가 보세요\./, "rebirth toast announces a new mine in Korean");
+  luaRule(mainLua, /New mine open: %s! Enter it from the lobby gate pad\./, "rebirth toast announces a new mine in English");
+  eq(Config.mineUnlockedAtRebirth(0), null, "web no mine unlocks at rebirth zero");
+  eq(Config.mineUnlockedAtRebirth(-1), null, "web no mine unlocks at negative rebirths");
+  eq(Config.mineUnlockedAtRebirth(1).Id, "Deep", "web deep mine unlocks at rebirth one");
+  eq(Config.mineUnlockedAtRebirth(2), null, "web no mine unlocks at rebirth two");
+  eq(Config.mineUnlockedAtRebirth(3).Id, "Lava", "web lava mine unlocks at rebirth three");
+  eq(Config.mineUnlockedAtRebirth(4), null, "web no mine unlocks at rebirth four");
+  eq(Config.mineUnlockedAtRebirth(5).Id, "Frost", "web frost mine unlocks at rebirth five");
+  eq(Config.mineUnlockedAtRebirth(6), null, "web no mine unlocks after rebirth five");
+  const unlockGame = newGame();
+  unlockGame.data.PickaxePower = 8;
+  unlockGame.data.Coins = Config.rebirthCost(0);
+  check(unlockGame.game.rebirth(), "web first rebirth succeeds for the unlock notice");
+  check(lastMsg(unlockGame.messages).split("\n").includes("새 광산 열림: 심층 광산! 로비의 입장 발판에서 들어가 보세요."), "web first rebirth announces the deep mine");
 }
 
 console.log("PARITY TESTS PASSED: " + passed);

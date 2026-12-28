@@ -238,6 +238,7 @@ function ore0(game) {
   eq(data.TutorialStep, -1, "tutorial ends after guide quests");
   check(data.Coins >= 2000, "rebirth quest reward added");
   check(messages.some((m) => m.includes("환생 완료! 1회차 · 광물 가치 +25% · 환생 코인 +1")), "rebirth message");
+  check(messages.some((m) => m.includes("새 광산 열림: 심층 광산! 로비의 입장 발판에서 들어가 보세요.")), "first rebirth unlock message");
   check(messages.some((m) => m.includes("모든 목표 완료!")), "all quests done message");
   const qi = game.questInfo();
   eq(qi.Label, "반복 목표 1 / 6", "repeat quest label");
@@ -617,6 +618,14 @@ function prepWebBlocks(blocks, indices, oreId) {
   eq(Config.nextBossRemaining(26), 0, "web next boss remaining never goes negative");
   eq(Config.nextBossRemaining(-3), 20, "web next boss remaining ignores negative charge");
   eq(Config.nextBossRemaining(null), 20, "web next boss remaining handles missing charge");
+  eq(Config.mineUnlockedAtRebirth(0), null, "web no mine unlocks at rebirth zero");
+  eq(Config.mineUnlockedAtRebirth(-1), null, "web no mine unlocks at negative rebirths");
+  eq(Config.mineUnlockedAtRebirth(1).Id, "Deep", "web deep mine unlocks at rebirth one");
+  eq(Config.mineUnlockedAtRebirth(2), null, "web no mine unlocks at rebirth two");
+  eq(Config.mineUnlockedAtRebirth(3).Id, "Lava", "web lava mine unlocks at rebirth three");
+  eq(Config.mineUnlockedAtRebirth(4), null, "web no mine unlocks at rebirth four");
+  eq(Config.mineUnlockedAtRebirth(5).Id, "Frost", "web frost mine unlocks at rebirth five");
+  eq(Config.mineUnlockedAtRebirth(6), null, "web no mine unlocks after rebirth five");
 }
 
 // --- web sanitize for records and stage locks -------------------------
@@ -1522,6 +1531,35 @@ for (const scenario of [
   }), "web English max boss milestone row");
   eq(Ui.bossMilestone.row(-3, "ko").count, "누적 0번 격파", "web boss milestone ignores negative kills");
   eq(Ui.bossMilestone.row(null, "ko").count, "누적 0번 격파", "web boss milestone handles missing kills");
+}
+
+// --- web new mine unlock notice --------------------------------------
+{
+  const { game, clock, messages, data } = newGame();
+  isolateWebGame(game, data, clock, false);
+  function rebirthForUnlock(expected, label) {
+    data.PickaxePower = 8;
+    data.Coins = Config.rebirthCost(data.Rebirths);
+    check(game.rebirth(), label + " rebirth succeeds");
+    eq(data.Rebirths, expected, label + " rebirth count");
+    return messages[messages.length - 1];
+  }
+  let msg = rebirthForUnlock(1, "unlock first");
+  check(msg.split("\n").includes("새 광산 열림: 심층 광산! 로비의 입장 발판에서 들어가 보세요."), "web first rebirth announces the deep mine");
+  msg = rebirthForUnlock(2, "unlock second");
+  check(!msg.includes("새 광산 열림"), "web second rebirth announces no new mine");
+  msg = rebirthForUnlock(3, "unlock third");
+  check(msg.split("\n").includes("새 광산 열림: 용암 광산! 로비의 입장 발판에서 들어가 보세요."), "web third rebirth announces the lava mine");
+  msg = rebirthForUnlock(4, "unlock fourth");
+  check(!msg.includes("새 광산 열림"), "web fourth rebirth announces no new mine");
+  msg = rebirthForUnlock(5, "unlock fifth");
+  check(msg.split("\n").includes("새 광산 열림: 빙하 광산! 로비의 입장 발판에서 들어가 보세요."), "web fifth rebirth announces the frost mine");
+  msg = rebirthForUnlock(6, "unlock sixth");
+  check(!msg.includes("새 광산 열림"), "web sixth rebirth announces no new mine");
+  data.Language = "en";
+  data.Rebirths = 0;
+  msg = rebirthForUnlock(1, "English unlock");
+  check(msg.split("\n").includes("New mine open: Deep Mine! Enter it from the lobby gate pad."), "web English first rebirth announces the deep mine");
 }
 
 console.log("WEB TESTS PASSED: " + passed);

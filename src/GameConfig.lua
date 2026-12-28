@@ -422,6 +422,16 @@ function Config.mineAreaById(id)
     return nil
 end
 
+-- 환생 횟수(rebirths)에서 새로 열리는 광산. 없으면 nil이다. 일반 광산(Required 0)은 제외한다.
+function Config.mineUnlockedAtRebirth(rebirths)
+    local count = math.floor(tonumber(rebirths) or 0)
+    if count <= 0 then return nil end
+    for _, info in ipairs(Config.MINE_AREAS) do
+        if (info.Required or 0) == count then return info end
+    end
+    return nil
+end
+
 local function collectionAreaId(areaId)
     if areaId == "Main" then return "Mine" end
     return areaId
