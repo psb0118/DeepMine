@@ -943,4 +943,15 @@ for (const call of ["HudText.initialHud(", "HudText.status(", "HudText.quest(", 
   luaRule(/if \(tonumber\(offer\.Id\) or 0\) > 0 then\s*\n\s*local info = specialOfferInfo\[offer\.Key\]/, "special shop skips price lookups for offers without an ID");
 }
 
+// --- lucky vein HUD banner (Client.lua) ---
+{
+  lit("행운 광맥 · 남은 %d초");
+  lit("%s 행운 광맥 · 남은 %d초");
+  luaRule(/local lucky = type\(state\) == "table" and state\.LuckyVein or nil\s*\n\s*local luckyActive = type\(lucky\) == "table" and lucky\.Active == true/, "client reads the lucky vein banner state");
+  luaRule(/if luckyActive then\s*\n\s*local remaining = math\.max\(0, math\.floor\(\(tonumber\(lucky\.EndsAt\) or 0\) - os\.time\(\)\)\)/, "lucky vein banner counts down from the end time");
+  luaRule(/setShownText\(bossLabel, \("행운 광맥 · 남은 %d초"\):format\(remaining\)\)/, "lucky vein banner in its mine");
+  luaRule(/setShownText\(bossLabel, \("%s 행운 광맥 · 남은 %d초"\):format\(title, remaining\)\)/, "lucky vein banner names another mine");
+  luaRule(/or \(type\(currentState\.LuckyVein\) == "table" and currentState\.LuckyVein\.Active == true\)\) then\s*\n\s*refreshBossLabel\(\)/, "lucky vein countdown refreshes every second");
+}
+
 console.log("UI PARITY TESTS PASSED: " + passed);

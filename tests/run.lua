@@ -1292,6 +1292,16 @@ Config.BOSS_KILL_MILESTONES = {
     {Kills = 40, Reward = 100000},
 }
 
+-- 돌발 행운 광맥: 일정 시간마다 광산에 있는 플레이어의 광산 하나에서 일반 광물 하나가 잠시 황금 광석으로 바뀐다.
+-- 직접 캐서 부수면 광산 단계에 맞는 코인 보너스를 받는다. 제한 시간이 지나면 원래 광물로 돌아간다.
+Config.LUCKY_VEIN = {
+    Id = "LuckyVein", Name = "행운 광맥", NameEn = "Lucky Vein",
+    Reward = 600, IntervalMin = 180, IntervalMax = 300, Duration = 40,
+    HealthBase = 30, HealthPerRebirth = 10,
+    Color = Color3.fromRGB(255, 214, 64), Material = Enum.Material.Neon,
+    AreaRewards = {Mine = 600, Deep = 2000, Lava = 5000, Frost = 12000},
+}
+
 -- HUD의 현재 위치·광물 안내에 쓰는 광산 목록. MinDepth~MaxDepth 광물이 나온다.
 Config.MINE_AREAS = {
     {Id = "Mine",  Title = "일반 광산", TitleEn = "Main Mine",  Required = 0, MinDepth = 0, MaxDepth = 3},
@@ -1507,6 +1517,15 @@ function Config.bossReward(areaId)
     local reward = type(rewards) == "table" and rewards[id] or nil
     if type(reward) == "number" then return reward end
     return Config.BOSS_ORE.Reward
+end
+
+-- 광산 Id에 맞는 행운 광맥 보상. 표에 없으면 기본 Reward를 돌려준다.
+function Config.luckyVeinReward(areaId)
+    local rewards = Config.LUCKY_VEIN.AreaRewards
+    local id = areaId == "Main" and "Mine" or areaId
+    local reward = type(rewards) == "table" and rewards[id] or nil
+    if type(reward) == "number" then return reward end
+    return Config.LUCKY_VEIN.Reward
 end
 
 -- 누적 보스 격파 수(kills) 다음에 있는 누적 보상. 반환: index, milestone (없으면 nil)
@@ -2609,6 +2628,8 @@ local oreBlocks = {} -- 폴더별로 살아 있는 광물 블록만 모아 둔�
 local lastMine = {}
 local wavePenaltyUntil = {} -- 보스 에너지 파동에 맞은 플레이어의 채굴 제한 종료 시각
 local bossState = nil -- 지금 살아 있는 보스 광물 (이름, 체력, 만료 시각)
+local luckyState = nil -- 지금 살아 있는 돌발 행운 광맥 (원래 광물, 만료 시각)
+local luckyToken = 0
 local explorationEvent = nil -- 서버마다 한 곳에만 생성되는 탐험 이벤트
 local explorationClaims = {} -- UserId별 이번 서버 탐험 보상 수령 여부 (재접속해도 유지)
 local bossToken = 0
@@ -3254,6 +3275,11 @@ local function sendState(player)
             PhaseEndsAt = bossState.PhaseEndsAt or 0,
             WeakPointActive = bossState.WeakPointActive == true,
         } or nil,
+        LuckyVein = (luckyState and luckyState.Block and luckyState.Block.Parent) and {
+            Active = true,
+            Area = luckyState.Area,
+            EndsAt = luckyState.ExpiresAt,
+        } or { Active = false, Area = nil, EndsAt = 0 },
         DailyAvailable = (d.LastDaily or 0) < Config.dayNumber(os.time()),
     })
     local ls = player:FindFirstChild("leaderstats")
@@ -4228,6 +4254,148 @@ local function defeatBoss(player, d, block, ore)
     sendStateAll()
 end
 
+-- 광산 Id로 그 광산의 폴더를 찾는다. 폴더가 없으면 nil이다.
+local function folderForAreaId(areaId)
+    if areaId == "Mine" then return mineFolder end
+    for _, area in ipairs(mineAreas) do
+        if area.Def and area.Def.Id == areaId then return area.Folder end
+    end
+    return nil
+end
+
+-- 돌발 행운 광맥: 고른 광산의 일반 광물 하나를 제한 시간 동안 황금 광석으로 바꾼다.
+local function beginLuckyVein(d, areaId, folder)
+    if luckyState or not folder or not folder.Parent then return nil end
+    local def = Config.LUCKY_VEIN
+    local set = oreBlocks[folder]
+    if not set then return nil end
+    local blocks = {}
+    for block in pairs(set) do
+        if block.Parent == folder and block:GetAttribute("Boss") ~= true and block:GetAttribute("LuckyVein") ~= true then
+            blocks[#blocks + 1] = block
+        end
+    end
+    if #blocks == 0 then return nil end
+    local index = math.clamp(math.floor(rng:NextNumber(1, #blocks + 1)), 1, #blocks)
+    local block = blocks[index]
+    local maxHp = def.HealthBase + def.HealthPerRebirth * math.max(0, math.floor(d.Rebirths or 0))
+    luckyToken += 1
+    local token = luckyToken
+    luckyState = {
+        Block = block, Area = areaId, ExpiresAt = os.time() + def.Duration, Token = token,
+        Origin = {
+            OreId = block:GetAttribute("OreId"),
+            Health = block:GetAttribute("Health"),
+            MaxHealth = block:GetAttribute("MaxHealth"),
+            RespawnMaxDepth = block:GetAttribute("RespawnMaxDepth"),
+            Color = block.Color,
+            Material = block.Material,
+        },
+    }
+    block:SetAttribute("LuckyVein", true)
+    block:SetAttribute("Health", maxHp)
+    block:SetAttribute("MaxHealth", maxHp)
+    block.Color = def.Color
+    block.Material = def.Material
+    updateHealthBar(block, maxHp, maxHp)
+    local reward = Config.luckyVeinReward(areaId)
+    notifyAreaPlayers(function(data, lang)
+        local title = mineAreaTitle(data, areaId)
+        if lang == "en" then
+            return ("Lucky Vein appeared in %s! Mine the glowing ore within %d seconds for +%d coins."):format(title, def.Duration, reward)
+        end
+        return ("행운 광맥 출현! %s에 빛나는 광석이 나타났습니다. %d초 안에 캐면 +%d 코인"):format(title, def.Duration, reward)
+    end)
+    task.delay(def.Duration, function()
+        if not luckyState or luckyState.Token ~= token then return end
+        local expired = luckyState
+        luckyState = nil
+        local block2 = expired.Block
+        if block2 and block2.Parent then
+            local origin = expired.Origin
+            block2:SetAttribute("LuckyVein", nil)
+            block2:SetAttribute("Health", origin.Health)
+            block2:SetAttribute("MaxHealth", origin.MaxHealth)
+            block2.Color = origin.Color
+            block2.Material = origin.Material
+            updateHealthBar(block2, origin.Health, origin.MaxHealth)
+        end
+        notifyAreaPlayers(function(data, lang)
+            local title = mineAreaTitle(data, expired.Area)
+            if lang == "en" then
+                return ("The Lucky Vein in %s has faded away."):format(title)
+            end
+            return ("%s의 행운 광맥이 사라졌습니다."):format(title)
+        end)
+        sendStateAll()
+    end)
+    sendStateAll()
+    return block
+end
+
+local function startLuckyVein()
+    if luckyState then return nil end
+    local candidates = {}
+    for _, p in ipairs(Players:GetPlayers()) do
+        local d = DataService.Get(p)
+        if d and p.Parent then
+            local areaId = currentAreaId(p)
+            local folder = areaId ~= "Lobby" and folderForAreaId(areaId) or nil
+            local allowed = folder ~= nil
+            if allowed and areaId ~= "Mine" then
+                local required = nil
+                for _, area in ipairs(mineAreas) do
+                    if area.Folder == folder and area.Def then required = area.Def.Required end
+                end
+                allowed = required ~= nil and (d.Rebirths or 0) >= required
+            end
+            if allowed then
+                candidates[#candidates + 1] = {Data = d, Area = areaId, Folder = folder}
+            end
+        end
+    end
+    if #candidates == 0 then return nil end
+    local pick = candidates[math.clamp(math.floor(rng:NextNumber(1, #candidates + 1)), 1, #candidates)]
+    return beginLuckyVein(pick.Data, pick.Area, pick.Folder)
+end
+
+-- 행운 광맥을 부순다. 보너스 코인을 주고, 원래 자리에는 잠시 뒤 새 광물이 다시 난다.
+local function defeatLuckyVein(player, d, block, ore, area)
+    local areaId = (luckyState and luckyState.Block == block and luckyState.Area) or normalizeMineAreaId(area and area.Id)
+    local reward = Config.luckyVeinReward(areaId)
+    local pos = block.Position
+    local folder = block.Parent
+    local origin = luckyState and luckyState.Block == block and luckyState.Origin or nil
+    luckyState = nil
+    d.Coins += reward
+    if folder then removeOreBlock(folder, block) end
+    block:Destroy()
+    Remotes.OreBroken:FireAllClients(ore.Id, pos, 1, 1)
+    notify(player, tr(d, "행운 광맥 격파! %s (+%d 코인)", "Lucky Vein mined! %s (+%d coins)", textOf(ore, "Name", d), reward))
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= player and p.Parent then
+            local pd = DataService.Get(p)
+            if pd then
+                notify(p, tr(pd, "행운 광맥 격파! %s님이 %s에서 보너스 +%d 코인", "Lucky Vein mined! %s mined the bonus vein in %s (+%d coins)", player.Name, mineAreaTitle(pd, areaId), reward))
+            end
+        end
+    end
+    sendStateAll()
+    local originOre = origin and Config.oreById(origin.OreId) or ore
+    if folder and originOre then
+        respawnOre(originOre, pos, folder, origin and origin.RespawnMaxDepth or nil)
+    end
+end
+
+-- 일정 시간마다 광산에 있는 플레이어의 광산 하나에 행운 광맥을 띄운다.
+task.spawn(function()
+    while true do
+        local wait = rng:NextNumber(Config.LUCKY_VEIN.IntervalMin, Config.LUCKY_VEIN.IntervalMax)
+        task.wait(math.max(0.1, wait))
+        startLuckyVein()
+    end
+end)
+
 -- 플레이어와 광석 사이에 다른 부품이 있으면 채광을 거부한다.
 local function hasMiningLineOfSight(character, hrp, block)
     local direction = block.Position - hrp.Position
@@ -4328,7 +4496,9 @@ local function mineBlock(player, block, ore, swingResult)
         notify(player, tr(d, "곡괭이를 먼저 장착해 주세요.", "Equip your pickaxe first."))
         return false
     end
-    if not autoSellIfFull(player, d) and countOres(d) >= d.BagCapacity then
+    -- 행운 광맥은 보너스 코인만 주므로 가방이 가득 차도 캘 수 있다.
+    local isLuckyVein = block:GetAttribute("LuckyVein") == true
+    if not isLuckyVein and not autoSellIfFull(player, d) and countOres(d) >= d.BagCapacity then
         notify(player, tr(d, "가방이 가득 찼습니다. 판매소에서 광물을 판매해 주세요.", "Your bag is full. Sell ores at the sales pad."))
         return false
     end
@@ -4351,6 +4521,10 @@ local function mineBlock(player, block, ore, swingResult)
             defeatBoss(player, d, block, ore)
             return true
         end
+        if isLuckyVein then
+            defeatLuckyVein(player, d, block, ore, area)
+            return true
+        end
         local pos = block.Position
         local oreFolder = block.Parent
         -- 고단계 곡괭이: 같은 광산 폭 안의 가까운 광물을 함께 부순다. 광물마다 같은 사거리·시야 검사를 거친다.
@@ -4370,6 +4544,7 @@ local function mineBlock(player, block, ore, swingResult)
                         local otherOre = Config.oreById(other:GetAttribute("OreId"))
                         local otherPos = other.Position
                         if otherOre and otherOre.Id ~= Config.BOSS_ORE.Id
+                            and other:GetAttribute("LuckyVein") ~= true
                             and (hrp.Position - otherPos).Magnitude <= maxDistance
                             and (otherPos - pos).Magnitude <= Config.MULTI_BREAK_RADIUS
                             and hasMiningLineOfSight(char, hrp, other) then
@@ -6639,10 +6814,30 @@ refreshBossLabel = function(state)
         end
         bossLabel.Visible = true
     else
-        -- 보스가 없을 때는 같은 광산에 다른 플레이어가 있으면 함께 채굴 보너스를 보여 준다.
+        -- 보스가 없을 때는 행운 광맥, 그다음으로 함께 채굴 보너스를 보여 준다.
+        local lucky = type(state) == "table" and state.LuckyVein or nil
+        local luckyActive = type(lucky) == "table" and lucky.Active == true
         local coop = type(state) == "table" and state.Coop or nil
         local others = type(coop) == "table" and math.max(0, math.floor(tonumber(coop.Others) or 0)) or 0
-        if others > 0 then
+        if luckyActive then
+            local remaining = math.max(0, math.floor((tonumber(lucky.EndsAt) or 0) - os.time()))
+            local luckyArea = Config.mineAreaById(lucky.Area)
+            bossLabel.TextSize = 12
+            setShown(bossLabel, "TextColor3", Color3.fromRGB(255, 214, 64))
+            if lucky.Area ~= nil and state.Area ~= lucky.Area and luckyArea then
+                local title = Config.textFor(luckyArea, "Title", language)
+                if language == "en" then
+                    setShownText(bossLabel, ("Lucky Vein · %s · %ds left"):format(title, remaining))
+                else
+                    setShownText(bossLabel, ("%s 행운 광맥 · 남은 %d초"):format(title, remaining))
+                end
+            elseif language == "en" then
+                setShownText(bossLabel, ("Lucky Vein · %ds left"):format(remaining))
+            else
+                setShownText(bossLabel, ("행운 광맥 · 남은 %d초"):format(remaining))
+            end
+            bossLabel.Visible = true
+        elseif others > 0 then
             local bonus = Config.coopBonus(others)
             local speedPct = math.floor((tonumber(bonus.SpeedBonus) or 0) * 100 + 0.5)
             local luckPct = math.floor((tonumber(bonus.LuckBonus) or 0) * 100 + 0.5)
@@ -6868,7 +7063,8 @@ local guideOpen = false
 task.spawn(function()
     while true do
         task.wait(1)
-        if currentState and type(currentState.Boss) == "table" then
+        if currentState and (type(currentState.Boss) == "table"
+            or (type(currentState.LuckyVein) == "table" and currentState.LuckyVein.Active == true)) then
             refreshBossLabel()
         end
     end
@@ -12599,6 +12795,44 @@ local function testClient()
     coopState.Coop = {Others = 0, SpeedBonus = 0, LuckBonus = 0}
     M.remote("StateUpdate"):FireClient(C, coopState)
     eq(status:FindFirstChild("Boss").Visible, false, "coop badge stays hidden after the boss leaves")
+
+    -- 행운 광맥: 보스가 없을 때 남은 시간과 위치를 보여 주고, 함께 채굴 배지보다 먼저 보여 준다.
+    M.time = 1800000000
+    coopState.Boss = nil
+    coopState.Coop = {Others = 1, SpeedBonus = 0.10, LuckBonus = 0}
+    coopState.LuckyVein = {Active = true, Area = "Mine", EndsAt = M.time + 40}
+    M.remote("StateUpdate"):FireClient(C, coopState)
+    eq(status:FindFirstChild("Boss").Visible, true, "lucky vein HUD is visible while active")
+    eq(status:FindFirstChild("Boss").Text, "행운 광맥 · 남은 40초", "lucky vein HUD shows the countdown in its mine")
+    eq(status:FindFirstChild("Boss").TextSize, 12, "lucky vein HUD uses the smaller text size")
+    approx(status:FindFirstChild("Boss").TextColor3.R, 255 / 255, "lucky vein HUD uses the gold color red")
+    approx(status:FindFirstChild("Boss").TextColor3.G, 214 / 255, "lucky vein HUD uses the gold color green")
+    coopState.LuckyVein.Area = "Deep"
+    M.remote("StateUpdate"):FireClient(C, coopState)
+    eq(status:FindFirstChild("Boss").Text, "심층 광산 행운 광맥 · 남은 40초", "lucky vein HUD names the mine when the vein is elsewhere")
+    -- 1초마다 남은 시간을 다시 계산한다.
+    M.time = M.time + 2
+    M.advance(1.05)
+    eq(status:FindFirstChild("Boss").Text, "심층 광산 행운 광맥 · 남은 38초", "lucky vein HUD countdown refreshes every second")
+    -- 보스가 있으면 행운 광맥보다 보스 정보를 먼저 보여 준다.
+    coopState.Boss = {Active = true, Area = "Mine", EndsAt = M.time + 60, Phase = "Telegraph", PhaseEndsAt = M.time + 3, WeakPointActive = false, Health = 120, MaxHealth = 120}
+    M.remote("StateUpdate"):FireClient(C, coopState)
+    eq(status:FindFirstChild("Boss").Text, "파동 3초 · 120/120", "boss info replaces the lucky vein banner")
+    coopState.Boss = nil
+    coopState.LuckyVein = {Active = false, Area = nil, EndsAt = 0}
+    coopState.Coop = {Others = 1, SpeedBonus = 0.10, LuckBonus = 0}
+    M.remote("StateUpdate"):FireClient(C, coopState)
+    eq(status:FindFirstChild("Boss").Text, "함께 채굴 2명 · 속도 +10%", "coop badge returns after the lucky vein ends")
+    -- 영어 상태에서는 영어 문구로 보여 준다.
+    coopState.Settings.Language = "en"
+    M.remote("StateUpdate"):FireClient(C, coopState)
+    M.time = 1800000000
+    coopState.LuckyVein = {Active = true, Area = "Deep", EndsAt = M.time + 40}
+    M.remote("StateUpdate"):FireClient(C, coopState)
+    eq(status:FindFirstChild("Boss").Text, "Lucky Vein · Deep Mine · 40s left", "lucky vein HUD English elsewhere text")
+    coopState.LuckyVein.Area = "Mine"
+    M.remote("StateUpdate"):FireClient(C, coopState)
+    eq(status:FindFirstChild("Boss").Text, "Lucky Vein · 40s left", "lucky vein HUD English current mine text")
 end
 
 -- 숨은 보물상자 ----------------------------------------------------
@@ -13638,6 +13872,220 @@ local function testBossAreaRewards()
     eq(dB.BossKills, 3, "third boss kill counted")
     eq(dB.Coins, 15000, "third boss kill pays only the deep mine reward")
     eq(M.lastNotify(B), "보스 광물 격파! 고대 핵 (+15000 코인) · 누적 3번", "no milestone line before the target")
+end
+
+local function testLuckyVein()
+    local Config, DS = freshMain()
+    M.time = 1800000000
+    eq(Config.LUCKY_VEIN.Id, "LuckyVein", "lucky vein id")
+    eq(Config.LUCKY_VEIN.Duration, 40, "lucky vein duration")
+    eq(Config.LUCKY_VEIN.IntervalMin, 180, "lucky vein minimum interval")
+    eq(Config.LUCKY_VEIN.IntervalMax, 300, "lucky vein maximum interval")
+    eq(Config.LUCKY_VEIN.HealthBase, 30, "lucky vein base health")
+    eq(Config.LUCKY_VEIN.HealthPerRebirth, 10, "lucky vein health per rebirth")
+    eq(Config.luckyVeinReward("Mine"), 600, "main mine lucky vein reward")
+    eq(Config.luckyVeinReward("Main"), 600, "Main alias uses the main mine lucky vein reward")
+    eq(Config.luckyVeinReward("Deep"), 2000, "deep lucky vein reward")
+    eq(Config.luckyVeinReward("Lava"), 5000, "lava lucky vein reward")
+    eq(Config.luckyVeinReward("Frost"), 12000, "frost lucky vein reward")
+    eq(Config.luckyVeinReward("Unknown"), Config.LUCKY_VEIN.Reward, "unknown mine uses the default lucky vein reward")
+
+    local function startShortGame(interval)
+        M.setup()
+        M.time = 1800000000
+        local C = M.loadGameConfig()
+        C.LUCKY_VEIN.IntervalMin = interval
+        C.LUCKY_VEIN.IntervalMax = interval
+        local D = M.loadDataService()
+        M.loadMain()
+        return C, D
+    end
+    local function luckyBlocksIn(folder)
+        local out = {}
+        for _, b in ipairs(M.oresIn(folder)) do
+            if b:GetAttribute("LuckyVein") == true then out[#out + 1] = b end
+        end
+        return out
+    end
+
+    -- 로비에만 있으면 행운 광맥이 나타나지 않는다.
+    local ConfigA, DSA = startShortGame(0.5)
+    local L = M.joinPlayer("LuckyLobby", 691)
+    M.advance(1.05)
+    eq(#luckyBlocksIn(M.mineFolder()), 0, "lucky vein does not spawn for a lobby player")
+    eq(M.lastState(L).LuckyVein.Active, false, "lobby player sees no lucky vein")
+    M.leavePlayer(L)
+
+    -- 광산에 있는 플레이어가 있으면 일반 광물 하나가 황금 광석으로 바뀐다.
+    local ConfigB, DSB = startShortGame(0.5)
+    local A = M.joinPlayer("LuckyMiner", 692)
+    local B = M.joinPlayer("LuckyWatcher", 693)
+    M.advance(1.05)
+    local dA = DSB.Get(A)
+    isolateRewards(A, dA, ConfigB)
+    completeDailyGoals(dA, ConfigB)
+    local mine = M.mineFolder()
+    local blocks = M.oresIn(mine)
+    M.placeNear(A, blocks[1].Position + Vector3.new(0, 0, 4))
+    M.advance(0.55)
+    local luckyList = luckyBlocksIn(mine)
+    eq(#luckyList, 1, "one lucky vein block appears for a player in the mine")
+    local lucky = luckyList[1]
+    if lucky then
+        eq(lucky:GetAttribute("Health"), 30, "lucky vein starts at base health without rebirths")
+        eq(lucky:GetAttribute("MaxHealth"), 30, "lucky vein max health without rebirths")
+        approx(lucky.Color.R, 255 / 255, "lucky vein red color")
+        approx(lucky.Color.G, 214 / 255, "lucky vein green color")
+        approx(lucky.Color.B, 64 / 255, "lucky vein blue color")
+        eq(lucky.Material, Enum.Material.Neon, "lucky vein uses neon material")
+        local state = M.lastState(A)
+        eq(state.LuckyVein.Active, true, "state reports the active lucky vein")
+        eq(state.LuckyVein.Area, "Mine", "state reports the lucky vein mine")
+        eq(state.LuckyVein.EndsAt, M.time + ConfigB.LUCKY_VEIN.Duration, "state reports the lucky vein end time")
+        check(M.notifyContains(A, "행운 광맥 출현! 일반 광산에 빛나는 광석이 나타났습니다."), "lucky vein spawn toast")
+        check(M.notifyContains(B, "행운 광맥 출현!"), "players in the lobby also hear about the lucky vein")
+        eq(M.lastState(B).LuckyVein.Active, true, "lobby player state includes the lucky vein")
+
+        ConfigB.LUCKY_VEIN.IntervalMin = 60
+        ConfigB.LUCKY_VEIN.IntervalMax = 60
+        local luckyPos = lucky.Position
+
+        -- 가방이 가득 차도 행운 광맥은 캘 수 있다.
+        dA.BagCapacity = 10
+        dA.Ores = {Stone = 10}
+        M.placeNear(A, luckyPos + Vector3.new(0, 0, 4))
+        M.advance(1.05)
+        M.requestMine(A, lucky)
+        eq(lucky:GetAttribute("Health"), 29, "lucky vein can be mined with a full bag")
+        eq(dA.Ores.Stone, 10, "mining a lucky vein adds nothing to a full bag")
+
+        -- 부수면 광산 단계 보너스 코인을 받고, 원래 자리에는 새 광물이 다시 난다.
+        dA.PickaxePower = 100
+        dA.Coins = 0
+        M.advance(0.31)
+        M.requestMine(A, lucky)
+        eq(lucky.Parent, nil, "lucky vein breaks when its health reaches zero")
+        eq(dA.Coins, 600, "breaking the lucky vein pays the main mine bonus")
+        eq(dA.Ores.Stone, 10, "lucky vein adds no ore to the bag")
+        eq(M.lastState(A).LuckyVein.Active, false, "state clears the lucky vein after a break")
+        contains(M.lastNotify(A), "행운 광맥 격파!", "lucky vein break toast")
+        contains(M.lastNotify(A), "+600 코인)", "lucky vein break toast shows the bonus")
+        check(M.notifyContains(B, "행운 광맥 격파! LuckyMiner님이 일반 광산에서 보너스 +600 코인"), "other players hear who broke the lucky vein")
+        M.placeNear(A, Vector3.new(0, 4, 28))
+        M.placeNear(B, Vector3.new(0, 4, 28))
+        M.advance(9)
+        local respawned = false
+        for _, b in ipairs(M.oresIn(mine)) do
+            local off = b.Position - luckyPos
+            if math.abs(off.X) < 0.1 and math.abs(off.Y) < 0.1 and math.abs(off.Z) < 0.1 then respawned = true end
+        end
+        check(respawned, "a new ore respawns at the lucky vein spot")
+    end
+    M.leavePlayer(A)
+    M.leavePlayer(B)
+
+    -- 제한 시간이 지나면 원래 광물로 돌아가고, 그 뒤에는 평소처럼 캘 수 있다.
+    local ConfigC, DSC = startShortGame(0.5)
+    M.store.data["u_694"] = {Version = 4}
+    local P = M.joinPlayer("LuckyExpire", 694)
+    M.advance(1.05)
+    local dc = DSC.Get(P)
+    isolateRewards(P, dc, ConfigC)
+    completeDailyGoals(dc, ConfigC)
+    local mineC = M.mineFolder()
+    local blocksC = M.oresIn(mineC)
+    local snapshot = {}
+    for _, b in ipairs(blocksC) do
+        snapshot[b] = {
+            OreId = b:GetAttribute("OreId"), Health = b:GetAttribute("Health"), MaxHealth = b:GetAttribute("MaxHealth"),
+            Color = b.Color, Material = b.Material,
+        }
+    end
+    M.placeNear(P, blocksC[1].Position + Vector3.new(0, 0, 4))
+    M.advance(0.55)
+    local expiring = luckyBlocksIn(mineC)[1]
+    check(expiring ~= nil, "lucky vein appears for the expiry test")
+    if expiring then
+        ConfigC.LUCKY_VEIN.IntervalMin = 60
+        ConfigC.LUCKY_VEIN.IntervalMax = 60
+        local origin = snapshot[expiring]
+        check(origin ~= nil, "expiry test knows the original ore")
+        if origin then
+            M.advance(ConfigC.LUCKY_VEIN.Duration + 0.1)
+            eq(expiring.Parent, mineC, "lucky vein block stays in the mine after expiry")
+            eq(expiring:GetAttribute("LuckyVein"), nil, "expired lucky vein loses its marker")
+            eq(expiring:GetAttribute("OreId"), origin.OreId, "expired lucky vein keeps its ore id")
+            eq(expiring:GetAttribute("Health"), origin.Health, "expired lucky vein restores its health")
+            eq(expiring:GetAttribute("MaxHealth"), origin.MaxHealth, "expired lucky vein restores its max health")
+            approx(expiring.Color.R, origin.Color.R, "expired lucky vein restores its color red")
+            approx(expiring.Color.G, origin.Color.G, "expired lucky vein restores its color green")
+            approx(expiring.Color.B, origin.Color.B, "expired lucky vein restores its color blue")
+            eq(expiring.Material, origin.Material, "expired lucky vein restores its material")
+            eq(M.lastState(P).LuckyVein.Active, false, "state clears the lucky vein after expiry")
+            check(M.notifyContains(P, "일반 광산의 행운 광맥이 사라졌습니다."), "lucky vein expiry toast")
+            local bagBefore = dc.Ores[origin.OreId] or 0
+            expiring:SetAttribute("Health", 1)
+            expiring:SetAttribute("MaxHealth", 1)
+            dc.PickaxePower = 1
+            dc.Coins = 0
+            strike(P, expiring)
+            eq(expiring.Parent, nil, "restored ore can be mined normally")
+            eq(dc.Ores[origin.OreId] or 0, bagBefore + 1, "restored ore goes to the bag")
+            eq(dc.Coins, 0, "restored ore pays no lucky vein bonus")
+        end
+    end
+    M.leavePlayer(P)
+
+    -- 심층 광산에서는 환생 수에 맞춰 체력과 보상이 커진다.
+    local ConfigD, DSD = startShortGame(0.5)
+    M.store.data["u_695"] = {Version = 4}
+    local DeepP = M.joinPlayer("LuckyDeep", 695)
+    M.advance(1.05)
+    local dd = DSD.Get(DeepP)
+    isolateRewards(DeepP, dd, ConfigD)
+    completeDailyGoals(dd, ConfigD)
+    dd.Rebirths = 1
+    dd.VisitedMines = {Deep = true}
+    M.triggerPad("DeepGatePad", DeepP)
+    local deep = M.deepFolder()
+    M.advance(0.55)
+    local deepLuckyList = luckyBlocksIn(deep)
+    eq(#deepLuckyList, 1, "lucky vein appears in the deep mine for a deep miner")
+    local deepLucky = deepLuckyList[1]
+    if deepLucky then
+        eq(deepLucky:GetAttribute("MaxHealth"), 40, "lucky vein health scales with rebirths")
+        eq(M.lastState(DeepP).LuckyVein.Area, "Deep", "state reports the deep mine lucky vein")
+        dd.PickaxePower = 100
+        dd.Coins = 0
+        local deepBlocksBefore = dd.Ores.Stone or 0
+        M.placeNear(DeepP, deepLucky.Position + Vector3.new(0, 0, 4))
+        M.advance(0.31)
+        M.requestMine(DeepP, deepLucky)
+        eq(deepLucky.Parent, nil, "deep lucky vein breaks")
+        eq(dd.Coins, 2000, "deep lucky vein pays the deep mine bonus")
+        contains(M.lastNotify(DeepP), "+2000 코인)", "deep lucky vein toast shows the deep bonus")
+        eq(dd.Ores.Stone or 0, deepBlocksBefore, "deep lucky vein adds no ore to the bag")
+    end
+    M.leavePlayer(DeepP)
+
+    -- 영어 계정에는 영어로 안내한다.
+    local ConfigE, DSE = startShortGame(0.5)
+    M.store.data["u_696"] = {Version = 4, Language = "en"}
+    local EN = M.joinPlayer("LuckyEnglish", 696)
+    M.advance(1.05)
+    local de = DSE.Get(EN)
+    isolateRewards(EN, de, ConfigE)
+    completeDailyGoals(de, ConfigE)
+    local mineE = M.mineFolder()
+    local firstBlock = M.oresIn(mineE)[1]
+    M.placeNear(EN, firstBlock.Position + Vector3.new(0, 0, 4))
+    M.advance(0.55)
+    check(M.notifyContains(EN, "Lucky Vein appeared in Main Mine! Mine the glowing ore within 40 seconds for +600 coins."), "English lucky vein spawn toast")
+    ConfigE.LUCKY_VEIN.IntervalMin = 60
+    ConfigE.LUCKY_VEIN.IntervalMax = 60
+    M.advance(ConfigE.LUCKY_VEIN.Duration + 0.1)
+    check(M.notifyContains(EN, "The Lucky Vein in Main Mine has faded away."), "English lucky vein expiry toast")
+    M.leavePlayer(EN)
 end
 
 local function testMinerRank()
@@ -17541,6 +17989,7 @@ testMineGoalStages()
 testDailyAreaRotation()
 testBossOre()
 testBossAreaRewards()
+testLuckyVein()
 testMinerRank()
 testWeeklyGoals()
 testCoopMining()

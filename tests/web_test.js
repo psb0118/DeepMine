@@ -1170,6 +1170,26 @@ for (const scenario of [
   eq(JSON.stringify(game.getState().Coop), JSON.stringify({ Others: 0, SpeedBonus: 0, LuckBonus: 0 }), "web single player state reports no coop bonus");
 }
 
+// --- web lucky vein ----------------------------------------------------
+{
+  eq(Config.LUCKY_VEIN.Id, "LuckyVein", "web lucky vein id");
+  eq(Config.LUCKY_VEIN.Duration, 40, "web lucky vein duration");
+  eq(Config.LUCKY_VEIN.IntervalMin, 180, "web lucky vein minimum interval");
+  eq(Config.LUCKY_VEIN.IntervalMax, 300, "web lucky vein maximum interval");
+  eq(Config.LUCKY_VEIN.HealthBase, 30, "web lucky vein base health");
+  eq(Config.LUCKY_VEIN.HealthPerRebirth, 10, "web lucky vein health per rebirth");
+  eq(Config.LUCKY_VEIN.Color, "#ffd640", "web lucky vein color");
+  eq(Config.LUCKY_VEIN.Material, "Neon", "web lucky vein material");
+  eq(Config.luckyVeinReward("Mine"), 600, "web main mine lucky vein reward");
+  eq(Config.luckyVeinReward("Main"), 600, "web Main alias lucky vein reward");
+  eq(Config.luckyVeinReward("Deep"), 2000, "web deep lucky vein reward");
+  eq(Config.luckyVeinReward("Lava"), 5000, "web lava lucky vein reward");
+  eq(Config.luckyVeinReward("Frost"), 12000, "web frost lucky vein reward");
+  eq(Config.luckyVeinReward("Unknown"), Config.LUCKY_VEIN.Reward, "web unknown mine lucky vein reward");
+  const { game } = newGame();
+  eq(JSON.stringify(game.getState().LuckyVein), JSON.stringify({ Active: false, Area: null, EndsAt: 0 }), "web single player state reports no lucky vein");
+}
+
 // --- web pickaxe skins ------------------------------------------------
 {
   eq(Config.DEFAULT_PICKAXE_SKIN, "Default", "web default pickaxe skin id");

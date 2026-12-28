@@ -399,7 +399,7 @@ const TABLE_KEYS = [
   "ORES", "TUTORIAL_STEPS", "QUESTS", "REPEAT_QUESTS", "REBIRTH_SHOP", "ACHIEVEMENTS",
   "DAILY_GOALS", "PICKAXE_UPGRADES", "PICKAXE_TIERS", "BAG_UPGRADES", "MINE_FIRST_VISIT_REWARDS",
   "MINE_TREASURES", "MINE_GOAL_AREAS", "MINE_GOALS", "MINE_AREAS", "DAILY_MINE_ROTATION", "BOSS_ORE", "BOSS_KILL_MILESTONES",
-  "MINER_RANKS", "WEEKLY_GOALS", "PICKAXE_SKINS",
+  "MINER_RANKS", "WEEKLY_GOALS", "PICKAXE_SKINS", "LUCKY_VEIN",
 ];
 const CONFIG_FUNCTIONS = [
   "defaultRebirthShop", "defaultStats", "oreById", "stackValue", "maxPickaxePower",
@@ -409,6 +409,7 @@ const CONFIG_FUNCTIONS = [
   "bossReward", "nextBossMilestone", "minerRankIndex", "weekNumber",
   "coopBonus", "coopMineCooldown", "coopLuckChance",
   "pickaxeSkinById", "normalizePickaxeSkin", "nextPickaxeSkin",
+  "luckyVeinReward",
 ];
 
 let scalarCount = 0;
@@ -1382,6 +1383,33 @@ luaRule(mainLua, /for _, msg in ipairs\(checkAchievements\(d\)\) do\s*\n\s*lines
   eq(Core.sanitize({ PickaxeSkin: "Gold" }).PickaxeSkin, "Gold", "web sanitize keeps a valid skin");
   eq(Core.sanitize({ PickaxeSkin: "Rainbow" }).PickaxeSkin, "Default", "web sanitize replaces an unknown skin");
   eq(Core.sanitize({}).PickaxeSkin, "Default", "web sanitize defaults the skin");
+}
+
+// --- lucky vein event (GameConfig.lua/Main.lua/Client.lua vs web) ---
+{
+  luaRule(gameConfigLua, /function Config\.luckyVeinReward\(areaId\)/, "GameConfig.lua defines luckyVeinReward");
+  luaRule(gameConfigLua, /AreaRewards = \{Mine = 600, Deep = 2000, Lava = 5000, Frost = 12000\}/, "lucky vein rewards scale by mine");
+  luaRule(mainLua, /local function beginLuckyVein\(d, areaId, folder\)/, "Main.lua starts a lucky vein event");
+  luaRule(mainLua, /local function startLuckyVein\(\)/, "Main.lua picks a lucky vein mine from players in mines");
+  luaRule(mainLua, /if block\.Parent == folder and block:GetAttribute\("Boss"\) ~= true and block:GetAttribute\("LuckyVein"\) ~= true then/, "lucky vein picks a normal ore block");
+  luaRule(mainLua, /block:SetAttribute\("LuckyVein", true\)/, "lucky vein marks the chosen block");
+  luaRule(mainLua, /local function defeatLuckyVein\(player, d, block, ore, area\)/, "Main.lua pays the lucky vein bonus");
+  luaRule(mainLua, /local isLuckyVein = block:GetAttribute\("LuckyVein"\) == true/, "Main.lua detects lucky vein blocks in mining");
+  luaRule(mainLua, /if isLuckyVein then\s*\n\s*defeatLuckyVein\(player, d, block, ore, area\)/, "lucky vein breaks pay the bonus instead of bag ore");
+  luaRule(mainLua, /and other:GetAttribute\("LuckyVein"\) ~= true/, "multi-break never destroys a lucky vein block");
+  luaRule(mainLua, /block2:SetAttribute\("LuckyVein", nil\)/, "expired lucky vein block is restored");
+  luaRule(mainLua, /local wait = rng:NextNumber\(Config\.LUCKY_VEIN\.IntervalMin, Config\.LUCKY_VEIN\.IntervalMax\)/, "lucky vein timer waits a random interval");
+  luaRule(mainLua, /LuckyVein = \(luckyState and luckyState\.Block and luckyState\.Block\.Parent\) and \{/, "state includes the lucky vein event");
+  luaRule(clientLua, /local luckyActive = type\(lucky\) == "table" and lucky\.Active == true/, "Client reads the lucky vein state");
+  luaRule(clientLua, /setShown\(bossLabel, "TextColor3", Color3\.fromRGB\(255, 214, 64\)\)/, "lucky vein HUD uses the gold color");
+  eq(Config.luckyVeinReward("Mine"), 600, "web main mine lucky vein reward matches");
+  eq(Config.luckyVeinReward("Main"), 600, "web Main alias lucky vein reward matches");
+  eq(Config.luckyVeinReward("Deep"), 2000, "web deep lucky vein reward matches");
+  eq(Config.luckyVeinReward("Lava"), 5000, "web lava lucky vein reward matches");
+  eq(Config.luckyVeinReward("Frost"), 12000, "web frost lucky vein reward matches");
+  eq(Config.luckyVeinReward("Unknown"), Config.LUCKY_VEIN.Reward, "web unknown mine lucky vein reward matches");
+  eq(Config.LUCKY_VEIN.Color, "#ffd640", "web lucky vein color matches");
+  eq(JSON.stringify(newGame().game.getState().LuckyVein), JSON.stringify({ Active: false, Area: null, EndsAt: 0 }), "web state reports no lucky vein in single player");
 }
 
 console.log("PARITY TESTS PASSED: " + passed);

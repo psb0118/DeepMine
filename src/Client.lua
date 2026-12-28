@@ -453,10 +453,30 @@ refreshBossLabel = function(state)
         end
         bossLabel.Visible = true
     else
-        -- 보스가 없을 때는 같은 광산에 다른 플레이어가 있으면 함께 채굴 보너스를 보여 준다.
+        -- 보스가 없을 때는 행운 광맥, 그다음으로 함께 채굴 보너스를 보여 준다.
+        local lucky = type(state) == "table" and state.LuckyVein or nil
+        local luckyActive = type(lucky) == "table" and lucky.Active == true
         local coop = type(state) == "table" and state.Coop or nil
         local others = type(coop) == "table" and math.max(0, math.floor(tonumber(coop.Others) or 0)) or 0
-        if others > 0 then
+        if luckyActive then
+            local remaining = math.max(0, math.floor((tonumber(lucky.EndsAt) or 0) - os.time()))
+            local luckyArea = Config.mineAreaById(lucky.Area)
+            bossLabel.TextSize = 12
+            setShown(bossLabel, "TextColor3", Color3.fromRGB(255, 214, 64))
+            if lucky.Area ~= nil and state.Area ~= lucky.Area and luckyArea then
+                local title = Config.textFor(luckyArea, "Title", language)
+                if language == "en" then
+                    setShownText(bossLabel, ("Lucky Vein · %s · %ds left"):format(title, remaining))
+                else
+                    setShownText(bossLabel, ("%s 행운 광맥 · 남은 %d초"):format(title, remaining))
+                end
+            elseif language == "en" then
+                setShownText(bossLabel, ("Lucky Vein · %ds left"):format(remaining))
+            else
+                setShownText(bossLabel, ("행운 광맥 · 남은 %d초"):format(remaining))
+            end
+            bossLabel.Visible = true
+        elseif others > 0 then
             local bonus = Config.coopBonus(others)
             local speedPct = math.floor((tonumber(bonus.SpeedBonus) or 0) * 100 + 0.5)
             local luckPct = math.floor((tonumber(bonus.LuckBonus) or 0) * 100 + 0.5)
@@ -682,7 +702,8 @@ local guideOpen = false
 task.spawn(function()
     while true do
         task.wait(1)
-        if currentState and type(currentState.Boss) == "table" then
+        if currentState and (type(currentState.Boss) == "table"
+            or (type(currentState.LuckyVein) == "table" and currentState.LuckyVein.Active == true)) then
             refreshBossLabel()
         end
     end

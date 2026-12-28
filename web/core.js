@@ -390,6 +390,7 @@
           Health: runtime.boss.block.health,
           MaxHealth: runtime.boss.maxHealth,
         } : null,
+        LuckyVein: { Active: false, Area: null, EndsAt: 0 },
         DailyAvailable: data.LastDaily < config.dayNumber(Math.floor(nowSec())),
       };
     }

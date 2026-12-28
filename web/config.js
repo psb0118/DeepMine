@@ -86,6 +86,13 @@
     { Kills: 15, Reward: 30000 },
     { Kills: 40, Reward: 100000 },
   ];
+  Config.LUCKY_VEIN = {
+    Id: "LuckyVein", NameEn: "Lucky Vein", Name: "행운 광맥", Reward: 600,
+    IntervalMin: 180, IntervalMax: 300, Duration: 40,
+    HealthBase: 30, HealthPerRebirth: 10,
+    Color: "#ffd640", Material: "Neon",
+    AreaRewards: { Mine: 600, Deep: 2000, Lava: 5000, Frost: 12000 },
+  };
 
   Config.MINE_AREAS = [
     { Id: "Mine", Title: "일반 광산", TitleEn: "Main Mine", Required: 0, MinDepth: 0, MaxDepth: 3 },
@@ -374,6 +381,13 @@
       if (count < Config.BOSS_KILL_MILESTONES[i].Kills) return Config.BOSS_KILL_MILESTONES[i];
     }
     return null;
+  };
+
+  Config.luckyVeinReward = function (areaId) {
+    const rewards = Config.LUCKY_VEIN.AreaRewards;
+    const id = areaId === "Main" ? "Mine" : areaId;
+    const reward = rewards && typeof rewards === "object" ? rewards[id] : undefined;
+    return typeof reward === "number" ? reward : Config.LUCKY_VEIN.Reward;
   };
 
   Config.oreById = function (id) {

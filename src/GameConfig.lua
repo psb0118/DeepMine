@@ -112,6 +112,16 @@ Config.BOSS_KILL_MILESTONES = {
     {Kills = 40, Reward = 100000},
 }
 
+-- 돌발 행운 광맥: 일정 시간마다 광산에 있는 플레이어의 광산 하나에서 일반 광물 하나가 잠시 황금 광석으로 바뀐다.
+-- 직접 캐서 부수면 광산 단계에 맞는 코인 보너스를 받는다. 제한 시간이 지나면 원래 광물로 돌아간다.
+Config.LUCKY_VEIN = {
+    Id = "LuckyVein", Name = "행운 광맥", NameEn = "Lucky Vein",
+    Reward = 600, IntervalMin = 180, IntervalMax = 300, Duration = 40,
+    HealthBase = 30, HealthPerRebirth = 10,
+    Color = Color3.fromRGB(255, 214, 64), Material = Enum.Material.Neon,
+    AreaRewards = {Mine = 600, Deep = 2000, Lava = 5000, Frost = 12000},
+}
+
 -- HUD의 현재 위치·광물 안내에 쓰는 광산 목록. MinDepth~MaxDepth 광물이 나온다.
 Config.MINE_AREAS = {
     {Id = "Mine",  Title = "일반 광산", TitleEn = "Main Mine",  Required = 0, MinDepth = 0, MaxDepth = 3},
@@ -327,6 +337,15 @@ function Config.bossReward(areaId)
     local reward = type(rewards) == "table" and rewards[id] or nil
     if type(reward) == "number" then return reward end
     return Config.BOSS_ORE.Reward
+end
+
+-- 광산 Id에 맞는 행운 광맥 보상. 표에 없으면 기본 Reward를 돌려준다.
+function Config.luckyVeinReward(areaId)
+    local rewards = Config.LUCKY_VEIN.AreaRewards
+    local id = areaId == "Main" and "Mine" or areaId
+    local reward = type(rewards) == "table" and rewards[id] or nil
+    if type(reward) == "number" then return reward end
+    return Config.LUCKY_VEIN.Reward
 end
 
 -- 누적 보스 격파 수(kills) 다음에 있는 누적 보상. 반환: index, milestone (없으면 nil)
