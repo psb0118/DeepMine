@@ -1494,4 +1494,34 @@ for (const scenario of [
   check(lines.includes("광부 등급 승급! 동굴 탐험가 (+800 코인)"), "web catch-up cave explorer toast");
 }
 
+// --- web boss milestone row ------------------------------------------
+{
+  eq(Ui.bossMilestone.caption("ko"), "보스 누적 보상", "web boss milestone caption");
+  eq(Ui.bossMilestone.caption("en"), "Boss Milestones", "web English boss milestone caption");
+  eq(JSON.stringify(Ui.bossMilestone.row(0, "ko")), JSON.stringify({
+    count: "누적 0번 격파", reward: "다음 +10000 코인", progress: "0 / 5", maxed: false,
+  }), "web boss milestone row at zero kills");
+  eq(JSON.stringify(Ui.bossMilestone.row(4, "ko")), JSON.stringify({
+    count: "누적 4번 격파", reward: "다음 +10000 코인", progress: "4 / 5", maxed: false,
+  }), "web boss milestone row before the first reward");
+  eq(JSON.stringify(Ui.bossMilestone.row(5, "ko")), JSON.stringify({
+    count: "누적 5번 격파", reward: "다음 +30000 코인", progress: "5 / 15", maxed: false,
+  }), "web boss milestone row moves to the second reward");
+  eq(Ui.bossMilestone.row(15, "ko").reward, "다음 +100000 코인", "web boss milestone third reward preview");
+  eq(Ui.bossMilestone.row(15, "ko").progress, "15 / 40", "web boss milestone progress toward the last reward");
+  eq(JSON.stringify(Ui.bossMilestone.row(40, "ko")), JSON.stringify({
+    count: "누적 40번 격파", reward: "", progress: "모두 달성", maxed: true,
+  }), "web max boss milestone row");
+  eq(Ui.bossMilestone.row(99, "ko").progress, "모두 달성", "web boss milestone stays maxed after forty kills");
+  eq(JSON.stringify(Ui.bossMilestone.row(0, "en")), JSON.stringify({
+    count: "0 defeats", reward: "Next +10000 coins", progress: "0 / 5", maxed: false,
+  }), "web English boss milestone row");
+  eq(Ui.bossMilestone.row(1, "en").count, "1 defeat", "web English boss milestone singular");
+  eq(JSON.stringify(Ui.bossMilestone.row(40, "en")), JSON.stringify({
+    count: "40 defeats", reward: "", progress: "All done", maxed: true,
+  }), "web English max boss milestone row");
+  eq(Ui.bossMilestone.row(-3, "ko").count, "누적 0번 격파", "web boss milestone ignores negative kills");
+  eq(Ui.bossMilestone.row(null, "ko").count, "누적 0번 격파", "web boss milestone handles missing kills");
+}
+
 console.log("WEB TESTS PASSED: " + passed);

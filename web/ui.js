@@ -25,7 +25,8 @@
 
   const SHOP_PANEL_HEIGHT = 52 + Config.REBIRTH_SHOP.length * 46 + 10;
   const ACHIEVEMENTS_RANK_ROW_HEIGHT = 46;
-  const ACHIEVEMENTS_PANEL_HEIGHT = 40 + ACHIEVEMENTS_RANK_ROW_HEIGHT + Config.ACHIEVEMENTS.length * 46 + 6;
+  const ACHIEVEMENTS_BOSS_ROW_HEIGHT = 46;
+  const ACHIEVEMENTS_PANEL_HEIGHT = 40 + ACHIEVEMENTS_RANK_ROW_HEIGHT + ACHIEVEMENTS_BOSS_ROW_HEIGHT + Config.ACHIEVEMENTS.length * 46 + 6;
   const COLLECTION_PANEL_WIDTH = 420;
   const COLLECTION_PANEL_HEIGHT = 52 + Math.ceil(Config.ORES.length / 2) * 44 + 24;
   let MINE_GOAL_TOTAL = 0;
@@ -407,6 +408,25 @@
         };
       },
     },
+    bossMilestone: {
+      caption: function (lang) {
+        return pickLang(lang, "보스 누적 보상", "Boss Milestones");
+      },
+      row: function (kills, lang) {
+        const count = Math.max(0, Math.floor(Number(luaOr(kills, 0)) || 0));
+        const next = Config.nextBossMilestone(count);
+        const countText = pickLang(lang, "누적 " + count + "번 격파", count === 1 ? "1 defeat" : count + " defeats");
+        if (!next) {
+          return { count: countText, reward: "", progress: pickLang(lang, "모두 달성", "All done"), maxed: true };
+        }
+        return {
+          count: countText,
+          reward: pickLang(lang, "다음 +" + next.Reward + " 코인", "Next +" + next.Reward + " coins"),
+          progress: Math.min(count, next.Kills) + " / " + next.Kills,
+          maxed: false,
+        };
+      },
+    },
     achievement: {
       reward: function (reward, lang) {
         return pickLang(lang, "+" + reward + " 코인", "+" + reward + " coins");
@@ -652,13 +672,19 @@
     }).join("");
 
     const rankRowHtml = `<div class="ach-row popup-row" id="miner-rank-row" style="top:40px">
-        <span class="r-name">${HudText.minerRank.caption(lang)}</span>
+        <span class="r-name" data-field="rank-caption">${HudText.minerRank.caption(lang)}</span>
         <span class="r-reward" data-field="rank-reward"></span>
         <span class="r-text" data-field="rank-name"></span>
         <span class="r-progress" data-field="rank-progress"></span>
       </div>`;
+    const bossRowHtml = `<div class="ach-row popup-row" id="boss-milestone-row" style="top:${40 + ACHIEVEMENTS_RANK_ROW_HEIGHT}px">
+        <span class="r-name" data-field="boss-caption">${HudText.bossMilestone.caption(lang)}</span>
+        <span class="r-reward" data-field="boss-reward"></span>
+        <span class="r-text" data-field="boss-count"></span>
+        <span class="r-progress" data-field="boss-progress"></span>
+      </div>`;
     const achRowsHtml = Config.ACHIEVEMENTS.map(function (a, i) {
-      return `<div class="ach-row popup-row" data-ach="${a.Id}" style="top:${40 + ACHIEVEMENTS_RANK_ROW_HEIGHT + i * 46}px">
+      return `<div class="ach-row popup-row" data-ach="${a.Id}" style="top:${40 + ACHIEVEMENTS_RANK_ROW_HEIGHT + ACHIEVEMENTS_BOSS_ROW_HEIGHT + i * 46}px">
         <span class="r-name">${entryText(a, "Name", lang)}</span>
         <span class="r-reward">${HudText.achievement.reward(a.Reward, lang)}</span>
         <span class="r-text">${entryText(a, "Text", lang)}</span>
@@ -783,6 +809,7 @@
         <div class="popup-count" id="achievements-count">${init.counts.achievements}</div>
         <button class="mini-btn popup-close" data-close="achievements-panel" style="left:262px">${L.close}</button>
         ${rankRowHtml}
+        ${bossRowHtml}
         ${achRowsHtml}
       </div>
 
@@ -908,9 +935,14 @@
     $all("[data-shop]", hud).forEach(function (row) { el.shopRows[row.dataset.shop] = row; });
     el.achRows = {};
     $all("[data-ach]", hud).forEach(function (row) { el.achRows[row.dataset.ach] = row; });
+    el.minerRankCaption = $("#miner-rank-row [data-field=\"rank-caption\"]", hud);
     el.minerRankName = $("#miner-rank-row [data-field=\"rank-name\"]", hud);
     el.minerRankReward = $("#miner-rank-row [data-field=\"rank-reward\"]", hud);
     el.minerRankProgress = $("#miner-rank-row [data-field=\"rank-progress\"]", hud);
+    el.bossMilestoneCaption = $("#boss-milestone-row [data-field=\"boss-caption\"]", hud);
+    el.bossMilestoneReward = $("#boss-milestone-row [data-field=\"boss-reward\"]", hud);
+    el.bossMilestoneCount = $("#boss-milestone-row [data-field=\"boss-count\"]", hud);
+    el.bossMilestoneProgress = $("#boss-milestone-row [data-field=\"boss-progress\"]", hud);
     el.mineGoalRows = {};
     $all("[data-mine-goal]", hud).forEach(function (row) { el.mineGoalRows[row.dataset.mineGoal] = row; });
     el.dailyGoalRows = {};
@@ -1218,11 +1250,18 @@
       Rebirths: luaOr(state.Rebirths, 0), RebirthShop: state.Shop || {}, Discoveries: state.Discoveries || {},
       FoundTreasures: state.FoundTreasures || {},
     };
+    el.minerRankCaption.textContent = HudText.minerRank.caption(lang);
     const rankInfo = HudText.minerRank.row(state.MinerRank, luaOr(state.Stats && state.Stats.Mined, 0), lang);
     el.minerRankName.textContent = rankInfo.name;
     el.minerRankReward.textContent = rankInfo.reward;
     el.minerRankProgress.textContent = rankInfo.progress;
     el.minerRankProgress.style.color = rankInfo.maxed ? COLORS.green : COLORS.accent;
+    el.bossMilestoneCaption.textContent = HudText.bossMilestone.caption(lang);
+    const bossInfo = HudText.bossMilestone.row(state.BossKills, lang);
+    el.bossMilestoneCount.textContent = bossInfo.count;
+    el.bossMilestoneReward.textContent = bossInfo.reward;
+    el.bossMilestoneProgress.textContent = bossInfo.progress;
+    el.bossMilestoneProgress.style.color = bossInfo.maxed ? COLORS.green : COLORS.accent;
     let achDone = 0;
     for (const achievement of Config.ACHIEVEMENTS) {
       const row = el.achRows[achievement.Id];

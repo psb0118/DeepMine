@@ -908,6 +908,46 @@ for (const call of ["HudText.initialHud(", "HudText.status(", "HudText.quest(", 
   check(uiSource.includes("id=\"miner-rank-row\"") && uiSource.includes("const ACHIEVEMENTS_RANK_ROW_HEIGHT = 46;"), "web achievements panel reserves the miner rank row");
 }
 
+// --- boss milestone row (Client.lua vs web/ui.js) ---
+{
+  luaRule(/minerRankUI\.BossCaption = label\(achievementsPanel, "BossCaption", "보스 누적 보상"/, "boss milestone caption label");
+  luaRule(/setShownText\(minerRankUI\.BossReward, pick\("다음 \+%d 코인", "Next \+%d coins"\):format\(nextBoss\.Reward\)\)/, "boss milestone next reward text");
+  luaRule(/setShownText\(minerRankUI\.BossProgress, \("%d \/ %d"\):format\(math\.clamp\(kills, 0, nextBoss\.Kills\), nextBoss\.Kills\)\)/, "boss milestone progress text");
+  luaRule(/setShownText\(minerRankUI\.BossProgress, pick\("모두 달성", "All done"\)\)/, "boss milestone max text");
+  luaRule(/setShownText\(minerRankUI\.BossCaption, pick\("보스 누적 보상", "Boss Milestones"\)\)/, "boss milestone caption follows the language");
+  lit("보스 누적 보상");
+  lit("누적 %d번 격파");
+  lit("모두 달성");
+  eq(Ui.bossMilestone.caption("ko"), lit("보스 누적 보상"), "boss milestone caption matches Client.lua");
+  eq(Ui.bossMilestone.caption("en"), "Boss Milestones", "English boss milestone caption");
+  eq(Ui.bossMilestone.row(0, "ko"), {
+    count: fmt(lit("누적 %d번 격파"), [0]),
+    reward: fmt(lit("다음 +%d 코인"), [Config.BOSS_KILL_MILESTONES[0].Reward]),
+    progress: fmt("%d / %d", [0, Config.BOSS_KILL_MILESTONES[0].Kills]),
+    maxed: false,
+  }, "boss milestone row at zero kills matches Client.lua");
+  eq(Ui.bossMilestone.row(4, "ko"), {
+    count: "누적 4번 격파", reward: "다음 +10000 코인", progress: "4 / 5", maxed: false,
+  }, "boss milestone row before the first reward matches Client.lua");
+  eq(Ui.bossMilestone.row(5, "ko"), {
+    count: "누적 5번 격파", reward: "다음 +30000 코인", progress: "5 / 15", maxed: false,
+  }, "boss milestone row moves to the second reward");
+  eq(Ui.bossMilestone.row(39, "ko").progress, "39 / 40", "boss milestone progress toward the last reward");
+  eq(Ui.bossMilestone.row(40, "ko"), {
+    count: "누적 40번 격파", reward: "", progress: lit("모두 달성"), maxed: true,
+  }, "max boss milestone row matches Client.lua");
+  eq(Ui.bossMilestone.row(0, "en"), {
+    count: "0 defeats", reward: "Next +10000 coins", progress: "0 / 5", maxed: false,
+  }, "English boss milestone row");
+  eq(Ui.bossMilestone.row(1, "en").count, "1 defeat", "English boss milestone singular");
+  eq(Ui.bossMilestone.row(40, "en"), {
+    count: "40 defeats", reward: "", progress: "All done", maxed: true,
+  }, "English max boss milestone row");
+  check(uiSource.includes("id=\"boss-milestone-row\"") && uiSource.includes("const ACHIEVEMENTS_BOSS_ROW_HEIGHT = 46;")
+    && uiSource.includes("const ACHIEVEMENTS_PANEL_HEIGHT = 40 + ACHIEVEMENTS_RANK_ROW_HEIGHT + ACHIEVEMENTS_BOSS_ROW_HEIGHT + Config.ACHIEVEMENTS.length * 46 + 6;"),
+    "web achievements panel reserves the boss milestone row");
+}
+
 // --- weekly goals in the daily goals panel (Client.lua vs web/ui.js) ---
 {
   luaRule(/ui\.Header = label\(dailyGoalsPanel, "WeeklyHeader", "주간 목표 · 월요일 초기화"/, "weekly goals header label");

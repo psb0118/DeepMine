@@ -6630,7 +6630,7 @@ uiLayout.ButtonX2 = uiLayout.ButtonWidth + uiLayout.ButtonGap
 uiLayout.ButtonX3 = uiLayout.ButtonX2 * 2
 uiLayout.RequiredWidth = uiLayout.StatusWidth + uiLayout.BagWidth + 24
 uiLayout.ShopPanelHeight = 52 + #Config.REBIRTH_SHOP * 46 + 10
-uiLayout.AchievementsPanelHeight = 40 + 46 + #Config.ACHIEVEMENTS * 46 + 6
+uiLayout.AchievementsPanelHeight = 40 + 46 + 46 + #Config.ACHIEVEMENTS * 46 + 6
 local COLLECTION_COLUMNS = 2
 uiLayout.CollectionWidth = 420
 uiLayout.CollectionHeight = 52 + math.ceil(#Config.ORES / COLLECTION_COLUMNS) * 44 + 24
@@ -7532,13 +7532,19 @@ local minerRankUI = {
     Progress = label(achievementsPanel, "RankProgress", "", UDim2.fromOffset(184, 62), UDim2.fromOffset(122, 16), 11, ACCENT, Enum.Font.SourceSans, Enum.TextXAlignment.Right),
 }
 
+-- 광부 등급 아래에는 보스 누적 격파 보상 진행도를 보여 준다.
+minerRankUI.BossCaption = label(achievementsPanel, "BossCaption", "보스 누적 보상", UDim2.fromOffset(14, 90), UDim2.fromOffset(140, 18), 13, VIOLET, Enum.Font.SourceSansBold)
+minerRankUI.BossReward = label(achievementsPanel, "BossReward", "", UDim2.fromOffset(154, 90), UDim2.fromOffset(152, 18), 11, GOLD, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
+minerRankUI.BossCount = label(achievementsPanel, "BossCount", "누적 0번 격파", UDim2.fromOffset(14, 108), UDim2.fromOffset(170, 16), 11, VIOLET, Enum.Font.SourceSans)
+minerRankUI.BossProgress = label(achievementsPanel, "BossProgress", "", UDim2.fromOffset(184, 108), UDim2.fromOffset(122, 16), 11, ACCENT, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
+
 local achievementRows = {}
 for i, achievement in ipairs(Config.ACHIEVEMENTS) do
     local row = Instance.new("Frame")
     row.Name = achievement.Id
     row.BackgroundColor3 = PANEL_ROW
     row.BackgroundTransparency = 0.35
-    row.Position = UDim2.fromOffset(14, 40 + 46 + (i - 1) * 46)
+    row.Position = UDim2.fromOffset(14, 40 + 46 + 46 + (i - 1) * 46)
     row.Size = UDim2.fromOffset(292, 42)
     row.Parent = achievementsPanel
     corner(row, 8)
@@ -7563,6 +7569,7 @@ local function achievementSignature(state)
         "p" .. tostring(state.Power or 1),
         "c" .. tostring(state.Capacity or 0),
         "r" .. tostring(state.Rebirths or 0),
+        "b" .. tostring(state.BossKills or 0),
     }
     for _, item in ipairs(Config.REBIRTH_SHOP) do
         parts[#parts + 1] = tostring(shop[item.Id] or 0)
@@ -7610,6 +7617,25 @@ local function updateAchievements(state)
         setShownText(minerRankUI.Reward, "")
         setShownText(minerRankUI.Progress, pick("최고 등급", "Max rank"))
         setShown(minerRankUI.Progress, "TextColor3", GREEN)
+    end
+    -- 보스 누적 보상: 현재 격파 수와 다음 보상까지의 진행도를 보여 준다.
+    local kills = math.max(0, math.floor(tonumber(state.BossKills) or 0))
+    local _, nextBoss = Config.nextBossMilestone(kills)
+    local killText
+    if language == "en" then
+        killText = (kills == 1) and "1 defeat" or (tostring(kills) .. " defeats")
+    else
+        killText = ("누적 %d번 격파"):format(kills)
+    end
+    setShownText(minerRankUI.BossCount, killText)
+    if nextBoss then
+        setShownText(minerRankUI.BossReward, pick("다음 +%d 코인", "Next +%d coins"):format(nextBoss.Reward))
+        setShownText(minerRankUI.BossProgress, ("%d / %d"):format(math.clamp(kills, 0, nextBoss.Kills), nextBoss.Kills))
+        setShown(minerRankUI.BossProgress, "TextColor3", ACCENT)
+    else
+        setShownText(minerRankUI.BossReward, "")
+        setShownText(minerRankUI.BossProgress, pick("모두 달성", "All done"))
+        setShown(minerRankUI.BossProgress, "TextColor3", GREEN)
     end
     local doneCount = 0
     for _, achievement in ipairs(Config.ACHIEVEMENTS) do
@@ -8723,6 +8749,7 @@ applyLanguageUI = function()
         setShownText(shopRows[item.Id].Name, Config.textFor(item, "Name", language))
     end
     setShownText(minerRankUI.Caption, pick("광부 등급", "Miner Rank"))
+    setShownText(minerRankUI.BossCaption, pick("보스 누적 보상", "Boss Milestones"))
     for _, achievement in ipairs(Config.ACHIEVEMENTS) do
         local row = achievementRows[achievement.Id]
         setShownText(row.Name, Config.textFor(achievement, "Name", language))
@@ -12381,6 +12408,42 @@ local function testClient()
     d.MinerRank = rankState.MinerRank
     M.advance(0.6)
     sendState()
+    -- 보스 누적 보상 줄: 현재 격파 수와 다음 보상까지의 진행도를 보여 준다.
+    local milestoneState = M.lastState(C)
+    local kills = math.max(0, math.floor(tonumber(milestoneState.BossKills) or 0))
+    local _, nextMilestone = Config.nextBossMilestone(kills)
+    eq(achievementsPanel:FindFirstChild("BossCaption").Text, "보스 누적 보상", "boss milestone row caption")
+    eq(achievementsPanel:FindFirstChild("BossCount").Text, ("누적 %d번 격파"):format(kills), "boss milestone kill count text")
+    if nextMilestone then
+        eq(achievementsPanel:FindFirstChild("BossReward").Text, ("다음 +%d 코인"):format(nextMilestone.Reward), "boss milestone next reward text")
+        eq(achievementsPanel:FindFirstChild("BossProgress").Text, ("%d / %d"):format(math.clamp(kills, 0, nextMilestone.Kills), nextMilestone.Kills), "boss milestone progress text")
+    else
+        eq(achievementsPanel:FindFirstChild("BossReward").Text, "", "max boss milestone has no next reward")
+        eq(achievementsPanel:FindFirstChild("BossProgress").Text, "모두 달성", "max boss milestone text")
+    end
+    local savedBossKills = d.BossKills
+    d.BossKills = 4
+    M.advance(0.6)
+    sendState()
+    eq(achievementsPanel:FindFirstChild("BossCount").Text, "누적 4번 격파", "boss milestone count updates")
+    eq(achievementsPanel:FindFirstChild("BossReward").Text, "다음 +10000 코인", "boss milestone shows the first next reward")
+    eq(achievementsPanel:FindFirstChild("BossProgress").Text, "4 / 5", "boss milestone progress toward the first reward")
+    d.BossKills = 5
+    M.advance(0.6)
+    sendState()
+    eq(achievementsPanel:FindFirstChild("BossCount").Text, "누적 5번 격파", "boss milestone count reaches five")
+    eq(achievementsPanel:FindFirstChild("BossReward").Text, "다음 +30000 코인", "boss milestone moves to the second reward")
+    eq(achievementsPanel:FindFirstChild("BossProgress").Text, "5 / 15", "boss milestone progress toward the second reward")
+    d.BossKills = 40
+    M.advance(0.6)
+    sendState()
+    eq(achievementsPanel:FindFirstChild("BossCount").Text, "누적 40번 격파", "boss milestone count at the last reward")
+    eq(achievementsPanel:FindFirstChild("BossReward").Text, "", "boss milestone hides the next reward after the last one")
+    eq(achievementsPanel:FindFirstChild("BossProgress").Text, "모두 달성", "boss milestone max text")
+    approx(achievementsPanel:FindFirstChild("BossProgress").TextColor3.G, 224 / 255, "boss milestone max text uses the bonus color")
+    d.BossKills = savedBossKills
+    M.advance(0.6)
+    sendState()
     achievementsPanel:FindFirstChild("Close").Activated:Fire()
     eq(achievementsPanel.Visible, false, "achievements close hides panel")
 
@@ -12853,11 +12916,11 @@ local function testClient()
     approx(uiScale.Scale, expected, "HUD scale at 360x640 width")
     camera.ViewportSize = Vector2.new(640, 360)
     camera:GetPropertyChangedSignal("ViewportSize"):Fire()
-    -- 업적 패널에 광부 등급 줄이 붙어 640x360 가로에서는 높이 비율이 최소 배율(0.58)보다 작아진다.
+    -- 업적 패널에 광부 등급·보스 누적 보상 줄이 붙어 640x360 가로에서는 높이 비율이 최소 배율(0.58)보다 작아진다.
     approx(uiScale.Scale, 0.58, "HUD scale at 640x360 landscape reaches the lower clamp")
     camera.ViewportSize = Vector2.new(760, 420)
     camera:GetPropertyChangedSignal("ViewportSize"):Fire()
-    approx(uiScale.Scale, (420 - 8) / 614, "HUD scale limited by height in landscape")
+    approx(uiScale.Scale, (420 - 8) / 660, "HUD scale limited by height in landscape")
     camera.ViewportSize = Vector2.new(200, 640)
     camera:GetPropertyChangedSignal("ViewportSize"):Fire()
     approx(uiScale.Scale, 0.58, "HUD scale lower clamp")
@@ -13017,9 +13080,12 @@ local function testClient()
     coopState.LuckyVein.Area = "Deep"
     M.remote("StateUpdate"):FireClient(C, coopState)
     eq(status:FindFirstChild("Boss").Text, "심층 광산 행운 광맥 · 남은 40초", "lucky vein HUD names the mine when the vein is elsewhere")
-    -- 1초마다 남은 시간을 다시 계산한다.
+    -- 1초마다 남은 시간을 다시 계산한다. 자동 채굴이 보내는 새 상태가 끼어들지 않게 잠시 멈춘다.
+    local savedLuckyAutoMine = d.RebirthShop.AutoMine
+    d.RebirthShop.AutoMine = 0
     M.time = M.time + 2
     M.advance(1.05)
+    d.RebirthShop.AutoMine = savedLuckyAutoMine
     eq(status:FindFirstChild("Boss").Text, "심층 광산 행운 광맥 · 남은 38초", "lucky vein HUD countdown refreshes every second")
     -- 보스가 있으면 행운 광맥보다 보스 정보를 먼저 보여 준다.
     coopState.Boss = {Active = true, Area = "Mine", EndsAt = M.time + 60, Phase = "Telegraph", PhaseEndsAt = M.time + 3, WeakPointActive = false, Health = 120, MaxHealth = 120}
@@ -15964,6 +16030,9 @@ local function testLanguage()
     eq(shopPanel:FindFirstChild("MiningSpeed"):FindFirstChild("Effect").Text, "Mining interval 0.27s", "English mining speed effect")
     eq(achievementsPanel:FindFirstChild("Title").Text, "Achievements", "English achievements title")
     eq(achievementsPanel:FindFirstChild("RankCaption").Text, "Miner Rank", "English miner rank caption")
+    local enBossMilestoneKills = math.max(0, math.floor(tonumber(M.lastState(C).BossKills) or 0))
+    eq(achievementsPanel:FindFirstChild("BossCaption").Text, "Boss Milestones", "English boss milestone caption")
+    eq(achievementsPanel:FindFirstChild("BossCount").Text, enBossMilestoneKills == 1 and "1 defeat" or (tostring(enBossMilestoneKills) .. " defeats"), "English boss milestone count")
     local enRankState = M.lastState(C)
     local enRankIndex = math.clamp(math.floor(tonumber(enRankState.MinerRank) or 1), 1, #Config.MINER_RANKS)
     eq(achievementsPanel:FindFirstChild("RankName").Text, Config.MINER_RANKS[enRankIndex].NameEn, "English miner rank name")
