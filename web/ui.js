@@ -1377,10 +1377,11 @@
       statusEl.textContent = HudText.collection.status(found, lang);
       statusEl.style.color = found ? COLORS.green : COLORS.muted;
       const rec = found ? records[ore.Id] : null;
-      const area = rec && rec.Area ? Config.mineAreaById(rec.Area) : null;
+      // 아직 못 찾은 광물은 어느 광산에서 나오는지 흐리게 알려 준다.
+      const area = found ? (rec && rec.Area ? Config.mineAreaById(rec.Area) : null) : Config.oreMineArea(ore.Id);
       if (recordEl) {
         recordEl.textContent = HudText.collection.record(area, lang);
-        recordEl.style.color = COLORS.accent;
+        recordEl.style.color = found ? COLORS.accent : COLORS.muted;
       }
     }
     el.collectionCount.textContent = HudText.count(colCount, Config.ORES.length);

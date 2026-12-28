@@ -416,6 +416,16 @@
     return !!ore && (ore.DiscoverReward || 0) >= Config.RARE_DISCOVER_REWARD;
   };
 
+  // 광물 Id가 나오는 광산. 일반 광산(깊이 0~3), 심층(4~6), 용암(7~8), 빙하(9) 순서로 찾는다.
+  Config.oreMineArea = function (oreId) {
+    const ore = Config.oreById(oreId);
+    if (!ore || ore.Id === Config.BOSS_ORE.Id) return null;
+    for (const info of Config.MINE_AREAS) {
+      if (ore.Depth >= info.MinDepth && ore.Depth <= info.MaxDepth) return info;
+    }
+    return null;
+  };
+
   Config.multiBreakExtra = function (power) {
     power = Number(power) || 1;
     if (power >= 8) return 2;

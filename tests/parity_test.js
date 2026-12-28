@@ -410,7 +410,7 @@ const CONFIG_FUNCTIONS = [
   "coopBonus", "coopMineCooldown", "coopLuckChance",
   "pickaxeSkinById", "normalizePickaxeSkin", "nextPickaxeSkin",
   "luckyVeinReward", "collectionReward", "mineOres", "mineCollectionDone", "miningComboReward", "nextBossRemaining",
-  "mineUnlockedAtRebirth",
+  "mineUnlockedAtRebirth", "oreMineArea",
 ];
 
 let scalarCount = 0;
@@ -1498,6 +1498,22 @@ luaRule(mainLua, /for _, msg in ipairs\(checkAchievements\(d\)\) do\s*\n\s*lines
   unlockGame.data.Coins = Config.rebirthCost(0);
   check(unlockGame.game.rebirth(), "web first rebirth succeeds for the unlock notice");
   check(lastMsg(unlockGame.messages).split("\n").includes("새 광산 열림: 심층 광산! 로비의 입장 발판에서 들어가 보세요."), "web first rebirth announces the deep mine");
+}
+
+// --- collection source mine hints (GameConfig/Client vs web) ---
+{
+  luaRule(gameConfigLua, /function Config\.oreMineArea\(oreId\)/, "GameConfig.lua defines oreMineArea");
+  luaRule(clientLua, /local sourceArea = Config\.oreMineArea\(ore\.Id\)/, "Client looks up the source mine for an unfound ore");
+  luaRule(clientLua, /setShownText\(row\.Record, sourceArea and Config\.textFor\(sourceArea, "Title", language\) or ""\)/, "Client shows the source mine for an unfound ore");
+  luaRule(clientLua, /setShown\(row\.Record, "TextColor3", MUTED\)/, "unfound collection source hint is muted");
+  check(webUi.includes("Config.oreMineArea(ore.Id)"), "web UI looks up the source mine for an unfound ore");
+  check(webUi.includes("recordEl.style.color = found ? COLORS.accent : COLORS.muted;"), "web collection source hint is muted and found records are highlighted");
+  for (const id of ["Stone", "Copper", "Iron", "Gold", "Crystal"]) eq(Config.oreMineArea(id).Id, "Mine", "web " + id + " comes from the main mine");
+  for (const id of ["Obsidian", "Ruby", "Diamond"]) eq(Config.oreMineArea(id).Id, "Deep", "web " + id + " comes from the deep mine");
+  for (const id of ["Magma", "Prism"]) eq(Config.oreMineArea(id).Id, "Lava", "web " + id + " comes from the lava mine");
+  for (const id of ["Sapphire", "StarStone"]) eq(Config.oreMineArea(id).Id, "Frost", "web " + id + " comes from the frost mine");
+  eq(Config.oreMineArea("BossCore"), null, "web boss core has no collection source mine");
+  eq(Config.oreMineArea("Nope"), null, "web unknown ore has no source mine");
 }
 
 console.log("PARITY TESTS PASSED: " + passed);

@@ -399,6 +399,16 @@ function Config.isRareOre(ore)
     return ore ~= nil and (ore.DiscoverReward or 0) >= Config.RARE_DISCOVER_REWARD
 end
 
+-- 광물 Id가 나오는 광산. 일반 광산(깊이 0~3), 심층(4~6), 용암(7~8), 빙하(9) 순서로 찾는다.
+function Config.oreMineArea(oreId)
+    local ore = Config.oreById(oreId)
+    if not ore or ore.Id == Config.BOSS_ORE.Id then return nil end
+    for _, info in ipairs(Config.MINE_AREAS) do
+        if ore.Depth >= info.MinDepth and ore.Depth <= info.MaxDepth then return info end
+    end
+    return nil
+end
+
 -- 곡괭이 공격력에 따라 한 번에 함께 부술 수 있는 추가 광물 수
 function Config.multiBreakExtra(power)
     power = tonumber(power) or 1

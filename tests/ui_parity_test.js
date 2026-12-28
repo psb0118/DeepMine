@@ -546,7 +546,10 @@ luaRule(/local recordLabel = label\(row, "Record", ""/, "collection record label
 luaRule(/setShownText\(row\.Status, pick\("발견", "Found"\)\)/, "collection found line");
 luaRule(/setShownText\(row\.Status, pick\("미발견", "Not found"\)\)/, "collection not found line");
 luaRule(/setShownText\(row\.Record, area and Config\.textFor\(area, "Title", language\) or ""\)/, "collection record area line");
-luaRule(/setShownText\(row\.Record, ""\)/, "collection clears the record line");
+luaRule(/local sourceArea = Config\.oreMineArea\(ore\.Id\)/, "collection finds the source mine for an unfound ore");
+luaRule(/setShownText\(row\.Record, sourceArea and Config\.textFor\(sourceArea, "Title", language\) or ""\)/, "collection record hints the source mine for an unfound ore");
+luaRule(/setShown\(row\.Record, "TextColor3", MUTED\)/, "collection unfound source hint is muted");
+luaRule(/setShown\(row\.Record, "TextColor3", ACCENT\)/, "collection found record is highlighted");
 luaRule(/setShownText\(collectionCountLabel, \("%d \/ %d"\):format\(count, #Config\.ORES\)\)/, "collection count line");
 for (const ore of Config.ORES) {
   eq(Ui.collection.reward(ore.DiscoverReward), fmt(lit("첫 발견 +%d 코인"), [luaOr(ore.DiscoverReward, 0)]), ore.Id + " collection reward matches Client.lua");
@@ -559,6 +562,8 @@ for (const info of Config.MINE_AREAS) {
   eq(Ui.collection.record(info, "en"), info.TitleEn, info.Id + " discovery record shows the area title in English");
 }
 eq(Ui.collection.record(null, "ko"), "", "missing discovery record shows empty text");
+eq(Ui.collection.record(Config.oreMineArea("Obsidian"), "ko"), "심층 광산", "unfound deep ore hints the deep mine");
+eq(Ui.collection.record(Config.oreMineArea("Sapphire"), "en"), "Frost Mine", "unfound frost ore hints the frost mine in English");
 luaRule(/collectionRows\.Bonus = label\(collectionPanel, "Bonus"/, "collection bonus label");
 luaRule(/collectionRows\.Bonus = label\(collectionPanel, "Bonus", "", UDim2\.fromOffset\(14, 52 \+ math\.ceil\(#Config\.ORES \/ COLLECTION_COLUMNS\) \* 44 \+ 2\)/, "collection bonus label sits under the rows");
 luaRule(/setShownText\(collectionRows\.Bonus, pick\("광산 도감 완성 보상: ", "Collection bonus: "\) \.\. table\.concat\(bonusParts, " · "\)\)/, "collection bonus text joins the mine parts");

@@ -1724,10 +1724,14 @@ local function updateCollection(state)
             local rec = records[ore.Id]
             local area = rec and rec.Area and Config.mineAreaById(rec.Area)
             setShownText(row.Record, area and Config.textFor(area, "Title", language) or "")
+            setShown(row.Record, "TextColor3", ACCENT)
         else
             setShownText(row.Status, pick("미발견", "Not found"))
             setShown(row.Status, "TextColor3", MUTED)
-            setShownText(row.Record, "")
+            -- 아직 못 찾은 광물은 어느 광산에서 나오는지 흐리게 알려 준다.
+            local sourceArea = Config.oreMineArea(ore.Id)
+            setShownText(row.Record, sourceArea and Config.textFor(sourceArea, "Title", language) or "")
+            setShown(row.Record, "TextColor3", MUTED)
         end
     end
     setShownText(collectionCountLabel, ("%d / %d"):format(count, #Config.ORES))
