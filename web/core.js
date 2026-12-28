@@ -380,6 +380,7 @@
         WeeklyGoalWeek: data.WeeklyGoalWeek || 0,
         WeeklyGoals: data.WeeklyGoals || {},
         WeeklyBonusWeek: data.WeeklyBonusWeek || 0,
+        Coop: config.coopBonus(0),
         Boss: runtime.boss ? {
           Active: true,
           Area: runtime.boss.mineId,
@@ -779,9 +780,10 @@
       block.damaged = false;
       block.respawnAt = now + config.ORE_RESPAWN_SECONDS;
       let gained = 1;
-      if ((data.RebirthShop.Luck || 0) > 0 &&
+      const luckChance = config.coopLuckChance(data.RebirthShop.Luck || 0, 0);
+      if (luckChance > 0 &&
           countOres() + 1 < data.BagCapacity &&
-          rng() < config.luckChance(data.RebirthShop.Luck)) {
+          rng() < luckChance) {
         gained = 2;
       }
       data.Ores[ore.Id] = (data.Ores[ore.Id] || 0) + gained;
@@ -883,7 +885,7 @@
       if (!block || !block.alive || !def) return false;
       if (def.Id !== "Mine" && data.Rebirths < def.Required) return false;
       const now = nowSec();
-      const cooldown = config.mineCooldown(data.RebirthShop.MiningSpeed || 0);
+      const cooldown = config.coopMineCooldown(data.RebirthShop.MiningSpeed || 0, 0);
       if (now - runtime.lastMine < cooldown) return false;
       if (!autoSellIfFull() && countOres() >= data.BagCapacity) {
         notify(pick("가방이 가득 찼습니다. 판매소에서 광물을 판매해 주세요.", "Your bag is full. Sell ores at the sales pad."));

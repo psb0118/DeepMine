@@ -229,6 +229,13 @@ Config.WEEKLY_GOALS = {
 }
 Config.WEEKLY_BONUS_REBIRTH_COINS = 1
 
+-- 함께 채굴: 같은 광산에 다른 플레이어가 1명 이상 있으면 채굴 쿨다운이 10% 짧아지고,
+-- 2명 이상이면 행운 확률이 10%p 올라간다. 로비는 함께 채굴로 치지 않는다.
+Config.COOP_SPEED_BONUS = 0.10
+Config.COOP_LUCK_BONUS = 0.10
+Config.COOP_SPEED_MIN_OTHERS = 1
+Config.COOP_LUCK_MIN_OTHERS = 2
+
 function Config.defaultRebirthShop()
     local levels = {}
     for _, item in ipairs(Config.REBIRTH_SHOP) do
@@ -577,6 +584,28 @@ end
 -- 한국 시간 기준 주 번호. 월요일 자정마다 1씩 오른다. (1970-01-05 월요일이 0주의 시작)
 function Config.weekNumber(timestamp)
     return math.floor((Config.dayNumber(timestamp) - 4) / 7)
+end
+
+-- 같은 광산에 있는 다른 플레이어 수에 따른 함께 채굴 보너스.
+function Config.coopBonus(others)
+    local count = math.max(0, math.floor(tonumber(others) or 0))
+    return {
+        Others = count,
+        SpeedBonus = count >= Config.COOP_SPEED_MIN_OTHERS and Config.COOP_SPEED_BONUS or 0,
+        LuckBonus = count >= Config.COOP_LUCK_MIN_OTHERS and Config.COOP_LUCK_BONUS or 0,
+    }
+end
+
+-- 함께 채굴 중이면 채굴 쿨다운이 짧아진다.
+function Config.coopMineCooldown(level, others)
+    local bonus = Config.coopBonus(others)
+    return Config.mineCooldown(level) * (1 - bonus.SpeedBonus)
+end
+
+-- 함께 채굴 중이면 행운 확률이 올라간다.
+function Config.coopLuckChance(level, others)
+    local bonus = Config.coopBonus(others)
+    return math.min(1, Config.luckChance(level) + bonus.LuckBonus)
 end
 
 -- 한글 UI 글꼴 ---------------------------------------------------

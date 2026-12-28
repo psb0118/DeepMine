@@ -1148,6 +1148,28 @@ for (const scenario of [
   eq(data.RebirthCoins, 1, "web English player gets the weekly bonus coin");
 }
 
+// --- web coop bonus ----------------------------------------------------
+{
+  eq(Config.COOP_SPEED_BONUS, 0.1, "web coop speed bonus constant");
+  eq(Config.COOP_LUCK_BONUS, 0.1, "web coop luck bonus constant");
+  eq(Config.COOP_SPEED_MIN_OTHERS, 1, "web coop speed bonus starts with one partner");
+  eq(Config.COOP_LUCK_MIN_OTHERS, 2, "web coop luck bonus starts with two partners");
+  eq(JSON.stringify(Config.coopBonus(0)), JSON.stringify({ Others: 0, SpeedBonus: 0, LuckBonus: 0 }), "web coop zero bonus");
+  eq(JSON.stringify(Config.coopBonus(1)), JSON.stringify({ Others: 1, SpeedBonus: 0.1, LuckBonus: 0 }), "web coop one partner bonus");
+  eq(JSON.stringify(Config.coopBonus(2)), JSON.stringify({ Others: 2, SpeedBonus: 0.1, LuckBonus: 0.1 }), "web coop two partner bonus");
+  eq(Config.coopBonus(-3).Others, 0, "web coop negative others");
+  eq(Config.coopBonus(2.9).Others, 2, "web coop others floor");
+  check(Math.abs(Config.coopMineCooldown(0, 0) - 0.30) < 1e-9, "web solo cooldown unchanged");
+  check(Math.abs(Config.coopMineCooldown(0, 1) - 0.27) < 1e-9, "web coop cooldown is ten percent shorter");
+  check(Math.abs(Config.coopMineCooldown(0, 2) - 0.27) < 1e-9, "web coop cooldown caps at one step");
+  check(Math.abs(Config.coopLuckChance(0, 0)) < 1e-9, "web solo luck stays zero");
+  check(Math.abs(Config.coopLuckChance(0, 1)) < 1e-9, "web one partner gives no luck");
+  check(Math.abs(Config.coopLuckChance(0, 2) - 0.10) < 1e-9, "web two partners add ten percent luck");
+  check(Math.abs(Config.coopLuckChance(1, 2) - Math.min(1, Config.luckChance(1) + 0.10)) < 1e-9, "web coop luck stacks with shop luck");
+  const { game } = newGame();
+  eq(JSON.stringify(game.getState().Coop), JSON.stringify({ Others: 0, SpeedBonus: 0, LuckBonus: 0 }), "web single player state reports no coop bonus");
+}
+
 // --- web miner rank ----------------------------------------------------
 {
   eq(Config.MINER_RANKS.length, 9, "web has nine miner ranks");

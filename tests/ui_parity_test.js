@@ -919,4 +919,14 @@ for (const call of ["HudText.initialHud(", "HudText.status(", "HudText.quest(", 
   check(uiSource.includes("40 + Config.DAILY_GOALS.length * 58 + 24 + Config.WEEKLY_GOALS.length * 58 + 26"), "web daily goals panel height includes the weekly section");
 }
 
+// --- coop HUD badge (Client.lua vs web/ui.js) ---
+{
+  lit("함께 채굴 %d명 · 속도 +%d%%");
+  lit("함께 채굴 %d명 · 속도 +%d%% · 행운 +%d%%");
+  luaRule(/setShownText\(bossLabel, pick\(\("함께 채굴 %d명 · 속도 \+%d%%"\):format\(others \+ 1, speedPct\), \("Mining together x%d · speed \+%d%%"\):format\(others \+ 1, speedPct\)\)\)/, "coop HUD badge text");
+  luaRule(/setShownText\(bossLabel, pick\(\("함께 채굴 %d명 · 속도 \+%d%% · 행운 \+%d%%"\):format\(others \+ 1, speedPct, luckPct\), \("Mining together x%d · speed \+%d%% · luck \+%d%%"\):format\(others \+ 1, speedPct, luckPct\)\)\)/, "coop HUD luck badge text");
+  luaRule(/player:SetAttribute\("MiningCooldown", Config\.coopMineCooldown\(speedLevel, coopOthers\)\)/, "client mining cooldown includes the coop bonus");
+  luaRule(/local coop = type\(state\) == "table" and state\.Coop or nil\s*\n\s*local others = type\(coop\) == "table"/, "client reads the coop bonus from state");
+}
+
 console.log("UI PARITY TESTS PASSED: " + passed);

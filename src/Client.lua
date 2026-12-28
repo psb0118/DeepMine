@@ -147,20 +147,20 @@ uiLayout.ButtonX1 = 0
 uiLayout.ButtonX2 = uiLayout.ButtonWidth + uiLayout.ButtonGap
 uiLayout.ButtonX3 = uiLayout.ButtonX2 * 2
 uiLayout.RequiredWidth = uiLayout.StatusWidth + uiLayout.BagWidth + 24
-local SHOP_PANEL_HEIGHT = 52 + #Config.REBIRTH_SHOP * 46 + 10
-local ACHIEVEMENTS_PANEL_HEIGHT = 40 + 46 + #Config.ACHIEVEMENTS * 46 + 6
+uiLayout.ShopPanelHeight = 52 + #Config.REBIRTH_SHOP * 46 + 10
+uiLayout.AchievementsPanelHeight = 40 + 46 + #Config.ACHIEVEMENTS * 46 + 6
 local COLLECTION_COLUMNS = 2
-local COLLECTION_PANEL_WIDTH = 420
-local COLLECTION_PANEL_HEIGHT = 52 + math.ceil(#Config.ORES / COLLECTION_COLUMNS) * 44 + 10
+uiLayout.CollectionWidth = 420
+uiLayout.CollectionHeight = 52 + math.ceil(#Config.ORES / COLLECTION_COLUMNS) * 44 + 10
 local mineGoalTotal = 0
 for _, info in ipairs(Config.MINE_GOAL_AREAS) do
     mineGoalTotal += #(Config.MINE_GOALS[info.Id] or {})
 end
-local MINE_GOAL_ROW_HEIGHT = 60
-local MINE_GOALS_PANEL_HEIGHT = 40 + mineGoalTotal * MINE_GOAL_ROW_HEIGHT + 10
+uiLayout.MineGoalRowHeight = 60
+local MINE_GOALS_PANEL_HEIGHT = 40 + mineGoalTotal * uiLayout.MineGoalRowHeight + 10
 -- 일일 목표 4행 아래에 주간 목표 3행과 완주 보너스 줄이 붙는다.
 uiLayout.DailyGoalsPanelHeight = 40 + #Config.DAILY_GOALS * 58 + 24 + #Config.WEEKLY_GOALS * 58 + 26
-uiLayout.RequiredHeight = 16 + math.max(SHOP_PANEL_HEIGHT, ACHIEVEMENTS_PANEL_HEIGHT, COLLECTION_PANEL_HEIGHT, MINE_GOALS_PANEL_HEIGHT, uiLayout.DailyGoalsPanelHeight)
+uiLayout.RequiredHeight = 16 + math.max(uiLayout.ShopPanelHeight, uiLayout.AchievementsPanelHeight, uiLayout.CollectionHeight, MINE_GOALS_PANEL_HEIGHT, uiLayout.DailyGoalsPanelHeight)
 local function updateHudScale()
     local camera = workspace.CurrentCamera
     local viewport = camera and camera.ViewportSize
@@ -441,6 +441,7 @@ refreshBossLabel = function(state)
             end
         end
         -- 광산 이름이 붙으면 휴대폰 너비에서도 잘리지 않게 글자를 한 단계 줄인다.
+        bossLabel.TextColor3 = Color3.fromRGB(188, 146, 255)
         bossLabel.TextSize = (areaPrefix ~= "") and 12 or 13
         -- 광산 이름이 붙어도 휴대폰 너비에 들어가게 단계 문구는 짧게 쓴다.
         if language == "en" then
@@ -452,8 +453,25 @@ refreshBossLabel = function(state)
         end
         bossLabel.Visible = true
     else
-        setShownText(bossLabel, "")
-        bossLabel.Visible = false
+        -- 보스가 없을 때는 같은 광산에 다른 플레이어가 있으면 함께 채굴 보너스를 보여 준다.
+        local coop = type(state) == "table" and state.Coop or nil
+        local others = type(coop) == "table" and math.max(0, math.floor(tonumber(coop.Others) or 0)) or 0
+        if others > 0 then
+            local bonus = Config.coopBonus(others)
+            local speedPct = math.floor((tonumber(bonus.SpeedBonus) or 0) * 100 + 0.5)
+            local luckPct = math.floor((tonumber(bonus.LuckBonus) or 0) * 100 + 0.5)
+            bossLabel.TextSize = 12
+            setShown(bossLabel, "TextColor3", GREEN)
+            if luckPct > 0 then
+                setShownText(bossLabel, pick(("함께 채굴 %d명 · 속도 +%d%% · 행운 +%d%%"):format(others + 1, speedPct, luckPct), ("Mining together x%d · speed +%d%% · luck +%d%%"):format(others + 1, speedPct, luckPct)))
+            else
+                setShownText(bossLabel, pick(("함께 채굴 %d명 · 속도 +%d%%"):format(others + 1, speedPct), ("Mining together x%d · speed +%d%%"):format(others + 1, speedPct)))
+            end
+            bossLabel.Visible = true
+        else
+            setShownText(bossLabel, "")
+            bossLabel.Visible = false
+        end
     end
 end
 
@@ -879,7 +897,7 @@ end
 
 -- 환생 상점 패널: 환생 코인으로 영구 혜택을 산다 ---------------
 
-shopPanel = makePopupPanel("ShopPanel", 320, SHOP_PANEL_HEIGHT)
+shopPanel = makePopupPanel("ShopPanel", 320, uiLayout.ShopPanelHeight)
 
 local shopTitleLabel = label(shopPanel, "Title", "환생 상점", UDim2.fromOffset(14, 8), UDim2.fromOffset(140, 20), 15, VIOLET, Enum.Font.SourceSansBold)
 local shopCoinLabel = label(shopPanel, "Coins", "환생 코인 0", UDim2.fromOffset(14, 29), UDim2.fromOffset(130, 18), 13, GOLD, Enum.Font.SourceSansBold)
@@ -968,7 +986,7 @@ updateShop({RebirthCoins = DEFAULTS.RebirthCoins, Shop = DEFAULTS.RebirthShop})
 
 -- 업적 패널: 조건을 채우면 보상을 자동으로 받는다 ---------------
 
-achievementsPanel = makePopupPanel("AchievementsPanel", 320, ACHIEVEMENTS_PANEL_HEIGHT)
+achievementsPanel = makePopupPanel("AchievementsPanel", 320, uiLayout.AchievementsPanelHeight)
 
 local achievementsTitleLabel = label(achievementsPanel, "Title", "업적", UDim2.fromOffset(14, 8), UDim2.fromOffset(120, 20), 15, ACCENT, Enum.Font.SourceSansBold)
 local achievementCountLabel = label(achievementsPanel, "Count", ("0 / %d"):format(#Config.ACHIEVEMENTS), UDim2.fromOffset(140, 10), UDim2.fromOffset(112, 18), 12, MUTED, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
@@ -1100,7 +1118,7 @@ for _, info in ipairs(Config.MINE_GOAL_AREAS) do
         row.Name = goal.Id
         row.BackgroundColor3 = PANEL_ROW
         row.BackgroundTransparency = 0.35
-        row.Position = UDim2.fromOffset(14, 40 + (mineGoalIndex - 1) * MINE_GOAL_ROW_HEIGHT)
+        row.Position = UDim2.fromOffset(14, 40 + (mineGoalIndex - 1) * uiLayout.MineGoalRowHeight)
         row.Size = UDim2.fromOffset(292, 54)
         row.Parent = mineGoalsPanel
         corner(row, 8)
@@ -1548,11 +1566,11 @@ updateSpecialShop(nil)
 
 -- 광물 도감 패널: 처음 캔 광물을 기록하고 보상을 준다 ---------------
 
-collectionPanel = makePopupPanel("CollectionPanel", COLLECTION_PANEL_WIDTH, COLLECTION_PANEL_HEIGHT)
+collectionPanel = makePopupPanel("CollectionPanel", uiLayout.CollectionWidth, uiLayout.CollectionHeight)
 
 local collectionTitleLabel = label(collectionPanel, "Title", "광물 도감", UDim2.fromOffset(14, 8), UDim2.fromOffset(120, 20), 15, ACCENT, Enum.Font.SourceSansBold)
 local collectionCountLabel = label(collectionPanel, "Count", ("0 / %d"):format(#Config.ORES), UDim2.fromOffset(250, 10), UDim2.fromOffset(100, 18), 12, MUTED, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
-makeCloseButton(collectionPanel, COLLECTION_PANEL_WIDTH - 60)
+makeCloseButton(collectionPanel, uiLayout.CollectionWidth - 60)
 
 local collectionRows = {}
 for i, ore in ipairs(Config.ORES) do
@@ -2093,7 +2111,9 @@ local function updateStatus(state)
     player:SetAttribute("MiningReach", Config.MAX_MINE_DISTANCE + Config.SHOP_REACH_PER_LEVEL * reachLevel)
     -- 곡괭이 속도 강화에 맞춘 서버 채굴 간격을 클라이언트 곡괭이에 알려 준다.
     local speedLevel = math.max(0, math.floor(tonumber(shop.MiningSpeed) or 0))
-    player:SetAttribute("MiningCooldown", Config.mineCooldown(speedLevel))
+    local coop = type(state.Coop) == "table" and state.Coop or nil
+    local coopOthers = coop and math.max(0, math.floor(tonumber(coop.Others) or 0)) or 0
+    player:SetAttribute("MiningCooldown", Config.coopMineCooldown(speedLevel, coopOthers))
     applySettingsFromState(state.Settings)
 end
 

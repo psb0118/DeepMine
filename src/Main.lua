@@ -24,6 +24,7 @@ local explorationClaims = {} -- UserId별 이번 서버 탐험 보상 수령 여
 local bossToken = 0
 local bossCharge = {} -- 플레이어별로 보스 광물이 나타나기까지 캔 광물 수
 local shownArea = {} -- HUD에 마지막으로 보낸 현재 위치 Id
+local shownCoop = {} -- HUD에 마지막으로 보낸 함께 채굴 인원
 local sessionStart = {} -- 접속한 시각. 첫 환생 로그에 사용한다.
 local funnelLogged = {} -- 접속 중 이미 기록한 초반 진행 단계
 local progressionCheckpoint = {} -- 플레이 시간 통계를 마지막으로 반영한 os.clock()
@@ -127,6 +128,7 @@ end
 local function clearPlayerRuntime(player)
     lastMine[player] = nil
     shownArea[player] = nil
+    shownCoop[player] = nil
     sessionStart[player] = nil
     funnelLogged[player] = nil
     progressionCheckpoint[player] = nil
@@ -578,11 +580,24 @@ local function currentAreaId(player)
     return id or "Lobby"
 end
 
+-- 같은 광산에 있는 다른 플레이어 수. 로비는 함께 채굴로 치지 않는다.
+local function coopOthers(player)
+    local area = shownArea[player]
+    if not area or area == "Lobby" then return 0 end
+    local count = 0
+    for _, other in ipairs(Players:GetPlayers()) do
+        if other ~= player and shownArea[other] == area then count += 1 end
+    end
+    return count
+end
+
 local function sendState(player)
     local d = DataService.Get(player)
     if not d then return end
     local area = currentAreaId(player)
     shownArea[player] = area
+    local coop = Config.coopBonus(coopOthers(player))
+    shownCoop[player] = coop.Others
     refreshDailyGoals(d)
     refreshWeeklyGoals(d)
     local coinMultiplier = coinMultiplierFor(player)
@@ -624,6 +639,7 @@ local function sendState(player)
         WeeklyGoalWeek = d.WeeklyGoalWeek or 0,
         WeeklyGoals = d.WeeklyGoals or {},
         WeeklyBonusWeek = d.WeeklyBonusWeek or 0,
+        Coop = coop,
         Boss = (bossState and bossState.Block and bossState.Block.Parent) and {
             Active = true,
             Area = bossState.Area,
@@ -833,7 +849,7 @@ end
 -- 광산 경계를 걸어서 넘거나 캐릭터가 다시 태어나면 위치가 바뀐다.
 -- 1초 점검에서 바뀐 경우에만 상태를 보내, 입장 발판을 쓰지 않은 이동도 HUD에 반영한다.
 local function refreshShownArea(player)
-    if DataService.Get(player) and shownArea[player] ~= currentAreaId(player) then
+    if DataService.Get(player) and (shownArea[player] ~= currentAreaId(player) or (shownCoop[player] or 0) ~= coopOthers(player)) then
         sendState(player)
     end
 end
@@ -1591,12 +1607,13 @@ local function breakNormalOre(player, d, block, ore, area, combo)
     local oreFolder = block.Parent
     local respawnMaxDepth = tonumber(block:GetAttribute("RespawnMaxDepth")) or ore.Depth
     local areaId = normalizeMineAreaId(area and area.Id)
-    -- 행운: 가방에 자리가 있으면 확률로 광물을 하나 더 받는다.
+    -- 행운: 가방에 자리가 있으면 확률로 광물을 하나 더 받는다. 함께 채굴 중이면 확률이 올라간다.
     local gained = 1
-    if d.RebirthShop.Luck > 0
-        and countOres(d) + 1 < d.BagCapacity
-        and rng:NextNumber(0, 1) < Config.luckChance(d.RebirthShop.Luck) then
-        gained = 2
+    if countOres(d) + 1 < d.BagCapacity then
+        local luckChance = Config.coopLuckChance(d.RebirthShop.Luck or 0, coopOthers(player))
+        if luckChance > 0 and rng:NextNumber(0, 1) < luckChance then
+            gained = 2
+        end
     end
     local firstMine = d.Stats.Mined == 0
     d.Ores[ore.Id] = (d.Ores[ore.Id] or 0) + gained
@@ -1646,7 +1663,7 @@ local function mineBlock(player, block, ore, swingResult)
         wavePenaltyUntil[player] = nil
     end
     local now = os.clock()
-    if now - (lastMine[player] or 0) < Config.mineCooldown(d.RebirthShop and d.RebirthShop.MiningSpeed or 0) then return false end
+    if now - (lastMine[player] or 0) < Config.coopMineCooldown(d.RebirthShop and d.RebirthShop.MiningSpeed or 0, coopOthers(player)) then return false end
     local char = player.Character
     local hrp = char and char:FindFirstChild("HumanoidRootPart")
     local maxDistance = miningReach(d)

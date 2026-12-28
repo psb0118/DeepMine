@@ -1409,6 +1409,13 @@ Config.WEEKLY_GOALS = {
 }
 Config.WEEKLY_BONUS_REBIRTH_COINS = 1
 
+-- 함께 채굴: 같은 광산에 다른 플레이어가 1명 이상 있으면 채굴 쿨다운이 10% 짧아지고,
+-- 2명 이상이면 행운 확률이 10%p 올라간다. 로비는 함께 채굴로 치지 않는다.
+Config.COOP_SPEED_BONUS = 0.10
+Config.COOP_LUCK_BONUS = 0.10
+Config.COOP_SPEED_MIN_OTHERS = 1
+Config.COOP_LUCK_MIN_OTHERS = 2
+
 function Config.defaultRebirthShop()
     local levels = {}
     for _, item in ipairs(Config.REBIRTH_SHOP) do
@@ -1757,6 +1764,28 @@ end
 -- 한국 시간 기준 주 번호. 월요일 자정마다 1씩 오른다. (1970-01-05 월요일이 0주의 시작)
 function Config.weekNumber(timestamp)
     return math.floor((Config.dayNumber(timestamp) - 4) / 7)
+end
+
+-- 같은 광산에 있는 다른 플레이어 수에 따른 함께 채굴 보너스.
+function Config.coopBonus(others)
+    local count = math.max(0, math.floor(tonumber(others) or 0))
+    return {
+        Others = count,
+        SpeedBonus = count >= Config.COOP_SPEED_MIN_OTHERS and Config.COOP_SPEED_BONUS or 0,
+        LuckBonus = count >= Config.COOP_LUCK_MIN_OTHERS and Config.COOP_LUCK_BONUS or 0,
+    }
+end
+
+-- 함께 채굴 중이면 채굴 쿨다운이 짧아진다.
+function Config.coopMineCooldown(level, others)
+    local bonus = Config.coopBonus(others)
+    return Config.mineCooldown(level) * (1 - bonus.SpeedBonus)
+end
+
+-- 함께 채굴 중이면 행운 확률이 올라간다.
+function Config.coopLuckChance(level, others)
+    local bonus = Config.coopBonus(others)
+    return math.min(1, Config.luckChance(level) + bonus.LuckBonus)
 end
 
 -- 한글 UI 글꼴 ---------------------------------------------------
@@ -2545,6 +2574,7 @@ local explorationClaims = {} -- UserId별 이번 서버 탐험 보상 수령 여
 local bossToken = 0
 local bossCharge = {} -- 플레이어별로 보스 광물이 나타나기까지 캔 광물 수
 local shownArea = {} -- HUD에 마지막으로 보낸 현재 위치 Id
+local shownCoop = {} -- HUD에 마지막으로 보낸 함께 채굴 인원
 local sessionStart = {} -- 접속한 시각. 첫 환생 로그에 사용한다.
 local funnelLogged = {} -- 접속 중 이미 기록한 초반 진행 단계
 local progressionCheckpoint = {} -- 플레이 시간 통계를 마지막으로 반영한 os.clock()
@@ -2648,6 +2678,7 @@ end
 local function clearPlayerRuntime(player)
     lastMine[player] = nil
     shownArea[player] = nil
+    shownCoop[player] = nil
     sessionStart[player] = nil
     funnelLogged[player] = nil
     progressionCheckpoint[player] = nil
@@ -3099,11 +3130,24 @@ local function currentAreaId(player)
     return id or "Lobby"
 end
 
+-- 같은 광산에 있는 다른 플레이어 수. 로비는 함께 채굴로 치지 않는다.
+local function coopOthers(player)
+    local area = shownArea[player]
+    if not area or area == "Lobby" then return 0 end
+    local count = 0
+    for _, other in ipairs(Players:GetPlayers()) do
+        if other ~= player and shownArea[other] == area then count += 1 end
+    end
+    return count
+end
+
 local function sendState(player)
     local d = DataService.Get(player)
     if not d then return end
     local area = currentAreaId(player)
     shownArea[player] = area
+    local coop = Config.coopBonus(coopOthers(player))
+    shownCoop[player] = coop.Others
     refreshDailyGoals(d)
     refreshWeeklyGoals(d)
     local coinMultiplier = coinMultiplierFor(player)
@@ -3145,6 +3189,7 @@ local function sendState(player)
         WeeklyGoalWeek = d.WeeklyGoalWeek or 0,
         WeeklyGoals = d.WeeklyGoals or {},
         WeeklyBonusWeek = d.WeeklyBonusWeek or 0,
+        Coop = coop,
         Boss = (bossState and bossState.Block and bossState.Block.Parent) and {
             Active = true,
             Area = bossState.Area,
@@ -3354,7 +3399,7 @@ end
 -- 광산 경계를 걸어서 넘거나 캐릭터가 다시 태어나면 위치가 바뀐다.
 -- 1초 점검에서 바뀐 경우에만 상태를 보내, 입장 발판을 쓰지 않은 이동도 HUD에 반영한다.
 local function refreshShownArea(player)
-    if DataService.Get(player) and shownArea[player] ~= currentAreaId(player) then
+    if DataService.Get(player) and (shownArea[player] ~= currentAreaId(player) or (shownCoop[player] or 0) ~= coopOthers(player)) then
         sendState(player)
     end
 end
@@ -4112,12 +4157,13 @@ local function breakNormalOre(player, d, block, ore, area, combo)
     local oreFolder = block.Parent
     local respawnMaxDepth = tonumber(block:GetAttribute("RespawnMaxDepth")) or ore.Depth
     local areaId = normalizeMineAreaId(area and area.Id)
-    -- 행운: 가방에 자리가 있으면 확률로 광물을 하나 더 받는다.
+    -- 행운: 가방에 자리가 있으면 확률로 광물을 하나 더 받는다. 함께 채굴 중이면 확률이 올라간다.
     local gained = 1
-    if d.RebirthShop.Luck > 0
-        and countOres(d) + 1 < d.BagCapacity
-        and rng:NextNumber(0, 1) < Config.luckChance(d.RebirthShop.Luck) then
-        gained = 2
+    if countOres(d) + 1 < d.BagCapacity then
+        local luckChance = Config.coopLuckChance(d.RebirthShop.Luck or 0, coopOthers(player))
+        if luckChance > 0 and rng:NextNumber(0, 1) < luckChance then
+            gained = 2
+        end
     end
     local firstMine = d.Stats.Mined == 0
     d.Ores[ore.Id] = (d.Ores[ore.Id] or 0) + gained
@@ -4167,7 +4213,7 @@ local function mineBlock(player, block, ore, swingResult)
         wavePenaltyUntil[player] = nil
     end
     local now = os.clock()
-    if now - (lastMine[player] or 0) < Config.mineCooldown(d.RebirthShop and d.RebirthShop.MiningSpeed or 0) then return false end
+    if now - (lastMine[player] or 0) < Config.coopMineCooldown(d.RebirthShop and d.RebirthShop.MiningSpeed or 0, coopOthers(player)) then return false end
     local char = player.Character
     local hrp = char and char:FindFirstChild("HumanoidRootPart")
     local maxDistance = miningReach(d)
@@ -6166,20 +6212,20 @@ uiLayout.ButtonX1 = 0
 uiLayout.ButtonX2 = uiLayout.ButtonWidth + uiLayout.ButtonGap
 uiLayout.ButtonX3 = uiLayout.ButtonX2 * 2
 uiLayout.RequiredWidth = uiLayout.StatusWidth + uiLayout.BagWidth + 24
-local SHOP_PANEL_HEIGHT = 52 + #Config.REBIRTH_SHOP * 46 + 10
-local ACHIEVEMENTS_PANEL_HEIGHT = 40 + 46 + #Config.ACHIEVEMENTS * 46 + 6
+uiLayout.ShopPanelHeight = 52 + #Config.REBIRTH_SHOP * 46 + 10
+uiLayout.AchievementsPanelHeight = 40 + 46 + #Config.ACHIEVEMENTS * 46 + 6
 local COLLECTION_COLUMNS = 2
-local COLLECTION_PANEL_WIDTH = 420
-local COLLECTION_PANEL_HEIGHT = 52 + math.ceil(#Config.ORES / COLLECTION_COLUMNS) * 44 + 10
+uiLayout.CollectionWidth = 420
+uiLayout.CollectionHeight = 52 + math.ceil(#Config.ORES / COLLECTION_COLUMNS) * 44 + 10
 local mineGoalTotal = 0
 for _, info in ipairs(Config.MINE_GOAL_AREAS) do
     mineGoalTotal += #(Config.MINE_GOALS[info.Id] or {})
 end
-local MINE_GOAL_ROW_HEIGHT = 60
-local MINE_GOALS_PANEL_HEIGHT = 40 + mineGoalTotal * MINE_GOAL_ROW_HEIGHT + 10
+uiLayout.MineGoalRowHeight = 60
+local MINE_GOALS_PANEL_HEIGHT = 40 + mineGoalTotal * uiLayout.MineGoalRowHeight + 10
 -- 일일 목표 4행 아래에 주간 목표 3행과 완주 보너스 줄이 붙는다.
 uiLayout.DailyGoalsPanelHeight = 40 + #Config.DAILY_GOALS * 58 + 24 + #Config.WEEKLY_GOALS * 58 + 26
-uiLayout.RequiredHeight = 16 + math.max(SHOP_PANEL_HEIGHT, ACHIEVEMENTS_PANEL_HEIGHT, COLLECTION_PANEL_HEIGHT, MINE_GOALS_PANEL_HEIGHT, uiLayout.DailyGoalsPanelHeight)
+uiLayout.RequiredHeight = 16 + math.max(uiLayout.ShopPanelHeight, uiLayout.AchievementsPanelHeight, uiLayout.CollectionHeight, MINE_GOALS_PANEL_HEIGHT, uiLayout.DailyGoalsPanelHeight)
 local function updateHudScale()
     local camera = workspace.CurrentCamera
     local viewport = camera and camera.ViewportSize
@@ -6460,6 +6506,7 @@ refreshBossLabel = function(state)
             end
         end
         -- 광산 이름이 붙으면 휴대폰 너비에서도 잘리지 않게 글자를 한 단계 줄인다.
+        bossLabel.TextColor3 = Color3.fromRGB(188, 146, 255)
         bossLabel.TextSize = (areaPrefix ~= "") and 12 or 13
         -- 광산 이름이 붙어도 휴대폰 너비에 들어가게 단계 문구는 짧게 쓴다.
         if language == "en" then
@@ -6471,8 +6518,25 @@ refreshBossLabel = function(state)
         end
         bossLabel.Visible = true
     else
-        setShownText(bossLabel, "")
-        bossLabel.Visible = false
+        -- 보스가 없을 때는 같은 광산에 다른 플레이어가 있으면 함께 채굴 보너스를 보여 준다.
+        local coop = type(state) == "table" and state.Coop or nil
+        local others = type(coop) == "table" and math.max(0, math.floor(tonumber(coop.Others) or 0)) or 0
+        if others > 0 then
+            local bonus = Config.coopBonus(others)
+            local speedPct = math.floor((tonumber(bonus.SpeedBonus) or 0) * 100 + 0.5)
+            local luckPct = math.floor((tonumber(bonus.LuckBonus) or 0) * 100 + 0.5)
+            bossLabel.TextSize = 12
+            setShown(bossLabel, "TextColor3", GREEN)
+            if luckPct > 0 then
+                setShownText(bossLabel, pick(("함께 채굴 %d명 · 속도 +%d%% · 행운 +%d%%"):format(others + 1, speedPct, luckPct), ("Mining together x%d · speed +%d%% · luck +%d%%"):format(others + 1, speedPct, luckPct)))
+            else
+                setShownText(bossLabel, pick(("함께 채굴 %d명 · 속도 +%d%%"):format(others + 1, speedPct), ("Mining together x%d · speed +%d%%"):format(others + 1, speedPct)))
+            end
+            bossLabel.Visible = true
+        else
+            setShownText(bossLabel, "")
+            bossLabel.Visible = false
+        end
     end
 end
 
@@ -6898,7 +6962,7 @@ end
 
 -- 환생 상점 패널: 환생 코인으로 영구 혜택을 산다 ---------------
 
-shopPanel = makePopupPanel("ShopPanel", 320, SHOP_PANEL_HEIGHT)
+shopPanel = makePopupPanel("ShopPanel", 320, uiLayout.ShopPanelHeight)
 
 local shopTitleLabel = label(shopPanel, "Title", "환생 상점", UDim2.fromOffset(14, 8), UDim2.fromOffset(140, 20), 15, VIOLET, Enum.Font.SourceSansBold)
 local shopCoinLabel = label(shopPanel, "Coins", "환생 코인 0", UDim2.fromOffset(14, 29), UDim2.fromOffset(130, 18), 13, GOLD, Enum.Font.SourceSansBold)
@@ -6987,7 +7051,7 @@ updateShop({RebirthCoins = DEFAULTS.RebirthCoins, Shop = DEFAULTS.RebirthShop})
 
 -- 업적 패널: 조건을 채우면 보상을 자동으로 받는다 ---------------
 
-achievementsPanel = makePopupPanel("AchievementsPanel", 320, ACHIEVEMENTS_PANEL_HEIGHT)
+achievementsPanel = makePopupPanel("AchievementsPanel", 320, uiLayout.AchievementsPanelHeight)
 
 local achievementsTitleLabel = label(achievementsPanel, "Title", "업적", UDim2.fromOffset(14, 8), UDim2.fromOffset(120, 20), 15, ACCENT, Enum.Font.SourceSansBold)
 local achievementCountLabel = label(achievementsPanel, "Count", ("0 / %d"):format(#Config.ACHIEVEMENTS), UDim2.fromOffset(140, 10), UDim2.fromOffset(112, 18), 12, MUTED, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
@@ -7119,7 +7183,7 @@ for _, info in ipairs(Config.MINE_GOAL_AREAS) do
         row.Name = goal.Id
         row.BackgroundColor3 = PANEL_ROW
         row.BackgroundTransparency = 0.35
-        row.Position = UDim2.fromOffset(14, 40 + (mineGoalIndex - 1) * MINE_GOAL_ROW_HEIGHT)
+        row.Position = UDim2.fromOffset(14, 40 + (mineGoalIndex - 1) * uiLayout.MineGoalRowHeight)
         row.Size = UDim2.fromOffset(292, 54)
         row.Parent = mineGoalsPanel
         corner(row, 8)
@@ -7567,11 +7631,11 @@ updateSpecialShop(nil)
 
 -- 광물 도감 패널: 처음 캔 광물을 기록하고 보상을 준다 ---------------
 
-collectionPanel = makePopupPanel("CollectionPanel", COLLECTION_PANEL_WIDTH, COLLECTION_PANEL_HEIGHT)
+collectionPanel = makePopupPanel("CollectionPanel", uiLayout.CollectionWidth, uiLayout.CollectionHeight)
 
 local collectionTitleLabel = label(collectionPanel, "Title", "광물 도감", UDim2.fromOffset(14, 8), UDim2.fromOffset(120, 20), 15, ACCENT, Enum.Font.SourceSansBold)
 local collectionCountLabel = label(collectionPanel, "Count", ("0 / %d"):format(#Config.ORES), UDim2.fromOffset(250, 10), UDim2.fromOffset(100, 18), 12, MUTED, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
-makeCloseButton(collectionPanel, COLLECTION_PANEL_WIDTH - 60)
+makeCloseButton(collectionPanel, uiLayout.CollectionWidth - 60)
 
 local collectionRows = {}
 for i, ore in ipairs(Config.ORES) do
@@ -8112,7 +8176,9 @@ local function updateStatus(state)
     player:SetAttribute("MiningReach", Config.MAX_MINE_DISTANCE + Config.SHOP_REACH_PER_LEVEL * reachLevel)
     -- 곡괭이 속도 강화에 맞춘 서버 채굴 간격을 클라이언트 곡괭이에 알려 준다.
     local speedLevel = math.max(0, math.floor(tonumber(shop.MiningSpeed) or 0))
-    player:SetAttribute("MiningCooldown", Config.mineCooldown(speedLevel))
+    local coop = type(state.Coop) == "table" and state.Coop or nil
+    local coopOthers = coop and math.max(0, math.floor(tonumber(coop.Others) or 0)) or 0
+    player:SetAttribute("MiningCooldown", Config.coopMineCooldown(speedLevel, coopOthers))
     applySettingsFromState(state.Settings)
 end
 
@@ -12349,6 +12415,37 @@ local function testClient()
     M.remote("StateUpdate"):FireClient(C, bossState)
     eq(status:FindFirstChild("Boss").Visible, false, "boss HUD hidden when boss is gone")
     eq(status:FindFirstChild("Boss").Text, "", "boss HUD empty when boss is gone")
+
+    -- 보스가 없을 때 같은 광산에 다른 플레이어가 있으면 함께 채굴 보너스를 보여 준다.
+    local coopState = M.lastState(C)
+    coopState.Boss = nil
+    coopState.Coop = {Others = 1, SpeedBonus = 0.10, LuckBonus = 0}
+    M.remote("StateUpdate"):FireClient(C, coopState)
+    eq(status:FindFirstChild("Boss").Visible, true, "coop HUD badge is visible with a partner")
+    eq(status:FindFirstChild("Boss").Text, "함께 채굴 2명 · 속도 +10%", "coop HUD badge shows the speed bonus")
+    eq(status:FindFirstChild("Boss").TextSize, 12, "coop HUD badge uses the smaller text size")
+    approx(status:FindFirstChild("Boss").TextColor3.G, 224 / 255, "coop HUD badge uses the bonus color")
+    approx(C:GetAttribute("MiningCooldown"), Config.coopMineCooldown(0, 1), "one partner shortens the client mining cooldown")
+    coopState.Coop = {Others = 2, SpeedBonus = 0.10, LuckBonus = 0.10}
+    M.remote("StateUpdate"):FireClient(C, coopState)
+    eq(status:FindFirstChild("Boss").Text, "함께 채굴 3명 · 속도 +10% · 행운 +10%", "coop HUD badge shows the luck bonus with two partners")
+    approx(C:GetAttribute("MiningCooldown"), Config.coopMineCooldown(0, 2), "three miners use the same speed bonus")
+    coopState.Coop = {Others = 0, SpeedBonus = 0, LuckBonus = 0}
+    M.remote("StateUpdate"):FireClient(C, coopState)
+    eq(status:FindFirstChild("Boss").Visible, false, "coop HUD badge hides without partners")
+    eq(status:FindFirstChild("Boss").Text, "", "coop HUD badge is empty without partners")
+    approx(C:GetAttribute("MiningCooldown"), Config.mineCooldown(0), "solo mining cooldown returns to base")
+    -- 보스가 나타나면 함께 채굴 배지 대신 보스 정보를 보여 주고, 보스가 사라지면 배지가 다시 보인다.
+    M.time = 1800000000
+    coopState.Coop = {Others = 1, SpeedBonus = 0.10, LuckBonus = 0}
+    coopState.Boss = {Active = true, Area = "Mine", EndsAt = M.time + 60, Phase = "Telegraph", PhaseEndsAt = M.time + 3, WeakPointActive = false, Health = 120, MaxHealth = 120}
+    M.remote("StateUpdate"):FireClient(C, coopState)
+    eq(status:FindFirstChild("Boss").Text, "파동 3초 · 120/120", "boss info replaces the coop badge while a boss is active")
+    approx(status:FindFirstChild("Boss").TextColor3.R, 188 / 255, "boss info uses the boss color again")
+    coopState.Boss = nil
+    coopState.Coop = {Others = 0, SpeedBonus = 0, LuckBonus = 0}
+    M.remote("StateUpdate"):FireClient(C, coopState)
+    eq(status:FindFirstChild("Boss").Visible, false, "coop badge stays hidden after the boss leaves")
 end
 
 -- 숨은 보물상자 ----------------------------------------------------
@@ -13635,6 +13732,131 @@ local function testWeeklyGoals()
     contains(M.lastNotify(E), "Weekly goal bonus! +1 Rebirth coin", "English weekly completion bonus toast")
     eq(dE.Coins, 2500, "English weekly goal reward")
     eq(dE.RebirthCoins, 1, "English player gets the weekly bonus coin")
+end
+
+local function testCoopMining()
+    local Config, DS = freshMain()
+    M.time = 1800000000
+    eq(Config.COOP_SPEED_BONUS, 0.10, "coop speed bonus constant")
+    eq(Config.COOP_LUCK_BONUS, 0.10, "coop luck bonus constant")
+    eq(Config.COOP_SPEED_MIN_OTHERS, 1, "coop speed bonus starts with one partner")
+    eq(Config.COOP_LUCK_MIN_OTHERS, 2, "coop luck bonus starts with two partners")
+    local none = Config.coopBonus(0)
+    eq(none.Others, 0, "coop zero others")
+    eq(none.SpeedBonus, 0, "coop zero speed bonus")
+    eq(none.LuckBonus, 0, "coop zero luck bonus")
+    local one = Config.coopBonus(1)
+    eq(one.Others, 1, "coop one other")
+    eq(one.SpeedBonus, 0.10, "coop one other speed bonus")
+    eq(one.LuckBonus, 0, "coop one other has no luck bonus")
+    local two = Config.coopBonus(2)
+    eq(two.Others, 2, "coop two others")
+    eq(two.SpeedBonus, 0.10, "coop two others keep the speed bonus")
+    eq(two.LuckBonus, 0.10, "coop two others add the luck bonus")
+    eq(Config.coopBonus(-3).Others, 0, "coop negative others clamp to zero")
+    eq(Config.coopBonus(2.9).Others, 2, "coop others round down")
+    approx(Config.coopMineCooldown(0, 0), 0.30, "solo cooldown stays at base")
+    approx(Config.coopMineCooldown(0, 1), 0.27, "one partner shortens the cooldown by ten percent")
+    approx(Config.coopMineCooldown(0, 2), 0.27, "more partners keep the same cooldown bonus")
+    approx(Config.coopMineCooldown(0, -1), 0.30, "negative partners keep the solo cooldown")
+    approx(Config.coopLuckChance(0, 0), 0, "solo luck chance stays zero")
+    approx(Config.coopLuckChance(0, 1), 0, "one partner gives no luck bonus")
+    approx(Config.coopLuckChance(0, 2), 0.10, "two partners add ten percent luck")
+    approx(Config.coopLuckChance(1, 2), math.min(1, Config.luckChance(1) + 0.10), "two partners add luck on top of shop luck")
+
+    -- 혼자일 때는 기본 쿨다운 그대로다.
+    local A = M.joinPlayer("CoopA", 681)
+    M.advance(1.05)
+    local dA = DS.Get(A)
+    isolateRewards(A, dA, Config)
+    completeDailyGoals(dA, Config)
+    local mine = M.mineFolder()
+    local blocks = M.oresIn(mine)
+    local soloBlock = blocks[1]
+    soloBlock:SetAttribute("OreId", "Stone")
+    soloBlock:SetAttribute("Health", 10)
+    soloBlock:SetAttribute("MaxHealth", 10)
+    M.placeNear(A, soloBlock.Position + Vector3.new(0, 0, 4))
+    M.advance(1.05)
+    M.requestMine(A, soloBlock)
+    eq(soloBlock:GetAttribute("Health"), 9, "solo first hit lands")
+    eq(M.lastState(A).Coop.Others, 0, "solo state has no coop partners")
+    eq(M.lastState(A).Coop.SpeedBonus, 0, "solo state has no coop speed bonus")
+    M.advance(0.26)
+    M.requestMine(A, soloBlock)
+    eq(soloBlock:GetAttribute("Health"), 9, "solo hit inside the base cooldown is blocked")
+    M.advance(0.05)
+    M.requestMine(A, soloBlock)
+    eq(soloBlock:GetAttribute("Health"), 8, "solo hit after the base cooldown lands")
+
+    -- 같은 광산에 한 명 더 있으면 쿨다운이 10% 짧다.
+    local B = M.joinPlayer("CoopB", 682)
+    M.placeNear(B, soloBlock.Position + Vector3.new(0, 0, 4))
+    M.advance(1.05)
+    M.advance(1.05)
+    eq(M.lastState(A).Coop.Others, 1, "partner in the same mine appears in the coop state")
+    eq(M.lastState(B).Coop.Others, 1, "both players see each other")
+    eq(M.lastState(A).Coop.SpeedBonus, 0.10, "coop state carries the speed bonus")
+    eq(M.lastState(A).Coop.LuckBonus, 0, "one partner gives no luck bonus yet")
+    M.placeNear(A, soloBlock.Position + Vector3.new(0, 0, 4))
+    M.requestMine(A, soloBlock)
+    eq(soloBlock:GetAttribute("Health"), 7, "coop first hit lands")
+    M.advance(0.24)
+    M.requestMine(A, soloBlock)
+    eq(soloBlock:GetAttribute("Health"), 7, "coop hit inside the shortened cooldown is blocked")
+    M.advance(0.04)
+    M.requestMine(A, soloBlock)
+    eq(soloBlock:GetAttribute("Health"), 6, "coop hit after the shortened cooldown lands")
+
+    -- 두 명 더 있으면 행운 확률이 10%p 올라간다.
+    local C = M.joinPlayer("CoopC", 683)
+    M.placeNear(C, soloBlock.Position + Vector3.new(0, 0, 4))
+    M.advance(1.05)
+    M.advance(1.05)
+    eq(M.lastState(A).Coop.Others, 2, "two partners appear in the coop state")
+    eq(M.lastState(A).Coop.LuckBonus, 0.10, "two partners add the luck bonus")
+    M.randomDefault = 0.05
+    local luckBlock = blocks[2]
+    luckBlock:SetAttribute("OreId", "Stone")
+    luckBlock:SetAttribute("Health", 1)
+    luckBlock:SetAttribute("MaxHealth", 1)
+    M.placeNear(A, luckBlock.Position + Vector3.new(0, 0, 4))
+    M.advance(0.31)
+    M.requestMine(A, luckBlock)
+    eq(luckBlock.Parent, nil, "coop luck breaks the ore")
+    eq(dA.Stats.Mined, 2, "two partners give a lucky extra ore with no shop luck")
+    eq(dA.Ores.Stone, 2, "coop lucky ore goes to the bag")
+
+    -- 한 명이 나가면 행운 보너스는 사라지고 속도 보너스만 남는다.
+    M.leavePlayer(C)
+    M.advance(1.05)
+    M.advance(1.05)
+    eq(M.lastState(A).Coop.Others, 1, "leaving partner is removed from the coop state")
+    eq(M.lastState(A).Coop.SpeedBonus, 0.10, "speed bonus stays with one partner")
+    eq(M.lastState(A).Coop.LuckBonus, 0, "luck bonus disappears with one partner")
+    local plainBlock = blocks[3]
+    plainBlock:SetAttribute("OreId", "Stone")
+    plainBlock:SetAttribute("Health", 1)
+    plainBlock:SetAttribute("MaxHealth", 1)
+    M.placeNear(A, plainBlock.Position + Vector3.new(0, 0, 4))
+    M.advance(0.31)
+    M.requestMine(A, plainBlock)
+    eq(dA.Stats.Mined, 3, "one partner gives no lucky extra ore")
+    eq(dA.Ores.Stone, 3, "plain ore goes to the bag")
+
+    -- 다른 곳(로비)으로 가면 함께 채굴이 끝난다. 로비에서는 둘이 있어도 보너스가 없다.
+    M.placeNear(B, Vector3.new(0, 4, 28))
+    M.advance(1.05)
+    M.advance(1.05)
+    eq(M.lastState(A).Coop.Others, 0, "partner in another area is not counted")
+    eq(M.lastState(A).Coop.SpeedBonus, 0, "speed bonus disappears without partners")
+    M.placeNear(A, Vector3.new(0, 4, 28))
+    M.advance(1.05)
+    M.advance(1.05)
+    eq(M.lastState(A).Area, "Lobby", "both players moved to the lobby")
+    eq(M.lastState(A).Coop.Others, 0, "the lobby gives no coop bonus even with other players")
+    eq(M.lastState(B).Coop.Others, 0, "the lobby gives no coop bonus to the other player either")
+    M.resetRandom()
 end
 
 local function bossWaveRingParts(boss)
@@ -16870,6 +17092,7 @@ testBossOre()
 testBossAreaRewards()
 testMinerRank()
 testWeeklyGoals()
+testCoopMining()
 testBossEnergyWave()
 testBossWaveTerrain()
 testDailyGoals()

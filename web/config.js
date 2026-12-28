@@ -194,6 +194,11 @@
   ];
   Config.WEEKLY_BONUS_REBIRTH_COINS = 1;
 
+  Config.COOP_SPEED_BONUS = 0.1;
+  Config.COOP_LUCK_BONUS = 0.1;
+  Config.COOP_SPEED_MIN_OTHERS = 1;
+  Config.COOP_LUCK_MIN_OTHERS = 2;
+
   Config.PICKAXE_UPGRADES = [
     { Power: 2, Cost: 600 },
     { Power: 3, Cost: 1800 },
@@ -547,6 +552,25 @@
 
   Config.weekNumber = function (timestamp) {
     return Math.floor((Config.dayNumber(timestamp) - 4) / 7);
+  };
+
+  Config.coopBonus = function (others) {
+    const count = Math.max(0, Math.floor(Number(others) || 0));
+    return {
+      Others: count,
+      SpeedBonus: count >= Config.COOP_SPEED_MIN_OTHERS ? Config.COOP_SPEED_BONUS : 0,
+      LuckBonus: count >= Config.COOP_LUCK_MIN_OTHERS ? Config.COOP_LUCK_BONUS : 0,
+    };
+  };
+
+  Config.coopMineCooldown = function (level, others) {
+    const bonus = Config.coopBonus(others);
+    return Config.mineCooldown(level) * (1 - bonus.SpeedBonus);
+  };
+
+  Config.coopLuckChance = function (level, others) {
+    const bonus = Config.coopBonus(others);
+    return Math.min(1, Config.luckChance(level) + bonus.LuckBonus);
   };
 
   root.DeepMineConfig = Config;

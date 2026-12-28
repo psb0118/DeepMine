@@ -406,6 +406,7 @@ const CONFIG_FUNCTIONS = [
   "luckChance", "autoMineInterval", "offlineReward", "dailyReward", "dailyWeekBonus", "achievementProgress", "dayNumber",
   "normalizeLanguage", "textFor", "isRareOre", "multiBreakExtra", "dailyMineAreaId", "mineAreaById", "dailyGoalText",
   "bossReward", "nextBossMilestone", "minerRankIndex", "weekNumber",
+  "coopBonus", "coopMineCooldown", "coopLuckChance",
 ];
 
 let scalarCount = 0;
@@ -739,7 +740,7 @@ luaRule(mainLua, /if biasOres and biasOres\[ore\.Id\] then\s*\n\s*chance = chanc
     }
   }
 }
-luaRule(mainLua, /if d\.RebirthShop\.Luck > 0\s*\n\s*and countOres\(d\) \+ 1 < d\.BagCapacity\s*\n\s*and rng:NextNumber\(0, 1\) < Config\.luckChance\(d\.RebirthShop\.Luck\) then\s*\n\s*gained = 2/, "luck extra ore rule");
+luaRule(mainLua, /local luckChance = Config\.coopLuckChance\(d\.RebirthShop\.Luck or 0, coopOthers\(player\)\)\s*\n\s*if luckChance > 0 and rng:NextNumber\(0, 1\) < luckChance then\s*\n\s*gained = 2/, "luck extra ore rule");
 {
   function luckRun(ores, rngValue, luck) {
     const shop = { Luck: luck };
@@ -1315,6 +1316,36 @@ luaRule(mainLua, /for _, msg in ipairs\(checkAchievements\(d\)\) do\s*\n\s*lines
   const enLines = lastMsg(en.messages).split("\n");
   check(enLines.includes(fmt(goalFmtEn, [wGoal.TextEn, wGoal.Reward])), "web English weekly goal toast matches Main.lua");
   check(enLines.includes(fmt(bonusFmtEn, [Config.WEEKLY_BONUS_REBIRTH_COINS])), "web English weekly bonus toast matches Main.lua");
+}
+
+// --- coop bonus (GameConfig.lua/Main.lua vs web/config.js/core.js) ---
+{
+  luaRule(mainLua, /local function coopOthers\(player\)/, "Main.lua counts coop partners in the same mine");
+  luaRule(mainLua, /if other ~= player and shownArea\[other\] == area then count \+= 1 end/, "coop partners are counted in the same mine");
+  luaRule(mainLua, /local coop = Config\.coopBonus\(coopOthers\(player\)\)/, "sendState builds the coop bonus");
+  luaRule(mainLua, /Coop = coop,/, "state includes the coop bonus");
+  luaRule(mainLua, /Config\.coopMineCooldown\(d\.RebirthShop and d\.RebirthShop\.MiningSpeed or 0, coopOthers\(player\)\)/, "mine cooldown uses the coop bonus");
+  luaRule(mainLua, /local luckChance = Config\.coopLuckChance\(d\.RebirthShop\.Luck or 0, coopOthers\(player\)\)/, "luck chance uses the coop bonus");
+  luaRule(mainLua, /local function refreshShownArea\(player\)/, "Main.lua refreshes the shown area");
+  luaRule(mainLua, /shownCoop\[player\] or 0\) ~= coopOthers\(player\)/, "Main.lua resends state when coop partners change");
+  luaRule(gameConfigLua, /return Config\.mineCooldown\(level\) \* \(1 - bonus\.SpeedBonus\)/, "coop cooldown formula");
+  luaRule(gameConfigLua, /return math\.min\(1, Config\.luckChance\(level\) \+ bonus\.LuckBonus\)/, "coop luck formula");
+  eq(Config.coopBonus(0), { Others: 0, SpeedBonus: 0, LuckBonus: 0 }, "web coop bonus at zero partners");
+  eq(Config.coopBonus(1), { Others: 1, SpeedBonus: 0.1, LuckBonus: 0 }, "web coop bonus at one partner");
+  eq(Config.coopBonus(2), { Others: 2, SpeedBonus: 0.1, LuckBonus: 0.1 }, "web coop bonus at two partners");
+  eq(Config.coopMineCooldown(0, 1), Config.mineCooldown(0) * (1 - Config.COOP_SPEED_BONUS), "web coop cooldown matches the GameConfig formula");
+  eq(Config.coopLuckChance(1, 2), Math.min(1, Config.luckChance(1) + Config.COOP_LUCK_BONUS), "web coop luck matches the GameConfig formula");
+  const solo = newGame();
+  eq(solo.game.getState().Coop, Config.coopBonus(0), "web state reports the solo coop bonus");
+  solo.game.enterMine("Mine");
+  const soloBlocks = solo.game.getMineBlocks("Mine");
+  soloBlocks[0].oreId = "Stone"; soloBlocks[0].health = 5; soloBlocks[0].maxHealth = 5;
+  solo.clock.t += 1;
+  check(solo.game.mineBlockAt("Mine", 0), "parity solo coop hit lands");
+  solo.clock.t += 0.26;
+  check(!solo.game.mineBlockAt("Mine", 0), "web solo cooldown still blocks at 0.26s");
+  solo.clock.t += 0.05;
+  check(solo.game.mineBlockAt("Mine", 0), "web solo cooldown allows a hit after 0.30s");
 }
 
 console.log("PARITY TESTS PASSED: " + passed);
