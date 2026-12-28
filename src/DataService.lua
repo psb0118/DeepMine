@@ -61,6 +61,7 @@ local function defaults()
         Language = Config.normalizeLanguage(d.Language), VisitedMines = {},
         TutorialStep = 0, FoundTreasures = {}, MineGoals = {}, DailyGoalDay = 0, DailyGoals = {},
         WeeklyGoalWeek = 0, WeeklyGoals = {}, WeeklyBonusWeek = 0, MinerRank = 1,
+        PickaxeSkin = Config.DEFAULT_PICKAXE_SKIN,
         ProcessedReceipts = {}, ProcessedReceiptOrder = {}, StarterPackGranted = false,
     }
 end
@@ -200,6 +201,7 @@ local function sanitize(raw)
     d.SoundMuted = raw.SoundMuted == true
     d.EffectsReduced = raw.EffectsReduced == true
     d.Language = Config.normalizeLanguage(raw.Language)
+    d.PickaxeSkin = Config.normalizePickaxeSkin(raw.PickaxeSkin)
     if type(raw.VisitedMines) == "table" then
         for id in pairs(Config.MINE_FIRST_VISIT_REWARDS) do if raw.VisitedMines[id] then d.VisitedMines[id] = true end end
     end

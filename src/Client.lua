@@ -1424,6 +1424,11 @@ if doubleOffer then
     addSpecialShopOffer("DoubleCoins", "Pass", doubleOffer.PassId, "2배 코인 패스", "2x Coins Pass",
         "광물 판매 코인 2배 · 영구", "2x ore sale coins · permanent")
 end
+local skinOffer = monetization.PICKAXE_SKIN
+if skinOffer then
+    addSpecialShopOffer("PickaxeSkin", "SkinPass", skinOffer.PassId, "곡괭이 외형 패스", "Pickaxe Skin Pass",
+        "곡괭이 외형 3종 · 영구", "3 pickaxe skins · permanent")
+end
 local hasCoinPacks = false
 for _, pack in ipairs(monetization.COIN_PACKS or {}) do
     if (tonumber(pack.ProductId) or 0) > 0 then hasCoinPacks = true end
@@ -1481,9 +1486,14 @@ for _, offer in ipairs(SPECIAL_SHOP_OFFERS) do
     local offerDef = offer
     buy.Activated:Connect(function()
         playClick()
+        -- 외형 패스를 보유하면 버튼으로 다음 외형을 골라 바꾼다.
+        if offerDef.Kind == "SkinPass" and type(currentState) == "table" and currentState.SkinPassOwned == true then
+            remotes:WaitForChild("StateRequest"):FireServer("Skin", Config.nextPickaxeSkin(currentState.PickaxeSkin))
+            return
+        end
         if not specialOffersEnabled[offerDef.Key] then return end
         local ok
-        if offerDef.Kind == "Pass" then
+        if offerDef.Kind == "Pass" or offerDef.Kind == "SkinPass" then
             ok = pcall(function() MarketplaceService:PromptGamePassPurchase(player, offerDef.Id) end)
         else
             ok = pcall(function() MarketplaceService:PromptProductPurchase(player, offerDef.Id) end)
@@ -1506,16 +1516,23 @@ local function updateSpecialShop(state)
     local starterGranted = type(state) == "table" and state.StarterPackGranted == true
     local starterOwned = type(state) == "table" and state.StarterPackOwned == true
     local doubleActive = type(state) == "table" and (state.DoubleCoinsActive == true or (tonumber(state.CoinMultiplier) or 1) > 1)
+    local skinOwned = type(state) == "table" and state.SkinPassOwned == true
+    local currentSkin = Config.pickaxeSkinById(type(state) == "table" and state.PickaxeSkin or nil)
     for _, offer in ipairs(SPECIAL_SHOP_OFFERS) do
         local row = specialShopRows[offer.Key]
         setShownText(row.Name, pick(offer.NameKo, offer.NameEn))
         setShownText(row.Desc, pick(offer.DescKo, offer.DescEn))
+        if offer.Key == "PickaxeSkin" and skinOwned then
+            setShownText(row.Desc, pick("현재 외형: %s · 누르면 다음 외형", "Current skin: %s · tap for next"):format(pick(currentSkin.Name, currentSkin.NameEn)))
+        end
         local lockedText = nil
         if offer.Key == "StarterPack" then
             if starterGranted then lockedText = pick("구매 완료", "Complete")
             elseif starterOwned then lockedText = pick("지급 확인 중", "Granting") end
         elseif offer.Key == "DoubleCoins" and doubleActive then
             lockedText = pick("보유 중", "Owned")
+        elseif offer.Key == "PickaxeSkin" and skinOwned then
+            lockedText = pick("외형 바꾸기", "Change Skin")
         end
         local enabled = false
         local buttonText = lockedText
@@ -1530,7 +1547,8 @@ local function updateSpecialShop(state)
                 buttonText = pick("확인 중", "Loading")
             end
         end
-        setShownText(row.Button, buttonText)
+                setShownText(row.Button, buttonText)
+        if offer.Key == "PickaxeSkin" and skinOwned then enabled = true end
         showButtonEnabled(row.Button, enabled)
         specialOffersEnabled[offer.Key] = enabled
     end
@@ -1555,9 +1573,11 @@ end
 
 refreshSpecialShopPrices = function()
     for _, offer in ipairs(SPECIAL_SHOP_OFFERS) do
-        local info = specialOfferInfo[offer.Key]
-        if not info or info.Failed then
-            task.spawn(fetchSpecialOfferInfo, offer)
+        if (tonumber(offer.Id) or 0) > 0 then
+            local info = specialOfferInfo[offer.Key]
+            if not info or info.Failed then
+                task.spawn(fetchSpecialOfferInfo, offer)
+            end
         end
     end
 end

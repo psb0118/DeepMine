@@ -199,6 +199,14 @@
   Config.COOP_SPEED_MIN_OTHERS = 1;
   Config.COOP_LUCK_MIN_OTHERS = 2;
 
+  Config.DEFAULT_PICKAXE_SKIN = "Default";
+  Config.PICKAXE_SKINS = [
+    { Id: "Default", NameEn: "Default Pickaxe", Name: "기본 곡괭이", Color: "#a7b8c7" },
+    { Id: "Gold", NameEn: "Golden Pickaxe", Name: "황금 곡괭이", Color: "#ffcd50" },
+    { Id: "Crystal", NameEn: "Crystal Pickaxe", Name: "수정 곡괭이", Color: "#6ee6ff" },
+    { Id: "Star", NameEn: "Starlight Pickaxe", Name: "별빛 곡괭이", Color: "#c4a0ff" },
+  ];
+
   Config.PICKAXE_UPGRADES = [
     { Power: 2, Cost: 600 },
     { Power: 3, Cost: 1800 },
@@ -349,6 +357,7 @@
       WeeklyGoals: {},
       WeeklyBonusWeek: 0,
       MinerRank: 1,
+      PickaxeSkin: Config.DEFAULT_PICKAXE_SKIN,
     };
   };
 
@@ -571,6 +580,24 @@
   Config.coopLuckChance = function (level, others) {
     const bonus = Config.coopBonus(others);
     return Math.min(1, Config.luckChance(level) + bonus.LuckBonus);
+  };
+
+  Config.pickaxeSkinById = function (skinId) {
+    for (const skin of Config.PICKAXE_SKINS) if (skin.Id === skinId) return skin;
+    return Config.PICKAXE_SKINS[0];
+  };
+
+  Config.normalizePickaxeSkin = function (skinId) {
+    return Config.pickaxeSkinById(skinId).Id;
+  };
+
+  Config.nextPickaxeSkin = function (skinId) {
+    const current = Config.normalizePickaxeSkin(skinId);
+    const skins = Config.PICKAXE_SKINS;
+    for (let i = 0; i < skins.length; i++) {
+      if (skins[i].Id === current) return skins[(i + 1) % skins.length].Id;
+    }
+    return Config.DEFAULT_PICKAXE_SKIN;
   };
 
   root.DeepMineConfig = Config;

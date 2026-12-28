@@ -929,4 +929,18 @@ for (const call of ["HudText.initialHud(", "HudText.status(", "HudText.quest(", 
   luaRule(/local coop = type\(state\) == "table" and state\.Coop or nil\s*\n\s*local others = type\(coop\) == "table"/, "client reads the coop bonus from state");
 }
 
+// --- pickaxe skin pass shop row (Client.lua) ---
+{
+  lit("곡괭이 외형 패스");
+  lit("곡괭이 외형 3종 · 영구");
+  lit("외형 바꾸기");
+  lit("현재 외형: %s · 누르면 다음 외형");
+  luaRule(/addSpecialShopOffer\("PickaxeSkin", "SkinPass", skinOffer\.PassId, "곡괭이 외형 패스", "Pickaxe Skin Pass",\s*\n\s*"곡괭이 외형 3종 · 영구", "3 pickaxe skins · permanent"\)/, "skin pass shop row uses the configured pass ID");
+  luaRule(/if offerDef\.Kind == "SkinPass" and type\(currentState\) == "table" and currentState\.SkinPassOwned == true then\s*\n\s*remotes:WaitForChild\("StateRequest"\):FireServer\("Skin", Config\.nextPickaxeSkin\(currentState\.PickaxeSkin\)\)/, "owned skin button cycles through StateRequest");
+  luaRule(/setShownText\(row\.Desc, pick\("현재 외형: %s · 누르면 다음 외형", "Current skin: %s · tap for next"\):format\(pick\(currentSkin\.Name, currentSkin\.NameEn\)\)\)/, "owned skin row shows the current skin");
+  luaRule(/elseif offer\.Key == "PickaxeSkin" and skinOwned then\s*\n\s*lockedText = pick\("외형 바꾸기", "Change Skin"\)/, "owned skin button text");
+  luaRule(/if offer\.Key == "PickaxeSkin" and skinOwned then enabled = true end/, "owned skin button stays enabled");
+  luaRule(/if \(tonumber\(offer\.Id\) or 0\) > 0 then\s*\n\s*local info = specialOfferInfo\[offer\.Key\]/, "special shop skips price lookups for offers without an ID");
+}
+
 console.log("UI PARITY TESTS PASSED: " + passed);

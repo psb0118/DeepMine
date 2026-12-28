@@ -36,8 +36,9 @@ local stateRequestBuckets = {} -- 플레이어별 StateRequest 토큰 버킷
 local actionRequestBuckets = {} -- 플레이어별 기능 요청 토큰 버킷
 local doubleCoinsActive = {} -- 접속 중에만 유지하는 2배 코인 패스 상태
 local starterPackOwned = {} -- 스타터 팩 게임 패스 소유 여부 (저장하지 않음)
+local pickaxeSkinPassOwned = {} -- 곡괭이 외형 패스 소유 여부 (저장하지 않음)
 local PASS_RETRY_DELAYS = {1, 2, 4} -- 접속·구매 직후 소유 확인이 실패하거나 늦으면 다시 확인할 간격(초)
-local passRefreshSeq = {DoubleCoins = {}, StarterPack = {}}
+local passRefreshSeq = {DoubleCoins = {}, StarterPack = {}, SkinPass = {}}
 local ACTION_REQUEST_LIMITS = {
     Sell = {Burst = 8, RefillPerSecond = 4},
     PickaxeUpgrade = {Burst = 6, RefillPerSecond = 3},
@@ -141,8 +142,10 @@ local function clearPlayerRuntime(player)
     actionRequestBuckets[player] = nil
     doubleCoinsActive[player] = nil
     starterPackOwned[player] = nil
+    pickaxeSkinPassOwned[player] = nil
     passRefreshSeq.DoubleCoins[player] = nil
     passRefreshSeq.StarterPack[player] = nil
+    passRefreshSeq.SkinPass[player] = nil
 end
 
 -- 분석 이벤트를 보낸다. 실패해도 게임 진행은 막지 않고, 경고는 서버당 한 번만 남긴다.
@@ -591,6 +594,15 @@ local function coopOthers(player)
     return count
 end
 
+-- 외형 패스를 보유했을 때만 저장된 외형을 쓰고, 아니면 기본 외형을 쓴다.
+local function effectivePickaxeSkin(player, d)
+    local skinId = Config.normalizePickaxeSkin(d and d.PickaxeSkin)
+    if skinId ~= Config.DEFAULT_PICKAXE_SKIN and pickaxeSkinPassOwned[player] ~= true then
+        return Config.DEFAULT_PICKAXE_SKIN
+    end
+    return skinId
+end
+
 local function sendState(player)
     local d = DataService.Get(player)
     if not d then return end
@@ -623,6 +635,8 @@ local function sendState(player)
         DoubleCoinsActive = coinMultiplier > 1,
         StarterPackOwned = starterPackOwned[player] == true,
         StarterPackGranted = d.StarterPackGranted == true,
+        SkinPassOwned = pickaxeSkinPassOwned[player] == true,
+        PickaxeSkin = effectivePickaxeSkin(player, d),
         Quest = questInfo(d),
         Settings = {
             SoundMuted = d.SoundMuted == true,
@@ -712,6 +726,8 @@ end
 
 local refreshDoubleCoins
 local refreshStarterPack
+local refreshSkinPass
+local updateTool
 
 local function nextPassRefreshSeq(kind, player)
     local seq = (passRefreshSeq[kind][player] or 0) + 1
@@ -733,6 +749,14 @@ local function schedulePassRetry(player, kind, context, attempt, seq)
                 local d = DataService.Get(player)
                 if d then
                     notify(player, tr(d, "2배 코인 패스 활성화: 광물 판매 코인이 2배가 됩니다.", "2x Coins Pass active: ore sale coins are doubled."))
+                end
+            end
+        elseif kind == "SkinPass" then
+            local owned = refreshSkinPass(player, context, attempt + 1)
+            if owned and context == "purchase" then
+                local d = DataService.Get(player)
+                if d then
+                    notify(player, tr(d, "곡괭이 외형 패스 활성화: 특별 상점에서 외형을 바꿀 수 있습니다.", "Pickaxe Skin Pass active: change your pickaxe look in the Special Shop."))
                 end
             end
         else
@@ -840,10 +864,49 @@ refreshStarterPack = function(player, context, attempt)
     return grantStarterPackIfNeeded(player, context)
 end
 
+refreshSkinPass = function(player, context, attempt)
+    context = context or "join"
+    attempt = attempt or 0
+    local d = DataService.Get(player)
+    if not d then return false end
+    local seq = nextPassRefreshSeq("SkinPass", player)
+    local config = Config.MONETIZATION and Config.MONETIZATION.PICKAXE_SKIN
+    local passId = tonumber(config and config.PassId) or 0
+    local wasOwned = pickaxeSkinPassOwned[player] == true
+    pickaxeSkinPassOwned[player] = false
+    if passId <= 0 then
+        if wasOwned then updateTool(player) end
+        return false
+    end
+    local ownership = passOwnership(player, passId, "PickaxeSkin", context)
+    if not ownership then
+        logGrantResult(player, "PickaxeSkin", context, "failed", 0, "ownership_check_failed")
+        schedulePassRetry(player, "SkinPass", context, attempt, seq)
+        if wasOwned then updateTool(player) end
+        return false
+    end
+    local owned = ownership.Owned == true
+    pickaxeSkinPassOwned[player] = owned
+    if not owned then
+        local reason = ownership.Active == true and "trial_only" or "pass_not_owned"
+        logGrantResult(player, "PickaxeSkin", context, "not_owned", 0, ("pass_id=%d,%s"):format(passId, reason))
+        if context == "purchase" then
+            schedulePassRetry(player, "SkinPass", context, attempt, seq)
+        end
+        if wasOwned then updateTool(player) end
+        return false
+    end
+    logGrantResult(player, "PickaxeSkin", context, "activated", 1,
+        ("pass_id=%d,owned=true,active=%s"):format(passId, tostring(ownership.Active == true)))
+    updateTool(player)
+    return true
+end
+
 local function refreshPassState(player, context)
     context = context or "join"
     refreshDoubleCoins(player, context)
     refreshStarterPack(player, context)
+    refreshSkinPass(player, context)
 end
 
 -- 광산 경계를 걸어서 넘거나 캐릭터가 다시 태어나면 위치가 바뀐다.
@@ -854,13 +917,14 @@ local function refreshShownArea(player)
     end
 end
 
-local function updateTool(player)
+updateTool = function(player)
     local d = DataService.Get(player)
     if not d then return end
     local function apply(container)
         local t = container and container:FindFirstChild("StarterPickaxe")
         if t then
             t:SetAttribute("Power", d.PickaxePower)
+            t:SetAttribute("Skin", effectivePickaxeSkin(player, d))
             t.ToolTip = tr(d, "곡괭이 공격력 %d · 곡괭이를 휘둘러 채굴하세요", "Pickaxe power %d · Swing your pickaxe to mine", d.PickaxePower)
         end
     end
@@ -3294,6 +3358,7 @@ Remotes.StateRequest.OnServerEvent:Connect(function(player, action, payload)
     local isTutorialSkip = action == "TutorialSkip"
     local isTutorialComplete = action == "TutorialComplete" and (d.TutorialStep or 0) >= 0
     local isTutorialAdvance = action == "TutorialAdvance" and (d.TutorialStep or 0) >= 0
+    local isSkinChange = action == "Skin" and type(payload) == "string"
     local travelStations = {
         Sell = Vector3.new(-27, 4, 15),
         Pickaxe = Vector3.new(27, 4, 15),
@@ -3302,12 +3367,19 @@ Remotes.StateRequest.OnServerEvent:Connect(function(player, action, payload)
     local isTravel = action == "Travel" and type(payload) == "string" and travelStations[payload] ~= nil
 
     if not (isSync or (isSettings and (setSound or setEffects or setLanguage))
-        or isTutorialSkip or isTutorialComplete or isTutorialAdvance or isTravel) then
+        or isTutorialSkip or isTutorialComplete or isTutorialAdvance or isTravel or isSkinChange) then
         return
     end
     if not allowStateRequest(player) then return end
 
-    if isTravel then
+    if isSkinChange then
+        -- 외형 패스를 보유한 플레이어만 외형을 바꿀 수 있다. 모르는 외형 Id는 무시한다.
+        if pickaxeSkinPassOwned[player] == true and Config.normalizePickaxeSkin(payload) == payload
+            and d.PickaxeSkin ~= payload then
+            d.PickaxeSkin = payload
+            updateTool(player)
+        end
+    elseif isTravel then
         -- 화면 버튼은 판매·강화를 대신하지 않고 해당 발판으로만 이동시킨다.
         teleportTo(player, travelStations[payload])
     elseif isSettings then
@@ -3443,6 +3515,7 @@ MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, passI
     local monetization = Config.MONETIZATION
     local starterId = tonumber(monetization.STARTER_PACK and monetization.STARTER_PACK.PassId) or 0
     local doubleId = tonumber(monetization.DOUBLE_COINS and monetization.DOUBLE_COINS.PassId) or 0
+    local skinId = tonumber(monetization.PICKAXE_SKIN and monetization.PICKAXE_SKIN.PassId) or 0
     if id <= 0 then
         print(("[DeepMine][Monetization] pass_purchase | player=%s | user_id=%s | pass_id=%d | result=invalid_pass_id"):format(
             player.Name, tostring(player.UserId), id))
@@ -3460,6 +3533,14 @@ MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, passI
         sendState(player)
         if active then
             notify(player, tr(d, "2배 코인 패스 활성화: 광물 판매 코인이 2배가 됩니다.", "2x Coins Pass active: ore sale coins are doubled."))
+        end
+    elseif id == skinId and skinId > 0 then
+        print(("[DeepMine][Monetization] pass_purchase | player=%s | user_id=%s | pass=PickaxeSkin | pass_id=%d | result=signal_success"):format(
+            player.Name, tostring(player.UserId), id))
+        local owned = refreshSkinPass(player, "purchase")
+        sendState(player)
+        if owned then
+            notify(player, tr(d, "곡괭이 외형 패스 활성화: 특별 상점에서 외형을 바꿀 수 있습니다.", "Pickaxe Skin Pass active: change your pickaxe look in the Special Shop."))
         end
     else
         print(("[DeepMine][Monetization] pass_purchase | player=%s | user_id=%s | pass_id=%d | result=unknown_pass"):format(

@@ -72,7 +72,7 @@ local function oreColor(oreId)
     return ore and ore.Color or Color3.fromRGB(210, 232, 255)
 end
 
-local function applyPowerVisual(power)
+local function applyPowerVisual(power, skinId)
     power = tonumber(power) or 1
     local tier = HEAD_TIERS[1]
     for _, t in ipairs(HEAD_TIERS) do
@@ -80,9 +80,15 @@ local function applyPowerVisual(power)
             tier = t
         end
     end
+    -- 외형 패스로 고른 외형이 있으면 강화 단계 색 대신 외형 색을 쓴다. 기본 외형은 강화 단계 색을 유지한다.
+    local skin = Config.pickaxeSkinById(skinId)
+    local headColor = tier.Color
+    if skin and skin.Id ~= Config.DEFAULT_PICKAXE_SKIN then
+        headColor = skin.Color
+    end
     for _, p in ipairs(headParts) do
         if p and p.Parent then
-            p.Color = tier.Color
+            p.Color = headColor
             p.Material = tier.Material
         end
     end
@@ -135,9 +141,12 @@ local function buildPickaxe()
         CFrame.new(0, -0.92, 0), Color3.fromRGB(65, 47, 36), Enum.Material.Metal)
 
     headParts = {head, leftBeak, rightBeak}
-    applyPowerVisual(tool:GetAttribute("Power"))
+    applyPowerVisual(tool:GetAttribute("Power"), tool:GetAttribute("Skin"))
     tool:GetAttributeChangedSignal("Power"):Connect(function()
-        applyPowerVisual(tool:GetAttribute("Power"))
+        applyPowerVisual(tool:GetAttribute("Power"), tool:GetAttribute("Skin"))
+    end)
+    tool:GetAttributeChangedSignal("Skin"):Connect(function()
+        applyPowerVisual(tool:GetAttribute("Power"), tool:GetAttribute("Skin"))
     end)
 end
 

@@ -21,6 +21,7 @@ Config.DATASTORE_NAME = "DeepMine_PlayerData_V2"
 Config.MONETIZATION = {
     STARTER_PACK = {PassId = 2133934544, Coins = 2000, RebirthCoins = 1},
     DOUBLE_COINS = {PassId = 2133822792, Multiplier = 2},
+    PICKAXE_SKIN = {PassId = 0}, -- 곡괭이 외형 패스: 게임 패스를 만든 뒤 ID를 넣으면 판매한다.
     COIN_PACKS = {
         {Id = "Coins1000",  ProductId = 3752961615, Coins = 1000},
         {Id = "Coins5000",  ProductId = 3752962132, Coins = 5000},
@@ -249,6 +250,16 @@ Config.COOP_LUCK_BONUS = 0.10
 Config.COOP_SPEED_MIN_OTHERS = 1
 Config.COOP_LUCK_MIN_OTHERS = 2
 
+-- 곡괭이 외형: 외형 패스를 보유하면 특별 상점에서 외형을 골라 바꿀 수 있다. 첫 번째가 기본 외형이다.
+-- 기본 외형은 강화 단계 색을 그대로 쓰고, 나머지 외형은 곡괭이 머리 색을 바꾼다.
+Config.DEFAULT_PICKAXE_SKIN = "Default"
+Config.PICKAXE_SKINS = {
+    {Id = "Default", Name = "기본 곡괭이",   NameEn = "Default Pickaxe",   Color = Color3.fromRGB(167, 184, 199)},
+    {Id = "Gold",    Name = "황금 곡괭이",   NameEn = "Golden Pickaxe",    Color = Color3.fromRGB(255, 205, 80)},
+    {Id = "Crystal", Name = "수정 곡괭이",   NameEn = "Crystal Pickaxe",   Color = Color3.fromRGB(110, 230, 255)},
+    {Id = "Star",    Name = "별빛 곡괭이",   NameEn = "Starlight Pickaxe", Color = Color3.fromRGB(196, 160, 255)},
+}
+
 function Config.defaultRebirthShop()
     local levels = {}
     for _, item in ipairs(Config.REBIRTH_SHOP) do
@@ -269,8 +280,8 @@ Config.DEFAULT_DATA = {
     QuestStep = 1, QuestProgress = 0, RepeatStep = 1, RepeatProgress = 0, LastSeen = 0,
     MinerRank = 1, SoundMuted = false, EffectsReduced = false, Language = Config.DEFAULT_LANGUAGE, VisitedMines = {}, TutorialStep = 0,
     FoundTreasures = {}, MineGoals = {}, DailyGoalDay = 0, DailyGoals = {},
-    WeeklyGoalWeek = 0, WeeklyGoals = {}, WeeklyBonusWeek = 0, ProcessedReceipts = {},
-    StarterPackGranted = false,
+    WeeklyGoalWeek = 0, WeeklyGoals = {}, WeeklyBonusWeek = 0, PickaxeSkin = Config.DEFAULT_PICKAXE_SKIN,
+    ProcessedReceipts = {}, StarterPackGranted = false,
 }
 
 Config.PICKAXE_UPGRADES = {
@@ -314,6 +325,8 @@ function Config.hasMonetization()
     if starter and (tonumber(starter.PassId) or 0) &gt; 0 then return true end
     local doubleCoins = monetization.DOUBLE_COINS
     if doubleCoins and (tonumber(doubleCoins.PassId) or 0) &gt; 0 then return true end
+    local pickaxeSkin = monetization.PICKAXE_SKIN
+    if pickaxeSkin and (tonumber(pickaxeSkin.PassId) or 0) &gt; 0 then return true end
     for _, pack in ipairs(monetization.COIN_PACKS or {}) do
         if (tonumber(pack.ProductId) or 0) &gt; 0 then return true end
     end
@@ -621,6 +634,31 @@ function Config.coopLuckChance(level, others)
     return math.min(1, Config.luckChance(level) + bonus.LuckBonus)
 end
 
+-- Id에 맞는 곡괭이 외형. 모르는 Id면 기본 외형을 돌려준다.
+function Config.pickaxeSkinById(skinId)
+    for _, skin in ipairs(Config.PICKAXE_SKINS) do
+        if skin.Id == skinId then return skin end
+    end
+    return Config.PICKAXE_SKINS[1]
+end
+
+-- 모르는 곡괭이 외형 Id는 기본 외형으로 바꾼다.
+function Config.normalizePickaxeSkin(skinId)
+    return Config.pickaxeSkinById(skinId).Id
+end
+
+-- 다음 곡괭이 외형 Id. 마지막 외형이면 기본 외형으로 돌아간다.
+function Config.nextPickaxeSkin(skinId)
+    local current = Config.normalizePickaxeSkin(skinId)
+    local skins = Config.PICKAXE_SKINS
+    for index, skin in ipairs(skins) do
+        if skin.Id == current then
+            return skins[index % #skins + 1].Id
+        end
+    end
+    return Config.DEFAULT_PICKAXE_SKIN
+end
+
 -- 한글 UI 글꼴 ---------------------------------------------------
 -- 기본 글꼴 Source Sans에는 한글 글자가 없다. Roblox가 제공하는 한글 글꼴
 -- NanumGothic을 쓰면 '?'나 네모 대신 한글이 그려진다. 클라우드 글꼴을
@@ -780,6 +818,7 @@ local function defaults()
         Language = Config.normalizeLanguage(d.Language), VisitedMines = {},
         TutorialStep = 0, FoundTreasures = {}, MineGoals = {}, DailyGoalDay = 0, DailyGoals = {},
         WeeklyGoalWeek = 0, WeeklyGoals = {}, WeeklyBonusWeek = 0, MinerRank = 1,
+        PickaxeSkin = Config.DEFAULT_PICKAXE_SKIN,
         ProcessedReceipts = {}, ProcessedReceiptOrder = {}, StarterPackGranted = false,
     }
 end
@@ -919,6 +958,7 @@ local function sanitize(raw)
     d.SoundMuted = raw.SoundMuted == true
     d.EffectsReduced = raw.EffectsReduced == true
     d.Language = Config.normalizeLanguage(raw.Language)
+    d.PickaxeSkin = Config.normalizePickaxeSkin(raw.PickaxeSkin)
     if type(raw.VisitedMines) == "table" then
         for id in pairs(Config.MINE_FIRST_VISIT_REWARDS) do if raw.VisitedMines[id] then d.VisitedMines[id] = true end end
     end
@@ -1500,8 +1540,9 @@ local stateRequestBuckets = {} -- 플레이어별 StateRequest 토큰 버킷
 local actionRequestBuckets = {} -- 플레이어별 기능 요청 토큰 버킷
 local doubleCoinsActive = {} -- 접속 중에만 유지하는 2배 코인 패스 상태
 local starterPackOwned = {} -- 스타터 팩 게임 패스 소유 여부 (저장하지 않음)
+local pickaxeSkinPassOwned = {} -- 곡괭이 외형 패스 소유 여부 (저장하지 않음)
 local PASS_RETRY_DELAYS = {1, 2, 4} -- 접속·구매 직후 소유 확인이 실패하거나 늦으면 다시 확인할 간격(초)
-local passRefreshSeq = {DoubleCoins = {}, StarterPack = {}}
+local passRefreshSeq = {DoubleCoins = {}, StarterPack = {}, SkinPass = {}}
 local ACTION_REQUEST_LIMITS = {
     Sell = {Burst = 8, RefillPerSecond = 4},
     PickaxeUpgrade = {Burst = 6, RefillPerSecond = 3},
@@ -1605,8 +1646,10 @@ local function clearPlayerRuntime(player)
     actionRequestBuckets[player] = nil
     doubleCoinsActive[player] = nil
     starterPackOwned[player] = nil
+    pickaxeSkinPassOwned[player] = nil
     passRefreshSeq.DoubleCoins[player] = nil
     passRefreshSeq.StarterPack[player] = nil
+    passRefreshSeq.SkinPass[player] = nil
 end
 
 -- 분석 이벤트를 보낸다. 실패해도 게임 진행은 막지 않고, 경고는 서버당 한 번만 남긴다.
@@ -2055,6 +2098,15 @@ local function coopOthers(player)
     return count
 end
 
+-- 외형 패스를 보유했을 때만 저장된 외형을 쓰고, 아니면 기본 외형을 쓴다.
+local function effectivePickaxeSkin(player, d)
+    local skinId = Config.normalizePickaxeSkin(d and d.PickaxeSkin)
+    if skinId ~= Config.DEFAULT_PICKAXE_SKIN and pickaxeSkinPassOwned[player] ~= true then
+        return Config.DEFAULT_PICKAXE_SKIN
+    end
+    return skinId
+end
+
 local function sendState(player)
     local d = DataService.Get(player)
     if not d then return end
@@ -2087,6 +2139,8 @@ local function sendState(player)
         DoubleCoinsActive = coinMultiplier &gt; 1,
         StarterPackOwned = starterPackOwned[player] == true,
         StarterPackGranted = d.StarterPackGranted == true,
+        SkinPassOwned = pickaxeSkinPassOwned[player] == true,
+        PickaxeSkin = effectivePickaxeSkin(player, d),
         Quest = questInfo(d),
         Settings = {
             SoundMuted = d.SoundMuted == true,
@@ -2176,6 +2230,8 @@ end
 
 local refreshDoubleCoins
 local refreshStarterPack
+local refreshSkinPass
+local updateTool
 
 local function nextPassRefreshSeq(kind, player)
     local seq = (passRefreshSeq[kind][player] or 0) + 1
@@ -2197,6 +2253,14 @@ local function schedulePassRetry(player, kind, context, attempt, seq)
                 local d = DataService.Get(player)
                 if d then
                     notify(player, tr(d, "2배 코인 패스 활성화: 광물 판매 코인이 2배가 됩니다.", "2x Coins Pass active: ore sale coins are doubled."))
+                end
+            end
+        elseif kind == "SkinPass" then
+            local owned = refreshSkinPass(player, context, attempt + 1)
+            if owned and context == "purchase" then
+                local d = DataService.Get(player)
+                if d then
+                    notify(player, tr(d, "곡괭이 외형 패스 활성화: 특별 상점에서 외형을 바꿀 수 있습니다.", "Pickaxe Skin Pass active: change your pickaxe look in the Special Shop."))
                 end
             end
         else
@@ -2304,10 +2368,49 @@ refreshStarterPack = function(player, context, attempt)
     return grantStarterPackIfNeeded(player, context)
 end
 
+refreshSkinPass = function(player, context, attempt)
+    context = context or "join"
+    attempt = attempt or 0
+    local d = DataService.Get(player)
+    if not d then return false end
+    local seq = nextPassRefreshSeq("SkinPass", player)
+    local config = Config.MONETIZATION and Config.MONETIZATION.PICKAXE_SKIN
+    local passId = tonumber(config and config.PassId) or 0
+    local wasOwned = pickaxeSkinPassOwned[player] == true
+    pickaxeSkinPassOwned[player] = false
+    if passId &lt;= 0 then
+        if wasOwned then updateTool(player) end
+        return false
+    end
+    local ownership = passOwnership(player, passId, "PickaxeSkin", context)
+    if not ownership then
+        logGrantResult(player, "PickaxeSkin", context, "failed", 0, "ownership_check_failed")
+        schedulePassRetry(player, "SkinPass", context, attempt, seq)
+        if wasOwned then updateTool(player) end
+        return false
+    end
+    local owned = ownership.Owned == true
+    pickaxeSkinPassOwned[player] = owned
+    if not owned then
+        local reason = ownership.Active == true and "trial_only" or "pass_not_owned"
+        logGrantResult(player, "PickaxeSkin", context, "not_owned", 0, ("pass_id=%d,%s"):format(passId, reason))
+        if context == "purchase" then
+            schedulePassRetry(player, "SkinPass", context, attempt, seq)
+        end
+        if wasOwned then updateTool(player) end
+        return false
+    end
+    logGrantResult(player, "PickaxeSkin", context, "activated", 1,
+        ("pass_id=%d,owned=true,active=%s"):format(passId, tostring(ownership.Active == true)))
+    updateTool(player)
+    return true
+end
+
 local function refreshPassState(player, context)
     context = context or "join"
     refreshDoubleCoins(player, context)
     refreshStarterPack(player, context)
+    refreshSkinPass(player, context)
 end
 
 -- 광산 경계를 걸어서 넘거나 캐릭터가 다시 태어나면 위치가 바뀐다.
@@ -2318,13 +2421,14 @@ local function refreshShownArea(player)
     end
 end
 
-local function updateTool(player)
+updateTool = function(player)
     local d = DataService.Get(player)
     if not d then return end
     local function apply(container)
         local t = container and container:FindFirstChild("StarterPickaxe")
         if t then
             t:SetAttribute("Power", d.PickaxePower)
+            t:SetAttribute("Skin", effectivePickaxeSkin(player, d))
             t.ToolTip = tr(d, "곡괭이 공격력 %d · 곡괭이를 휘둘러 채굴하세요", "Pickaxe power %d · Swing your pickaxe to mine", d.PickaxePower)
         end
     end
@@ -4758,6 +4862,7 @@ Remotes.StateRequest.OnServerEvent:Connect(function(player, action, payload)
     local isTutorialSkip = action == "TutorialSkip"
     local isTutorialComplete = action == "TutorialComplete" and (d.TutorialStep or 0) &gt;= 0
     local isTutorialAdvance = action == "TutorialAdvance" and (d.TutorialStep or 0) &gt;= 0
+    local isSkinChange = action == "Skin" and type(payload) == "string"
     local travelStations = {
         Sell = Vector3.new(-27, 4, 15),
         Pickaxe = Vector3.new(27, 4, 15),
@@ -4766,12 +4871,19 @@ Remotes.StateRequest.OnServerEvent:Connect(function(player, action, payload)
     local isTravel = action == "Travel" and type(payload) == "string" and travelStations[payload] ~= nil
 
     if not (isSync or (isSettings and (setSound or setEffects or setLanguage))
-        or isTutorialSkip or isTutorialComplete or isTutorialAdvance or isTravel) then
+        or isTutorialSkip or isTutorialComplete or isTutorialAdvance or isTravel or isSkinChange) then
         return
     end
     if not allowStateRequest(player) then return end
 
-    if isTravel then
+    if isSkinChange then
+        -- 외형 패스를 보유한 플레이어만 외형을 바꿀 수 있다. 모르는 외형 Id는 무시한다.
+        if pickaxeSkinPassOwned[player] == true and Config.normalizePickaxeSkin(payload) == payload
+            and d.PickaxeSkin ~= payload then
+            d.PickaxeSkin = payload
+            updateTool(player)
+        end
+    elseif isTravel then
         -- 화면 버튼은 판매·강화를 대신하지 않고 해당 발판으로만 이동시킨다.
         teleportTo(player, travelStations[payload])
     elseif isSettings then
@@ -4907,6 +5019,7 @@ MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, passI
     local monetization = Config.MONETIZATION
     local starterId = tonumber(monetization.STARTER_PACK and monetization.STARTER_PACK.PassId) or 0
     local doubleId = tonumber(monetization.DOUBLE_COINS and monetization.DOUBLE_COINS.PassId) or 0
+    local skinId = tonumber(monetization.PICKAXE_SKIN and monetization.PICKAXE_SKIN.PassId) or 0
     if id &lt;= 0 then
         print(("[DeepMine][Monetization] pass_purchase | player=%s | user_id=%s | pass_id=%d | result=invalid_pass_id"):format(
             player.Name, tostring(player.UserId), id))
@@ -4924,6 +5037,14 @@ MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, passI
         sendState(player)
         if active then
             notify(player, tr(d, "2배 코인 패스 활성화: 광물 판매 코인이 2배가 됩니다.", "2x Coins Pass active: ore sale coins are doubled."))
+        end
+    elseif id == skinId and skinId &gt; 0 then
+        print(("[DeepMine][Monetization] pass_purchase | player=%s | user_id=%s | pass=PickaxeSkin | pass_id=%d | result=signal_success"):format(
+            player.Name, tostring(player.UserId), id))
+        local owned = refreshSkinPass(player, "purchase")
+        sendState(player)
+        if owned then
+            notify(player, tr(d, "곡괭이 외형 패스 활성화: 특별 상점에서 외형을 바꿀 수 있습니다.", "Pickaxe Skin Pass active: change your pickaxe look in the Special Shop."))
         end
     else
         print(("[DeepMine][Monetization] pass_purchase | player=%s | user_id=%s | pass_id=%d | result=unknown_pass"):format(
@@ -5085,7 +5206,7 @@ local function oreColor(oreId)
     return ore and ore.Color or Color3.fromRGB(210, 232, 255)
 end
 
-local function applyPowerVisual(power)
+local function applyPowerVisual(power, skinId)
     power = tonumber(power) or 1
     local tier = HEAD_TIERS[1]
     for _, t in ipairs(HEAD_TIERS) do
@@ -5093,9 +5214,15 @@ local function applyPowerVisual(power)
             tier = t
         end
     end
+    -- 외형 패스로 고른 외형이 있으면 강화 단계 색 대신 외형 색을 쓴다. 기본 외형은 강화 단계 색을 유지한다.
+    local skin = Config.pickaxeSkinById(skinId)
+    local headColor = tier.Color
+    if skin and skin.Id ~= Config.DEFAULT_PICKAXE_SKIN then
+        headColor = skin.Color
+    end
     for _, p in ipairs(headParts) do
         if p and p.Parent then
-            p.Color = tier.Color
+            p.Color = headColor
             p.Material = tier.Material
         end
     end
@@ -5148,9 +5275,12 @@ local function buildPickaxe()
         CFrame.new(0, -0.92, 0), Color3.fromRGB(65, 47, 36), Enum.Material.Metal)
 
     headParts = {head, leftBeak, rightBeak}
-    applyPowerVisual(tool:GetAttribute("Power"))
+    applyPowerVisual(tool:GetAttribute("Power"), tool:GetAttribute("Skin"))
     tool:GetAttributeChangedSignal("Power"):Connect(function()
-        applyPowerVisual(tool:GetAttribute("Power"))
+        applyPowerVisual(tool:GetAttribute("Power"), tool:GetAttribute("Skin"))
+    end)
+    tool:GetAttributeChangedSignal("Skin"):Connect(function()
+        applyPowerVisual(tool:GetAttribute("Power"), tool:GetAttribute("Skin"))
     end)
 end
 
@@ -6933,6 +7063,11 @@ if doubleOffer then
     addSpecialShopOffer("DoubleCoins", "Pass", doubleOffer.PassId, "2배 코인 패스", "2x Coins Pass",
         "광물 판매 코인 2배 · 영구", "2x ore sale coins · permanent")
 end
+local skinOffer = monetization.PICKAXE_SKIN
+if skinOffer then
+    addSpecialShopOffer("PickaxeSkin", "SkinPass", skinOffer.PassId, "곡괭이 외형 패스", "Pickaxe Skin Pass",
+        "곡괭이 외형 3종 · 영구", "3 pickaxe skins · permanent")
+end
 local hasCoinPacks = false
 for _, pack in ipairs(monetization.COIN_PACKS or {}) do
     if (tonumber(pack.ProductId) or 0) &gt; 0 then hasCoinPacks = true end
@@ -6990,9 +7125,14 @@ for _, offer in ipairs(SPECIAL_SHOP_OFFERS) do
     local offerDef = offer
     buy.Activated:Connect(function()
         playClick()
+        -- 외형 패스를 보유하면 버튼으로 다음 외형을 골라 바꾼다.
+        if offerDef.Kind == "SkinPass" and type(currentState) == "table" and currentState.SkinPassOwned == true then
+            remotes:WaitForChild("StateRequest"):FireServer("Skin", Config.nextPickaxeSkin(currentState.PickaxeSkin))
+            return
+        end
         if not specialOffersEnabled[offerDef.Key] then return end
         local ok
-        if offerDef.Kind == "Pass" then
+        if offerDef.Kind == "Pass" or offerDef.Kind == "SkinPass" then
             ok = pcall(function() MarketplaceService:PromptGamePassPurchase(player, offerDef.Id) end)
         else
             ok = pcall(function() MarketplaceService:PromptProductPurchase(player, offerDef.Id) end)
@@ -7015,16 +7155,23 @@ local function updateSpecialShop(state)
     local starterGranted = type(state) == "table" and state.StarterPackGranted == true
     local starterOwned = type(state) == "table" and state.StarterPackOwned == true
     local doubleActive = type(state) == "table" and (state.DoubleCoinsActive == true or (tonumber(state.CoinMultiplier) or 1) &gt; 1)
+    local skinOwned = type(state) == "table" and state.SkinPassOwned == true
+    local currentSkin = Config.pickaxeSkinById(type(state) == "table" and state.PickaxeSkin or nil)
     for _, offer in ipairs(SPECIAL_SHOP_OFFERS) do
         local row = specialShopRows[offer.Key]
         setShownText(row.Name, pick(offer.NameKo, offer.NameEn))
         setShownText(row.Desc, pick(offer.DescKo, offer.DescEn))
+        if offer.Key == "PickaxeSkin" and skinOwned then
+            setShownText(row.Desc, pick("현재 외형: %s · 누르면 다음 외형", "Current skin: %s · tap for next"):format(pick(currentSkin.Name, currentSkin.NameEn)))
+        end
         local lockedText = nil
         if offer.Key == "StarterPack" then
             if starterGranted then lockedText = pick("구매 완료", "Complete")
             elseif starterOwned then lockedText = pick("지급 확인 중", "Granting") end
         elseif offer.Key == "DoubleCoins" and doubleActive then
             lockedText = pick("보유 중", "Owned")
+        elseif offer.Key == "PickaxeSkin" and skinOwned then
+            lockedText = pick("외형 바꾸기", "Change Skin")
         end
         local enabled = false
         local buttonText = lockedText
@@ -7039,7 +7186,8 @@ local function updateSpecialShop(state)
                 buttonText = pick("확인 중", "Loading")
             end
         end
-        setShownText(row.Button, buttonText)
+                setShownText(row.Button, buttonText)
+        if offer.Key == "PickaxeSkin" and skinOwned then enabled = true end
         showButtonEnabled(row.Button, enabled)
         specialOffersEnabled[offer.Key] = enabled
     end
@@ -7064,9 +7212,11 @@ end
 
 refreshSpecialShopPrices = function()
     for _, offer in ipairs(SPECIAL_SHOP_OFFERS) do
-        local info = specialOfferInfo[offer.Key]
-        if not info or info.Failed then
-            task.spawn(fetchSpecialOfferInfo, offer)
+        if (tonumber(offer.Id) or 0) &gt; 0 then
+            local info = specialOfferInfo[offer.Key]
+            if not info or info.Failed then
+                task.spawn(fetchSpecialOfferInfo, offer)
+            end
         end
     end
 end

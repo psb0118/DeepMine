@@ -1170,6 +1170,42 @@ for (const scenario of [
   eq(JSON.stringify(game.getState().Coop), JSON.stringify({ Others: 0, SpeedBonus: 0, LuckBonus: 0 }), "web single player state reports no coop bonus");
 }
 
+// --- web pickaxe skins ------------------------------------------------
+{
+  eq(Config.DEFAULT_PICKAXE_SKIN, "Default", "web default pickaxe skin id");
+  eq(Config.PICKAXE_SKINS.length, 4, "web has four pickaxe skins");
+  eq(Config.PICKAXE_SKINS[0].Id, "Default", "web first pickaxe skin is default");
+  eq(Config.PICKAXE_SKINS[1].Id, "Gold", "web second pickaxe skin is gold");
+  eq(Config.PICKAXE_SKINS[1].Name, "황금 곡괭이", "web gold skin Korean name");
+  eq(Config.PICKAXE_SKINS[1].NameEn, "Golden Pickaxe", "web gold skin English name");
+  eq(Config.PICKAXE_SKINS[1].Color, "#ffcd50", "web gold skin color");
+  eq(Config.PICKAXE_SKINS[2].Id, "Crystal", "web third pickaxe skin is crystal");
+  eq(Config.PICKAXE_SKINS[2].Color, "#6ee6ff", "web crystal skin color");
+  eq(Config.PICKAXE_SKINS[3].Id, "Star", "web fourth pickaxe skin is starlight");
+  eq(Config.PICKAXE_SKINS[3].NameEn, "Starlight Pickaxe", "web starlight skin English name");
+  eq(Config.PICKAXE_SKINS[3].Color, "#c4a0ff", "web starlight skin color");
+  eq(Config.pickaxeSkinById("Star").Id, "Star", "web skin lookup by id");
+  eq(Config.pickaxeSkinById("Rainbow").Id, "Default", "web unknown skin falls back to default");
+  eq(Config.pickaxeSkinById().Id, "Default", "web missing skin falls back to default");
+  eq(Config.normalizePickaxeSkin("Crystal"), "Crystal", "web skin normalize keeps known id");
+  eq(Config.normalizePickaxeSkin("Rainbow"), "Default", "web skin normalize replaces unknown id");
+  eq(Config.normalizePickaxeSkin(7), "Default", "web skin normalize replaces non-string id");
+  eq(Config.nextPickaxeSkin("Default"), "Gold", "web skin cycle default to gold");
+  eq(Config.nextPickaxeSkin("Gold"), "Crystal", "web skin cycle gold to crystal");
+  eq(Config.nextPickaxeSkin("Crystal"), "Star", "web skin cycle crystal to star");
+  eq(Config.nextPickaxeSkin("Star"), "Default", "web skin cycle star to default");
+  eq(Config.nextPickaxeSkin("Rainbow"), "Gold", "web skin cycle unknown starts from default");
+  eq(Config.defaultData().PickaxeSkin, "Default", "web default saved pickaxe skin");
+  eq(Core.sanitize({ PickaxeSkin: "Gold" }).PickaxeSkin, "Gold", "web sanitize keeps a valid skin");
+  eq(Core.sanitize({ PickaxeSkin: "Rainbow" }).PickaxeSkin, "Default", "web sanitize replaces an unknown skin");
+  eq(Core.sanitize({ PickaxeSkin: 7 }).PickaxeSkin, "Default", "web sanitize replaces a non-string skin");
+  eq(Core.sanitize({}).PickaxeSkin, "Default", "web sanitize defaults the pickaxe skin");
+  const { game, data } = newGame();
+  eq(game.getState().PickaxeSkin, "Default", "web state starts with the default skin");
+  data.PickaxeSkin = "Crystal";
+  eq(game.getState().PickaxeSkin, "Crystal", "web state reports the saved skin");
+}
+
 // --- web miner rank ----------------------------------------------------
 {
   eq(Config.MINER_RANKS.length, 9, "web has nine miner ranks");

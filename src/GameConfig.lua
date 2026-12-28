@@ -8,6 +8,7 @@ Config.DATASTORE_NAME = "DeepMine_PlayerData_V2"
 Config.MONETIZATION = {
     STARTER_PACK = {PassId = 2133934544, Coins = 2000, RebirthCoins = 1},
     DOUBLE_COINS = {PassId = 2133822792, Multiplier = 2},
+    PICKAXE_SKIN = {PassId = 0}, -- 곡괭이 외형 패스: 게임 패스를 만든 뒤 ID를 넣으면 판매한다.
     COIN_PACKS = {
         {Id = "Coins1000",  ProductId = 3752961615, Coins = 1000},
         {Id = "Coins5000",  ProductId = 3752962132, Coins = 5000},
@@ -236,6 +237,16 @@ Config.COOP_LUCK_BONUS = 0.10
 Config.COOP_SPEED_MIN_OTHERS = 1
 Config.COOP_LUCK_MIN_OTHERS = 2
 
+-- 곡괭이 외형: 외형 패스를 보유하면 특별 상점에서 외형을 골라 바꿀 수 있다. 첫 번째가 기본 외형이다.
+-- 기본 외형은 강화 단계 색을 그대로 쓰고, 나머지 외형은 곡괭이 머리 색을 바꾼다.
+Config.DEFAULT_PICKAXE_SKIN = "Default"
+Config.PICKAXE_SKINS = {
+    {Id = "Default", Name = "기본 곡괭이",   NameEn = "Default Pickaxe",   Color = Color3.fromRGB(167, 184, 199)},
+    {Id = "Gold",    Name = "황금 곡괭이",   NameEn = "Golden Pickaxe",    Color = Color3.fromRGB(255, 205, 80)},
+    {Id = "Crystal", Name = "수정 곡괭이",   NameEn = "Crystal Pickaxe",   Color = Color3.fromRGB(110, 230, 255)},
+    {Id = "Star",    Name = "별빛 곡괭이",   NameEn = "Starlight Pickaxe", Color = Color3.fromRGB(196, 160, 255)},
+}
+
 function Config.defaultRebirthShop()
     local levels = {}
     for _, item in ipairs(Config.REBIRTH_SHOP) do
@@ -256,8 +267,8 @@ Config.DEFAULT_DATA = {
     QuestStep = 1, QuestProgress = 0, RepeatStep = 1, RepeatProgress = 0, LastSeen = 0,
     MinerRank = 1, SoundMuted = false, EffectsReduced = false, Language = Config.DEFAULT_LANGUAGE, VisitedMines = {}, TutorialStep = 0,
     FoundTreasures = {}, MineGoals = {}, DailyGoalDay = 0, DailyGoals = {},
-    WeeklyGoalWeek = 0, WeeklyGoals = {}, WeeklyBonusWeek = 0, ProcessedReceipts = {},
-    StarterPackGranted = false,
+    WeeklyGoalWeek = 0, WeeklyGoals = {}, WeeklyBonusWeek = 0, PickaxeSkin = Config.DEFAULT_PICKAXE_SKIN,
+    ProcessedReceipts = {}, StarterPackGranted = false,
 }
 
 Config.PICKAXE_UPGRADES = {
@@ -301,6 +312,8 @@ function Config.hasMonetization()
     if starter and (tonumber(starter.PassId) or 0) > 0 then return true end
     local doubleCoins = monetization.DOUBLE_COINS
     if doubleCoins and (tonumber(doubleCoins.PassId) or 0) > 0 then return true end
+    local pickaxeSkin = monetization.PICKAXE_SKIN
+    if pickaxeSkin and (tonumber(pickaxeSkin.PassId) or 0) > 0 then return true end
     for _, pack in ipairs(monetization.COIN_PACKS or {}) do
         if (tonumber(pack.ProductId) or 0) > 0 then return true end
     end
@@ -606,6 +619,31 @@ end
 function Config.coopLuckChance(level, others)
     local bonus = Config.coopBonus(others)
     return math.min(1, Config.luckChance(level) + bonus.LuckBonus)
+end
+
+-- Id에 맞는 곡괭이 외형. 모르는 Id면 기본 외형을 돌려준다.
+function Config.pickaxeSkinById(skinId)
+    for _, skin in ipairs(Config.PICKAXE_SKINS) do
+        if skin.Id == skinId then return skin end
+    end
+    return Config.PICKAXE_SKINS[1]
+end
+
+-- 모르는 곡괭이 외형 Id는 기본 외형으로 바꾼다.
+function Config.normalizePickaxeSkin(skinId)
+    return Config.pickaxeSkinById(skinId).Id
+end
+
+-- 다음 곡괭이 외형 Id. 마지막 외형이면 기본 외형으로 돌아간다.
+function Config.nextPickaxeSkin(skinId)
+    local current = Config.normalizePickaxeSkin(skinId)
+    local skins = Config.PICKAXE_SKINS
+    for index, skin in ipairs(skins) do
+        if skin.Id == current then
+            return skins[index % #skins + 1].Id
+        end
+    end
+    return Config.DEFAULT_PICKAXE_SKIN
 end
 
 -- 한글 UI 글꼴 ---------------------------------------------------

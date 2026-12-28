@@ -13,6 +13,7 @@ const gameConfigLua = read("src/GameConfig.lua");
 const mainLua = read("src/Main.lua");
 const dataServiceLua = read("src/DataService.lua");
 const clientLua = read("src/Client.lua");
+const pickaxeLua = read("src/PickaxeClient.lua");
 const webUi = read("web/ui.js");
 const world3d = read("web/world3d.js");
 const indexHtml = read("index.html");
@@ -398,7 +399,7 @@ const TABLE_KEYS = [
   "ORES", "TUTORIAL_STEPS", "QUESTS", "REPEAT_QUESTS", "REBIRTH_SHOP", "ACHIEVEMENTS",
   "DAILY_GOALS", "PICKAXE_UPGRADES", "PICKAXE_TIERS", "BAG_UPGRADES", "MINE_FIRST_VISIT_REWARDS",
   "MINE_TREASURES", "MINE_GOAL_AREAS", "MINE_GOALS", "MINE_AREAS", "DAILY_MINE_ROTATION", "BOSS_ORE", "BOSS_KILL_MILESTONES",
-  "MINER_RANKS", "WEEKLY_GOALS",
+  "MINER_RANKS", "WEEKLY_GOALS", "PICKAXE_SKINS",
 ];
 const CONFIG_FUNCTIONS = [
   "defaultRebirthShop", "defaultStats", "oreById", "stackValue", "maxPickaxePower",
@@ -407,6 +408,7 @@ const CONFIG_FUNCTIONS = [
   "normalizeLanguage", "textFor", "isRareOre", "multiBreakExtra", "dailyMineAreaId", "mineAreaById", "dailyGoalText",
   "bossReward", "nextBossMilestone", "minerRankIndex", "weekNumber",
   "coopBonus", "coopMineCooldown", "coopLuckChance",
+  "pickaxeSkinById", "normalizePickaxeSkin", "nextPickaxeSkin",
 ];
 
 let scalarCount = 0;
@@ -1346,6 +1348,40 @@ luaRule(mainLua, /for _, msg in ipairs\(checkAchievements\(d\)\) do\s*\n\s*lines
   check(!solo.game.mineBlockAt("Mine", 0), "web solo cooldown still blocks at 0.26s");
   solo.clock.t += 0.05;
   check(solo.game.mineBlockAt("Mine", 0), "web solo cooldown allows a hit after 0.30s");
+}
+
+// --- pickaxe skin pass (GameConfig.lua/DataService.lua/Main.lua/Client.lua/PickaxeClient.lua vs web) ---
+{
+  luaRule(gameConfigLua, /PICKAXE_SKIN = \{PassId = 0\}/, "pickaxe skin pass ID is left at 0 until the pass exists");
+  luaRule(gameConfigLua, /local pickaxeSkin = monetization\.PICKAXE_SKIN\s*\n\s*if pickaxeSkin and \(tonumber\(pickaxeSkin\.PassId\) or 0\) > 0 then return true end/, "skin pass ID counts as monetization");
+  luaRule(gameConfigLua, /return Config\.PICKAXE_SKINS\[1\]/, "unknown skin lookup falls back to the default skin");
+  luaRule(dataServiceLua, /d\.PickaxeSkin = Config\.normalizePickaxeSkin\(raw\.PickaxeSkin\)/, "DataService sanitizes the pickaxe skin");
+  luaRule(mainLua, /local function effectivePickaxeSkin\(player, d\)/, "Main.lua guards saved skins by pass ownership");
+  luaRule(mainLua, /if skinId ~= Config\.DEFAULT_PICKAXE_SKIN and pickaxeSkinPassOwned\[player\] ~= true then/, "saved skin needs the skin pass");
+  luaRule(mainLua, /t:SetAttribute\("Skin", effectivePickaxeSkin\(player, d\)\)/, "Main.lua sets the tool skin attribute");
+  luaRule(mainLua, /local isSkinChange = action == "Skin" and type\(payload\) == "string"/, "StateRequest accepts skin changes");
+  luaRule(mainLua, /if pickaxeSkinPassOwned\[player\] == true and Config\.normalizePickaxeSkin\(payload\) == payload/, "skin changes need ownership and a known id");
+  luaRule(mainLua, /local skinId = tonumber\(monetization\.PICKAXE_SKIN and monetization\.PICKAXE_SKIN\.PassId\) or 0/, "purchase handler reads the skin pass id");
+  luaRule(mainLua, /elseif id == skinId and skinId > 0 then/, "purchase handler handles the skin pass");
+  luaRule(mainLua, /refreshSkinPass = function\(player, context, attempt\)/, "Main.lua refreshes the skin pass ownership");
+  luaRule(mainLua, /logGrantResult\(player, "PickaxeSkin", context, "activated", 1,/, "skin pass activation is logged");
+  luaRule(mainLua, /elseif kind == "SkinPass" then/, "pass retry handles the skin pass");
+  luaRule(pickaxeLua, /local skin = Config\.pickaxeSkinById\(skinId\)/, "PickaxeClient reads the skin");
+  luaRule(pickaxeLua, /if skin and skin\.Id ~= Config\.DEFAULT_PICKAXE_SKIN then\s*\n\s*headColor = skin\.Color/, "PickaxeClient colors the head with the skin");
+  luaRule(pickaxeLua, /tool:GetAttributeChangedSignal\("Skin"\):Connect\(function\(\)/, "PickaxeClient listens for skin changes");
+  luaRule(clientLua, /remotes:WaitForChild\("StateRequest"\):FireServer\("Skin", Config\.nextPickaxeSkin\(currentState\.PickaxeSkin\)\)/, "Client cycles the skin through StateRequest");
+  luaRule(clientLua, /addSpecialShopOffer\("PickaxeSkin", "SkinPass", skinOffer\.PassId,/, "Client adds the skin pass offer");
+  eq(Config.DEFAULT_PICKAXE_SKIN, "Default", "web default pickaxe skin matches");
+  eq(Config.PICKAXE_SKINS.map((s) => s.Id), ["Default", "Gold", "Crystal", "Star"], "web pickaxe skin ids");
+  eq(Config.PICKAXE_SKINS.map((s) => s.Color), ["#a7b8c7", "#ffcd50", "#6ee6ff", "#c4a0ff"], "web pickaxe skin colors");
+  eq(Config.pickaxeSkinById("Star").NameEn, "Starlight Pickaxe", "web starlight skin name");
+  eq(Config.pickaxeSkinById("Rainbow").Id, "Default", "web unknown skin falls back to default");
+  eq(Config.normalizePickaxeSkin("Crystal"), "Crystal", "web known skin is kept");
+  eq(Config.normalizePickaxeSkin("Rainbow"), "Default", "web unknown skin normalizes to default");
+  eq(["Default", "Gold", "Crystal", "Star"].map((id) => Config.nextPickaxeSkin(id)), ["Gold", "Crystal", "Star", "Default"], "web skins cycle through every skin");
+  eq(Core.sanitize({ PickaxeSkin: "Gold" }).PickaxeSkin, "Gold", "web sanitize keeps a valid skin");
+  eq(Core.sanitize({ PickaxeSkin: "Rainbow" }).PickaxeSkin, "Default", "web sanitize replaces an unknown skin");
+  eq(Core.sanitize({}).PickaxeSkin, "Default", "web sanitize defaults the skin");
 }
 
 console.log("PARITY TESTS PASSED: " + passed);

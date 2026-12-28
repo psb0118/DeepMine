@@ -67,6 +67,7 @@
     d.SoundMuted = raw.SoundMuted === true;
     d.EffectsReduced = raw.EffectsReduced === true;
     d.Language = raw.Language === "en" ? "en" : config.DEFAULT_LANGUAGE;
+    d.PickaxeSkin = config.normalizePickaxeSkin(raw.PickaxeSkin);
     if (raw.VisitedMines && typeof raw.VisitedMines === "object") {
       for (const areaId of Object.keys(config.MINE_FIRST_VISIT_REWARDS)) {
         if (raw.VisitedMines[areaId]) d.VisitedMines[areaId] = true;
@@ -381,6 +382,7 @@
         WeeklyGoals: data.WeeklyGoals || {},
         WeeklyBonusWeek: data.WeeklyBonusWeek || 0,
         Coop: config.coopBonus(0),
+        PickaxeSkin: data.PickaxeSkin || config.DEFAULT_PICKAXE_SKIN,
         Boss: runtime.boss ? {
           Active: true,
           Area: runtime.boss.mineId,
