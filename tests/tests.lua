@@ -4478,6 +4478,7 @@ local function testBossOre()
     M.advance(0.31)
     strike(C, otherNormal)
     eq(M.lastState(C).NextBoss, 20, "another player cannot preload a boss while it is alive")
+    M.placeNear(C, Vector3.new(0, 4, 28)) -- 약점 알림 테스트를 위해 관찰자를 로비로 돌려놓는다.
 
     d.PickaxePower = 50
     local bossHpBefore = boss:GetAttribute("Health")
