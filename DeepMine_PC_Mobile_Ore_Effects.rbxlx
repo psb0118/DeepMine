@@ -1652,6 +1652,7 @@ local shownArea = {} -- HUD에 마지막으로 보낸 현재 위치 Id
 local shownCoop = {} -- HUD에 마지막으로 보낸 함께 채굴 인원
 local miningCombo = {} -- 플레이어별 연속 채굴 콤보: {Count = 쌓인 콤보, Last = 마지막으로 광물을 부순 os.clock()}
 local sessionStart = {} -- 접속한 시각. 첫 환생 로그에 사용한다.
+local playerInitializing = {} -- PlayerAdded와 기존 플레이어 순회가 겹칠 때 초기화 중복 방지.
 local funnelLogged = {} -- 접속 중 이미 기록한 초반 진행 단계
 local progressionCheckpoint = {} -- 플레이 시간 통계를 마지막으로 반영한 os.clock()
 local mineTimeCheckpoint = {} -- 광산 체류 시간 측정 시각
@@ -1671,6 +1672,8 @@ local ACTION_REQUEST_LIMITS = {
     BagUpgrade = {Burst = 6, RefillPerSecond = 3},
     RebirthShop = {Burst = 8, RefillPerSecond = 4},
     DailyReward = {Burst = 3, RefillPerSecond = 1},
+    -- 정상 휘두름 간격보다 여유 있게 허용하되 비정상 RemoteEvent 연타는 제한한다.
+    Mine = {Burst = 8, RefillPerSecond = 6},
 }
 local STATE_REQUEST_BURST = 20
 local STATE_REQUEST_REFILL_PER_SECOND = 2
@@ -1757,6 +1760,7 @@ local function clearPlayerRuntime(player)
     shownArea[player] = nil
     shownCoop[player] = nil
     sessionStart[player] = nil
+    playerInitializing[player] = nil
     funnelLogged[player] = nil
     progressionCheckpoint[player] = nil
     mineTimeCheckpoint[player] = nil
@@ -4928,6 +4932,9 @@ end
 -- 접속/이벤트 ------------------------------------------------
 
 local function onPlayer(player)
+    -- PlayerAdded와 GetPlayers() 순회가 같은 플레이어를 동시에 처리해도 한 번만 로드한다.
+    if playerInitializing[player] then return end
+    playerInitializing[player] = true
     sessionStart[player] = os.clock()
     local isSessionOnly, loadError = DataService.Load(player)
     if loadError then
@@ -4942,12 +4949,14 @@ local function onPlayer(player)
                     "Could not set up the session lock to protect your data. Please rejoin in a moment."))
             end
         end
+        playerInitializing[player] = nil
         clearPlayerRuntime(player)
         return
     end
     -- 불러오는 동안 플레이어가 나갔으면 데이터를 정리하고 끝낸다.
     if not player.Parent then
         DataService.Release(player)
+        playerInitializing[player] = nil
         clearPlayerRuntime(player)
         return
     end
@@ -5124,18 +5133,9 @@ local function onPlayer(player)
         end
     end)
     task.delay(1, setupCharacter, player)
+    playerInitializing[player] = nil
 end
 
-Remotes.MineRequest.OnServerEvent:Connect(function(player, block)
-    if typeof(block) ~= "Instance" or not block:IsA("BasePart") then return end
-    if not player.Parent or not DataService.Get(player) then return end
-    local folder = block.Parent
-    if folder ~= mineFolder and areaByFolder[folder] == nil then return end
-    local ore = Config.oreById(block:GetAttribute("OreId"))
-    if ore then
-        mineBlock(player, block, ore, true)
-    end
-end)
 -- 경제 관련 RemoteEvent는 기능별 독립 토큰 버킷으로 제한한다.
 -- 한 기능의 반복 요청이 다른 기능(예: 판매 후 강화)을 막지 않도록 버킷을 분리한다.
 local function allowActionRequest(player, actionId)
@@ -5164,6 +5164,16 @@ local function allowActionRequest(player, actionId)
     bucket.Tokens -= 1
     return true
 end
+
+Remotes.MineRequest.OnServerEvent:Connect(function(player, block)
+    if not player.Parent or not DataService.Get(player)
+        or not allowActionRequest(player, "Mine") then return end
+    if typeof(block) ~= "Instance" or not block:IsA("BasePart") then return end
+    local folder = block.Parent
+    if folder ~= mineFolder and areaByFolder[folder] == nil then return end
+    local ore = Config.oreById(block:GetAttribute("OreId"))
+    if ore then mineBlock(player, block, ore, true) end
+end)
 
 Remotes.SellRequest.OnServerEvent:Connect(function(player)
     if not DataService.Get(player) or currentAreaId(player) == "Lobby"
