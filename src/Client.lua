@@ -5,6 +5,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
 local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
+local LightingService
+pcall(function() LightingService = game:GetService("Lighting") end)
 
 local player = Players.LocalPlayer
 local touchLayout = UserInputService.TouchEnabled == true
@@ -303,9 +305,9 @@ do
 local RunService
 pcall(function() RunService = game:GetService("RunService") end)
 local GRAPHICS_PROFILES = {
-    [1] = {Name = "Low", ParticleScale = 0.35, LightScale = 0.35},
-    [2] = {Name = "Medium", ParticleScale = 0.65, LightScale = 0.65},
-    [3] = {Name = "High", ParticleScale = 1, LightScale = 1},
+    [1] = {Name = "Low", ParticleScale = 0.35, LightScale = 0.35, Shadows = false, ShadowSoftness = 0, AtmosphereDensity = 0.10, AtmosphereHaze = 0.45, BloomIntensity = 0.04, ColorContrast = 0.025, ColorSaturation = 0.015},
+    [2] = {Name = "Medium", ParticleScale = 0.65, LightScale = 0.65, Shadows = true, ShadowSoftness = 0.45, AtmosphereDensity = 0.14, AtmosphereHaze = 0.75, BloomIntensity = 0.09, ColorContrast = 0.05, ColorSaturation = 0.035},
+    [3] = {Name = "High", ParticleScale = 1, LightScale = 1, Shadows = true, ShadowSoftness = 0.7, AtmosphereDensity = 0.18, AtmosphereHaze = 1.0, BloomIntensity = 0.14, ColorContrast = 0.075, ColorSaturation = 0.055},
 }
 local graphicsCamera = workspace.CurrentCamera
 local graphicsWidth = graphicsCamera and graphicsCamera.ViewportSize.X or 1280
@@ -315,12 +317,56 @@ local graphicsSampleStarted = os.clock()
 local graphicsFrameCount = 0
 local graphicsGoodWindows = 0
 
+-- 조명·안개·후처리 효과를 현재 그래픽 예산에 맞춘다. 기존 Lighting 설정 중 필요한 항목만 조절한다.
+local function applyGraphicsLighting(profile)
+    if not LightingService then return end
+    pcall(function()
+        LightingService.GlobalShadows = profile.Shadows
+        LightingService.ShadowSoftness = profile.ShadowSoftness
+
+        local atmosphere = LightingService:FindFirstChild("DeepMineAtmosphere")
+        if not atmosphere then
+            atmosphere = Instance.new("Atmosphere")
+            atmosphere.Name = "DeepMineAtmosphere"
+            atmosphere.Parent = LightingService
+        end
+        atmosphere.Color = Color3.fromRGB(190, 205, 225)
+        atmosphere.Decay = Color3.fromRGB(105, 125, 155)
+        atmosphere.Density = profile.AtmosphereDensity
+        atmosphere.Haze = profile.AtmosphereHaze
+        atmosphere.Glare = profile.BloomIntensity * 0.35
+        atmosphere.Offset = 0.05
+
+        local bloom = LightingService:FindFirstChild("DeepMineBloom")
+        if not bloom then
+            bloom = Instance.new("BloomEffect")
+            bloom.Name = "DeepMineBloom"
+            bloom.Parent = LightingService
+        end
+        bloom.Intensity = profile.BloomIntensity
+        bloom.Size = profile.Name == "High" and 22 or (profile.Name == "Medium" and 16 or 10)
+        bloom.Threshold = 1.25
+
+        local colorGrade = LightingService:FindFirstChild("DeepMineColorGrade")
+        if not colorGrade then
+            colorGrade = Instance.new("ColorCorrectionEffect")
+            colorGrade.Name = "DeepMineColorGrade"
+            colorGrade.Parent = LightingService
+        end
+        colorGrade.Brightness = 0.01
+        colorGrade.Contrast = profile.ColorContrast
+        colorGrade.Saturation = profile.ColorSaturation
+        colorGrade.TintColor = Color3.fromRGB(250, 246, 235)
+    end)
+end
+
 local function publishGraphicsProfile(index)
     graphicsProfileIndex = math.clamp(index, 1, graphicsDeviceCap)
     local profile = GRAPHICS_PROFILES[graphicsProfileIndex]
     player:SetAttribute("GraphicsProfile", profile.Name)
     player:SetAttribute("GraphicsParticleScale", profile.ParticleScale)
     player:SetAttribute("GraphicsLightScale", profile.LightScale)
+    applyGraphicsLighting(profile)
 end
 
 publishGraphicsProfile(graphicsProfileIndex)

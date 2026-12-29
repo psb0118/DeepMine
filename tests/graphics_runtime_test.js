@@ -6,6 +6,9 @@ const client = fs.readFileSync(path.join(ROOT, "src/Client.lua"), "utf8");
 const pickaxe = fs.readFileSync(path.join(ROOT, "src/PickaxeClient.lua"), "utf8");
 const checks = [
   [client.includes('local GRAPHICS_PROFILES = {'), "three graphics profiles are defined"],
+  [client.includes('local function applyGraphicsLighting(profile)') && client.includes('LightingService.GlobalShadows = profile.Shadows'), "world shadows follow the adaptive graphics profile"],
+  [client.includes('DeepMineAtmosphere') && client.includes('AtmosphereDensity = 0.18'), "cave atmosphere density is profile-scaled"],
+  [client.includes('DeepMineBloom') && client.includes('DeepMineColorGrade'), "bloom and color grading effects are created once and reused"],
   [client.includes('ParticleScale = 0.35') && client.includes('ParticleScale = 0.65') && client.includes('ParticleScale = 1'), "particle budgets cover low, medium, and high"],
   [client.includes('RunService.RenderStepped:Connect(function()'), "runtime frame sampling is connected"],
   [client.includes('local averageFps = graphicsFrameCount / math.max(elapsed, 0.001)'), "profile decisions use an averaged FPS sample"],
