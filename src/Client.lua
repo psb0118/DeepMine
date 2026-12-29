@@ -300,7 +300,8 @@ local settingsInitialized = false
 do
 -- 기기 성능에 맞춰 그래픽 효과의 예산을 자동 조절한다.
 -- 실제 GPU 모델을 추측하지 않고, 입력 장치·화면 크기와 일정 구간의 렌더 프레임 시간을 사용한다.
-local RunService = game:GetService("RunService")
+local RunService
+pcall(function() RunService = game:GetService("RunService") end)
 local GRAPHICS_PROFILES = {
     [1] = {Name = "Low", ParticleScale = 0.35, LightScale = 0.35},
     [2] = {Name = "Medium", ParticleScale = 0.65, LightScale = 0.65},
@@ -325,6 +326,7 @@ end
 publishGraphicsProfile(graphicsProfileIndex)
 
 -- 6초 단위 평균 FPS를 이용한다. 한두 번의 순간적인 끊김으로 설정이 흔들리지 않게 한다.
+if RunService then
 RunService.RenderStepped:Connect(function()
     graphicsFrameCount += 1
     local now = os.clock()
@@ -355,6 +357,7 @@ RunService.RenderStepped:Connect(function()
     graphicsFrameCount = 0
     graphicsSampleStarted = now
 end)
+end
 end
 local languageToggle -- 설정 패널의 언어 버튼. 아래에서 만든다.
 local applyLanguageUI -- 아래에서 정의한다. 언어가 바뀌면 화면 전체를 다시 그린다.
