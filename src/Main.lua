@@ -1592,6 +1592,11 @@ local function spawnBoss(player, d, areaId, position, folder)
     bossToken += 1
     local token = bossToken
     bossState = {Block = block, Area = normalizeMineAreaId(areaId), ExpiresAt = os.time() + def.Duration, MaxHealth = maxHp, Token = token}
+    -- 보스는 서버 공용이므로 출현 시 모든 플레이어의 다음 출현 진행도를 초기화한다.
+    -- 보스가 살아 있는 동안에는 채굴 진행도를 쌓지 않아 처치 직후 연속 재출현하지 않게 한다.
+    for chargedPlayer in pairs(bossCharge) do
+        bossCharge[chargedPlayer] = 0
+    end
     block:SetAttribute("WaveRadius", def.WaveRadius)
     notifyAreaPlayers(function(data, lang)
         local name = Config.textFor(def, "Name", lang)
@@ -2034,11 +2039,12 @@ local function mineBlock(player, block, ore, swingResult)
         local comboMsg = registerMiningCombo(player, d, areaId, brokenBlocks)
         if comboMsg then messages[#messages + 1] = comboMsg end
         local combined = #messages > 0 and table.concat(messages, "\n") or nil
-        -- 일정 수를 캐면 보스 광물이 제한 시간 동안 나타난다.
-        bossCharge[player] = (bossCharge[player] or 0) + totalGained
-        if bossCharge[player] >= Config.BOSS_ORE.SpawnEvery and not bossState then
-            bossCharge[player] -= Config.BOSS_ORE.SpawnEvery
-            spawnBoss(player, d, areaId, primaryPos, primaryFolder)
+        -- 보스가 없는 동안에만 다음 출현 진행도를 쌓는다. 보스 출현 시 서버 전체 진행도는 초기화된다.
+        if not bossState then
+            bossCharge[player] = (bossCharge[player] or 0) + totalGained
+            if bossCharge[player] >= Config.BOSS_ORE.SpawnEvery then
+                spawnBoss(player, d, areaId, primaryPos, primaryFolder)
+            end
         end
         notifyAction(player, combined, "Mine", totalGained, areaId)
         if not autoSellIfFull(player, d) then

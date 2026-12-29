@@ -4446,6 +4446,7 @@ local function testBossOre()
     check(M.notifyContains(C, "보스 광물 출현! 일반 광산에 고대 핵"), "other players see the boss spawn toast")
     check(M.notifyContains(B, "고대 핵이 에너지 파동을 모읍니다! 주황색 범위 밖으로 피하세요!"), "boss spawn announces the wave warning")
     check(not M.notifyContains(C, "고대 핵이 에너지 파동을 모읍니다"), "lobby player hears no wave warning")
+    eq(M.lastState(C).NextBoss, 20, "other players start a fresh boss cycle when the shared boss spawns")
 
     for i = 21, #blocks do
         blocks[i].Position = Vector3.new(400 + i * 20, 3, 0)
@@ -4466,6 +4467,17 @@ local function testBossOre()
     eq(#fires, firesBefore + 1, "only the normal ore sends a break effect")
     eq(fires[#fires][1], "Stone", "break effect ore id is the normal ore")
     eq(fires[#fires][4], 1, "boss excluded from the combo count")
+    eq(M.lastState(B).NextBoss, 20, "mining while a shared boss is alive does not preload the next boss")
+
+    local otherNormal = blocks[22]
+    otherNormal:SetAttribute("OreId", "Stone")
+    otherNormal:SetAttribute("Health", 1)
+    otherNormal:SetAttribute("MaxHealth", 1)
+    otherNormal.Position = boss.Position + Vector3.new(-4, 0, 0)
+    M.placeNear(C, otherNormal.Position + Vector3.new(0, 0, 6))
+    M.advance(0.31)
+    strike(C, otherNormal)
+    eq(M.lastState(C).NextBoss, 20, "another player cannot preload a boss while it is alive")
 
     d.PickaxePower = 50
     local bossHpBefore = boss:GetAttribute("Health")
@@ -4500,6 +4512,16 @@ local function testBossOre()
     eq(fires[#fires][1], "BossCore", "boss break effect ore id")
     eq(fires[#fires][3], 1, "boss break effect count")
     eq(fires[#fires][4], 1, "boss break effect combo")
+
+    local afterBoss = blocks[23]
+    afterBoss:SetAttribute("OreId", "Stone")
+    afterBoss:SetAttribute("Health", 1)
+    afterBoss:SetAttribute("MaxHealth", 1)
+    afterBoss.Position = bossPos + Vector3.new(4, 0, 0)
+    M.placeNear(B, afterBoss.Position + Vector3.new(0, 0, 6))
+    M.advance(0.31)
+    strike(B, afterBoss)
+    eq(M.lastState(B).NextBoss, 19, "a new boss cycle starts after the previous boss is defeated")
 
     -- time limit: boss disappears after 60 seconds, health scales with rebirths
     local Config2, DS2 = freshMain()
