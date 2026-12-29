@@ -2124,6 +2124,29 @@ local function testStateRequestRateLimit()
     eq(DS.Get(Q).TutorialStep, tutorialBefore + 1, "tutorial advance remains functional")
 end
 
+-- 채굴 RemoteEvent 연속 요청 제한 ----------------------------------
+local function testMineRequestRateLimit()
+    local _, DS = freshMain()
+    local P = M.joinPlayer("MineRate", 95)
+    M.advance(1.05)
+    local target = M.oresIn(M.mineFolder())[1]
+    M.placeNear(P, target.Position + Vector3.new(0, 0, 4))
+    local d = DS.Get(P)
+    local before = target:GetAttribute("Health")
+
+    -- 잘못된 payload도 토큰을 소비하므로 유효한 광물 요청으로 연속 호출 제한을 검증한다.
+    for _ = 1, 8 do
+        M.remote("MineRequest").OnServerEvent:Fire(P, "invalid")
+    end
+    M.remote("MineRequest").OnServerEvent:Fire(P, target)
+    eq(target:GetAttribute("Health"), before, "mine request over burst is rejected")
+
+    -- 초당 6개 회복: 0.17초 뒤 토큰 하나가 생기면 정상 채굴이 다시 허용된다.
+    M.advance(0.17)
+    M.remote("MineRequest").OnServerEvent:Fire(P, target)
+    eq(target:GetAttribute("Health"), before - 1, "mine request works after token refill")
+end
+
 -- 경제 RemoteEvent 제한 ------------------------------------------------
 local function testActionRequestRateLimit()
     local Config, DS = freshMain()
@@ -8947,6 +8970,7 @@ testMineLaneLayout()
 testMainMineBackLandmark()
 testMiningLineOfSight()
 testStateRequestRateLimit()
+testMineRequestRateLimit()
 testActionRequestRateLimit()
 testMovementSanity()
 testTutorial()
