@@ -296,6 +296,64 @@ clickSound.Parent = SoundService
 local soundMuted = false
 local effectsReduced = false
 local settingsInitialized = false
+
+-- 기기 성능에 맞춰 그래픽 효과의 예산을 자동 조절한다.
+-- 실제 GPU 모델을 추측하지 않고, 입력 장치·화면 크기와 일정 구간의 렌더 프레임 시간을 사용한다.
+local RunService = game:GetService("RunService")
+local GRAPHICS_PROFILES = {
+    [1] = {Name = "Low", ParticleScale = 0.35, LightScale = 0.35},
+    [2] = {Name = "Medium", ParticleScale = 0.65, LightScale = 0.65},
+    [3] = {Name = "High", ParticleScale = 1, LightScale = 1},
+}
+local graphicsCamera = workspace.CurrentCamera
+local graphicsWidth = graphicsCamera and graphicsCamera.ViewportSize.X or 1280
+local graphicsDeviceCap = touchLayout and (graphicsWidth < 700 and 1 or 2) or 3
+local graphicsProfileIndex = graphicsDeviceCap
+local graphicsSampleStarted = os.clock()
+local graphicsFrameCount = 0
+local graphicsGoodWindows = 0
+
+local function publishGraphicsProfile(index)
+    graphicsProfileIndex = math.clamp(index, 1, graphicsDeviceCap)
+    local profile = GRAPHICS_PROFILES[graphicsProfileIndex]
+    player:SetAttribute("GraphicsProfile", profile.Name)
+    player:SetAttribute("GraphicsParticleScale", profile.ParticleScale)
+    player:SetAttribute("GraphicsLightScale", profile.LightScale)
+end
+
+publishGraphicsProfile(graphicsProfileIndex)
+
+-- 6초 단위 평균 FPS를 이용한다. 한두 번의 순간적인 끊김으로 설정이 흔들리지 않게 한다.
+RunService.RenderStepped:Connect(function()
+    graphicsFrameCount += 1
+    local now = os.clock()
+    local elapsed = now - graphicsSampleStarted
+    if elapsed < 6 then return end
+
+    local averageFps = graphicsFrameCount / math.max(elapsed, 0.001)
+    local nextIndex = graphicsProfileIndex
+    if averageFps < 32 then
+        nextIndex = 1
+        graphicsGoodWindows = 0
+    elseif averageFps < 46 then
+        nextIndex = math.min(graphicsProfileIndex, 2)
+        graphicsGoodWindows = 0
+    elseif averageFps >= 58 then
+        graphicsGoodWindows += 1
+        if graphicsGoodWindows >= 3 then
+            nextIndex = math.min(graphicsDeviceCap, graphicsProfileIndex + 1)
+            graphicsGoodWindows = 0
+        end
+    else
+        graphicsGoodWindows = 0
+    end
+
+    if nextIndex ~= graphicsProfileIndex then
+        publishGraphicsProfile(nextIndex)
+    end
+    graphicsFrameCount = 0
+    graphicsSampleStarted = now
+end)
 local languageToggle -- 설정 패널의 언어 버튼. 아래에서 만든다.
 local applyLanguageUI -- 아래에서 정의한다. 언어가 바뀌면 화면 전체를 다시 그린다.
 local function playClick()

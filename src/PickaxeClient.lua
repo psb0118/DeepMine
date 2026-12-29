@@ -20,6 +20,16 @@ local function effectsReduced()
     return player:GetAttribute("EffectsReduced") == true
 end
 
+local function graphicsParticleScale()
+    local scale = tonumber(player:GetAttribute("GraphicsParticleScale"))
+    return math.clamp(scale or 1, 0.25, 1)
+end
+
+local function graphicsLightScale()
+    local scale = tonumber(player:GetAttribute("GraphicsLightScale"))
+    return math.clamp(scale or 1, 0.25, 1)
+end
+
 local mouse
 local busy = false
 -- Tool.Grip controls how the entire pickaxe sits in the hand; tilt it diagonally instead of laying the head across the shoulders.
@@ -210,7 +220,8 @@ local function flashImpactLight(position, color)
     if impactTween then impactTween:Cancel() end
     impactHost.CFrame = CFrame.new(position)
     impactLight.Color = color
-    impactLight.Brightness = 1.4
+    impactLight.Range = 8 * graphicsLightScale()
+    impactLight.Brightness = 1.4 * graphicsLightScale()
     impactTween = TweenService:Create(impactLight, IMPACT_LIGHT_INFO, {Brightness = 0})
     impactTween:Play()
 end
@@ -221,7 +232,7 @@ local function impactAt(oreId, position)
     playSound(position, "rbxasset://sounds/snap.mp3", 0.4, 0.85 + math.random() * 0.25)
     if effectsReduced() then return end
     local color = oreColor(oreId)
-    makeBurst(position, color, 9, 0.28, 6, 0.22, 0.04)
+    makeBurst(position, color, math.max(3, math.floor(9 * graphicsParticleScale() + 0.5)), 0.28, 6, 0.22, 0.04)
     flashImpactLight(position, color)
 end
 
@@ -280,6 +291,7 @@ local function breakEffect(oreId, position, count, combo)
     if not effectsReduced() then
         local burstCount = rare and 40 or (oreId == "Crystal" and 34 or 24)
         burstCount += comboBonus * 10
+        burstCount = math.max(6, math.floor(burstCount * graphicsParticleScale() + 0.5))
         makeBurst(position, color, burstCount, rare and 0.9 or 0.7, rare and 16 or 13, rare and 0.55 or 0.42, 0.03)
 
         local sphere = Instance.new("Part")

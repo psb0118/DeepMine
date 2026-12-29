@@ -1,0 +1,24 @@
+// Regression checks for the client graphics auto-profile bootstrap.
+const fs = require("fs");
+const path = require("path");
+const ROOT = path.join(__dirname, "..");
+const client = fs.readFileSync(path.join(ROOT, "src/Client.lua"), "utf8");
+const pickaxe = fs.readFileSync(path.join(ROOT, "src/PickaxeClient.lua"), "utf8");
+const checks = [
+  [client.includes('local GRAPHICS_PROFILES = {'), "three graphics profiles are defined"],
+  [client.includes('ParticleScale = 0.35') && client.includes('ParticleScale = 0.65') && client.includes('ParticleScale = 1'), "particle budgets cover low, medium, and high"],
+  [client.includes('RunService.RenderStepped:Connect(function()'), "runtime frame sampling is connected"],
+  [client.includes('local averageFps = graphicsFrameCount / math.max(elapsed, 0.001)'), "profile decisions use an averaged FPS sample"],
+  [client.includes('if averageFps < 32 then') && client.includes('elseif averageFps < 46 then') && client.includes('averageFps >= 58'), "profile thresholds include downgrade and upgrade hysteresis"],
+  [client.includes('player:SetAttribute("GraphicsProfile"') && client.includes('player:SetAttribute("GraphicsParticleScale"'), "profile is published to client attributes"],
+  [pickaxe.includes('graphicsParticleScale()') && pickaxe.includes('graphicsLightScale()'), "pickaxe effects consume the profile scales"],
+  [pickaxe.includes('math.max(6, math.floor(burstCount * graphicsParticleScale() + 0.5))'), "ore-break particle count is scaled"],
+  [pickaxe.includes('EffectsReduced') && client.includes('EffectsReduced'), "manual reduced-effects setting remains present"],
+];
+let failed = 0;
+for (const [ok, message] of checks) {
+  if (!ok) { console.error("FAIL: " + message); failed++; }
+  else console.log("PASS: " + message);
+}
+if (failed) process.exit(1);
+console.log(checks.length + " graphics runtime checks passed.");
