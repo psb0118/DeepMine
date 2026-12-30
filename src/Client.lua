@@ -1442,7 +1442,7 @@ bagBtn.Activated:Connect(function() handleQuickAction("Bag") end)
 updateActionButtons(nil)
 
 -- NPC 상점 창은 별도 함수 범위에 둬 메인 LocalScript의 레지스터 한도를 지킨다.
-(function()
+;(function()
 local stationPanel = makePopupPanel("StationPanel", touchLayout and 340 or 420, 258)
 stationPanel.ZIndex = 30
 local stationTitle = label(stationPanel, "Title", "판매소", UDim2.fromOffset(20, 16), UDim2.new(1, -88, 0, 30), 22, GOLD, Enum.Font.SourceSansBold)
