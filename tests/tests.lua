@@ -7931,7 +7931,7 @@ local function testTouchHudStartsCompact()
     eq(status.Size.X.Offset, 240, "touch HUD uses a compact status panel")
     eq(bag.Size.X.Offset, 200, "touch HUD uses a compact inventory panel")
     approx(scale.Scale, 403 / 464, "touch HUD uses the available phone width instead of shrinking to desktop width")
-    eq(tutorial.Position.Y.Offset, 266, "touch tutorial sits below the top HUD panels")
+    eq(tutorial.Position.Y.Offset, 132, "touch tutorial sits below the right-side guide button")
     eq(menu.Position.Y.Offset, 320, "mobile menu toggle sits below the tutorial")
     eq(buttons.Position.Y.Offset, 364, "mobile action buttons sit below the menu toggle")
     check(tutorial.Position.Y.Offset + tutorial.Size.Y.Offset <= menu.Position.Y.Offset,
