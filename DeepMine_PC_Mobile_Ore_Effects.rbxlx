@@ -6298,9 +6298,8 @@ uiLayout.ButtonX3 = uiLayout.ButtonX2 * 2
 uiLayout.RequiredWidth = uiLayout.StatusWidth + uiLayout.BagWidth + 24
 uiLayout.ShopPanelHeight = 52 + #Config.REBIRTH_SHOP * 46 + 10
 uiLayout.AchievementsPanelHeight = 40 + 46 + 46 + #Config.ACHIEVEMENTS * 46 + 6
-local COLLECTION_COLUMNS = 2
 uiLayout.CollectionWidth = 420
-uiLayout.CollectionHeight = 52 + math.ceil(#Config.ORES / COLLECTION_COLUMNS) * 44 + 24
+uiLayout.CollectionHeight = 52 + math.ceil(#Config.ORES / 2) * 44 + 24
 local mineGoalTotal = 0
 for _, info in ipairs(Config.MINE_GOAL_AREAS) do
     mineGoalTotal += #(Config.MINE_GOALS[info.Id] or {})
