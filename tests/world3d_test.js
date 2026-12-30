@@ -483,3 +483,14 @@ check(worldSource.includes("initialRenderScale({") && worldSource.includes("navi
 check(uiSource.includes("dismissTouchHint") && uiSource.includes('classList.add("dismissed")'), "first touch dismisses the mobile hint");
 
 console.log("WORLD 3D TESTS PASSED: " + passed);
+
+// --- lobby vendor station visual contract ---------------------------
+const serverMainSource = fs.readFileSync(path.join(ROOT, "src", "Main.lua"), "utf8");
+check(serverMainSource.includes('stall.Name = cfg.name .. "Vendor"'), "service stations create named vendor stalls");
+check(serverMainSource.includes('cfg.vendor and Enum.Material.Slate or Enum.Material.Neon'), "vendor floors use subdued slate instead of neon");
+check(serverMainSource.includes('promptAnchor = decor(stall, "InteractionAnchor"'), "vendor interaction prompt is anchored at the counter");
+check(serverMainSource.includes('prompt.Parent = promptAnchor'), "station prompt is attached to the vendor interaction anchor");
+check(serverMainSource.includes('(hrp.Position - cfg.pos).Magnitude > STATION_MAX_DISTANCE'), "vendor prompt keeps server-side distance validation");
+for (const stationName of ["Sell", "Pickaxe", "Bag", "Rebirth"]) {
+  check(serverMainSource.includes('name = "' + stationName + '", vendor = true'), stationName + " station enables vendor visuals");
+}

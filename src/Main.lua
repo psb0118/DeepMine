@@ -2318,12 +2318,73 @@ local function markStation(stationId, action)
 end
 
 local function makeStation(parent, cfg)
+    -- 상점은 네온 발판 대신 낮은 석재 바닥과 카운터, 상인 캐릭터로 표현한다.
     local pad = part(parent, cfg.name .. "Pad", Vector3.new(14, 0.6, 14),
-        CFrame.new(cfg.pos + Vector3.new(0, 0.3, 0)), cfg.padColor, Enum.Material.Neon)
-    -- 간판은 패드 북쪽 끝에 세우고, 글자는 스폰 쪽(+Z)을 바라보게 한다.
-    makeBoard(parent, cfg.name .. "Board", Vector3.new(14, 5, 0.6),
-        CFrame.new(cfg.pos + Vector3.new(0, 2.8, -6.7)), Enum.NormalId.Back,
+        CFrame.new(cfg.pos + Vector3.new(0, 0.3, 0)),
+        cfg.vendor and Color3.fromRGB(48, 55, 62) or cfg.padColor,
+        cfg.vendor and Enum.Material.Slate or Enum.Material.Neon)
+
+    local promptAnchor = pad
+    if cfg.vendor then
+        local stall = Instance.new("Folder")
+        stall.Name = cfg.name .. "Vendor"
+        stall.Parent = parent
+
+        -- 플레이어가 서는 쪽(+Z)에 카운터를 두고 상인은 뒤쪽에 배치한다.
+        decor(stall, "CounterFront", Vector3.new(8, 2, 2.4),
+            CFrame.new(cfg.pos + Vector3.new(0, 1.3, 2.8)),
+            Color3.fromRGB(83, 63, 48), Enum.Material.WoodPlanks)
+        decor(stall, "CounterTop", Vector3.new(8.5, 0.3, 2.8),
+            CFrame.new(cfg.pos + Vector3.new(0, 2.45, 2.8)),
+            Color3.fromRGB(143, 111, 76), Enum.Material.Wood)
+        decor(stall, "Awning", Vector3.new(9, 0.45, 5),
+            CFrame.new(cfg.pos + Vector3.new(0, 6.7, -1.8)),
+            cfg.signColor, Enum.Material.Fabric)
+        for _, xOffset in ipairs({-4.1, 4.1}) do
+            decor(stall, "AwningPost", Vector3.new(0.35, 4.2, 0.35),
+                CFrame.new(cfg.pos + Vector3.new(xOffset, 4.5, -1.8)),
+                Color3.fromRGB(75, 62, 52), Enum.Material.Wood)
+        end
+
+        -- 고정형 상인 실루엣. 장식 파트는 충돌·터치·레이캐스트를 막지 않는다.
+        local vendorBody = decor(stall, "VendorBody", Vector3.new(1.9, 2.2, 1),
+            CFrame.new(cfg.pos + Vector3.new(0, 3.45, -2.3)),
+            Color3.fromRGB(55, 67, 78), Enum.Material.Fabric)
+        local vendorHead = decor(stall, "VendorHead", Vector3.new(1.45, 1.45, 1.25),
+            CFrame.new(cfg.pos + Vector3.new(0, 5.25, -2.3)),
+            Color3.fromRGB(225, 184, 145), Enum.Material.SmoothPlastic)
+        vendorHead.Shape = Enum.PartType.Ball
+        decor(stall, "VendorApron", Vector3.new(1.35, 1.55, 0.12),
+            CFrame.new(cfg.pos + Vector3.new(0, 3.45, -1.76)),
+            cfg.signColor, Enum.Material.SmoothPlastic)
+        for _, xOffset in ipairs({-1.25, 1.25}) do
+            decor(stall, "VendorArm", Vector3.new(0.48, 1.9, 0.5),
+                CFrame.new(cfg.pos + Vector3.new(xOffset, 3.45, -2.15)),
+                Color3.fromRGB(225, 184, 145), Enum.Material.SmoothPlastic)
+        end
+        for _, xOffset in ipairs({-0.48, 0.48}) do
+            decor(stall, "VendorLeg", Vector3.new(0.62, 1.35, 0.68),
+                CFrame.new(cfg.pos + Vector3.new(xOffset, 1.55, -2.3)),
+                Color3.fromRGB(48, 52, 61), Enum.Material.Fabric)
+        end
+        decor(stall, "VendorHat", Vector3.new(1.65, 0.32, 1.4),
+            CFrame.new(cfg.pos + Vector3.new(0, 6.05, -2.3)),
+            cfg.signColor, Enum.Material.SmoothPlastic)
+
+        -- 프롬프트는 상인 앞 카운터에 표시한다. 서버 거리 검사는 기존과 동일하다.
+        promptAnchor = decor(stall, "InteractionAnchor", Vector3.new(1, 1, 1),
+            CFrame.new(cfg.pos + Vector3.new(0, 2.9, 1.55)),
+            Color3.new(1, 1, 1), Enum.Material.SmoothPlastic)
+        promptAnchor.Transparency = 1
+    end
+
+    -- 안내판은 작고 읽기 쉽게 유지한다. 게이트는 기존 크기를 보존한다.
+    local boardSize = cfg.vendor and Vector3.new(10, 3.5, 0.6) or Vector3.new(14, 5, 0.6)
+    local boardOffset = cfg.vendor and Vector3.new(0, 4.6, -6.7) or Vector3.new(0, 2.8, -6.7)
+    makeBoard(parent, cfg.name .. "Board", boardSize,
+        CFrame.new(cfg.pos + boardOffset), Enum.NormalId.Back,
         Color3.fromRGB(15, 22, 31), cfg.title, cfg.subtitle, cfg.signColor)
+
     local prompt = Instance.new("ProximityPrompt")
     prompt.Name = "StationPrompt"
     prompt.ActionText = cfg.promptAction
@@ -2331,7 +2392,7 @@ local function makeStation(parent, cfg)
     prompt.HoldDuration = cfg.hold or 0
     prompt.MaxActivationDistance = 10
     prompt.RequiresLineOfSight = false
-    prompt.Parent = pad
+    prompt.Parent = promptAnchor
     prompt.Triggered:Connect(function(player)
         -- 프롬프트 요청은 클라이언트가 보낸다. 발판에서 먼 요청은 서버에서 버린다.
         local char = player.Character
@@ -3075,22 +3136,22 @@ local function createWorld()
 
     -- 로비 시설
     makeStation(lobby, {
-        name = "Sell", pos = Vector3.new(-27, 0, 12), padColor = Color3.fromRGB(47, 157, 115),
+        name = "Sell", vendor = true, pos = Vector3.new(-27, 0, 12), padColor = Color3.fromRGB(47, 157, 115),
         signColor = Color3.fromRGB(110, 235, 175), title = "판매소", subtitle = "광물을 코인으로",
         promptObject = "판매소", promptAction = "광물 판매", hold = 0, onTrigger = markStation("Sell", sell),
     })
     makeStation(lobby, {
-        name = "Pickaxe", pos = Vector3.new(27, 0, 12), padColor = Color3.fromRGB(204, 151, 58),
+        name = "Pickaxe", vendor = true, pos = Vector3.new(27, 0, 12), padColor = Color3.fromRGB(204, 151, 58),
         signColor = Color3.fromRGB(255, 210, 110), title = "곡괭이 강화", subtitle = "공격력 강화",
         promptObject = "곡괭이 강화", promptAction = "강화하기", hold = 0, onTrigger = markStation("Pickaxe", upgradePickaxe),
     })
     makeStation(lobby, {
-        name = "Bag", pos = Vector3.new(27, 0, -8), padColor = Color3.fromRGB(58, 132, 204),
+        name = "Bag", vendor = true, pos = Vector3.new(27, 0, -8), padColor = Color3.fromRGB(58, 132, 204),
         signColor = Color3.fromRGB(120, 195, 255), title = "가방 강화", subtitle = "최대 칸 수 확장",
         promptObject = "가방 강화", promptAction = "강화하기", hold = 0, onTrigger = markStation("Bag", upgradeBag),
     })
     makeStation(lobby, {
-        name = "Rebirth", pos = Vector3.new(-27, 0, -8), padColor = Color3.fromRGB(156, 84, 204),
+        name = "Rebirth", vendor = true, pos = Vector3.new(-27, 0, -8), padColor = Color3.fromRGB(156, 84, 204),
         signColor = Color3.fromRGB(215, 150, 255), title = "환생", subtitle = "가치 +25%, 처음부터",
         promptObject = "환생", promptAction = "환생하기 (길게 누르기)", hold = 1.2, onTrigger = rebirth,
     })
