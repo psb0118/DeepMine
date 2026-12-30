@@ -1,0 +1,51 @@
+# Deep Mine UI & World Redesign
+
+## Goal
+Bring the in-game presentation closer to a polished Roblox mining simulator while preserving the existing progression, monetization, quests, saves, and mining loop.
+
+## Current baseline (main: 68036f9274148470a9b670075ad8d3ec2f46161e)
+- HUD has persistent Sell, Pickaxe, and Bag quick actions. On desktop they are visible; on touch they are in the collapsible menu.
+- These quick actions teleport players from the mine to lobby pads, or directly execute the action while in a mine.
+- Lobby stations already use ProximityPrompt (E on keyboard / Roblox prompt UI on touch), but are represented by neon pads and large boards rather than NPCs and shop counters.
+- The Guide button is already hidden, although guide/tutorial state and related systems still exist.
+- Special Shop is a client panel opened from the menu; monetization offers and ownership flows must be preserved.
+- Bag upgrades already exist in Config.BAG_UPGRADES and server upgradeBag; capacity starts at 30 and is upgraded through the existing economy. Do not create a duplicate bag progression system.
+
+## Target experience
+### HUD
+- Keep the always-visible HUD focused on essential status: coins, bag capacity/contents, current mine/progression, and compact active objective information.
+- Remove redundant persistent Sell/Pickaxe/Bag quick-action buttons only after equivalent NPC interactions are live and verified.
+- Remove the Guide shortcut from the menu. Preserve quest/tutorial progression data and onboarding logic until a replacement has been validated.
+- Keep daily rewards, collection, settings, achievements, mine goals, and daily/weekly goals accessible through a compact, organized menu rather than a crowded button grid.
+- Keep Special Shop accessible without a permanent screen button once its in-world NPC interaction is implemented. Preserve all product IDs, purchase prompts, pass ownership, and skin cycling.
+
+### World stations and NPCs
+- Replace the neon-pad/large-board presentation for Sales, Pickaxe, Bag, and Rebirth with themed, readable shop stalls and NPC-style characters.
+- Each station must retain a server-authoritative ProximityPrompt with server-side distance validation.
+- Sales NPC: open/confirm sale and show bag contents/value before selling; never silently discard ores.
+- Pickaxe NPC: show current tier, next upgrade, cost, and effect; preserve existing server validation and upgrade table.
+- Bag NPC: show current capacity, next capacity, cost, and effect; extend existing bag upgrade progression rather than duplicate it.
+- Rebirth station: preserve hold interaction and all reset/reward rules.
+- Special Shop NPC: open existing Special Shop UI through a client event; never bypass MarketplaceService purchase flows or ownership checks.
+- Mine gates remain clearly identifiable and retain unlock requirements and teleport behavior.
+
+### Bag progression
+- Keep existing saved BagCapacity and Config.BAG_UPGRADES compatible.
+- Improve the presentation first: capacity progress, current/next capacity, price, and a clear full-bag warning.
+- Consider additional capacity tiers only after reviewing the economy/progression curve and migration compatibility. No existing player's capacity may be reduced.
+
+## Implementation sequence
+1. **Audit and interaction contract**: map all station prompts, remotes, quest targets, mobile prompts, and monetization paths. Add regression checks before moving UI controls.
+2. **Station visual pass**: create themed NPC/stall visuals while retaining current ProximityPrompt behavior and exact server validation.
+3. **Interaction panels**: connect Sales/Pickaxe/Bag NPCs to clear contextual panels; retain server-side purchase/sale authority.
+4. **Special Shop NPC**: connect an in-world NPC to the existing Special Shop panel and remove the permanent menu shortcut only after parity tests pass.
+5. **HUD cleanup**: remove redundant quick-action buttons and guide shortcut; reorganize the remaining menu and compact objective display.
+6. **Bag progression polish**: improve upgrade feedback and economy visibility; only then consider additional tiers.
+7. **World polish and QA**: improve shop architecture, signs, lighting, paths, navigation, PC/touch layout, and test all four mines plus save/rejoin and monetization flows.
+
+## Non-negotiable compatibility checks
+- Preserve player data and existing DataService schema.
+- Preserve all ore IDs, rewards, sell totals, bag capacity, pickaxe power, rebirth shop, quests, achievements, daily/weekly goals, treasures, exploration events, and game passes.
+- Keep all important actions server-authoritative and validate proximity on the server.
+- Test keyboard, gamepad/touch prompt behavior, narrow mobile screens, respawn, rejoin, and remote spam.
+- Do not claim Studio/device validation unless it has actually been performed.
