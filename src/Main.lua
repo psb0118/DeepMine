@@ -2339,7 +2339,7 @@ local function makeStation(parent, cfg)
             Color3.fromRGB(143, 111, 76), Enum.Material.Wood)
         decor(stall, "Awning", Vector3.new(9, 0.45, 5),
             CFrame.new(cfg.pos + Vector3.new(0, 6.7, -1.8)),
-            cfg.signColor, Enum.Material.Fabric)
+            cfg.signColor, Enum.Material.SmoothPlastic)
         for _, xOffset in ipairs({-4.1, 4.1}) do
             decor(stall, "AwningPost", Vector3.new(0.35, 4.2, 0.35),
                 CFrame.new(cfg.pos + Vector3.new(xOffset, 4.5, -1.8)),
@@ -2349,7 +2349,7 @@ local function makeStation(parent, cfg)
         -- 고정형 상인 실루엣. 장식 파트는 충돌·터치·레이캐스트를 막지 않는다.
         local vendorBody = decor(stall, "VendorBody", Vector3.new(1.9, 2.2, 1),
             CFrame.new(cfg.pos + Vector3.new(0, 3.45, -2.3)),
-            Color3.fromRGB(55, 67, 78), Enum.Material.Fabric)
+            Color3.fromRGB(55, 67, 78), Enum.Material.SmoothPlastic)
         local vendorHead = decor(stall, "VendorHead", Vector3.new(1.45, 1.45, 1.25),
             CFrame.new(cfg.pos + Vector3.new(0, 5.25, -2.3)),
             Color3.fromRGB(225, 184, 145), Enum.Material.SmoothPlastic)
@@ -2365,7 +2365,7 @@ local function makeStation(parent, cfg)
         for _, xOffset in ipairs({-0.48, 0.48}) do
             decor(stall, "VendorLeg", Vector3.new(0.62, 1.35, 0.68),
                 CFrame.new(cfg.pos + Vector3.new(xOffset, 1.55, -2.3)),
-                Color3.fromRGB(48, 52, 61), Enum.Material.Fabric)
+                Color3.fromRGB(48, 52, 61), Enum.Material.SmoothPlastic)
         end
         decor(stall, "VendorHat", Vector3.new(1.65, 0.32, 1.4),
             CFrame.new(cfg.pos + Vector3.new(0, 6.05, -2.3)),
