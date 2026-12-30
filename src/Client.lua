@@ -1419,6 +1419,150 @@ local function updateActionButtons(state)
         end
     end
     if state then dailyBadge.Visible = state.DailyAvailable == true end
+
+    -- NPC 상점 창은 기존 상태 갱신 함수 안에서 한 번만 만들며, 별도 최상위 지역 변수를 추가하지 않는다.
+    local function nextStationUpgrade(upgrades, key, current)
+        for _, upgrade in ipairs(upgrades) do
+            if upgrade[key] > current then return upgrade end
+        end
+        return nil
+    end
+    local function stationDetails(station)
+        local coins = math.max(0, math.floor(tonumber(currentState and currentState.Coins) or 0))
+        if station == "Sell" then
+            local total = math.max(0, math.floor(tonumber(currentState and currentState.SellTotal) or 0))
+            local used = math.max(0, math.floor(tonumber(currentState and currentState.Used) or 0))
+            local capacity = math.max(0, math.floor(tonumber(currentState and currentState.Capacity) or 0))
+            return pick("광물 %d개를 판매해 %s 코인을 받습니다.\\n가방: %d / %d", "Sell %d ores for %s coins.\\nBag: %d / %d")
+                :format(used, formatNumber(total), used, capacity),
+                total > 0, pick("판매하면 가방의 광물이 모두 정리됩니다.", "Selling clears all ores from your bag."),
+                pick("판매하기", "Sell")
+        elseif station == "Pickaxe" then
+            local power = math.max(1, math.floor(tonumber(currentState and currentState.Power) or 1))
+            local upgrade = nextStationUpgrade(Config.PICKAXE_UPGRADES, "Power", power)
+            if not upgrade then
+                return pick("곡괭이가 최고 단계입니다.\\n현재 공격력: %d", "Your pickaxe is at max level.\\nCurrent power: %d"):format(power),
+                    false, pick("더 높은 단계가 없습니다.", "No higher tier available."), pick("최고 단계", "Maxed")
+            end
+            local currentName, nextName = tostring(power), tostring(upgrade.Power)
+            for _, tier in ipairs(Config.PICKAXE_TIERS or {}) do
+                if tier.Power == power then currentName = Config.textFor(tier, "Name", language) end
+                if tier.Power == upgrade.Power then nextName = Config.textFor(tier, "Name", language) end
+            end
+            return pick("%s → %s\\n공격력 %d → %d", "%s → %s\\nPower %d → %d")
+                :format(currentName, nextName, power, upgrade.Power),
+                coins >= upgrade.Cost, pick("강화 비용: %s 코인 · 보유: %s 코인", "Cost: %s coins · You have: %s coins")
+                    :format(formatNumber(upgrade.Cost), formatNumber(coins)), pick("강화하기", "Upgrade")
+        elseif station == "Bag" then
+            local capacity = math.max(0, math.floor(tonumber(currentState and currentState.Capacity) or Config.DEFAULT_DATA.BagCapacity))
+            local upgrade = nextStationUpgrade(Config.BAG_UPGRADES, "Capacity", capacity)
+            local used = math.max(0, math.floor(tonumber(currentState and currentState.Used) or 0))
+            if not upgrade then
+                return pick("가방이 최고 단계입니다.\\n현재 용량: %d칸", "Your bag is at max level.\\nCurrent capacity: %d"):format(capacity),
+                    false, pick("더 높은 단계가 없습니다.", "No higher tier available."), pick("최고 단계", "Maxed")
+            end
+            return pick("가방 용량 %d칸 → %d칸\\n현재 사용량: %d칸", "Bag capacity %d → %d\\nCurrently used: %d")
+                :format(capacity, upgrade.Capacity, used),
+                coins >= upgrade.Cost, pick("강화 비용: %s 코인 · 보유: %s 코인", "Cost: %s coins · You have: %s coins")
+                    :format(formatNumber(upgrade.Cost), formatNumber(coins)), pick("가방 강화하기", "Upgrade Bag")
+        end
+        return "", false, "", ""
+    end
+
+    local stationPanel = hudRoot:FindFirstChild("StationPanel")
+    if not stationPanel then
+        stationPanel = makePopupPanel("StationPanel", touchLayout and 340 or 420, 258)
+        stationPanel.ZIndex = 30
+        local title = label(stationPanel, "Title", "판매소", UDim2.fromOffset(20, 16), UDim2.new(1, -88, 0, 30), 22, GOLD, Enum.Font.SourceSansBold)
+        title.ZIndex = 31
+        local close = makeSmallButton(stationPanel, "Close", "닫기", (touchLayout and 340 or 420) - 68, 16, 50, 28)
+        close.ZIndex = 32
+        close.Activated:Connect(function()
+            playClick()
+            stationPanel.Visible = false
+        end)
+        local description = label(stationPanel, "Description", "", UDim2.fromOffset(22, 58), UDim2.new(1, -44, 0, 82), 16, TEXT_COLOR)
+        description.TextWrapped = true
+        description.TextYAlignment = Enum.TextYAlignment.Top
+        description.ZIndex = 31
+        local hint = label(stationPanel, "Hint", "", UDim2.fromOffset(22, 148), UDim2.new(1, -44, 0, 24), 13, MUTED)
+        hint.ZIndex = 31
+        local confirm = makeSmallButton(stationPanel, "Confirm", "판매하기", 22, 202, (touchLayout and 340 or 420) - 44, 38)
+        confirm.ZIndex = 32
+        confirm.TextSize = 16
+
+        local function refreshPanel(station)
+            local detail, enabled, note, buttonText = stationDetails(station)
+            title.Text = station == "Sell" and pick("광물 판매소", "Ore Sales")
+                or station == "Pickaxe" and pick("곡괭이 강화", "Pickaxe Upgrade")
+                or pick("가방 강화", "Bag Upgrade")
+            description.Text = detail
+            hint.Text = note
+            confirm.Text = buttonText
+            confirm.Active = enabled
+            confirm.AutoButtonColor = enabled
+            confirm.BackgroundTransparency = enabled and 0 or 0.45
+            confirm.TextTransparency = enabled and 0 or 0.25
+        end
+
+        local function openPanel(station)
+            if station ~= "Sell" and station ~= "Pickaxe" and station ~= "Bag" then return end
+            if type(currentState) ~= "table" then
+                showToast(pick("플레이어 정보를 불러오는 중입니다. 잠시 후 다시 시도해 주세요.", "Loading player data. Please try again."))
+                return
+            end
+            for _, otherPanel in ipairs({shopPanel, achievementsPanel, collectionPanel, settingsPanel, mineGoalsPanel, dailyGoalsPanel, specialShopPanel}) do
+                if otherPanel then otherPanel.Visible = false end
+            end
+            stationPanel:SetAttribute("ActiveStation", station)
+            refreshPanel(station)
+            stationPanel.Visible = true
+            playClick()
+        end
+
+        confirm.Activated:Connect(function()
+            local station = stationPanel:GetAttribute("ActiveStation")
+            if type(station) ~= "string" then return end
+            local _, enabled = stationDetails(station)
+            if not enabled then return end
+            playClick()
+            stationPanel.Visible = false
+            if station == "Sell" then
+                remotes:WaitForChild("SellRequest"):FireServer()
+            elseif station == "Pickaxe" then
+                remotes:WaitForChild("UpgradeRequest"):FireServer()
+            elseif station == "Bag" then
+                remotes:WaitForChild("BagUpgradeRequest"):FireServer()
+            end
+        end)
+
+        local function connectStationPrompt(inst)
+            if not inst:IsA("ProximityPrompt") or inst.Name ~= "StationPrompt" then return end
+            if not inst.Parent or inst.Parent.Name ~= "InteractionAnchor" then return end
+            local pad = inst.Parent.Parent
+            local station = pad and pad.Name:match("^(%a+)Pad$")
+            if station ~= "Sell" and station ~= "Pickaxe" and station ~= "Bag" then return end
+            inst.Triggered:Connect(function()
+                openPanel(station)
+            end)
+        end
+        for _, inst in ipairs(workspace:GetDescendants()) do
+            connectStationPrompt(inst)
+        end
+        workspace.DescendantAdded:Connect(connectStationPrompt)
+    elseif stationPanel.Visible then
+        local station = stationPanel:GetAttribute("ActiveStation")
+        if type(station) == "string" then
+            local detail, enabled, note, buttonText = stationDetails(station)
+            stationPanel.Description.Text = detail
+            stationPanel.Hint.Text = note
+            stationPanel.Confirm.Text = buttonText
+            stationPanel.Confirm.Active = enabled
+            stationPanel.Confirm.AutoButtonColor = enabled
+            stationPanel.Confirm.BackgroundTransparency = enabled and 0 or 0.45
+            stationPanel.Confirm.TextTransparency = enabled and 0 or 0.25
+        end
+    end
 end
 
 local function handleQuickAction(station)
@@ -1440,140 +1584,6 @@ sellBtn.Activated:Connect(function() handleQuickAction("Sell") end)
 upgradeBtn.Activated:Connect(function() handleQuickAction("Pickaxe") end)
 bagBtn.Activated:Connect(function() handleQuickAction("Bag") end)
 updateActionButtons(nil)
-
--- NPC 상점 창은 별도 함수 범위에 둬 메인 LocalScript의 레지스터 한도를 지킨다.
-;(function()
-local stationPanel = makePopupPanel("StationPanel", touchLayout and 340 or 420, 258)
-stationPanel.ZIndex = 30
-local stationTitle = label(stationPanel, "Title", "판매소", UDim2.fromOffset(20, 16), UDim2.new(1, -88, 0, 30), 22, GOLD, Enum.Font.SourceSansBold)
-stationTitle.ZIndex = 31
-local stationClose = makeSmallButton(stationPanel, "Close", "닫기", (touchLayout and 340 or 420) - 68, 16, 50, 28)
-stationClose.ZIndex = 32
-stationClose.Activated:Connect(function()
-    playClick()
-    stationPanel.Visible = false
-end)
-local stationDescription = label(stationPanel, "Description", "", UDim2.fromOffset(22, 58), UDim2.new(1, -44, 0, 82), 16, TEXT_COLOR)
-stationDescription.TextWrapped = true
-stationDescription.TextYAlignment = Enum.TextYAlignment.Top
-stationDescription.ZIndex = 31
-local stationHint = label(stationPanel, "Hint", "", UDim2.fromOffset(22, 148), UDim2.new(1, -44, 0, 24), 13, MUTED)
-stationHint.ZIndex = 31
-local stationConfirm = makeSmallButton(stationPanel, "Confirm", "판매하기", 22, 202, (touchLayout and 340 or 420) - 44, 38)
-stationConfirm.ZIndex = 32
-stationConfirm.TextSize = 16
-local activeStation = nil
-
-local function nextStationUpgrade(upgrades, key, current)
-    for _, upgrade in ipairs(upgrades) do
-        if upgrade[key] > current then return upgrade end
-    end
-    return nil
-end
-
-local function stationDetails(station, state)
-    state = type(state) == "table" and state or {}
-    local coins = math.max(0, math.floor(tonumber(state.Coins) or 0))
-    if station == "Sell" then
-        local total = math.max(0, math.floor(tonumber(state.SellTotal) or 0))
-        local used = math.max(0, math.floor(tonumber(state.Used) or 0))
-        local capacity = math.max(0, math.floor(tonumber(state.Capacity) or 0))
-        return pick("광물 %d개를 판매해 %s 코인을 받습니다.\n가방: %d / %d", "Sell %d ores for %s coins.\nBag: %d / %d")
-            :format(used, formatNumber(total), used, capacity),
-            total > 0, pick("판매하면 가방의 광물이 모두 정리됩니다.", "Selling clears all ores from your bag."),
-            pick("판매하기", "Sell")
-    elseif station == "Pickaxe" then
-        local power = math.max(1, math.floor(tonumber(state.Power) or 1))
-        local upgrade = nextStationUpgrade(Config.PICKAXE_UPGRADES, "Power", power)
-        if not upgrade then
-            return pick("곡괭이가 최고 단계입니다.\n현재 공격력: %d", "Your pickaxe is at max level.\nCurrent power: %d"):format(power),
-                false, pick("더 높은 단계가 없습니다.", "No higher tier available."), pick("최고 단계", "Maxed")
-        end
-        local currentName, nextName = tostring(power), tostring(upgrade.Power)
-        for _, tier in ipairs(Config.PICKAXE_TIERS or {}) do
-            if tier.Power == power then currentName = Config.textFor(tier, "Name", language) end
-            if tier.Power == upgrade.Power then nextName = Config.textFor(tier, "Name", language) end
-        end
-        return pick("%s → %s\n공격력 %d → %d", "%s → %s\nPower %d → %d")
-            :format(currentName, nextName, power, upgrade.Power),
-            coins >= upgrade.Cost, pick("강화 비용: %s 코인 · 보유: %s 코인", "Cost: %s coins · You have: %s coins")
-                :format(formatNumber(upgrade.Cost), formatNumber(coins)), pick("강화하기", "Upgrade")
-    elseif station == "Bag" then
-        local capacity = math.max(0, math.floor(tonumber(state.Capacity) or Config.DEFAULT_DATA.BagCapacity))
-        local upgrade = nextStationUpgrade(Config.BAG_UPGRADES, "Capacity", capacity)
-        local used = math.max(0, math.floor(tonumber(state.Used) or 0))
-        if not upgrade then
-            return pick("가방이 최고 단계입니다.\n현재 용량: %d칸", "Your bag is at max level.\nCurrent capacity: %d"):format(capacity),
-                false, pick("더 높은 단계가 없습니다.", "No higher tier available."), pick("최고 단계", "Maxed")
-        end
-        return pick("가방 용량 %d칸 → %d칸\n현재 사용량: %d칸", "Bag capacity %d → %d\nCurrently used: %d")
-            :format(capacity, upgrade.Capacity, used),
-            coins >= upgrade.Cost, pick("강화 비용: %s 코인 · 보유: %s 코인", "Cost: %s coins · You have: %s coins")
-                :format(formatNumber(upgrade.Cost), formatNumber(coins)), pick("가방 강화하기", "Upgrade Bag")
-    end
-    return "", false, "", ""
-end
-
-local function refreshStationPanel()
-    if not stationPanel.Visible or not activeStation or type(currentState) ~= "table" then return end
-    local description, enabled, hint, buttonText = stationDetails(activeStation, currentState)
-    stationDescription.Text = description
-    stationHint.Text = hint
-    stationConfirm.Text = buttonText
-    stationConfirm.Active = enabled
-    stationConfirm.AutoButtonColor = enabled
-    stationConfirm.BackgroundTransparency = enabled and 0 or 0.45
-    stationConfirm.TextTransparency = enabled and 0 or 0.25
-end
-
-local function openStationPanel(station)
-    if station ~= "Sell" and station ~= "Pickaxe" and station ~= "Bag" then return end
-    if type(currentState) ~= "table" then
-        showToast(pick("플레이어 정보를 불러오는 중입니다. 잠시 후 다시 시도해 주세요.", "Loading player data. Please try again."))
-        return
-    end
-    activeStation = station
-    for _, panel in ipairs({shopPanel, achievementsPanel, collectionPanel, settingsPanel, mineGoalsPanel, dailyGoalsPanel, specialShopPanel}) do
-        if panel then panel.Visible = false end
-    end
-    stationTitle.Text = station == "Sell" and pick("광물 판매소", "Ore Sales")
-        or station == "Pickaxe" and pick("곡괭이 강화", "Pickaxe Upgrade")
-        or pick("가방 강화", "Bag Upgrade")
-    refreshStationPanel()
-    stationPanel.Visible = true
-    playClick()
-end
-
-stationConfirm.Activated:Connect(function()
-    if not activeStation then return end
-    local _, enabled = stationDetails(activeStation, currentState)
-    if not enabled then return end
-    playClick()
-    stationPanel.Visible = false
-    if activeStation == "Sell" then
-        remotes:WaitForChild("SellRequest"):FireServer()
-    elseif activeStation == "Pickaxe" then
-        remotes:WaitForChild("UpgradeRequest"):FireServer()
-    elseif activeStation == "Bag" then
-        remotes:WaitForChild("BagUpgradeRequest"):FireServer()
-    end
-end)
-
-local function connectStationPrompt(inst)
-    if not inst:IsA("ProximityPrompt") or inst.Name ~= "StationPrompt" then return end
-    if not inst.Parent or inst.Parent.Name ~= "InteractionAnchor" then return end
-    local pad = inst.Parent.Parent
-    local station = pad and pad.Name:match("^(%a+)Pad$")
-    if station ~= "Sell" and station ~= "Pickaxe" and station ~= "Bag" then return end
-    inst.Triggered:Connect(function()
-        openStationPanel(station)
-    end)
-end
-for _, inst in ipairs(workspace:GetDescendants()) do
-    connectStationPrompt(inst)
-end
-workspace.DescendantAdded:Connect(connectStationPrompt)
-end)()
 
 -- 오른쪽 위 패널: 가방 목록 ----------------------------------
 
