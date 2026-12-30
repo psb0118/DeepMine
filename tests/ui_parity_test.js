@@ -1078,7 +1078,7 @@ check((clientLua.match(/BackgroundColor3 = Color3\.fromRGB\(27, 35, 49\)/g) || [
 check(!clientLua.includes("BackgroundColor3 = Color3.fromRGB(54, 48, 42)"),
   "legacy warm-brown progress tracks are removed");
 
-console.log("UI PARITY TESTS PASSED: " + passed);
+
 
 
 // --- unified button interaction and shape -------------------------
@@ -1092,3 +1092,5 @@ check((clientLua.match(/setButtonEnabled\(confirm, enabled\)/g) || []).length ==
   "station confirmation buttons use the same enabled/disabled visual and input state");
 check(!clientLua.includes("confirm.BackgroundTransparency = enabled and 0 or 0.45"),
   "station confirmation buttons no longer use a separate disabled appearance");
+
+console.log("UI PARITY TESTS PASSED: " + passed);
