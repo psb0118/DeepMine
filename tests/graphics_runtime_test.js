@@ -42,6 +42,9 @@ const checks = [
   [client.includes('not (world and inst:IsDescendantOf(world))') && client.includes('updateWorldLights()'), "world lights have one owner separate from the settings sweep"],
   [client.includes('GetAttributeChangedSignal("GraphicsArea"):Connect(applyAmbientParticles)') && client.includes('player:SetAttribute("GraphicsArea"'), "area changes update ambient particles"],
   [client.includes('ensureLampShaft(descendant.Parent)') && client.includes('ensureLampShaft(descendant)'), "new lamps and their lights receive shafts and budgets"],
+  [client.includes('AmbientScale = 0, ShaftTransparency = 1, LampShadows = false') && client.includes('AmbientScale = 0.5, ShaftTransparency = 0.96, LampShadows = false') && client.includes('AmbientScale = 1, ShaftTransparency = 0.93, LampShadows = true'), "lamp shadows are limited to the High profile"],
+  [client.includes('local castShadows = profile.LampShadows == true and not reduced') && client.includes('light.Shadows = castShadows and gfx.ShadowLights[light] == true'), "world lights apply lamp shadows through the shared budget"],
+  [client.includes('gfx.ShadowByKind[lamp.Name] = light') && client.includes('lamp.Name == "MineLamp"') && client.includes('lamp.Name == "DeepLamp"') && client.includes('lamp.Name == "LavaLamp"') && client.includes('lamp.Name == "FrostLamp"') && client.includes('lamp.CastShadow = false'), "one main lamp per mine casts shadows on High"],
 ];
 let failed = 0;
 for (const [ok, message] of checks) {

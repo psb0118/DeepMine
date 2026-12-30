@@ -7232,6 +7232,7 @@ local function testGraphicsLowProfile()
     approx(lampLight.Brightness, 1.5 * 0.35, "Low profile scales lamp brightness")
     approx(lampLight.Range, 46 * 0.35, "Low profile scales lamp range")
     eq(lampLight.Enabled, true, "Low profile keeps world lamp enabled")
+    eq(lampLight.Shadows, false, "Low profile turns off lamp shadows")
     local shaft = lamp and lamp:FindFirstChild("LightShaft")
     check(shaft ~= nil, "Low profile lamp has a light shaft part")
     if shaft then approx(shaft.Transparency, 1, "Low profile hides light shafts") end
@@ -7376,6 +7377,7 @@ local function testGraphicsMediumProfile()
     approx(light.Brightness, 1.5 * 0.65, "Medium profile scales lamp brightness")
     approx(light.Range, 46 * 0.65, "Medium profile scales lamp range")
     eq(light.Enabled, true, "Medium profile keeps world lamp enabled")
+    eq(light.Shadows, false, "Medium profile turns off lamp shadows")
     local shaft = lamp and lamp:FindFirstChild("LightShaft")
     check(shaft ~= nil, "Medium profile lamp has a light shaft part")
     if shaft then approx(shaft.Transparency, 0.96, "Medium profile light shaft transparency") end
@@ -7388,6 +7390,66 @@ local function testGraphicsMediumProfile()
     eq(M.lastState(C).Area, "Mine", "Medium profile state reports main mine")
     eq(emitter.Enabled, true, "Medium profile enables ambient dust")
     approx(emitter.Rate, 6, "Medium profile halves ambient dust rate")
+end
+
+-- 그래픽 6단계: High 프로필에서만 광산별 천장 램프 하나가 그림자를 만든다.
+local function testGraphicsLampShadows()
+    local Config, DS = freshMain()
+    local C = M.joinPlayer("GraphicsShadows", 884)
+    M.advance(1.05)
+    M.localPlayer = C
+    M.playersService.LocalPlayer = C
+    local camera = M.newInstance("Camera")
+    camera.ViewportSize = Vector2.new(1280, 720)
+    M.workspace.CurrentCamera = camera
+    M.loadClient()
+
+    local mineLamps = {}
+    for _, child in ipairs(M.mineFolder():GetChildren()) do
+        if child.Name == "MineLamp" then mineLamps[#mineLamps + 1] = child end
+    end
+    eq(#mineLamps, 9, "main mine lamp count")
+    local firstLight = mineLamps[1]:FindFirstChildOfClass("PointLight")
+    local secondLight = mineLamps[2]:FindFirstChildOfClass("PointLight")
+    check(firstLight ~= nil and secondLight ~= nil, "main mine lamp lights exist")
+    eq(firstLight.Shadows, true, "High profile first main mine lamp casts shadows")
+    eq(secondLight.Shadows, false, "High profile other main mine lamps do not cast shadows")
+    eq(mineLamps[1].CastShadow, false, "shadow lamp part does not block its own light")
+    check(mineLamps[2].CastShadow ~= false, "non-shadow lamps are not forced to stop casting shadows")
+
+    local deepLamp = M.deepFolder():FindFirstChild("DeepLamp")
+    local lavaLamp = M.lavaFolder():FindFirstChild("LavaLamp")
+    local frostLamp = M.frostFolder():FindFirstChild("FrostLamp")
+    local deepLight = deepLamp and deepLamp:FindFirstChildOfClass("PointLight")
+    local lavaLight = lavaLamp and lavaLamp:FindFirstChildOfClass("PointLight")
+    local frostLight = frostLamp and frostLamp:FindFirstChildOfClass("PointLight")
+    eq(deepLight and deepLight.Shadows, true, "High profile deep mine lamp casts shadows")
+    eq(lavaLight and lavaLight.Shadows, true, "High profile lava mine lamp casts shadows")
+    eq(frostLight and frostLight.Shadows, true, "High profile frost mine lamp casts shadows")
+    local shadowCount = 0
+    for _, inst in ipairs(M.world():GetDescendants()) do
+        if inst:IsA("PointLight") and inst.Shadows == true then shadowCount += 1 end
+    end
+    eq(shadowCount, 4, "one lamp per mine casts shadows on High")
+    local sideLight = nil
+    for _, inst in ipairs(M.world():GetDescendants()) do
+        if inst:IsA("BasePart") and string.sub(inst.Name, -4) == "Lamp"
+            and inst.Name ~= "MineLamp" and inst.Name ~= "DeepLamp"
+            and inst.Name ~= "LavaLamp" and inst.Name ~= "FrostLamp" then
+            local light = inst:FindFirstChildOfClass("PointLight")
+            if light then sideLight = light break end
+        end
+    end
+    check(sideLight ~= nil, "side room lamp light exists")
+    eq(sideLight and sideLight.Shadows, false, "treasure and exploration lamps never cast shadows")
+
+    C:SetAttribute("EffectsReduced", true)
+    eq(firstLight.Shadows, false, "reduced effects disable lamp shadows")
+    C:SetAttribute("EffectsReduced", false)
+    eq(firstLight.Shadows, true, "restoring effects re-enables High lamp shadows")
+    C:SetAttribute("GraphicsLightScale", 0.5)
+    eq(firstLight.Shadows, true, "light scale change keeps High lamp shadows")
+    C:SetAttribute("GraphicsLightScale", 1)
 end
 
 -- 실행 ------------------------------------------------------------
@@ -9352,6 +9414,7 @@ testGraphicsLighting()
 testGraphicsLowProfile()
 testGraphicsStageFive()
 testGraphicsMediumProfile()
+testGraphicsLampShadows()
 testActionFeedback()
 testActionFeedbackEnglish()
 testLanguage()

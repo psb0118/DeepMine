@@ -6356,9 +6356,9 @@ do
 local RunService
 pcall(function() RunService = game:GetService("RunService") end)
 local GRAPHICS_PROFILES = {
-    [1] = {Name = "Low", ParticleScale = 0.35, LightScale = 0.35, AmbientScale = 0, ShaftTransparency = 1, Shadows = false, ShadowSoftness = 0, AtmosphereDensity = 0.10, AtmosphereHaze = 0.45, BloomIntensity = 0.04, ColorContrast = 0.025, ColorSaturation = 0.015},
-    [2] = {Name = "Medium", ParticleScale = 0.65, LightScale = 0.65, AmbientScale = 0.5, ShaftTransparency = 0.96, Shadows = true, ShadowSoftness = 0.45, AtmosphereDensity = 0.14, AtmosphereHaze = 0.75, BloomIntensity = 0.09, ColorContrast = 0.05, ColorSaturation = 0.035},
-    [3] = {Name = "High", ParticleScale = 1, LightScale = 1, AmbientScale = 1, ShaftTransparency = 0.93, Shadows = true, ShadowSoftness = 0.7, AtmosphereDensity = 0.18, AtmosphereHaze = 1.0, BloomIntensity = 0.14, ColorContrast = 0.075, ColorSaturation = 0.055},
+    [1] = {Name = "Low", ParticleScale = 0.35, LightScale = 0.35, AmbientScale = 0, ShaftTransparency = 1, LampShadows = false, Shadows = false, ShadowSoftness = 0, AtmosphereDensity = 0.10, AtmosphereHaze = 0.45, BloomIntensity = 0.04, ColorContrast = 0.025, ColorSaturation = 0.015},
+    [2] = {Name = "Medium", ParticleScale = 0.65, LightScale = 0.65, AmbientScale = 0.5, ShaftTransparency = 0.96, LampShadows = false, Shadows = true, ShadowSoftness = 0.45, AtmosphereDensity = 0.14, AtmosphereHaze = 0.75, BloomIntensity = 0.09, ColorContrast = 0.05, ColorSaturation = 0.035},
+    [3] = {Name = "High", ParticleScale = 1, LightScale = 1, AmbientScale = 1, ShaftTransparency = 0.93, LampShadows = true, Shadows = true, ShadowSoftness = 0.7, AtmosphereDensity = 0.18, AtmosphereHaze = 1.0, BloomIntensity = 0.14, ColorContrast = 0.075, ColorSaturation = 0.055},
 }
 local graphicsCamera = workspace.CurrentCamera
 local graphicsWidth = graphicsCamera and graphicsCamera.ViewportSize.X or 1280
@@ -6368,7 +6368,7 @@ local graphicsSampleStarted = os.clock()
 local graphicsFrameCount = 0
 local graphicsGoodWindows = 0
 -- 월드 조명·램프 빛줄기·환경 입자는 이 표 하나에 모아 관리한다.
-local gfx = { Lights = {}, Shafts = {}, Scanned = false }
+local gfx = { Lights = {}, Shafts = {}, Scanned = false, ShadowLights = {}, ShadowByKind = {} }
 
 -- 희귀 광물 발광은 이 함수 하나만 Enabled·밝기·범위를 관리한다.
 local function applyOreGlowSetting(light)
@@ -6391,10 +6391,13 @@ local function updateOreGlowSettings()
 end
 
 -- 광산 월드의 램프·탐험등·보물등은 밝기와 범위를 프로필 배율로 줄이고, 효과 줄이기에서는 끈다.
+-- 그림자는 High 프로필에서 광산마다 고른 램프 하나만 만든다.
 local function updateWorldLights()
     local lightScale = tonumber(player:GetAttribute("GraphicsLightScale")) or 1
     lightScale = math.clamp(lightScale, 0, 1)
     local reduced = player:GetAttribute("EffectsReduced") == true
+    local profile = GRAPHICS_PROFILES[graphicsProfileIndex]
+    local castShadows = profile.LampShadows == true and not reduced
     for light in pairs(gfx.Lights) do
         local baseBrightness = light:GetAttribute("GraphicsBaseBrightness")
         local baseRange = light:GetAttribute("GraphicsBaseRange")
@@ -6409,6 +6412,7 @@ local function updateWorldLights()
         light.Brightness = baseBrightness * lightScale
         light.Range = baseRange * lightScale
         light.Enabled = not reduced
+        light.Shadows = castShadows and gfx.ShadowLights[light] == true
     end
 end
 
@@ -6416,9 +6420,16 @@ end
 local function ensureLampShaft(lamp)
     if not lamp or not lamp:IsA("BasePart") then return end
     if string.sub(lamp.Name, -4) ~= "Lamp" then return end
-    if lamp:FindFirstChild("LightShaft") then return end
     local light = lamp:FindFirstChildOfClass("PointLight")
     if not light then return end
+    -- 광산마다 첫 번째 천장 램프 하나만 그림자를 만든다. 램프 자체는 그림자를 막지 않게 한다.
+    if (lamp.Name == "MineLamp" or lamp.Name == "DeepLamp" or lamp.Name == "LavaLamp" or lamp.Name == "FrostLamp")
+        and not gfx.ShadowByKind[lamp.Name] then
+        gfx.ShadowByKind[lamp.Name] = light
+        gfx.ShadowLights[light] = true
+        lamp.CastShadow = false
+    end
+    if lamp:FindFirstChild("LightShaft") then return end
     local shaft = Instance.new("Part")
     shaft.Name = "LightShaft"
     shaft.Shape = Enum.PartType.Cylinder
@@ -6634,8 +6645,8 @@ workspace.DescendantAdded:Connect(function(descendant)
         local world = workspace:FindFirstChild("DeepMineWorld")
         if world and descendant:IsDescendantOf(world) then
             gfx.Lights[descendant] = true
-            updateWorldLights()
             ensureLampShaft(descendant.Parent)
+            updateWorldLights()
         end
     elseif descendant:IsA("BasePart") and string.sub(descendant.Name, -4) == "Lamp" then
         local world = workspace:FindFirstChild("DeepMineWorld")
