@@ -7520,7 +7520,7 @@ local function testGraphicsSurfaceReflections()
     approx(target.Reflectance, baseReflectance, "live ore still follows the restored scale after cleanup")
 end
 
--- 그래픽 에셋 자리: 에셋 ID가 비어 있으면 표면 텍스처와 하늘을 만들지 않는다.
+-- 그래픽 에셋: 저장된 MaterialVariant와 Skybox가 기존·신규 광물에 적용되는지 확인한다.
 local function testGraphicsAssetSlots()
     local Config, DS = freshMain()
     local C = M.joinPlayer("GraphicsAssets", 886)
@@ -7530,32 +7530,60 @@ local function testGraphicsAssetSlots()
     local camera = M.newInstance("Camera")
     camera.ViewportSize = Vector2.new(1280, 720)
     M.workspace.CurrentCamera = camera
+
+    local materialService = game:GetService("MaterialService")
+    for _, name in ipairs({
+        "DeepMine_Rock", "DeepMine_Metal", "DeepMine_Crystal",
+        "DeepMine_Ruby", "DeepMine_Diamond", "DeepMine_Sapphire", "DeepMine_Gold",
+    }) do
+        local variant = M.newInstance("MaterialVariant")
+        variant.Name = name
+        variant.Parent = materialService
+    end
     M.loadClient()
 
     local lighting = game:GetService("Lighting")
-    eq(lighting:FindFirstChild("DeepMineSky"), nil, "empty sky asset IDs keep the default sky")
-    local surfaceCount = 0
+    local sky = lighting:FindFirstChild("DeepMineSky")
+    check(sky ~= nil, "configured skybox is created")
+    eq(sky.SkyboxUp, "rbxassetid://112056338231037", "skybox up face uses uploaded asset")
+    eq(sky.SkyboxDn, "rbxassetid://79124020762590", "skybox down face uses uploaded asset")
+    eq(sky.SkyboxFt, "rbxassetid://113793109793024", "skybox front face uses uploaded asset")
+    eq(sky.SkyboxRt, "rbxassetid://119244761651641", "skybox right face uses uploaded asset")
+    eq(sky.SkyboxLf, "rbxassetid://136383780589674", "skybox left face uses uploaded asset")
+    eq(sky.SkyboxBk, "rbxassetid://93371555008477", "skybox back face uses uploaded asset")
+
+    local expectedVariants = {
+        Stone = "DeepMine_Rock", Obsidian = "DeepMine_Rock",
+        Copper = "DeepMine_Metal", Iron = "DeepMine_Metal",
+        Crystal = "DeepMine_Crystal", Magma = "DeepMine_Crystal",
+        Prism = "DeepMine_Crystal", StarStone = "DeepMine_Crystal",
+        Ruby = "DeepMine_Ruby", Diamond = "DeepMine_Diamond",
+        Sapphire = "DeepMine_Sapphire", Gold = "DeepMine_Gold",
+    }
     local oreCount = 0
     for _, inst in ipairs(M.world():GetDescendants()) do
-        if inst:IsA("SurfaceAppearance") then surfaceCount += 1 end
-        if inst:IsA("BasePart") and inst:GetAttribute("OreId") ~= nil then oreCount += 1 end
+        local oreId = inst:IsA("BasePart") and inst:GetAttribute("OreId")
+        if oreId then
+            oreCount += 1
+            eq(inst.MaterialVariant, expectedVariants[oreId], "existing " .. oreId .. " ore receives its PBR variant")
+            eq(inst:FindFirstChildOfClass("SurfaceAppearance"), nil, "ordinary Part ore does not receive SurfaceAppearance")
+        end
     end
-    check(oreCount > 0, "world ores exist for texture slots")
-    eq(surfaceCount, 0, "empty surface asset IDs leave ores without surface appearances")
+    check(oreCount > 0, "world ores exist for MaterialVariant application")
 
-    -- ID가 비어 있는 동안 새 광물이 생겨도 표면 텍스처를 붙이지 않는다.
+    -- 새로 생성되는 광물에도 클라이언트 전용 MaterialVariant가 적용된다.
     local newOre = M.newInstance("Part")
-    newOre.Name = "TestEmptyAssetOre"
+    newOre.Name = "TestMaterialVariantGold"
     newOre.Anchored = true
     newOre:SetAttribute("OreId", "Gold")
     newOre.Parent = M.mineFolder()
-    eq(newOre:FindFirstChildOfClass("SurfaceAppearance"), nil, "new ore gets no surface appearance while IDs are empty")
+    eq(newOre.MaterialVariant, "DeepMine_Gold", "new gold ore receives the metal variant")
     local rubyOre = M.newInstance("Part")
-    rubyOre.Name = "TestEmptyAssetRuby"
+    rubyOre.Name = "TestMaterialVariantRuby"
     rubyOre.Anchored = true
     rubyOre:SetAttribute("OreId", "Ruby")
     rubyOre.Parent = M.mineFolder()
-    eq(rubyOre:FindFirstChildOfClass("SurfaceAppearance"), nil, "gem ore gets no surface appearance while its IDs are empty")
+    eq(rubyOre.MaterialVariant, "DeepMine_Ruby", "new ruby ore receives its dedicated variant")
 end
 
 -- 실행 ------------------------------------------------------------
