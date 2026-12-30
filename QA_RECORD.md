@@ -295,14 +295,38 @@ Studio 빠른 확인 S1~S13는 2026-12-22 사용자 확인으로 모두 통과�
 
 ### 테스트·빌드
 
-- Lua 자동 테스트 `PASSED: 4908  FAILED: 0` (보스 보상·광부 등급·주간 목표·함께 채굴·곡괭이 외형 패스·행운 광맥·광산별 도감 완성 보상·연속 채굴 콤보·보스 준비 진행도·보스 누적 보상 진행도·새 광산 해금 알림·도감 미발견 광물 위치 안내·로비 다음 광산 안내·환생 상점 다음 환생 보상의 서버/클라이언트/저장/영어 알림 검사 포함)
-- 목 API 대조 통과, 3D 824, 웹 1107, 비교 1019, HUD 1266, 저장 코드 65, 출시 자료 43, 첫 환생 시뮬레이션 9, 성장 시뮬레이션 7 모두 통과
-- `python3 build.py` 두 번 실행해 같은 해시 확인: 417450바이트, sha256 `285778c7c78f45eda1fdc6ac4596fc1d1d7ee10ae5c1523f61b7110c32fb9f12`, 한글 16635자, BOM 없음, 리모트 11개·스크립트 5개
-- GitHub Actions: 커밋 `1527c27`, `25ee303`, `b871238`, `b701a3a`, `defe220`, `dfcd7d0`, `3e240c2`, `715b2f7`, `0406e4b`, `de4c59d`, `435b0fb`, `8e4df15`, `4fa5392`, `863930b`, `65200bd`, `1ea7f31`, `3276e1f`, `6f8c73b`, `7fe3796`, `6415928` 모두 `web-tests` 성공. `pages build and deployment`는 `0406e4b`, `de4c59d`, `435b0fb`, `8e4df15`, `4fa5392`, `863930b`, `65200bd`, `1ea7f31`, `3276e1f`, `6f8c73b`, `7fe3796`, `6415928`와 이 문서 커밋까지 성공(중간 커밋의 Pages 실행은 다음 커밋으로 대체되어 취소될 수 있음)
+- Lua 자동 테스트 `PASSED: 5043  FAILED: 0` (보스 보상·광부 등급·주간 목표·함께 채굴·곡괭이 외형 패스·행운 광맥·광산별 도감 완성 보상·연속 채굴 콤보·보스 준비 진행도·보스 누적 보상 진행도·새 광산 해금 알림·도감 미발견 광물 위치 안내·로비 다음 광산 안내·환생 상점 다음 환생 보상의 서버/클라이언트/저장/영어 알림 검사와 그래픽 Lighting 목 조명·후처리·광물 발광 검사 포함)
+- 목 API 대조(27개 클래스·14개 서비스) 통과, 3D 824, 웹 1107, 비교 1019, HUD 1266, 저장 코드 65, 출시 자료 43, 첫 환생 시뮬레이션 9, 성장 시뮬레이션 7, 그래픽 런타임 27 모두 통과
+- `python3 build.py` 두 번 실행해 같은 해시 확인: 417881바이트, sha256 `358fbce4fe4b2b47df573c69137464cbd7075ca179eb34634135f7fdeab08624`, 한글 16724자, BOM 없음, 리모트 11개·스크립트 5개
+- GitHub Actions: 커밋 `1527c27`, `25ee303`, `b871238`, `b701a3a`, `defe220`, `dfcd7d0`, `3e240c2`, `715b2f7`, `0406e4b`, `de4c59d`, `435b0fb`, `8e4df15`, `4fa5392`, `863930b`, `65200bd`, `1ea7f31`, `3276e1f`, `6f8c73b`, `7fe3796`, `6415928`, `af703bd` 모두 `web-tests` 성공. `pages build and deployment`는 `0406e4b`, `de4c59d`, `435b0fb`, `8e4df15`, `4fa5392`, `863930b`, `65200bd`, `1ea7f31`, `3276e1f`, `6f8c73b`, `7fe3796`, `6415928`, `af703bd`와 이 문서 커밋까지 성공(중간 커밋의 Pages 실행은 다음 커밋으로 대체되어 취소될 수 있음)
 
 ### 사용자가 할 일
 
 | 항목 | 내용 |
 | --- | --- |
 | 곡괭이 외형 패스 GamePass ID | 새 게임 패스를 판매하려면 Creator Hub에서 게임 패스를 만든 뒤 `src/GameConfig.lua`의 `Config.MONETIZATION.PICKAXE_SKIN.PassId`에 ID를 넣고 `python3 build.py`로 다시 빌드해 게시한다. ID가 0이면 정상 화면에서는 외형 패스 행이 보이지 않고, 특별 상점 버튼·다른 상품 판매에는 영향이 없다. |
-| Studio 확인 | 이 작업 환경에는 Roblox Studio가 없어 자동 검증만 했다. `CHECKLIST.md`의 `2026-12-28 새 기능 Studio 확인` 표로 열네 기능(환생 상점 다음 환생 보상, 로비 다음 광산 안내, 도감 미발견 광물 위치 안내, 새 광산 해금 알림, 보스 누적 보상 진행도, 보스 준비 진행도, 연속 채굴 콤보, 행운 광맥, 광산별 도감 완성 보상 포함)을 직접 플레이해 확인한다. |
+| Studio 확인 | 이 작업 환경에는 Roblox Studio가 없어 자동 검증만 했다. `CHECKLIST.md`의 `2026-12-28 새 기능 Studio 확인` 표로 열네 기능(환생 상점 다음 환생 보상, 로비 다음 광산 안내, 도감 미발견 광물 위치 안내, 새 광산 해금 알림, 보스 누적 보상 진행도, 보스 준비 진행도, 연속 채굴 콤보, 행운 광맥, 광산별 도감 완성 보상 포함)을 직접 플레이해 확인한다. 그래픽 조명·효과 줄이기는 `2026-12-30 그래픽 조명·효과 줄이기 Studio 확인` 표로 확인한다. |
+
+## 12. 2026-12-30 그래픽 조명·효과 줄이기 정리
+
+커밋 `af703bd` 기준. 그래픽 4단계 뒤 발견된 조명·효과 줄이기 충돌을 정리했다. 저장 구조(`DeepMine_PlayerData_V2`, `DATA_VERSION=4`), RemoteEvent 11개, 경제 수치는 그대로다.
+
+| 항목 | 내용 |
+| --- | --- |
+| OreGlow 단일 관리 | 희귀 광물 발광의 밝기·범위·Enabled를 `applyOreGlowSetting` 하나만 관리한다. `applySettings`의 전체 PointLight 끄기 루프는 `OreGlow`를 건너뛴다. `EffectsReduced`이면 배율을 0으로 두어 기존·새로 생긴 OreGlow가 모두 꺼지며, 신호 처리 순서와 관계없이 결과가 같다. |
+| 후처리·그림자 반응 | `publishGraphicsProfile`이 `EffectsReduced`를 읽어 `GlobalShadows=false`, `ShadowSoftness=0`, Atmosphere Density→0.04·Haze→0.15·Glare→0, Bloom·ColorCorrection `Enabled=false`와 강도 0을 적용한다. `EffectsReduced` 속성이 바뀌면 프로필을 다시 발행하고, 복구 시 현재 프로필 수치로 돌아간다. |
+| 가짜 Lighting 목 | `tests/mocks.lua`에 Lighting 서비스와 Atmosphere·BloomEffect·ColorCorrectionEffect 클래스를 추가하고, `tests/roblox_api_snapshot.json`을 실제 API 덤프로 갱신해 이름·속성을 대조한다. 조명 블록이 테스트에서 실제로 실행된다. |
+| 테스트 | `testGraphicsLighting`(High 프로필, OreGlow 배율·효과 줄이기·복구·서버 설정 경로·효과 재사용)과 `testGraphicsLowProfile`(작은 터치 화면 Low 프로필) 추가. `graphics_runtime_test.js` 검사 19→27개. |
+
+### 테스트·빌드
+
+- Lua 자동 테스트 `PASSED: 5043  FAILED: 0`
+- 목 API 대조(27개 클래스·14개 서비스) 통과, 3D 824, 웹 1107, 비교 1019, HUD 1266, 저장 코드 65, 출시 자료 43, 첫 환생 시뮬레이션 9, 성장 시뮬레이션 7, 그래픽 런타임 27 모두 통과
+- `python3 build.py` 두 번 실행해 같은 해시 확인: 417881바이트, sha256 `358fbce4fe4b2b47df573c69137464cbd7075ca179eb34634135f7fdeab08624`, 한글 16724자, BOM 없음, 리모트 11개·스크립트 5개
+- GitHub Actions: 커밋 `af703bd` `web-tests`·`pages build and deployment` 성공
+
+### 사용자가 할 일
+
+| 항목 | 내용 |
+| --- | --- |
+| Studio 확인 | `CHECKLIST.md`의 `2026-12-30 그래픽 조명·효과 줄이기 Studio 확인` 표를 직접 플레이해 확인한다. 자동 테스트는 목 Lighting 기준이므로 실제 조명 효과의 표시 모습과 모바일 성능은 Studio·실기기에서 본다. |
