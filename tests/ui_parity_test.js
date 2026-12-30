@@ -1072,4 +1072,10 @@ check(clientLua.includes("local function makePopupPanel") && clientLua.includes(
   && clientLua.includes("Color3.fromRGB(16, 21, 32)"),
   "popup panel keeps its dark gradient surface");
 
+// --- progress track palette --------------------------------------
+check((clientLua.match(/BackgroundColor3 = Color3\.fromRGB\(27, 35, 49\)/g) || []).length >= 4,
+  "all quest and status progress tracks use the unified cool dark surface");
+check(!clientLua.includes("BackgroundColor3 = Color3.fromRGB(54, 48, 42)"),
+  "legacy warm-brown progress tracks are removed");
+
 console.log("UI PARITY TESTS PASSED: " + passed);

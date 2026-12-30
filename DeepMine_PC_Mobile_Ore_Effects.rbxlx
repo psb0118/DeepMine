@@ -7297,7 +7297,7 @@ local barBg = Instance.new("Frame")
 barBg.Name = "BarBg"
 barBg.Position = UDim2.fromOffset(14, 234)
 barBg.Size = UDim2.fromOffset(uiLayout.StatusInnerWidth, 7)
-barBg.BackgroundColor3 = Color3.fromRGB(54, 48, 42)
+barBg.BackgroundColor3 = Color3.fromRGB(27, 35, 49)
 barBg.BorderSizePixel = 0
 barBg.Parent = panel
 corner(barBg, 4)
@@ -8143,7 +8143,7 @@ for _, info in ipairs(Config.MINE_GOAL_AREAS) do
         barBg.Name = "BarBg"
         barBg.Position = UDim2.fromOffset(10, 42)
         barBg.Size = UDim2.fromOffset(272, 6)
-        barBg.BackgroundColor3 = Color3.fromRGB(54, 48, 42)
+        barBg.BackgroundColor3 = Color3.fromRGB(27, 35, 49)
         barBg.BorderSizePixel = 0
         barBg.Parent = row
         corner(barBg, 4)
@@ -8244,7 +8244,7 @@ for i, goal in ipairs(Config.DAILY_GOALS) do
     barBg.Name = "BarBg"
     barBg.Position = UDim2.fromOffset(10, 39)
     barBg.Size = UDim2.fromOffset(272, 5)
-    barBg.BackgroundColor3 = Color3.fromRGB(54, 48, 42)
+    barBg.BackgroundColor3 = Color3.fromRGB(27, 35, 49)
     barBg.BorderSizePixel = 0
     barBg.Parent = row
     corner(barBg, 3)
@@ -8346,7 +8346,7 @@ local weeklyUI = (function()
         barBg.Name = "BarBg"
         barBg.Position = UDim2.fromOffset(10, 39)
         barBg.Size = UDim2.fromOffset(272, 5)
-        barBg.BackgroundColor3 = Color3.fromRGB(54, 48, 42)
+        barBg.BackgroundColor3 = Color3.fromRGB(27, 35, 49)
         barBg.BorderSizePixel = 0
         barBg.Parent = row
         corner(barBg, 3)
