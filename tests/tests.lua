@@ -9138,6 +9138,15 @@ local function testSpecialShopHiddenWithoutIds()
     local camera = M.newInstance("Camera")
     camera.ViewportSize = Vector2.new(1280, 720)
     M.workspace.CurrentCamera = camera
+    local specialPad = M.newInstance("Part")
+    specialPad.Name = "SpecialPad"
+    specialPad.Parent = M.workspace
+    local specialAnchor = M.newInstance("Attachment")
+    specialAnchor.Name = "InteractionAnchor"
+    specialAnchor.Parent = specialPad
+    local specialPrompt = M.newInstance("ProximityPrompt")
+    specialPrompt.Name = "StationPrompt"
+    specialPrompt.Parent = specialAnchor
     M.loadClient()
     local hud = P:FindFirstChild("PlayerGui"):FindFirstChild("DeepMineHUD"):FindFirstChild("HudRoot")
     local buttons = hud:FindFirstChild("Buttons")
@@ -9191,15 +9200,15 @@ local function testSpecialShopClient()
     local moreBtn = buttons:FindFirstChild("MoreBtn")
     eq(moreBtn.Visible, true, "secondary menu button is visible on desktop")
     moreBtn.Activated:Fire()
-    eq(specialBtn.Visible, true, "special shop button appears after expanding the secondary menu")
-    eq(specialBtn.Text, "특별 상점", "special shop button Korean text")
+    eq(specialBtn.Visible, false, "special shop button stays hidden after expanding the secondary menu")
+    eq(specialBtn.Text, "특별 상점", "special shop button Korean text remains available for localization")
     eq(panel.Visible, false, "special shop panel starts closed")
     local stoneRow = bagPanel:FindFirstChild("Rows"):FindFirstChild("Stone")
     eq(stoneRow:FindFirstChild("Value").Text, "2 코인", "bag row value is normal without double pass")
     eq(bagPanel:FindFirstChild("TotalValue").Text, "2 코인", "bag total is normal without double pass")
 
-    specialBtn.Activated:Fire()
-    eq(panel.Visible, true, "special shop opens on button press")
+    specialPrompt.Triggered:Fire()
+    eq(panel.Visible, true, "special shop opens from the lobby NPC prompt")
     eq(#M.productInfoCalls, 5, "opening shop loads five product prices")
     eq(panel:FindFirstChild("Title").Text, "특별 상점", "special shop Korean title")
     eq(panel:FindFirstChild("CoinHeader").Text, "코인 묶음", "coin pack section Korean header")
