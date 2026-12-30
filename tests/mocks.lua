@@ -242,7 +242,7 @@ local VALID_CLASSES = {
     Atmosphere = true, Attachment = true, BillboardGui = true, BloomEffect = true, ColorCorrectionEffect = true,
     Folder = true, Frame = true, Highlight = true,
     IntValue = true, Part = true, ParticleEmitter = true, PointLight = true, ProximityPrompt = true,
-    ScreenGui = true, Sound = true, SpawnLocation = true, SurfaceGui = true, TextButton = true,
+    ScreenGui = true, Sky = true, Sound = true, SpawnLocation = true, SurfaceAppearance = true, SurfaceGui = true, TextButton = true,
     TextLabel = true, UICorner = true, UIGradient = true, UIPadding = true, UIScale = true,
     UISizeConstraint = true, UIStroke = true, WedgePart = true, WeldConstraint = true,
 }
@@ -334,6 +334,8 @@ local CLASS_PROPS = {
     Game = propList({ "Workspace", "JobId" }),
     UserInputService = propList({ "TouchEnabled", "KeyboardEnabled" }),
     Lighting = propList({ "GlobalShadows", "ShadowSoftness", "EnvironmentDiffuseScale", "EnvironmentSpecularScale" }),
+    Sky = propList({ "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp" }),
+    SurfaceAppearance = propList({ "ColorMap", "NormalMap", "RoughnessMap", "MetalnessMap" }),
     Atmosphere = propList({ "Color", "Decay", "Density", "Glare", "Haze", "Offset" }),
     BloomEffect = propList({ "Enabled", "Intensity", "Size", "Threshold" }),
     ColorCorrectionEffect = propList({ "Enabled", "Brightness", "Contrast", "Saturation", "TintColor" }),

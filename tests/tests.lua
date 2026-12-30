@@ -7520,6 +7520,38 @@ local function testGraphicsSurfaceReflections()
     approx(target.Reflectance, baseReflectance, "live ore still follows the restored scale after cleanup")
 end
 
+-- 그래픽 에셋 자리: 에셋 ID가 비어 있으면 표면 텍스처와 하늘을 만들지 않는다.
+local function testGraphicsAssetSlots()
+    local Config, DS = freshMain()
+    local C = M.joinPlayer("GraphicsAssets", 886)
+    M.advance(1.05)
+    M.localPlayer = C
+    M.playersService.LocalPlayer = C
+    local camera = M.newInstance("Camera")
+    camera.ViewportSize = Vector2.new(1280, 720)
+    M.workspace.CurrentCamera = camera
+    M.loadClient()
+
+    local lighting = game:GetService("Lighting")
+    eq(lighting:FindFirstChild("DeepMineSky"), nil, "empty sky asset IDs keep the default sky")
+    local surfaceCount = 0
+    local oreCount = 0
+    for _, inst in ipairs(M.world():GetDescendants()) do
+        if inst:IsA("SurfaceAppearance") then surfaceCount += 1 end
+        if inst:IsA("BasePart") and inst:GetAttribute("OreId") ~= nil then oreCount += 1 end
+    end
+    check(oreCount > 0, "world ores exist for texture slots")
+    eq(surfaceCount, 0, "empty surface asset IDs leave ores without surface appearances")
+
+    -- ID가 비어 있는 동안 새 광물이 생겨도 표면 텍스처를 붙이지 않는다.
+    local newOre = M.newInstance("Part")
+    newOre.Name = "TestEmptyAssetOre"
+    newOre.Anchored = true
+    newOre:SetAttribute("OreId", "Gold")
+    newOre.Parent = M.mineFolder()
+    eq(newOre:FindFirstChildOfClass("SurfaceAppearance"), nil, "new ore gets no surface appearance while IDs are empty")
+end
+
 -- 실행 ------------------------------------------------------------
 testConfig()
 testDataService()
@@ -9484,6 +9516,7 @@ testGraphicsStageFive()
 testGraphicsMediumProfile()
 testGraphicsLampShadows()
 testGraphicsSurfaceReflections()
+testGraphicsAssetSlots()
 testActionFeedback()
 testActionFeedbackEnglish()
 testLanguage()

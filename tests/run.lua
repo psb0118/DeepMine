@@ -242,7 +242,7 @@ local VALID_CLASSES = {
     Atmosphere = true, Attachment = true, BillboardGui = true, BloomEffect = true, ColorCorrectionEffect = true,
     Folder = true, Frame = true, Highlight = true,
     IntValue = true, Part = true, ParticleEmitter = true, PointLight = true, ProximityPrompt = true,
-    ScreenGui = true, Sound = true, SpawnLocation = true, SurfaceGui = true, TextButton = true,
+    ScreenGui = true, Sky = true, Sound = true, SpawnLocation = true, SurfaceAppearance = true, SurfaceGui = true, TextButton = true,
     TextLabel = true, UICorner = true, UIGradient = true, UIPadding = true, UIScale = true,
     UISizeConstraint = true, UIStroke = true, WedgePart = true, WeldConstraint = true,
 }
@@ -334,6 +334,8 @@ local CLASS_PROPS = {
     Game = propList({ "Workspace", "JobId" }),
     UserInputService = propList({ "TouchEnabled", "KeyboardEnabled" }),
     Lighting = propList({ "GlobalShadows", "ShadowSoftness", "EnvironmentDiffuseScale", "EnvironmentSpecularScale" }),
+    Sky = propList({ "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp" }),
+    SurfaceAppearance = propList({ "ColorMap", "NormalMap", "RoughnessMap", "MetalnessMap" }),
     Atmosphere = propList({ "Color", "Decay", "Density", "Glare", "Haze", "Offset" }),
     BloomEffect = propList({ "Enabled", "Intensity", "Size", "Threshold" }),
     ColorCorrectionEffect = propList({ "Enabled", "Brightness", "Contrast", "Saturation", "TintColor" }),
@@ -6899,6 +6901,22 @@ local GRAPHICS_PROFILES = {
     [2] = {Name = "Medium", ParticleScale = 0.65, LightScale = 0.65, AmbientScale = 0.5, ShaftTransparency = 0.96, LampShadows = false, EnvironmentDiffuseScale = 0.45, EnvironmentSpecularScale = 0.22, ReflectanceScale = 0.65, Shadows = true, ShadowSoftness = 0.45, AtmosphereDensity = 0.14, AtmosphereHaze = 0.75, BloomIntensity = 0.09, ColorContrast = 0.05, ColorSaturation = 0.035},
     [3] = {Name = "High", ParticleScale = 1, LightScale = 1, AmbientScale = 1, ShaftTransparency = 0.93, LampShadows = true, EnvironmentDiffuseScale = 0.65, EnvironmentSpecularScale = 0.35, ReflectanceScale = 1, Shadows = true, ShadowSoftness = 0.7, AtmosphereDensity = 0.18, AtmosphereHaze = 1.0, BloomIntensity = 0.14, ColorContrast = 0.075, ColorSaturation = 0.055},
 }
+-- 나중에 Roblox에 올린 이미지의 에셋 ID(숫자)를 여기에 넣는다. 0이면 그 효과는 꺼진 상태로 둔다.
+-- 표면은 Color·Normal·Roughness가 모두 있어야 켜지고 Metalness는 있을 때만 쓴다. 하늘은 6면이 모두 있어야 켜진다.
+local GRAPHICS_ASSETS = {
+    Sky = { Up = 0, Down = 0, Left = 0, Right = 0, Front = 0, Back = 0 },
+    Surfaces = {
+        Rock = { Color = 0, Normal = 0, Roughness = 0, Metalness = 0 },
+        Metal = { Color = 0, Normal = 0, Roughness = 0, Metalness = 0 },
+        Crystal = { Color = 0, Normal = 0, Roughness = 0, Metalness = 0 },
+    },
+}
+local ORE_TEXTURE_KINDS = {
+    Stone = "Rock", Obsidian = "Rock",
+    Copper = "Metal", Iron = "Metal", Gold = "Metal",
+    Crystal = "Crystal", Ruby = "Crystal", Diamond = "Crystal", Magma = "Crystal",
+    Prism = "Crystal", Sapphire = "Crystal", StarStone = "Crystal",
+}
 local graphicsCamera = workspace.CurrentCamera
 local graphicsWidth = graphicsCamera and graphicsCamera.ViewportSize.X or 1280
 local graphicsDeviceCap = touchLayout and (graphicsWidth < 700 and 1 or 2) or 3
@@ -6977,6 +6995,75 @@ local function updateSurfaceReflections()
     end
 end
 
+local function assetImageUrl(assetId)
+    local numericId = tonumber(assetId)
+    if not numericId or numericId <= 0 then return nil end
+    return "rbxassetid://" .. tostring(math.floor(numericId))
+end
+
+-- 광물 표면 텍스처: 에셋 ID가 준비된 표면에만 SurfaceAppearance를 붙이고, 비어 있으면 붙이지 않는다.
+local function applySurfaceAppearance(block)
+    if not block or not block:IsA("BasePart") then return end
+    local oreId = block:GetAttribute("OreId")
+    local kind = oreId and ORE_TEXTURE_KINDS[oreId]
+    local maps = kind and GRAPHICS_ASSETS.Surfaces[kind]
+    local colorMap = maps and assetImageUrl(maps.Color)
+    local normalMap = maps and assetImageUrl(maps.Normal)
+    local roughnessMap = maps and assetImageUrl(maps.Roughness)
+    local existing = block:FindFirstChildOfClass("SurfaceAppearance")
+    if not (colorMap and normalMap and roughnessMap) then
+        if existing then existing:Destroy() end
+        return
+    end
+    if existing then
+        existing.ColorMap = colorMap
+        existing.NormalMap = normalMap
+        existing.RoughnessMap = roughnessMap
+        existing.MetalnessMap = assetImageUrl(maps.Metalness) or ""
+        return
+    end
+    local appearance = Instance.new("SurfaceAppearance")
+    appearance.Name = "DeepMineSurface"
+    appearance.ColorMap = colorMap
+    appearance.NormalMap = normalMap
+    appearance.RoughnessMap = roughnessMap
+    local metalnessMap = assetImageUrl(maps.Metalness)
+    if metalnessMap then
+        appearance.MetalnessMap = metalnessMap
+    end
+    appearance.Parent = block
+end
+
+-- 하늘 텍스처: 6면 ID가 모두 있을 때만 Sky를 만들고, 하나라도 비면 기존 DeepMineSky를 지워 기본 하늘로 둔다.
+local function applySky()
+    pcall(function()
+        local lightingService = game:GetService("Lighting")
+        local existing = lightingService:FindFirstChild("DeepMineSky")
+        local sky = GRAPHICS_ASSETS.Sky
+        local upMap = assetImageUrl(sky.Up)
+        local downMap = assetImageUrl(sky.Down)
+        local leftMap = assetImageUrl(sky.Left)
+        local rightMap = assetImageUrl(sky.Right)
+        local frontMap = assetImageUrl(sky.Front)
+        local backMap = assetImageUrl(sky.Back)
+        if not (upMap and downMap and leftMap and rightMap and frontMap and backMap) then
+            if existing then existing:Destroy() end
+            return
+        end
+        if not existing then
+            existing = Instance.new("Sky")
+            existing.Name = "DeepMineSky"
+            existing.Parent = lightingService
+        end
+        existing.SkyboxUp = upMap
+        existing.SkyboxDn = downMap
+        existing.SkyboxLf = leftMap
+        existing.SkyboxRt = rightMap
+        existing.SkyboxFt = frontMap
+        existing.SkyboxBk = backMap
+    end)
+end
+
 -- 램프 아래에 반투명 원통 하나를 붙여 공기 중 빛줄기를 근사한다. 클라이언트에만 보인다.
 local function ensureLampShaft(lamp)
     if not lamp or not lamp:IsA("BasePart") then return end
@@ -7038,6 +7125,9 @@ local function scanWorldGraphics()
             end
             if (tonumber(descendant.Reflectance) or 0) > 0 then
                 gfx.Reflective[descendant] = true
+            end
+            if descendant:GetAttribute("OreId") ~= nil then
+                applySurfaceAppearance(descendant)
             end
         end
     end
@@ -7200,6 +7290,7 @@ local function publishGraphicsProfile(index)
     scanWorldGraphics()
     updateWorldLights()
     updateSurfaceReflections()
+    applySky()
     applyLampShafts()
     applyAmbientParticles()
 end
@@ -7228,6 +7319,9 @@ workspace.DescendantAdded:Connect(function(descendant)
             if (tonumber(descendant.Reflectance) or 0) > 0 then
                 gfx.Reflective[descendant] = true
                 updateSurfaceReflections()
+            end
+            if descendant:GetAttribute("OreId") ~= nil then
+                applySurfaceAppearance(descendant)
             end
         end
     end
@@ -17726,6 +17820,38 @@ local function testGraphicsSurfaceReflections()
     approx(target.Reflectance, baseReflectance, "live ore still follows the restored scale after cleanup")
 end
 
+-- 그래픽 에셋 자리: 에셋 ID가 비어 있으면 표면 텍스처와 하늘을 만들지 않는다.
+local function testGraphicsAssetSlots()
+    local Config, DS = freshMain()
+    local C = M.joinPlayer("GraphicsAssets", 886)
+    M.advance(1.05)
+    M.localPlayer = C
+    M.playersService.LocalPlayer = C
+    local camera = M.newInstance("Camera")
+    camera.ViewportSize = Vector2.new(1280, 720)
+    M.workspace.CurrentCamera = camera
+    M.loadClient()
+
+    local lighting = game:GetService("Lighting")
+    eq(lighting:FindFirstChild("DeepMineSky"), nil, "empty sky asset IDs keep the default sky")
+    local surfaceCount = 0
+    local oreCount = 0
+    for _, inst in ipairs(M.world():GetDescendants()) do
+        if inst:IsA("SurfaceAppearance") then surfaceCount += 1 end
+        if inst:IsA("BasePart") and inst:GetAttribute("OreId") ~= nil then oreCount += 1 end
+    end
+    check(oreCount > 0, "world ores exist for texture slots")
+    eq(surfaceCount, 0, "empty surface asset IDs leave ores without surface appearances")
+
+    -- ID가 비어 있는 동안 새 광물이 생겨도 표면 텍스처를 붙이지 않는다.
+    local newOre = M.newInstance("Part")
+    newOre.Name = "TestEmptyAssetOre"
+    newOre.Anchored = true
+    newOre:SetAttribute("OreId", "Gold")
+    newOre.Parent = M.mineFolder()
+    eq(newOre:FindFirstChildOfClass("SurfaceAppearance"), nil, "new ore gets no surface appearance while IDs are empty")
+end
+
 -- 실행 ------------------------------------------------------------
 testConfig()
 testDataService()
@@ -19690,6 +19816,7 @@ testGraphicsStageFive()
 testGraphicsMediumProfile()
 testGraphicsLampShadows()
 testGraphicsSurfaceReflections()
+testGraphicsAssetSlots()
 testActionFeedback()
 testActionFeedbackEnglish()
 testLanguage()
