@@ -7511,6 +7511,13 @@ local function testGraphicsSurfaceReflections()
     approx(newOre.Reflectance, 0, "reduced effects remove new ore reflection")
     C:SetAttribute("EffectsReduced", false)
     approx(newOre.Reflectance, 0.12, "restoring effects restores new ore reflection")
+
+    -- 파괴된 광물은 다음 갱신 때 반사 목록에서 빠져 다시 건드리지 않는다.
+    newOre:Destroy()
+    C:SetAttribute("GraphicsReflectanceScale", 0.5)
+    approx(newOre.Reflectance, 0.12, "destroyed ore leaves the surface reflection list")
+    C:SetAttribute("GraphicsReflectanceScale", 1)
+    approx(target.Reflectance, baseReflectance, "live ore still follows the restored scale after cleanup")
 end
 
 -- 실행 ------------------------------------------------------------

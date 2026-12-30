@@ -371,12 +371,17 @@ local function updateSurfaceReflections()
         reflectScale = 0
     end
     for worldPart in pairs(gfx.Reflective) do
-        local baseReflectance = worldPart:GetAttribute("GraphicsBaseReflectance")
-        if baseReflectance == nil then
-            baseReflectance = tonumber(worldPart.Reflectance) or 0
-            worldPart:SetAttribute("GraphicsBaseReflectance", baseReflectance)
+        -- 파괴되거나 월드 밖으로 나간 파트는 목록에서 빼서 오래 채굴해도 목록이 커지지 않게 한다.
+        if not worldPart:IsDescendantOf(workspace) then
+            gfx.Reflective[worldPart] = nil
+        else
+            local baseReflectance = worldPart:GetAttribute("GraphicsBaseReflectance")
+            if baseReflectance == nil then
+                baseReflectance = tonumber(worldPart.Reflectance) or 0
+                worldPart:SetAttribute("GraphicsBaseReflectance", baseReflectance)
+            end
+            worldPart.Reflectance = baseReflectance * reflectScale
         end
-        worldPart.Reflectance = baseReflectance * reflectScale
     end
 end
 

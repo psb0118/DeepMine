@@ -51,6 +51,7 @@ const checks = [
   [client.includes('EnvironmentSpecularScale = 0.10, ReflectanceScale = 0.35, Shadows = false') && client.includes('EnvironmentSpecularScale = 0.22, ReflectanceScale = 0.65, Shadows = true') && client.includes('EnvironmentSpecularScale = 0.35, ReflectanceScale = 1, Shadows = true'), "surface reflectance scale follows each graphics profile"],
   [client.includes('local function updateSurfaceReflections()') && client.includes('player:SetAttribute("GraphicsReflectanceScale", profile.ReflectanceScale)') && client.includes('worldPart.Reflectance = baseReflectance * reflectScale') && client.includes('GetAttributeChangedSignal("GraphicsReflectanceScale"):Connect(updateSurfaceReflections)'), "surface reflections have one profile-scaled owner"],
   [client.includes('gfx.Reflective[descendant] = true') && client.includes('updateSurfaceReflections()') && client.includes('GraphicsBaseReflectance') && mocks.includes('"Reflectance"'), "new reflective parts and test mocks support the surface reflection budget"],
+  [client.includes('if not worldPart:IsDescendantOf(workspace) then') && client.includes('gfx.Reflective[worldPart] = nil'), "destroyed parts are dropped from the surface reflection list"],
 ];
 let failed = 0;
 for (const [ok, message] of checks) {

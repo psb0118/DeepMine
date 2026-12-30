@@ -6963,12 +6963,17 @@ local function updateSurfaceReflections()
         reflectScale = 0
     end
     for worldPart in pairs(gfx.Reflective) do
-        local baseReflectance = worldPart:GetAttribute("GraphicsBaseReflectance")
-        if baseReflectance == nil then
-            baseReflectance = tonumber(worldPart.Reflectance) or 0
-            worldPart:SetAttribute("GraphicsBaseReflectance", baseReflectance)
+        -- 파괴되거나 월드 밖으로 나간 파트는 목록에서 빼서 오래 채굴해도 목록이 커지지 않게 한다.
+        if not worldPart:IsDescendantOf(workspace) then
+            gfx.Reflective[worldPart] = nil
+        else
+            local baseReflectance = worldPart:GetAttribute("GraphicsBaseReflectance")
+            if baseReflectance == nil then
+                baseReflectance = tonumber(worldPart.Reflectance) or 0
+                worldPart:SetAttribute("GraphicsBaseReflectance", baseReflectance)
+            end
+            worldPart.Reflectance = baseReflectance * reflectScale
         end
-        worldPart.Reflectance = baseReflectance * reflectScale
     end
 end
 
@@ -17712,6 +17717,13 @@ local function testGraphicsSurfaceReflections()
     approx(newOre.Reflectance, 0, "reduced effects remove new ore reflection")
     C:SetAttribute("EffectsReduced", false)
     approx(newOre.Reflectance, 0.12, "restoring effects restores new ore reflection")
+
+    -- 파괴된 광물은 다음 갱신 때 반사 목록에서 빠져 다시 건드리지 않는다.
+    newOre:Destroy()
+    C:SetAttribute("GraphicsReflectanceScale", 0.5)
+    approx(newOre.Reflectance, 0.12, "destroyed ore leaves the surface reflection list")
+    C:SetAttribute("GraphicsReflectanceScale", 1)
+    approx(target.Reflectance, baseReflectance, "live ore still follows the restored scale after cleanup")
 end
 
 -- 실행 ------------------------------------------------------------
