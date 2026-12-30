@@ -3325,9 +3325,8 @@ workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
         uiLayout.CameraConnection:Disconnect()
         uiLayout.CameraConnection = nil
     end
-    local camera = workspace.CurrentCamera
-    if camera then
-        uiLayout.CameraConnection = camera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+    if workspace.CurrentCamera then
+        uiLayout.CameraConnection = workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
             updateHudScale()
             updateTutorialLayout()
         end)
@@ -3336,9 +3335,8 @@ workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
     updateTutorialLayout()
 end)
 do
-    local camera = workspace.CurrentCamera
-    if camera then
-        uiLayout.CameraConnection = camera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+    if workspace.CurrentCamera then
+        uiLayout.CameraConnection = workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
             updateHudScale()
             updateTutorialLayout()
         end)
