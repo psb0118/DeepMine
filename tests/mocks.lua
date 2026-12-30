@@ -475,9 +475,15 @@ InstanceMT.__newindex = function(self, key, value)
     end
 end
 
-function InstanceMethods:FindFirstChild(name)
+function InstanceMethods:FindFirstChild(name, recursive)
     for _, c in ipairs(self._children) do
         if c._props.Name == name then return c end
+    end
+    if recursive then
+        for _, c in ipairs(self._children) do
+            local found = c:FindFirstChild(name, true)
+            if found then return found end
+        end
     end
     return nil
 end
