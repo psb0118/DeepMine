@@ -6400,7 +6400,7 @@ local graphicsGoodWindows = 0
 -- 이동 중에만 FOV를 아주 조금 넓혀 속도감을 준다. 카메라 교체·줌 변경은 기준값에 반영한다.
 local motionFovState = { Camera = nil, Base = 70, LastApplied = 70 }
 -- 월드 조명·램프 빛줄기·환경 입자는 이 표 하나에 모아 관리한다.
-local gfx = { Lights = {}, Shafts = {}, ShaftLights = {}, Scanned = false, ShadowLights = {}, ShadowByKind = {}, Reflective = {} }
+local gfx = { Lights = {}, OreGlows = {}, Shafts = {}, ShaftLights = {}, Scanned = false, ShadowLights = {}, ShadowByKind = {}, Reflective = {} }
 
 -- 희귀 광물 발광은 이 함수 하나만 Enabled·밝기·범위를 관리한다.
 local function applyOreGlowSetting(light)
@@ -6415,57 +6415,67 @@ local function applyOreGlowSetting(light)
 end
 
 local function updateOreGlowSettings()
-    for _, descendant in ipairs(workspace:GetDescendants()) do
-        if descendant:IsA("PointLight") and descendant.Name == "OreGlow" then
-            applyOreGlowSetting(descendant)
+    for light in pairs(gfx.OreGlows) do
+        if light:IsDescendantOf(workspace) then
+            applyOreGlowSetting(light)
+        else
+            gfx.OreGlows[light] = nil
         end
     end
 end
 
 -- 광산 월드의 램프·탐험등·보물등은 밝기와 범위를 프로필 배율로 줄이고, 효과 줄이기에서는 끈다.
 -- 그림자는 High 프로필에서 광산마다 고른 램프 하나만 만든다.
-local function updateWorldLights()
-    local lightScale = tonumber(player:GetAttribute("GraphicsLightScale")) or 1
-    lightScale = math.clamp(lightScale, 0, 1)
+local function applyWorldLight(light)
+    if not light or not light.Parent then return end
+    local lightScale = math.clamp(tonumber(player:GetAttribute("GraphicsLightScale")) or 1, 0, 1)
     local reduced = player:GetAttribute("EffectsReduced") == true
     local profile = GRAPHICS_PROFILES[graphicsProfileIndex]
-    local castShadows = profile.LampShadows == true and not reduced
+    local baseBrightness = light:GetAttribute("GraphicsBaseBrightness")
+    local baseRange = light:GetAttribute("GraphicsBaseRange")
+    if baseBrightness == nil then
+        baseBrightness = tonumber(light.Brightness) or 0
+        light:SetAttribute("GraphicsBaseBrightness", baseBrightness)
+    end
+    if baseRange == nil then
+        baseRange = tonumber(light.Range) or 0
+        light:SetAttribute("GraphicsBaseRange", baseRange)
+    end
+    light.Brightness = baseBrightness * lightScale
+    light.Range = baseRange * lightScale
+    light.Enabled = not reduced
+    light.Shadows = profile.LampShadows == true and not reduced and gfx.ShadowLights[light] == true
+end
+
+local function updateWorldLights()
     for light in pairs(gfx.Lights) do
-        local baseBrightness = light:GetAttribute("GraphicsBaseBrightness")
-        local baseRange = light:GetAttribute("GraphicsBaseRange")
-        if baseBrightness == nil then
-            baseBrightness = tonumber(light.Brightness) or 0
-            light:SetAttribute("GraphicsBaseBrightness", baseBrightness)
+        if light:IsDescendantOf(workspace) then
+            applyWorldLight(light)
+        else
+            gfx.Lights[light] = nil
         end
-        if baseRange == nil then
-            baseRange = tonumber(light.Range) or 0
-            light:SetAttribute("GraphicsBaseRange", baseRange)
-        end
-        light.Brightness = baseBrightness * lightScale
-        light.Range = baseRange * lightScale
-        light.Enabled = not reduced
-        light.Shadows = castShadows and gfx.ShadowLights[light] == true
     end
 end
 
 -- 평면 반사는 Roblox에 없어서, 금속·수정 광물 표면의 환경 반사를 프로필 배율로 조절해 근사한다.
-local function updateSurfaceReflections()
-    local reflectScale = tonumber(player:GetAttribute("GraphicsReflectanceScale")) or 1
-    reflectScale = math.clamp(reflectScale, 0, 1)
-    if player:GetAttribute("EffectsReduced") == true then
-        reflectScale = 0
+local function applySurfaceReflection(worldPart)
+    if not worldPart or not worldPart.Parent then return end
+    local reflectScale = math.clamp(tonumber(player:GetAttribute("GraphicsReflectanceScale")) or 1, 0, 1)
+    if player:GetAttribute("EffectsReduced") == true then reflectScale = 0 end
+    local baseReflectance = worldPart:GetAttribute("GraphicsBaseReflectance")
+    if baseReflectance == nil then
+        baseReflectance = tonumber(worldPart.Reflectance) or 0
+        worldPart:SetAttribute("GraphicsBaseReflectance", baseReflectance)
     end
+    worldPart.Reflectance = baseReflectance * reflectScale
+end
+
+local function updateSurfaceReflections()
     for worldPart in pairs(gfx.Reflective) do
-        -- 파괴되거나 월드 밖으로 나간 파트는 목록에서 빼서 오래 채굴해도 목록이 커지지 않게 한다.
-        if not worldPart:IsDescendantOf(workspace) then
-            gfx.Reflective[worldPart] = nil
+        if worldPart:IsDescendantOf(workspace) then
+            applySurfaceReflection(worldPart)
         else
-            local baseReflectance = worldPart:GetAttribute("GraphicsBaseReflectance")
-            if baseReflectance == nil then
-                baseReflectance = tonumber(worldPart.Reflectance) or 0
-                worldPart:SetAttribute("GraphicsBaseReflectance", baseReflectance)
-            end
-            worldPart.Reflectance = baseReflectance * reflectScale
+            gfx.Reflective[worldPart] = nil
         end
     end
 end
@@ -6604,7 +6614,9 @@ local function scanWorldGraphics()
     if not world then return end
     for _, descendant in ipairs(world:GetDescendants()) do
         if descendant:IsA("PointLight") then
-            if descendant.Name ~= "OreGlow" then
+            if descendant.Name == "OreGlow" then
+                gfx.OreGlows[descendant] = true
+            else
                 gfx.Lights[descendant] = true
             end
         elseif descendant:IsA("BasePart") then
@@ -6807,6 +6819,7 @@ publishGraphicsProfile(graphicsProfileIndex)
 workspace.DescendantAdded:Connect(function(descendant)
     if descendant:IsA("PointLight") then
         if descendant.Name == "OreGlow" then
+            gfx.OreGlows[descendant] = true
             applyOreGlowSetting(descendant)
             return
         end
@@ -6814,7 +6827,7 @@ workspace.DescendantAdded:Connect(function(descendant)
         if world and descendant:IsDescendantOf(world) then
             gfx.Lights[descendant] = true
             ensureLampShaft(descendant.Parent)
-            updateWorldLights()
+            applyWorldLight(descendant)
         end
     elseif descendant:IsA("BasePart") then
         local world = workspace:FindFirstChild("DeepMineWorld")
@@ -6824,13 +6837,19 @@ workspace.DescendantAdded:Connect(function(descendant)
             end
             if (tonumber(descendant.Reflectance) or 0) &gt; 0 then
                 gfx.Reflective[descendant] = true
-                updateSurfaceReflections()
+                applySurfaceReflection(descendant)
             end
             if descendant:GetAttribute("OreId") ~= nil then
                 applyOreMaterialVariant(descendant)
             end
         end
     end
+end)
+
+workspace.DescendantRemoving:Connect(function(descendant)
+    gfx.OreGlows[descendant] = nil
+    gfx.Lights[descendant] = nil
+    gfx.Reflective[descendant] = nil
 end)
 updateOreGlowSettings()
 pcall(function()
@@ -8407,14 +8426,10 @@ local function applySettings()
     player:SetAttribute("SoundMuted", soundMuted)
     player:SetAttribute("EffectsReduced", effectsReduced)
     if languageReady then player:SetAttribute("Language", language) end
-    -- 조명도 함께 끄면 저사양 기기에서 화면 계산이 가벼워진다.
-    -- 희귀 광물 발광(OreGlow)은 applyOreGlowSetting, 월드 조명은 updateWorldLights가 단독으로 관리한다.
-    local world = workspace:FindFirstChild("DeepMineWorld")
-    for _, inst in ipairs(workspace:GetDescendants()) do
-        if inst:IsA("PointLight") and inst.Name ~= "OreGlow" and not (world and inst:IsDescendantOf(world)) then
-            inst.Enabled = not effectsReduced
-        end
-    end
+    -- 설정 변경 시 월드 전체를 다시 훑지 않고, 캐시된 그래픽 객체만 갱신한다.
+    updateOreGlowSettings()
+    updateWorldLights()
+    updateSurfaceReflections()
 end
 
 local function sendSettings()
