@@ -3343,6 +3343,18 @@ local tutorialCamera = workspace.CurrentCamera
 if tutorialCamera then
     tutorialCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateTutorialLayout)
 end
+-- 화면 방향·창 크기가 바뀐 뒤 카메라까지 교체되어도 길잡이 폭을 다시 계산한다.
+workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
+    local currentCamera = workspace.CurrentCamera
+    if currentCamera then
+        if currentCamera.GetPropertyChangedSignal then
+            currentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateTutorialLayout)
+        elseif currentCamera.Changed then
+            currentCamera.Changed:Connect(updateTutorialLayout)
+        end
+    end
+    updateTutorialLayout()
+end)
 tutorialShownKey = nil
 tutorialSkip.Activated:Connect(function()
     playClick()
