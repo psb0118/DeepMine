@@ -6567,7 +6567,11 @@ local function ensureLampShaft(lamp)
     volumetric.Brightness = 0.55 * volumeScale
     volumetric.Enabled = volumeScale &gt; 0.05
 
-    if lamp:FindFirstChild("LightShaft") then return end
+    local existingShaft = lamp:FindFirstChild("LightShaft")
+    if existingShaft then
+        gfx.Shafts[existingShaft] = true
+        return
+    end
     local shaft = Instance.new("Part")
     shaft.Name = "LightShaft"
     shaft.Shape = Enum.PartType.Cylinder
@@ -6585,7 +6589,7 @@ local function ensureLampShaft(lamp)
         shaft.CFrame = lampCFrame * CFrame.new(0, -(lamp.Size.Y * 0.5 + 9.3), 0) * CFrame.Angles(0, 0, math.rad(90))
     end
     shaft.Parent = lamp
-    gfx.Shafts[#gfx.Shafts + 1] = shaft
+    gfx.Shafts[shaft] = true
     shaft.Transparency = reduced and 1 or profile.ShaftTransparency
 end
 
@@ -6594,11 +6598,15 @@ local function applyLampShafts()
     local reduced = player:GetAttribute("EffectsReduced") == true
     local transparency = reduced and 1 or profile.ShaftTransparency
     local volumeScale = reduced and 0 or profile.VolumetricLightScale
-    for _, shaft in ipairs(gfx.Shafts) do
-        shaft.Transparency = transparency
+    for shaft in pairs(gfx.Shafts) do
+        if shaft:IsDescendantOf(workspace) then
+            shaft.Transparency = transparency
+        else
+            gfx.Shafts[shaft] = nil
+        end
     end
     for light in pairs(gfx.ShaftLights) do
-        if light.Parent then
+        if light:IsDescendantOf(workspace) then
             light.Brightness = 0.55 * volumeScale
             light.Range = 22
             light.Enabled = volumeScale &gt; 0.05
@@ -6846,10 +6854,52 @@ workspace.DescendantAdded:Connect(function(descendant)
     end
 end)
 
+local function promoteShadowLamp(kind, removedRoot)
+    if not kind then return end
+    for volumetric in pairs(gfx.ShaftLights) do
+        local candidateLamp = volumetric.Parent
+        if candidateLamp and candidateLamp.Name == kind
+            and candidateLamp:IsDescendantOf(workspace)
+            and not (removedRoot and (candidateLamp == removedRoot or candidateLamp:IsDescendantOf(removedRoot))) then
+            local candidateLight = candidateLamp:FindFirstChildOfClass("PointLight")
+            if candidateLight then
+                gfx.ShadowByKind[kind] = candidateLight
+                gfx.ShadowLights[candidateLight] = true
+                candidateLamp.CastShadow = false
+                applyWorldLight(candidateLight)
+                return
+            end
+        end
+    end
+end
+
 workspace.DescendantRemoving:Connect(function(descendant)
     gfx.OreGlows[descendant] = nil
     gfx.Lights[descendant] = nil
     gfx.Reflective[descendant] = nil
+    gfx.Shafts[descendant] = nil
+    gfx.ShaftLights[descendant] = nil
+    gfx.ShadowLights[descendant] = nil
+
+    if descendant:IsA("BasePart") and string.sub(descendant.Name, -4) == "Lamp" then
+        local shaftLight = descendant:FindFirstChildOfClass("PointLight")
+        if shaftLight and gfx.ShadowByKind[descendant.Name] == shaftLight then
+            gfx.ShadowByKind[descendant.Name] = nil
+            gfx.ShadowLights[shaftLight] = nil
+            promoteShadowLamp(descendant.Name, descendant)
+        end
+        local volumetric = descendant:FindFirstChild("DeepMineVolumetric")
+        local shaft = descendant:FindFirstChild("LightShaft")
+        if volumetric then gfx.ShaftLights[volumetric] = nil end
+        if shaft then gfx.Shafts[shaft] = nil end
+    elseif descendant:IsA("PointLight") and descendant.Parent then
+        local lamp = descendant.Parent
+        if gfx.ShadowByKind[lamp.Name] == descendant then
+            gfx.ShadowByKind[lamp.Name] = nil
+            gfx.ShadowLights[descendant] = nil
+            promoteShadowLamp(lamp.Name, lamp)
+        end
+    end
 end)
 updateOreGlowSettings()
 pcall(function()
