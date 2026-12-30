@@ -40,7 +40,7 @@ Bring the in-game presentation closer to a polished Roblox mining simulator whil
 3. **Interaction panels**: connect Sales/Pickaxe/Bag NPCs to clear contextual panels; retain server-side purchase/sale authority.
 4. **Special Shop NPC**: connect an in-world NPC to the existing Special Shop panel and remove the permanent menu shortcut only after parity tests pass.
 5. **HUD cleanup (done 2026-12-30)**: removed the redundant Sell/Pickaxe/Bag quick-action buttons and the menu toggle. The remaining five menu buttons form a two-row grid, and Guide stays in the upper-right HUD outside the menu. The web preview mirrors the two-row menu.
-6. **Bag progression polish**: improve upgrade feedback and economy visibility; only then consider additional tiers.
+6. **Bag progression polish (done 2026-12-30)**: the HUD status panel now shows a bag capacity progress bar, current/next capacity with price, a max-capacity label, and a red full-bag warning. The web preview mirrors the same values and colors. Existing saved BagCapacity data and BAG_UPGRADES tiers are unchanged; additional tiers were not added.
 7. **World polish and QA**: improve shop architecture, signs, lighting, paths, navigation, PC/touch layout, and test all four mines plus save/rejoin and monetization flows.
 
 ## Non-negotiable compatibility checks
