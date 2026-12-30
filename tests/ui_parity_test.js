@@ -633,7 +633,7 @@ eq(Ui.tutorial(null), null, "null state hides banner");
 // --- skipped-tutorial guide button -------------------------------
 luaRule(/local guideBtn = makeButton\("GuideBtn", "길잡이", uiLayout\.ButtonX2, 144/, "guide button sits in the secondary menu");
 luaRule(/setShownText\(guideBtn, pick\("길잡이", "Guide"\)\)/, "guide button label follows the language");
-luaRule(/if guideOpen and type\(step\) == "number" and step < 0 then/, "local guide hide skips the server request");
+luaRule(/if DeepMineGuideOpen and type\(step\) == "number" and step < 0 then/, "local guide hide skips the server request");
 luaRule(/setShownText\(tutorialSkip, localGuide and pick\("숨기기", "Hide"\) or pick\("건너뛰기", "Skip"\)\)/, "local guide uses the hide label");
 for (const s of [{ TutorialStep: 0, Quest: { Text: "광물 3개 캐기" } }, { TutorialStep: -1 }, null, {}]) {
   eq(Ui.guideAvailable(s), false, "guide button hidden without a skipped quest: " + JSON.stringify(s));
