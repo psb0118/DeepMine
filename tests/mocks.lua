@@ -176,7 +176,7 @@ local VALID_ENUMS = {
     SurfaceType = { Smooth = true },
     TextTruncate = { AtEnd = true },
     TextXAlignment = { Center = true, Left = true, Right = true },
-    TextYAlignment = { Center = true },
+    TextYAlignment = { Top = true, Center = true, Bottom = true },
     ZIndexBehavior = { Sibling = true },
 }
 local enumTypeCache = {}
