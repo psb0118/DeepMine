@@ -7410,14 +7410,11 @@ guideBtn.Position = UDim2.new(1, -12, 0, 94)
 guideBtn.Size = UDim2.fromOffset(uiLayout.BagWidth, 32)
 guideBtn.ZIndex = 16
 guideBtn.TextSize = 13
-local specialShopBtn = makeButton("SpecialShopBtn", "특별 상점", uiLayout.ButtonX3, 144, Color3.fromRGB(232, 158, 66), Color3.fromRGB(140, 82, 28))
 shopBtn.Visible = touchLayout
 achievementsBtn.Visible = touchLayout
 mineGoalsBtn.Visible = touchLayout
 dailyGoalsBtn.Visible = touchLayout
 guideBtn.Visible = false
--- 특별 상점은 HUD 버튼 대신 로비의 특별 상점 NPC에서만 연다.
-specialShopBtn.Visible = false
 buttons:FindFirstChild("MoreBtn").Visible = not touchLayout
 setShownText(buttons:FindFirstChild("MoreBtn"),
     touchLayout and pick("메뉴 닫기", "Close") or pick("메뉴", "Menu"))
@@ -7428,17 +7425,9 @@ buttons:FindFirstChild("MoreBtn").Activated:Connect(function()
     achievementsBtn.Visible = expanded
     mineGoalsBtn.Visible = expanded
     dailyGoalsBtn.Visible = expanded
-    specialShopBtn.Visible = false
     setShownText(buttons:FindFirstChild("MoreBtn"),
         expanded and pick("메뉴 닫기", "Close") or pick("메뉴", "Menu"))
     playClick()
-end)
-
-specialShopBtn.Activated:Connect(function()
-    playClick()
-    if not Config.hasMonetization() then return end
-    togglePanel(specialShopPanel)
-    if specialShopPanel.Visible then refreshSpecialShopPrices() end
 end)
 
 -- 터치 기기에서는 이동 스틱과 점프 버튼을 가리지 않도록 기능 버튼 묶음을 기본 접어 둔다.
@@ -7463,7 +7452,7 @@ if touchLayout then
     end)
     for _, actionButton in ipairs({
         sellBtn, upgradeBtn, bagBtn, dailyBtn, buttons:FindFirstChild("MoreBtn"), shopBtn,
-        achievementsBtn, mineGoalsBtn, dailyGoalsBtn, specialShopBtn,
+        achievementsBtn, mineGoalsBtn, dailyGoalsBtn,
     }) do
         actionButton.Activated:Connect(closeMobileMenu)
     end
@@ -9215,7 +9204,6 @@ applyLanguageUI = function()
     setShownText(achievementsBtn, pick("업적", "Awards"))
     setShownText(mineGoalsBtn, pick("광산 목표", "Mine Goals"))
     setShownText(dailyGoalsBtn, pick("일일 목표", "Daily Goals"))
-    setShownText(specialShopBtn, pick("특별 상점", "Special Shop"))
     setShownText(buttons:FindFirstChild("MoreBtn"),
         (buttons:GetAttribute("SecondaryMenuExpanded") == true)
             and pick("메뉴 닫기", "Close") or pick("메뉴", "Menu"))
