@@ -295,10 +295,10 @@ Studio 빠른 확인 S1~S13는 2026-12-22 사용자 확인으로 모두 통과�
 
 ### 테스트·빌드
 
-- Lua 자동 테스트 `PASSED: 5158  FAILED: 0` (보스 보상·광부 등급·주간 목표·함께 채굴·곡괭이 외형 패스·행운 광맥·광산별 도감 완성 보상·연속 채굴 콤보·보스 준비 진행도·보스 누적 보상 진행도·새 광산 해금 알림·도감 미발견 광물 위치 안내·로비 다음 광산 안내·환생 상점 다음 환생 보상의 서버/클라이언트/저장/영어 알림 검사와 그래픽 Lighting 목 조명·후처리·광물 발광·5단계 환경 입자·빛줄기·조명 예산·6단계 램프 그림자·7단계 환경 조명 배율·10단계 표면 반사·표면 반사 목록 정리·에셋 ID 자리 검사 포함)
-- 목 API 대조(29개 클래스·14개 서비스·41개 속성표) 통과, 3D 824, 웹 1107, 비교 1019, HUD 1266, 저장 코드 65, 출시 자료 43, 첫 환생 시뮬레이션 9, 성장 시뮬레이션 7, 그래픽 런타임 48 모두 통과
-- `python3 build.py` 두 번 실행해 같은 해시 확인: 433936바이트, sha256 `5aba5f8a04c7f27380ca2c4a60d5297e6c0944bdccbaaf85356bef7877bc325d`, 한글 17174자, BOM 없음, 리모트 11개·스크립트 5개
-- GitHub Actions: 커밋 `1527c27`, `25ee303`, `b871238`, `b701a3a`, `defe220`, `dfcd7d0`, `3e240c2`, `715b2f7`, `0406e4b`, `de4c59d`, `435b0fb`, `8e4df15`, `4fa5392`, `863930b`, `65200bd`, `1ea7f31`, `3276e1f`, `6f8c73b`, `7fe3796`, `6415928`, `af703bd`, `abf3862`, `255b78b`, `77ff9f8`, `a12a544`, `6ad8607`, `604fe37` 모두 `web-tests` 성공. `pages build and deployment`는 `0406e4b`, `de4c59d`, `435b0fb`, `8e4df15`, `4fa5392`, `863930b`, `65200bd`, `1ea7f31`, `3276e1f`, `6f8c73b`, `7fe3796`, `6415928`, `af703bd`, `abf3862`, `255b78b`, `77ff9f8`, `a12a544`, `6ad8607`, `604fe37`와 이 문서 커밋까지 성공(중간 커밋의 Pages 실행은 다음 커밋으로 대체되어 취소될 수 있음)
+- Lua 자동 테스트 `PASSED: 5159  FAILED: 0` (보스 보상·광부 등급·주간 목표·함께 채굴·곡괭이 외형 패스·행운 광맥·광산별 도감 완성 보상·연속 채굴 콤보·보스 준비 진행도·보스 누적 보상 진행도·새 광산 해금 알림·도감 미발견 광물 위치 안내·로비 다음 광산 안내·환생 상점 다음 환생 보상의 서버/클라이언트/저장/영어 알림 검사와 그래픽 Lighting 목 조명·후처리·광물 발광·5단계 환경 입자·빛줄기·조명 예산·6단계 램프 그림자·7단계 환경 조명 배율·10단계 표면 반사·표면 반사 목록 정리·에셋 ID 자리 검사 포함)
+- 목 API 대조(29개 클래스·14개 서비스·41개 속성표) 통과, 3D 824, 웹 1107, 비교 1019, HUD 1266, 저장 코드 65, 출시 자료 43, 첫 환생 시뮬레이션 9, 성장 시뮬레이션 7, 그래픽 런타임 49 모두 통과
+- `python3 build.py` 두 번 실행해 같은 해시 확인: 434595바이트, sha256 `bbc382194adf526ff950b9dccf869b57f56914ee2f15cb05b786469529fcfa82`, 한글 17223자, BOM 없음, 리모트 11개·스크립트 5개
+- GitHub Actions: 커밋 `1527c27`, `25ee303`, `b871238`, `b701a3a`, `defe220`, `dfcd7d0`, `3e240c2`, `715b2f7`, `0406e4b`, `de4c59d`, `435b0fb`, `8e4df15`, `4fa5392`, `863930b`, `65200bd`, `1ea7f31`, `3276e1f`, `6f8c73b`, `7fe3796`, `6415928`, `af703bd`, `abf3862`, `255b78b`, `77ff9f8`, `a12a544`, `6ad8607`, `604fe37`, `6b4af96` 모두 `web-tests` 성공. `pages build and deployment`는 `0406e4b`, `de4c59d`, `435b0fb`, `8e4df15`, `4fa5392`, `863930b`, `65200bd`, `1ea7f31`, `3276e1f`, `6f8c73b`, `7fe3796`, `6415928`, `af703bd`, `abf3862`, `255b78b`, `77ff9f8`, `a12a544`, `6ad8607`, `604fe37`, `6b4af96`와 이 문서 커밋까지 성공(중간 커밋의 Pages 실행은 다음 커밋으로 대체되어 취소될 수 있음)
 
 ### 사용자가 할 일
 
@@ -434,18 +434,18 @@ Studio 빠른 확인 S1~S13는 2026-12-22 사용자 확인으로 모두 통과�
 
 | 항목 | 내용 |
 | --- | --- |
-| 에셋 ID 표 | `src/Client.lua` 그래픽 블록의 `GRAPHICS_ASSETS`에 `Sky`(Up·Down·Left·Right·Front·Back)와 `Surfaces`(Rock·Metal·Crystal 각각 Color·Normal·Roughness·Metalness) 칸을 만들었다. 모두 0이면 꺼진 상태다. `ORE_TEXTURE_KINDS`가 광물 Id를 Rock(돌·흑요석), Metal(구리·철·금), Crystal(수정·보석) 표면에 연결한다. |
+| 에셋 ID 표 | `src/Client.lua` 그래픽 블록의 `GRAPHICS_ASSETS`에 `Sky`(Up·Down·Left·Right·Front·Back)와 `Surfaces` 9세트(Rock·Metal·Crystal·Ruby·Diamond·Sapphire·Emerald·Amethyst·Gold, 각각 Color·Normal·Roughness·Metalness) 칸을 만들었다. 모두 0이면 꺼진 상태다. `ORE_TEXTURE_KINDS`가 광물 Id를 Rock(돌·흑요석), Metal(구리·철), Crystal(수정·마그마·프리즘·별빛석), Ruby(루비), Diamond(다이아몬드), Sapphire(사파이어), Gold(금)에 연결한다. Emerald·Amethyst는 게임에 없는 광물이라 칸만 두고 어떤 광물에도 연결하지 않는다(커밋 `6b4af96`에서 3세트를 9세트로 확장). |
 | 표면 텍스처 | `applySurfaceAppearance`는 Color·Normal·Roughness ID가 모두 0보다 클 때만 광물에 `DeepMineSurface`(SurfaceAppearance)를 붙이고, 비어 있으면 기존 것을 지우고 붙이지 않는다. Metalness는 ID가 있을 때만 쓴다. 처음 스캔과 새로 생기는 광물(`DescendantAdded`) 모두 같은 규칙을 탄다. |
 | 하늘 | `applySky`는 하늘 6면 ID가 모두 0보다 클 때만 `Lighting` 아래에 `DeepMineSky`(Sky)를 만들고 6면을 연결한다. 하나라도 비면 기존 `DeepMineSky`를 지워 기본 하늘로 둔다. |
 | 테스트 목 | `tests/mocks.lua`에 `Sky`·`SurfaceAppearance` 클래스와 쓰는 속성만 추가하고 `tests/roblox_api_snapshot.json`을 실제 API 덤프로 다시 만들어 목 API 대조를 통과했다(27→29개 클래스, 39→41개 속성표). |
-| 테스트 | `testGraphicsAssetSlots` 추가(기본 상태에서 `DeepMineSky` 없음, 월드에 `SurfaceAppearance` 없음, 새 광물에도 안 붙음). `graphics_runtime_test.js` 44→48개. |
+| 테스트 | `testGraphicsAssetSlots` 추가(기본 상태에서 `DeepMineSky` 없음, 월드에 `SurfaceAppearance` 없음, 새 일반 광물과 루비 광물에도 안 붙음). `graphics_runtime_test.js` 49개(9세트 칸과 에메랄드·자수정 미연결 검사 포함). |
 
 ### 테스트·빌드
 
-- Luau 컴파일 통과, Lua 자동 테스트 `PASSED: 5158  FAILED: 0`
-- 목 API 대조(29개 클래스·14개 서비스·41개 속성표) 통과, 3D 824, 웹 1107, 비교 1019, HUD 1266, 저장 코드 65, 출시 자료 43, 첫 환생 시뮬레이션 9, 성장 시뮬레이션 7, 그래픽 런타임 48 모두 통과
-- `python3 build.py` 두 번 실행해 같은 해시 확인: 433936바이트, sha256 `5aba5f8a04c7f27380ca2c4a60d5297e6c0944bdccbaaf85356bef7877bc325d`, 한글 17174자, BOM 없음, 리모트 11개·스크립트 5개
-- GitHub Actions: 커밋 `604fe37` `web-tests`·`pages build and deployment` 성공
+- Luau 컴파일 통과, Lua 자동 테스트 `PASSED: 5159  FAILED: 0`
+- 목 API 대조(29개 클래스·14개 서비스·41개 속성표) 통과, 3D 824, 웹 1107, 비교 1019, HUD 1266, 저장 코드 65, 출시 자료 43, 첫 환생 시뮬레이션 9, 성장 시뮬레이션 7, 그래픽 런타임 49 모두 통과
+- `python3 build.py` 두 번 실행해 같은 해시 확인: 434595바이트, sha256 `bbc382194adf526ff950b9dccf869b57f56914ee2f15cb05b786469529fcfa82`, 한글 17223자, BOM 없음, 리모트 11개·스크립트 5개
+- GitHub Actions: 커밋 `604fe37`, `6b4af96` `web-tests`·`pages build and deployment` 성공
 
 ### 사용자가 할 일
 

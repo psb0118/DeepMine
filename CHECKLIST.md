@@ -1,6 +1,6 @@
 # Studio·실기기 확인 목록
 
-자동 테스트 5158개(로직), 웹 미리보기 테스트 1107개, Lua·웹 비교 테스트 1019개, HUD 문구·표시 값 비교 테스트 1266개, 3D 월드 테스트 824개, 저장 코드 테스트 65개, 출시 자료 테스트 43개, 첫 환생 시뮬레이션 점검 9개, 성장 시뮬레이션 점검 7개는 서버·클라이언트 로직과 웹 규칙만 확인한다. 테스트 목의 Roblox API 이름은 `python3 tests/mock_api_test.py`로 실제 API 덤프 스냅샷과 대조하며, 이 검사는 `tests/run_web_tests.sh`와 CI에서도 돈다. 아래 항목은 아직 실제 화면과 기기에서 확인하지 않았다. Studio와 휴대폰에서 직접 확인하고, 결과는 `QA_RECORD.md`에 기록한다.
+자동 테스트 5159개(로직), 웹 미리보기 테스트 1107개, Lua·웹 비교 테스트 1019개, HUD 문구·표시 값 비교 테스트 1266개, 3D 월드 테스트 824개, 저장 코드 테스트 65개, 출시 자료 테스트 43개, 첫 환생 시뮬레이션 점검 9개, 성장 시뮬레이션 점검 7개는 서버·클라이언트 로직과 웹 규칙만 확인한다. 테스트 목의 Roblox API 이름은 `python3 tests/mock_api_test.py`로 실제 API 덤프 스냅샷과 대조하며, 이 검사는 `tests/run_web_tests.sh`와 CI에서도 돈다. 아래 항목은 아직 실제 화면과 기기에서 확인하지 않았다. Studio와 휴대폰에서 직접 확인하고, 결과는 `QA_RECORD.md`에 기록한다.
 
 ## 2026-12-25 새 기능 Studio 확인
 
@@ -85,12 +85,13 @@
 
 ## 2026-12-30 그래픽 에셋 ID 자리 준비 Studio 확인
 
-8단계 표면 텍스처와 9단계 하늘 이미지는 아직 에셋 ID가 비어 있어 꺼진 상태다. 나중에 ID만 넣으면 켜진다.
+8단계 표면 텍스처(바위·금속 광물·수정)와 9단계 텍스처(루비·다이아몬드·사파이어·에메랄드·자수정·황금) 및 하늘 6면 이미지는 아직 에셋 ID가 비어 있어 꺼진 상태다. 나중에 ID만 넣으면 켜진다.
 
 | 확인할 것 | 보는 방법 |
 | --- | --- |
 | 꺼진 기본 상태 | 하늘은 기존 기본 하늘 그대로이고 광물 표면도 지금과 같다. Explorer에서 `Lighting` 아래에 `DeepMineSky`가 없고, 광물 파트 아래에 `DeepMineSurface`가 없다. |
-| 나중에 켜는 법 | `src/Client.lua`의 `GRAPHICS_ASSETS` 표에 Roblox에 올린 이미지의 숫자 에셋 ID를 적는다. 표면은 Rock·Metal·Crystal마다 Color·Normal·Roughness 세 ID가 모두 0보다 커야 `DeepMineSurface`가 붙고, Metalness는 있을 때만 쓴다. 하늘은 Up·Down·Left·Right·Front·Back 여섯 ID가 모두 0보다 커야 `DeepMineSky`가 생긴다. 하나라도 0이면 그 표면·하늘은 꺼진 상태다. |
+| 나중에 켜는 법 | `src/Client.lua`의 `GRAPHICS_ASSETS` 표에 Roblox에 올린 이미지의 숫자 에셋 ID를 적는다. 표면은 Rock·Metal·Crystal·Ruby·Diamond·Sapphire·Emerald·Amethyst·Gold 9세트이고, 세트마다 Color·Normal·Roughness 세 ID가 모두 0보다 커야 `DeepMineSurface`가 붙으며 Metalness는 있을 때만 쓴다. 하늘은 Up·Down·Left·Right·Front·Back 여섯 ID가 모두 0보다 커야 `DeepMineSky`가 생긴다. 하나라도 0이면 그 표면·하늘은 꺼진 상태다. |
+| 광물 연결 | 바위(Rock)는 돌·흑요석, 금속(Metal)은 구리·철, 수정(Crystal)은 수정·마그마·프리즘·별빛석, 그리고 루비·다이아몬드·사파이어·금은 각각 같은 이름의 세트를 쓴다. 에메랄드·자수정은 아직 게임에 없는 광물이라 칸만 두고 ID를 넣어도 붙는 광물이 없다. |
 | 켠 모습 | ID를 채워 다시 빌드·플레이하면 해당 광물 표면에 질감이 입혀지고 하늘 6면이 보인다. ID를 0으로 되돌리면 `DeepMineSurface`·`DeepMineSky`가 사라져 이전 모습으로 돌아간다. |
 
 ## 이번 변경 확인 순서
