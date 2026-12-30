@@ -9293,7 +9293,7 @@ local function testSpecialShopClient()
     -- 영어 전환: 특별 상점 문구와 상태가 모두 영어로 바뀐다.
     local settingsPanel = hud:FindFirstChild("SettingsPanel")
     settingsPanel:FindFirstChild("LanguageToggle").Activated:Fire()
-    eq(specialBtn.Text, "Special Shop", "English special shop button")
+    eq(buttons:FindFirstChild("SpecialShopBtn"), nil, "English HUD also has no obsolete special shop button")
     eq(panel:FindFirstChild("Title").Text, "Special Shop", "English special shop title")
     eq(panel:FindFirstChild("CoinHeader").Text, "Coin Packs", "English coin pack header")
     eq(starterRow:FindFirstChild("Name").Text, "Starter Pack", "English starter pack name")
