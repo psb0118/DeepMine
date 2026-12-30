@@ -5704,7 +5704,7 @@ local function playSound(position, soundId, volume, pitch)
 end
 
 -- 파티클 방출기 하나를 옮겨 가며 쓴다. 이미 나온 파티클은 그 자리에 남는다.
-local function makeBurst(position, color, count, lifetime, speed, sizeStart, sizeEnd)
+local function makeBurst(position, color, count, lifetime, speed, sizeStart, sizeEnd, rare)
     if not burstEmitter or not burstHost.Parent then
         burstHost = makeEffectHost("LocalBurstHost")
         local attachment = Instance.new("Attachment")
@@ -5719,14 +5719,19 @@ local function makeBurst(position, color, count, lifetime, speed, sizeStart, siz
     local particles = burstEmitter
     particles.Color = ColorSequence.new(color)
     particles.Lifetime = NumberRange.new(lifetime * 0.75, lifetime)
-    particles.Speed = NumberRange.new(speed * 0.65, speed)
+    particles.Speed = NumberRange.new(speed * (rare and 0.4 or 0.65), speed)
     particles.SpreadAngle = Vector2.new(180, 180)
+    particles.Drag = rare and 2 or 5
+    particles.Acceleration = Vector3.new(0, rare and 4 or -7, 0)
+    particles.Rotation = NumberRange.new(0, 360)
+    particles.RotSpeed = NumberRange.new(rare and -150 or -90, rare and 150 or 90)
     particles.Size = NumberSequence.new({
         NumberSequenceKeypoint.new(0, sizeStart),
         NumberSequenceKeypoint.new(1, sizeEnd)
     })
     particles.Transparency = NumberSequence.new({
-        NumberSequenceKeypoint.new(0, 0.08),
+        NumberSequenceKeypoint.new(0, rare and 0 or 0.08),
+        NumberSequenceKeypoint.new(0.65, rare and 0.18 or 0.45),
         NumberSequenceKeypoint.new(1, 1)
     })
     particles:Emit(count)
@@ -5814,8 +5819,9 @@ local function breakEffect(oreId, position, count, combo)
     if not effectsReduced() then
         local burstCount = rare and 40 or (oreId == "Crystal" and 34 or 24)
         burstCount += comboBonus * 10
-        burstCount = math.max(6, math.floor(burstCount * graphicsParticleScale() + 0.5))
-        makeBurst(position, color, burstCount, rare and 0.9 or 0.7, rare and 16 or 13, rare and 0.55 or 0.42, 0.03)
+        local particleScale = graphicsParticleScale()
+        burstCount = math.max(particleScale &lt; 0.5 and 3 or 6, math.floor(burstCount * particleScale + 0.5))
+        makeBurst(position, color, burstCount, rare and 1.15 or 0.7, rare and 12 or 13, rare and 0.7 or 0.42, 0.03, rare)
 
         local sphere = Instance.new("Part")
         sphere.Name = "LocalOreBreakFlash"
