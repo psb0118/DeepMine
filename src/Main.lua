@@ -2110,8 +2110,28 @@ end
 
 createOre = function(ore, position, folder, maxDepth)
     local parentFolder = folder or mineFolder
-    -- 기존 채굴 판정과 히트박스를 지키고, 광물 종류의 색상·재질만 적용한다.
+    -- 광물 종류별 표면 질감: 기존 크기·색상·충돌·체력은 유지하고 시각 속성만 조정한다.
     local block = part(nil, ore.Id, Vector3.new(6, 6, 6), CFrame.new(position), ore.Color, ore.Material)
+    local oreSurface = {
+        Stone = {Material = Enum.Material.Basalt, Reflectance = 0.015},
+        Copper = {Material = Enum.Material.CorrodedMetal, Reflectance = 0.06},
+        Iron = {Material = Enum.Material.Metal, Reflectance = 0.035},
+        Gold = {Material = Enum.Material.Metal, Reflectance = 0.12},
+        Crystal = {Material = Enum.Material.Neon, Reflectance = 0.04},
+        Obsidian = {Material = Enum.Material.Basalt, Reflectance = 0.10},
+        Ruby = {Material = Enum.Material.Neon, Reflectance = 0.07},
+        Diamond = {Material = Enum.Material.Neon, Reflectance = 0.12},
+        Magma = {Material = Enum.Material.Neon, Reflectance = 0.025},
+        Prism = {Material = Enum.Material.Neon, Reflectance = 0.09},
+        Sapphire = {Material = Enum.Material.Neon, Reflectance = 0.08},
+        StarStone = {Material = Enum.Material.Neon, Reflectance = 0.10},
+    }
+    local surface = oreSurface[ore.Id]
+    if surface then
+        block.Material = surface.Material
+        block.Reflectance = surface.Reflectance
+    end
+    block.CastShadow = true
     -- 광물 캐시 속성과 함께 슬롯의 최대 깊이를 저장한다. 저장 데이터에는 추가되지 않는다.
     block.CanTouch = false
     block:SetAttribute("OreId", ore.Id)

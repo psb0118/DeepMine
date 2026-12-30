@@ -4,6 +4,7 @@ const path = require("path");
 const ROOT = path.join(__dirname, "..");
 const client = fs.readFileSync(path.join(ROOT, "src/Client.lua"), "utf8");
 const pickaxe = fs.readFileSync(path.join(ROOT, "src/PickaxeClient.lua"), "utf8");
+const server = fs.readFileSync(path.join(ROOT, "src/Main.lua"), "utf8");
 const checks = [
   [client.includes('local GRAPHICS_PROFILES = {'), "three graphics profiles are defined"],
   [client.includes('local function publishGraphicsProfile(index)') && client.includes('lightingService.GlobalShadows = profile.Shadows'), "world shadows follow the adaptive graphics profile"],
@@ -17,6 +18,9 @@ const checks = [
   [pickaxe.includes('graphicsParticleScale()') && pickaxe.includes('graphicsLightScale()'), "pickaxe effects consume the profile scales"],
   [pickaxe.includes('math.max(6, math.floor(burstCount * graphicsParticleScale() + 0.5))'), "ore-break particle count is scaled"],
   [pickaxe.includes('EffectsReduced') && client.includes('EffectsReduced'), "manual reduced-effects setting remains present"],
+  [server.includes('local oreSurface = {') && server.includes('Stone = {Material = Enum.Material.Basalt'), "stone and mineral surfaces use ore-specific materials"],
+  [server.includes('Copper = {Material = Enum.Material.CorrodedMetal') && server.includes('Gold = {Material = Enum.Material.Metal'), "metal ores have distinct surface finishes"],
+  [server.includes('block.Reflectance = surface.Reflectance') && server.includes('block.CastShadow = true'), "ore highlights and shadow casting are configured without changing hitbox size"],
 ];
 let failed = 0;
 for (const [ok, message] of checks) {
