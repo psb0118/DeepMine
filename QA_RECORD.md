@@ -455,3 +455,29 @@ Studio 빠른 확인 S1~S13는 2026-12-22 사용자 확인으로 모두 통과�
 | Studio 확인 | `CHECKLIST.md`의 `2026-12-30 그래픽 에셋 ID 적용 Studio 확인` 표로 `DeepMineSky` 6면과 경계, `MaterialService` 아래 7개 `MaterialVariant`와 광물별 표면, 새 광물·재접속 유지, Emerald·Amethyst 미표시, 그래픽 등급별 환경 반사 차이를 직접 플레이해 확인한다. 자동 테스트는 목 환경 기준이므로 실제 표면 질감·하늘 이음새·모바일 프레임은 Studio·실기기에서 본다. |
 | 이미지 검토 상태 | Creator Dashboard에서 업로드한 34개 Image가 검토 승인되었는지 확인한다. 검토중이거나 반려된 이미지는 해당 하늘 면이나 광물 표면이 비어 보인다. |
 | 표면 끄기 | 표면은 place에 저장된 `MaterialVariant`를 쓰므로, 끄려면 place의 `MaterialService`에서 해당 `MaterialVariant`를 지우고 다시 빌드한다. 하늘은 `GRAPHICS_ASSETS.Sky`의 6면 중 하나를 0으로 바꾸면 `DeepMineSky`가 지워진다. |
+
+## 18. 2026-12-30 HUD 메뉴 정리(퀵 버튼 제거·두 줄 메뉴)
+
+`UI_WORLD_REDESIGN.md` 구현 순서 5번으로 남아 있던 HUD 정리를 했다. 판매·곡괭이·가방 퀵 버튼 3개와 메뉴 접기/펼치기(`MoreBtn`) 토글을 없앴다. 판매·강화는 이미 로비 NPC 확인 패널과 발판 프롬프트로 동작하므로 그 입구만 남긴다.
+
+| 항목 | 내용 |
+| --- | --- |
+| 메뉴 두 줄 | 남은 5개 버튼을 두 줄로 재배치했다. 윗줄은 일일 보상(0,0)·상점(93,0)·업적(186,0), 아랫줄은 광산 목표(0,48)·일일 목표(93,48)다. 메뉴 프레임 높이는 184에서 88로 줄였다. PC에서는 5개가 모두 보이고, 터치에서는 "메뉴 열기" 버튼으로 같은 5개를 펼친 뒤 하나를 누르면 접힌다. |
+| 퀵 버튼 제거 | `Sell`·`Upgrade`·`Bag` 버튼, `quickButtons` 표, `handleQuickAction`, 관련 Activated 연결과 인게임 버튼 텍스트 분기를 지웠다. 길잡이 버튼은 기존처럼 오른쪽 위 가방 패널 아래에 둔다. |
+| 힌트 문구 | 반복 목표 5단계 힌트에서 퀵 버튼 언급을 뺐다. 한국어 `노란색 곡괭이 강화 발판을 이용하세요`, English `Use the yellow pickaxe upgrade pad`다. |
+| 웹 미리보기 | `web/ui.js`에서 퀵 버튼 HTML·요소·`quickButton`/`quickTexts`·`handleQuickAction`·이벤트를 지우고, 메뉴를 6개 버튼(일일 보상·상점·업적 / 광산 목표·일일 목표·길잡이) 두 줄로 바꿨다. `.buttons` 높이는 88px이다. 웹 코어의 `goToStation` 규칙은 기존 테스트용으로 남긴다. |
+| 호환성 | RemoteEvent 11개, 저장 구조(`DeepMine_PlayerData_V2`, `DATA_VERSION=4`), 경제 수치, NPC 확인 패널·특별 상점·길잡이 동작은 그대로다. |
+
+### 테스트·빌드
+
+- Luau 컴파일 통과, Lua 자동 테스트 `PASSED: 5422  FAILED: 0`
+- 목 API 대조(31개 클래스·15개 서비스·21개 enum·42개 클래스 속성표) 통과, 3D 824, 웹 1107, 비교 1019, HUD 1229, 저장 코드 65, 출시 자료 43, 첫 환생 시뮬레이션 9, 성장 시뮬레이션 7, 그래픽 런타임 81 모두 통과
+- `DeepMine_PC_Mobile_Ore_Effects.rbxlx`: 455623바이트, sha256 `f6e9d4cc9a959cb548e41424aea4e7b3545213a7df98d0931e4b510d0636edd7`, 한글 17780자, BOM 없음, 리모트 11개·스크립트 5개. `python3 build.py` 두 번 실행해 같은 결과를 확인했다.
+- 실제 Roblox Studio·휴대폰·웹 브라우저 화면은 이번 작업 환경에서 보지 않았다.
+
+### 사용자가 할 일
+
+| 항목 | 내용 |
+| --- | --- |
+| Studio 확인 | `CHECKLIST.md`의 `2026-12-30 HUD 메뉴 정리 Studio 확인` 표로 PC 두 줄 메뉴, 터치 메뉴 펼침·자동 접힘, 오른쪽 위 길잡이, 반복 목표 5 힌트, NPC 판매·강화 입구를 직접 플레이해 확인한다. |
+| 웹 확인 | https://psb0118.github.io/DeepMine/ 에서 메뉴 두 줄과 6개 버튼 동작, 퀵 버튼 미표시, English 전환을 확인한다. |

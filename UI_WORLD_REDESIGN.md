@@ -39,7 +39,7 @@ Bring the in-game presentation closer to a polished Roblox mining simulator whil
 2. **Station visual pass**: create themed NPC/stall visuals while retaining current ProximityPrompt behavior and exact server validation.
 3. **Interaction panels**: connect Sales/Pickaxe/Bag NPCs to clear contextual panels; retain server-side purchase/sale authority.
 4. **Special Shop NPC**: connect an in-world NPC to the existing Special Shop panel and remove the permanent menu shortcut only after parity tests pass.
-5. **HUD cleanup**: remove redundant quick-action buttons and guide shortcut; reorganize the remaining menu and compact objective display.
+5. **HUD cleanup (done 2026-12-30)**: removed the redundant Sell/Pickaxe/Bag quick-action buttons and the menu toggle. The remaining five menu buttons form a two-row grid, and Guide stays in the upper-right HUD outside the menu. The web preview mirrors the two-row menu.
 6. **Bag progression polish**: improve upgrade feedback and economy visibility; only then consider additional tiers.
 7. **World polish and QA**: improve shop architecture, signs, lighting, paths, navigation, PC/touch layout, and test all four mines plus save/rejoin and monetization flows.
 
