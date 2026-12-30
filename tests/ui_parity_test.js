@@ -580,7 +580,7 @@ eq(Ui.collection.record(null, "ko"), "", "missing discovery record shows empty t
 eq(Ui.collection.record(Config.oreMineArea("Obsidian"), "ko"), "심층 광산", "unfound deep ore hints the deep mine");
 eq(Ui.collection.record(Config.oreMineArea("Sapphire"), "en"), "Frost Mine", "unfound frost ore hints the frost mine in English");
 luaRule(/collectionRows\.Bonus = label\(collectionPanel, "Bonus"/, "collection bonus label");
-luaRule(/collectionRows\.Bonus = label\(collectionPanel, "Bonus", "", UDim2\.fromOffset\(14, 52 \+ math\.ceil\(#Config\.ORES \/ COLLECTION_COLUMNS\) \* 44 \+ 2\)/, "collection bonus label sits under the rows");
+luaRule(/collectionRows\.Bonus = label\(collectionPanel, "Bonus", "", UDim2\.fromOffset\(14, 52 \+ math\.ceil\(#Config\.ORES \/ uiLayout.CollectionColumns\) \* 44 \+ 2\)/, "collection bonus label sits under the rows");
 luaRule(/setShownText\(collectionRows\.Bonus, pick\("광산 도감 완성 보상: ", "Collection bonus: "\) \.\. table\.concat\(bonusParts, " · "\)\)/, "collection bonus text joins the mine parts");
 lit("광산 도감 완성 보상: ");
 lit("Collection bonus: ");
