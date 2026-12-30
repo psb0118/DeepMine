@@ -428,28 +428,30 @@ Studio 빠른 확인 S1~S13는 2026-12-22 사용자 확인으로 모두 통과�
 | --- | --- |
 | Studio 확인 | `CHECKLIST.md`의 `2026-12-30 그래픽 10단계 Studio 확인` 표로 High/Medium/Low에서 광물 반사 차이, 효과 줄이기에서 반짝임이 사라지고 복구되는지, 새로 생긴 광물도 같은 규칙인지 직접 플레이해 확인한다. 자동 테스트는 목 환경 기준이므로 실제 반사 모습과 모바일 프레임은 Studio·실기기에서 본다. |
 
-## 17. 2026-12-30 그래픽 에셋 ID 자리 준비(표면 텍스처·하늘)
+## 17. 2026-12-30 그래픽 에셋 ID 적용(표면 텍스처·하늘)
 
-커밋 `604fe37` 기준. 8단계(SurfaceAppearance 표면 텍스처)와 9단계(HDRI Sky)에 나중에 넣을 에셋 ID 자리만 만들었다. ID는 모두 0으로 두어 지금은 두 기능이 꺼진 상태다. 서버 월드·저장 구조(`DeepMine_PlayerData_V2`, `DATA_VERSION=4`)·RemoteEvent 11개·경제 수치는 그대로다.
+커밋 `2d3213d`에서 적용했고, 아래 테스트·빌드 수치는 커밋 `91db815` 기준이다. 업로드한 42개 이미지 중 34개 ID를 적용했다. 재질 7세트(Rock·Metal·Crystal·Ruby·Diamond·Sapphire·Gold)의 Color·NormalGL·Roughness·Metalness 28개와 하늘 6면이다. Emerald·Amethyst 8칸은 게임에 광물이 없어 0으로 두었다. 서버 월드·저장 구조(`DeepMine_PlayerData_V2`, `DATA_VERSION=4`)·RemoteEvent 11개·경제 수치는 그대로다. 업로드·입력 내역은 `texture_exports/ASSET_IDS.txt`에 34개 ID와 8칸 비움 표시로 남겼다.
 
 | 항목 | 내용 |
 | --- | --- |
-| 에셋 ID 표 | `src/Client.lua` 그래픽 블록의 `GRAPHICS_ASSETS`에 `Sky`(Up·Down·Left·Right·Front·Back)와 `Surfaces` 9세트(Rock·Metal·Crystal·Ruby·Diamond·Sapphire·Emerald·Amethyst·Gold, 각각 Color·Normal·Roughness·Metalness) 칸을 만들었다. 모두 0이면 꺼진 상태다. `ORE_TEXTURE_KINDS`가 광물 Id를 Rock(돌·흑요석), Metal(구리·철), Crystal(수정·마그마·프리즘·별빛석), Ruby(루비), Diamond(다이아몬드), Sapphire(사파이어), Gold(금)에 연결한다. Emerald·Amethyst는 게임에 없는 광물이라 칸만 두고 어떤 광물에도 연결하지 않는다(커밋 `6b4af96`에서 3세트를 9세트로 확장). |
-| 표면 텍스처 | `applySurfaceAppearance`는 Color·Normal·Roughness ID가 모두 0보다 클 때만 광물에 `DeepMineSurface`(SurfaceAppearance)를 붙이고, 비어 있으면 기존 것을 지우고 붙이지 않는다. Metalness는 ID가 있을 때만 쓴다. 처음 스캔과 새로 생기는 광물(`DescendantAdded`) 모두 같은 규칙을 탄다. |
-| 하늘 | `applySky`는 하늘 6면 ID가 모두 0보다 클 때만 `Lighting` 아래에 `DeepMineSky`(Sky)를 만들고 6면을 연결한다. 하나라도 비면 기존 `DeepMineSky`를 지워 기본 하늘로 둔다. |
-| 테스트 목 | `tests/mocks.lua`에 `Sky`·`SurfaceAppearance` 클래스와 쓰는 속성만 추가하고 `tests/roblox_api_snapshot.json`을 실제 API 덤프로 다시 만들어 목 API 대조를 통과했다(27→29개 클래스, 39→41개 속성표). |
-| 테스트 | `testGraphicsAssetSlots` 추가(기본 상태에서 `DeepMineSky` 없음, 월드에 `SurfaceAppearance` 없음, 새 일반 광물과 루비 광물에도 안 붙음). `graphics_runtime_test.js` 49개(9세트 칸과 에메랄드·자수정 미연결 검사 포함). |
+| 에셋 ID 표 | `GRAPHICS_ASSETS`에 34개 ID가 들어 있다. 34개 모두 Roblox API에서 Image 종류(`AssetTypeId 1`), 제작자 `psb0118`, 파일 이름과 같은 이름(`Rock_Color`, `SkyboxLeft` 등)임을 확인했다. Emerald·Amethyst는 8칸 모두 0이고 어떤 광물에도 연결하지 않는다. |
+| MaterialVariant 방식 | 표면은 `SurfaceAppearance`를 붙이지 않는다. place의 `MaterialService` 아래에 `DeepMine_Rock`, `DeepMine_Metal`, `DeepMine_Crystal`, `DeepMine_Ruby`, `DeepMine_Diamond`, `DeepMine_Sapphire`, `DeepMine_Gold` 7개 `MaterialVariant`를 미리 저장하고, 각 variant에 Color·Normal·Roughness·Metalness 맵 ID를 넣는다. `applyOreMaterialVariant`는 `FindFirstChild`와 `IsA("MaterialVariant")`를 확인한 뒤 클라이언트에서 광물 파트의 `MaterialVariant` 속성에 variant 이름을 지정한다. PBR 맵은 Plugin Security 속성이라 place에 저장하고, 클라이언트에서는 재질 이름만 지정한다. 처음 스캔과 새로 생기는 광물(`DescendantAdded`) 모두 같은 규칙을 탄다. |
+| 광물 연결 | `ORE_TEXTURE_VARIANTS`가 돌·흑요석을 Rock, 구리·철을 Metal, 수정·마그마·프리즘·별빛석을 Crystal, 루비·다이아몬드·사파이어·금을 각각 같은 이름의 variant에 연결한다. Emerald·Amethyst는 광물이 없어 variant도 없다. |
+| 하늘 | `applySky`는 하늘 6면 ID가 모두 0보다 클 때만 `Lighting` 아래에 `DeepMineSky`(Sky)를 만들고 `SkyboxUp/Dn/Lf/Rt/Ft/Bk`에 `rbxassetid://숫자`를 넣는다. 하나라도 비면 기존 `DeepMineSky`를 지워 기본 하늘로 둔다. 현재 6면 ID가 모두 들어 있어 플레이 시 `DeepMineSky`가 생성된다. |
+| 테스트 목 | `tests/mocks.lua`와 `tests/roblox_api_snapshot.json`이 `MaterialService`·`MaterialVariant`·`Sky`를 포함한다. 목 API 대조는 31개 클래스·15개 서비스·21개 enum·42개 클래스 속성표·7개 신호표·16개 메서드표·29개 일반 메서드를 실제 API 덤프와 대조해 통과했다. |
+| 테스트 | `testGraphicsAssetSlots`가 `DeepMineSky` 6면 ID, 기존 광물의 variant 지정, `SurfaceAppearance` 미부착, 새 금·루비 광물의 variant 지정을 확인한다. `graphics_runtime_test.js` 81개가 28개 PBR ID·하늘 6개 ID·place의 7개 MaterialVariant와 PBR 내용·에메랄드·자수정 미연결을 확인한다. |
 
 ### 테스트·빌드
 
-- Luau 컴파일 통과, Lua 자동 테스트 `PASSED: 5159  FAILED: 0`
-- 목 API 대조(29개 클래스·14개 서비스·41개 속성표) 통과, 3D 824, 웹 1107, 비교 1019, HUD 1266, 저장 코드 65, 출시 자료 43, 첫 환생 시뮬레이션 9, 성장 시뮬레이션 7, 그래픽 런타임 49 모두 통과
-- `python3 build.py` 두 번 실행해 같은 해시 확인: 434595바이트, sha256 `bbc382194adf526ff950b9dccf869b57f56914ee2f15cb05b786469529fcfa82`, 한글 17223자, BOM 없음, 리모트 11개·스크립트 5개
-- GitHub Actions: 커밋 `604fe37`, `6b4af96` `web-tests`·`pages build and deployment` 성공
+- Luau 컴파일 통과, Lua 자동 테스트 `PASSED: 5449  FAILED: 0`
+- 목 API 대조(31개 클래스·15개 서비스·21개 enum·42개 클래스 속성표) 통과, 3D 824, 웹 1107, 비교 1019, HUD 1277, 저장 코드 65, 출시 자료 43, 첫 환생 시뮬레이션 9, 성장 시뮬레이션 7, 그래픽 런타임 81 모두 통과
+- `DeepMine_PC_Mobile_Ore_Effects.rbxlx`: 460282바이트, sha256 `2e77da86d68d7cc14ccb1e6e0961feb6bcda15a3709a7f36d553446b29e8960c`, 한글 17893자, BOM 없음, 리모트 11개·스크립트 5개. CI `build-freshness`가 소스와 일치함을 확인했다.
+- GitHub Actions: 커밋 `91db815` `luau-tests`·`node-tests`·`build-freshness`·`build`·`deploy`·`report-build-status` 성공
 
 ### 사용자가 할 일
 
 | 항목 | 내용 |
 | --- | --- |
-| 에셋 ID 전달 | 이미지를 Roblox에 올린 뒤 `GRAPHICS_ASSETS`의 표면별·면별 칸에 맞춰 숫자 ID를 알려 주면 코드에 넣고 8·9단계를 켠다. |
-| Studio 확인 | `CHECKLIST.md`의 `2026-12-30 그래픽 에셋 ID 자리 준비 Studio 확인` 표로 기본 상태에서 `DeepMineSky`·`DeepMineSurface`가 없는지와 ID를 넣었을 때 켜지고 0으로 되돌리면 꺼지는지 확인한다. 자동 테스트는 ID가 빈 기본 상태만 실제로 실행한다. |
+| Studio 확인 | `CHECKLIST.md`의 `2026-12-30 그래픽 에셋 ID 적용 Studio 확인` 표로 `DeepMineSky` 6면과 경계, `MaterialService` 아래 7개 `MaterialVariant`와 광물별 표면, 새 광물·재접속 유지, Emerald·Amethyst 미표시, 그래픽 등급별 환경 반사 차이를 직접 플레이해 확인한다. 자동 테스트는 목 환경 기준이므로 실제 표면 질감·하늘 이음새·모바일 프레임은 Studio·실기기에서 본다. |
+| 이미지 검토 상태 | Creator Dashboard에서 업로드한 34개 Image가 검토 승인되었는지 확인한다. 검토중이거나 반려된 이미지는 해당 하늘 면이나 광물 표면이 비어 보인다. |
+| 표면 끄기 | 표면은 place에 저장된 `MaterialVariant`를 쓰므로, 끄려면 place의 `MaterialService`에서 해당 `MaterialVariant`를 지우고 다시 빌드한다. 하늘은 `GRAPHICS_ASSETS.Sky`의 6면 중 하나를 0으로 바꾸면 `DeepMineSky`가 지워진다. |

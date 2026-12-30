@@ -1,6 +1,6 @@
 # Studio·실기기 확인 목록
 
-자동 테스트 5159개(로직), 웹 미리보기 테스트 1107개, Lua·웹 비교 테스트 1019개, HUD 문구·표시 값 비교 테스트 1266개, 3D 월드 테스트 824개, 저장 코드 테스트 65개, 출시 자료 테스트 43개, 첫 환생 시뮬레이션 점검 9개, 성장 시뮬레이션 점검 7개는 서버·클라이언트 로직과 웹 규칙만 확인한다. 테스트 목의 Roblox API 이름은 `python3 tests/mock_api_test.py`로 실제 API 덤프 스냅샷과 대조하며, 이 검사는 `tests/run_web_tests.sh`와 CI에서도 돈다. 아래 항목은 아직 실제 화면과 기기에서 확인하지 않았다. Studio와 휴대폰에서 직접 확인하고, 결과는 `QA_RECORD.md`에 기록한다.
+자동 테스트 5449개(로직), 웹 미리보기 테스트 1107개, Lua·웹 비교 테스트 1019개, HUD 문구·표시 값 비교 테스트 1277개, 3D 월드 테스트 824개, 저장 코드 테스트 65개, 출시 자료 테스트 43개, 첫 환생 시뮬레이션 점검 9개, 성장 시뮬레이션 점검 7개는 서버·클라이언트 로직과 웹 규칙만 확인한다. 테스트 목의 Roblox API 이름은 `python3 tests/mock_api_test.py`로 실제 API 덤프 스냅샷과 대조하며, 이 검사는 `tests/run_web_tests.sh`와 CI에서도 돈다. 아래 항목은 아직 실제 화면과 기기에서 확인하지 않았다. Studio와 휴대폰에서 직접 확인하고, 결과는 `QA_RECORD.md`에 기록한다.
 
 ## 2026-12-25 새 기능 Studio 확인
 
@@ -69,13 +69,13 @@
 
 | 확인할 것 | 보는 방법 |
 | --- | --- |
-| 환경 조명 배율 | 하늘 텍스처는 추가하지 않았고 기존 기본 하늘·안개를 쓴다. High/Medium/Low에서 하늘·안개가 광산 벽·광물에 주는 환경 확산 빛과 금속·광물 표면의 환경 반사가 프로필 순서대로 약해지는지 본다(High 0.65/0.35, Medium 0.45/0.22, Low 0.25/0.10). |
+| 환경 조명 배율 | 업로드한 하늘 6면(`DeepMineSky`)과 안개를 쓴다. High/Medium/Low에서 하늘·안개가 광산 벽·광물에 주는 환경 확산 빛과 금속·광물 표면의 환경 반사가 프로필 순서대로 약해지는지 본다(High 0.65/0.35, Medium 0.45/0.22, Low 0.25/0.10). |
 | 효과 줄이기 | 설정에서 `효과: 줄이기`를 켜면 환경 확산 빛이 0.10, 환경 반사가 0.04로 줄고, `효과: 보통`으로 되돌리면 현재 프로필 수치로 돌아온다. |
 | 조명 소유권 | 환경 조명은 Lighting의 `EnvironmentDiffuseScale`·`EnvironmentSpecularScale`만 바꾸며, 램프 조명·그림자·빛줄기·입자 설정과 충돌하지 않는다. Low에서는 램프 그림자·빛줄기·환경 입자가 모두 꺼진 상태로 유지된다. |
 
 ## 2026-12-30 그래픽 10단계 Studio 확인
 
-8단계(SurfaceAppearance 표면 텍스처)와 9단계(HDRI Sky)는 이미지 업로드 뒤에 한다. 10단계는 이미지 없이 코드로 가능한 표면 반사 근사다.
+8단계(광물 `MaterialVariant` 표면 텍스처)와 9단계(하늘 6면 `DeepMineSky`)는 업로드한 34개 ID로 적용했다. 10단계는 이미지 없이 코드로 가능한 표면 반사 근사다.
 
 | 확인할 것 | 보는 방법 |
 | --- | --- |
@@ -83,16 +83,19 @@
 | 효과 줄이기 | 설정에서 `효과: 줄이기`를 켜면 광물 표면 반사가 0이 되어 반짝임이 사라지고, `효과: 보통`으로 되돌리면 현재 프로필 배율로 돌아온다. 새로 다시 생긴 광물도 같은 규칙을 따른다. |
 | 범위 | 이 단계는 실제 평면 반사(거울)가 아니라 표면의 환경 반사 근사다. Planar Reflection은 Roblox에 없고, Subsurface Scattering은 기존 Neon 광물·OreGlow·Bloom으로 근사하며, Motion Blur는 지원 기능이 없어 하지 않는다. |
 
-## 2026-12-30 그래픽 에셋 ID 자리 준비 Studio 확인
+## 2026-12-30 그래픽 에셋 ID 적용 Studio 확인
 
-8단계 표면 텍스처(바위·금속 광물·수정)와 9단계 텍스처(루비·다이아몬드·사파이어·에메랄드·자수정·황금) 및 하늘 6면 이미지는 아직 에셋 ID가 비어 있어 꺼진 상태다. 나중에 ID만 넣으면 켜진다.
+8단계 표면 텍스처와 9단계 하늘 6면은 업로드한 34개 ID로 적용되어 있다. 재질 7세트(Rock·Metal·Crystal·Ruby·Diamond·Sapphire·Gold)의 Color·NormalGL·Roughness·Metalness 28개와 하늘 6면이다. Emerald·Amethyst 8칸은 게임에 해당 광물이 없어 비워 두었고 코드에서도 0이다. 표면은 `SurfaceAppearance`가 아니라 place에 저장된 `MaterialService` 아래 7개 `MaterialVariant`를 광물 파트의 `MaterialVariant` 속성에 지정하는 방식이다.
 
 | 확인할 것 | 보는 방법 |
 | --- | --- |
-| 꺼진 기본 상태 | 하늘은 기존 기본 하늘 그대로이고 광물 표면도 지금과 같다. Explorer에서 `Lighting` 아래에 `DeepMineSky`가 없고, 광물 파트 아래에 `DeepMineSurface`가 없다. |
-| 나중에 켜는 법 | `src/Client.lua`의 `GRAPHICS_ASSETS` 표에 Roblox에 올린 이미지의 숫자 에셋 ID를 적는다. 표면은 Rock·Metal·Crystal·Ruby·Diamond·Sapphire·Emerald·Amethyst·Gold 9세트이고, 세트마다 Color·Normal·Roughness 세 ID가 모두 0보다 커야 `DeepMineSurface`가 붙으며 Metalness는 있을 때만 쓴다. 하늘은 Up·Down·Left·Right·Front·Back 여섯 ID가 모두 0보다 커야 `DeepMineSky`가 생긴다. 하나라도 0이면 그 표면·하늘은 꺼진 상태다. |
-| 광물 연결 | 바위(Rock)는 돌·흑요석, 금속(Metal)은 구리·철, 수정(Crystal)은 수정·마그마·프리즘·별빛석, 그리고 루비·다이아몬드·사파이어·금은 각각 같은 이름의 세트를 쓴다. 에메랄드·자수정은 아직 게임에 없는 광물이라 칸만 두고 ID를 넣어도 붙는 광물이 없다. |
-| 켠 모습 | ID를 채워 다시 빌드·플레이하면 해당 광물 표면에 질감이 입혀지고 하늘 6면이 보인다. ID를 0으로 되돌리면 `DeepMineSurface`·`DeepMineSky`가 사라져 이전 모습으로 돌아간다. |
+| 하늘 6면 | 플레이 중 Explorer의 `Lighting` 아래에 `DeepMineSky`가 있고, `SkyboxUp/Dn/Lf/Rt/Ft/Bk`가 `rbxassetid://숫자`로 연결되는지 본다. 하늘 6면 경계, 특히 위·아래 면과 옆면 사이에 틈이나 선이 없고 구름·해가 자연스럽게 보이는지 확인한다. |
+| MaterialVariant 7개 | Explorer의 `MaterialService` 아래에 `DeepMine_Rock`, `DeepMine_Metal`, `DeepMine_Crystal`, `DeepMine_Ruby`, `DeepMine_Diamond`, `DeepMine_Sapphire`, `DeepMine_Gold` 7개가 있는지 본다. 광물 파트의 `MaterialVariant` 속성에도 같은 이름이 들어가야 한다. 광물 파트 아래에는 `DeepMineSurface`가 없어야 한다. |
+| 광물 연결 | 돌·흑요석=Rock, 구리·철=Metal, 수정·마그마·프리즘·별빛석=Crystal, 루비·다이아몬드·사파이어·금은 각각 같은 이름의 variant를 쓴다. 각 광물의 색·노멀·거칠기·금속성 반사가 텍스처에 맞게 보이는지 확인한다. |
+| 새 광물·재접속 | 광물을 캐서 새 광물이 다시 생길 때와 다시 접속했을 때도 같은 표면이 유지되는지 본다. |
+| Emerald·Amethyst | 게임에 광물이 없어 표면이 나타나지 않고, `MaterialVariant`에도 두 재질이 없는지 확인한다(8칸 0 유지). |
+| 그래픽 등급·효과 줄이기 | Low/Medium/High 모두 표면 텍스처가 보이고, 등급이 낮을수록 10단계 환경 반사만 약해지는지 본다. `효과: 줄이기`에서는 파트 반사가 0이 되고 하늘·표면은 그대로 보인다. |
+| 이미지 검토 상태 | 이미지가 검토중이거나 반려되면 해당 면·표면이 비어 보인다. Creator Dashboard에서 34개 Image의 검토 승인 상태를 확인한다. |
 
 ## 이번 변경 확인 순서
 
@@ -141,7 +144,7 @@
 | 그래픽 6단계 (High 전용 램프 그림자·조명 기술 확인) | 2026-12-30 그래픽 6단계 Studio 확인 | 3번, 9번, QA_RECORD.md 14장 |
 | 그래픽 7단계 (환경 조명 배율) | 2026-12-30 그래픽 7단계 Studio 확인 | 3번, 9번, QA_RECORD.md 15장 |
 | 그래픽 10단계 (표면 반사 근사·Reflectance 배율) | 2026-12-30 그래픽 10단계 Studio 확인 | 3번, 9번, QA_RECORD.md 16장 |
-| 그래픽 에셋 ID 자리 준비 (표면 텍스처·하늘) | 2026-12-30 그래픽 에셋 ID 자리 준비 Studio 확인 | 3번, 9번, QA_RECORD.md 17장 |
+| 그래픽 에셋 ID 적용 (34개 ID·MaterialVariant 표면·하늘 6면) | 2026-12-30 그래픽 에셋 ID 적용 Studio 확인 | 3번, 9번, QA_RECORD.md 17장 |
 | Studio·휴대폰 확인 기록서 | QA_RECORD.md | 1~19번 |
 
 ## 준비
