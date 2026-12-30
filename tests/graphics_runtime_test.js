@@ -83,7 +83,7 @@ const checks = [
   [client.includes('stationConfirm.Activated:Connect(function()') && client.includes('inst.Triggered:Connect(function()'), "NPC interactions open a confirmation panel and require an explicit confirm click"],
   [client.includes('SellRequest"):FireServer()') && client.includes('UpgradeRequest"):FireServer()') && client.includes('BagUpgradeRequest"):FireServer()'), "NPC confirmation reuses the existing server action remotes"],
   [server.includes('stationPromptAt[player] = {Station = stationId, At = os.clock()}') && server.includes('function canUseLobbyStation(player, stationId)'), "server records the selected NPC and validates station access"],
-  [server.includes('os.clock() - opened.At > 30') && server.includes('hrp.Position - position').includes('hrp.Position - position'), "NPC access authorization is time-limited and checks the player's distance"],
+  [server.includes('os.clock() - opened.At > 30') && server.includes('(hrp.Position - position).Magnitude <= STATION_MAX_DISTANCE'), "NPC access authorization is time-limited and checks the player's distance"],
   [server.includes('currentAreaId(player) == "Lobby" and not canUseLobbyStation(player, "Sell")') && server.includes('currentAreaId(player) == "Lobby" and not canUseLobbyStation(player, "Pickaxe")') && server.includes('currentAreaId(player) == "Lobby" and not canUseLobbyStation(player, "Bag")'), "lobby sales and upgrades require the matching nearby NPC prompt"],
 ];
 let failed = 0;
