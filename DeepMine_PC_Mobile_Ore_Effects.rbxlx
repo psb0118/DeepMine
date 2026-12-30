@@ -6481,7 +6481,9 @@ local function applyOreMaterialVariant(block)
     local oreId = block:GetAttribute("OreId")
     local variantName = oreId and ORE_TEXTURE_VARIANTS[oreId]
     if not variantName then return false end
-    local materialService = game:GetService("MaterialService")
+    local materialService
+    local serviceOk = pcall(function() materialService = game:GetService("MaterialService") end)
+    if not serviceOk or not materialService then return false end
     local variant = materialService:FindFirstChild(variantName)
     if not variant or not variant:IsA("MaterialVariant") then return false end
     return pcall(function()
