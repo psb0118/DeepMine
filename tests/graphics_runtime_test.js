@@ -84,6 +84,10 @@ const checks = [
   [client.includes('SellRequest"):FireServer()') && client.includes('UpgradeRequest"):FireServer()') && client.includes('BagUpgradeRequest"):FireServer()'), "NPC confirmation reuses the existing server action remotes"],
   [server.includes('stationPromptAt[player] = {Station = stationId, At = os.clock()}') && server.includes('function canUseLobbyStation(player, stationId)'), "server records the selected NPC and validates station access"],
   [server.includes('os.clock() - opened.At > 30') && server.includes('(hrp.Position - position).Magnitude <= STATION_MAX_DISTANCE'), "NPC access authorization is time-limited and checks the player's distance"],
+  [server.includes('Special = Vector3.new(0, 0, -8)') && server.includes('name = "Special", vendor = true') && server.includes('onTrigger = markStation("Special")'), "special shop NPC is positioned in the lobby and only built when configured"],
+  [client.includes('specialShopBtn.Visible = false') && client.includes('specialShopPanel.Visible = true') && client.includes('refreshSpecialShopPrices()'), "special shop opens from its NPC rather than a HUD button"],
+  [client.includes('if station == "Special" then') && client.includes('inst.Triggered:Connect(openSpecialShop)') && client.includes('for _, otherPanel in ipairs({shopPanel, achievementsPanel, collectionPanel, settingsPanel, mineGoalsPanel, dailyGoalsPanel, stationPanel}) do'), "special shop NPC uses the shared prompt and keeps panels mutually exclusive"],
+  [client.includes('PromptGamePassPurchase(player, offerDef.Id)') && client.includes('PromptProductPurchase(player, offerDef.Id)') && client.includes('refreshSpecialShopPrices = function()'), "special shop retains existing Roblox Marketplace purchase and live price lookup"],
   [server.includes('currentAreaId(player) == "Lobby" and not canUseLobbyStation(player, "Sell")') && server.includes('currentAreaId(player) == "Lobby" and not canUseLobbyStation(player, "Pickaxe")') && server.includes('currentAreaId(player) == "Lobby" and not canUseLobbyStation(player, "Bag")'), "lobby sales and upgrades require the matching nearby NPC prompt"],
 ];
 let failed = 0;

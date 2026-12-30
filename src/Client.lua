@@ -1269,7 +1269,8 @@ achievementsBtn.Visible = touchLayout
 mineGoalsBtn.Visible = touchLayout
 dailyGoalsBtn.Visible = touchLayout
 guideBtn.Visible = false
-specialShopBtn.Visible = touchLayout and Config.hasMonetization()
+-- 특별 상점은 HUD 버튼 대신 로비의 특별 상점 NPC에서만 연다.
+specialShopBtn.Visible = false
 buttons:FindFirstChild("MoreBtn").Visible = not touchLayout
 setShownText(buttons:FindFirstChild("MoreBtn"),
     touchLayout and pick("메뉴 닫기", "Close") or pick("메뉴", "Menu"))
@@ -1281,7 +1282,7 @@ buttons:FindFirstChild("MoreBtn").Activated:Connect(function()
     mineGoalsBtn.Visible = expanded
     dailyGoalsBtn.Visible = expanded
     guideBtn.Visible = expanded and buttons:GetAttribute("GuideAvailable") == true
-    specialShopBtn.Visible = expanded and Config.hasMonetization()
+    specialShopBtn.Visible = false
     setShownText(buttons:FindFirstChild("MoreBtn"),
         expanded and pick("메뉴 닫기", "Close") or pick("메뉴", "Menu"))
     playClick()
@@ -1536,11 +1537,29 @@ local function updateActionButtons(state)
             end
         end)
 
+        local function openSpecialShop()
+            if not Config.hasMonetization() then return end
+            if type(currentState) ~= "table" then
+                showToast(pick("플레이어 정보를 불러오는 중입니다. 잠시 후 다시 시도해 주세요.", "Loading player data. Please try again."))
+                return
+            end
+            for _, otherPanel in ipairs({shopPanel, achievementsPanel, collectionPanel, settingsPanel, mineGoalsPanel, dailyGoalsPanel, stationPanel}) do
+                if otherPanel then otherPanel.Visible = false end
+            end
+            specialShopPanel.Visible = true
+            refreshSpecialShopPrices()
+            playClick()
+        end
+
         local function connectStationPrompt(inst)
             if not inst:IsA("ProximityPrompt") or inst.Name ~= "StationPrompt" then return end
             if not inst.Parent or inst.Parent.Name ~= "InteractionAnchor" then return end
             local pad = inst.Parent.Parent
             local station = pad and pad.Name:match("^(%a+)Pad$")
+            if station == "Special" then
+                inst.Triggered:Connect(openSpecialShop)
+                return
+            end
             if station ~= "Sell" and station ~= "Pickaxe" and station ~= "Bag" then return end
             inst.Triggered:Connect(function()
                 openPanel(station)

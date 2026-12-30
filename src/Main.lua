@@ -2316,6 +2316,7 @@ local STATION_POSITIONS = {
     Sell = Vector3.new(-27, 0, 12),
     Pickaxe = Vector3.new(27, 0, 12),
     Bag = Vector3.new(27, 0, -8),
+    Special = Vector3.new(0, 0, -8),
 }
 local function markStation(stationId)
     return function(player)
@@ -3170,6 +3171,13 @@ local function createWorld()
         signColor = Color3.fromRGB(120, 195, 255), title = "가방 강화", subtitle = "최대 칸 수 확장",
         promptObject = "가방 강화", promptAction = "강화하기", hold = 0, onTrigger = markStation("Bag"),
     })
+    if Config.hasMonetization() then
+        makeStation(lobby, {
+            name = "Special", vendor = true, pos = Vector3.new(0, 0, -8), padColor = Color3.fromRGB(126, 88, 184),
+            signColor = Color3.fromRGB(210, 170, 255), title = "특별 상점", subtitle = "한정 상품 · 코인 팩",
+            promptObject = "특별 상점", promptAction = "상점 열기", hold = 0, onTrigger = markStation("Special"),
+        })
+    end
     makeStation(lobby, {
         name = "Rebirth", vendor = true, pos = Vector3.new(-27, 0, -8), padColor = Color3.fromRGB(156, 84, 204),
         signColor = Color3.fromRGB(215, 150, 255), title = "환생", subtitle = "가치 +25%, 처음부터",
