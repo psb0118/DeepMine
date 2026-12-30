@@ -2129,7 +2129,6 @@ createOre = function(ore, position, folder, maxDepth)
     local surface = oreSurface[ore.Id]
     if surface then
         block.Material = surface.Material
-        block.Reflectance = surface.Reflectance
     end
     block.CastShadow = true
     -- 희귀 광물에만 작은 로컬 광원을 붙여 광산의 시각적 단서를 만든다.
