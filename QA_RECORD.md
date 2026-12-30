@@ -295,10 +295,10 @@ Studio 빠른 확인 S1~S13는 2026-12-22 사용자 확인으로 모두 통과�
 
 ### 테스트·빌드
 
-- Lua 자동 테스트 `PASSED: 5152  FAILED: 0` (보스 보상·광부 등급·주간 목표·함께 채굴·곡괭이 외형 패스·행운 광맥·광산별 도감 완성 보상·연속 채굴 콤보·보스 준비 진행도·보스 누적 보상 진행도·새 광산 해금 알림·도감 미발견 광물 위치 안내·로비 다음 광산 안내·환생 상점 다음 환생 보상의 서버/클라이언트/저장/영어 알림 검사와 그래픽 Lighting 목 조명·후처리·광물 발광·5단계 환경 입자·빛줄기·조명 예산·6단계 램프 그림자·7단계 환경 조명 배율·10단계 표면 반사 검사 포함)
-- 목 API 대조(27개 클래스·14개 서비스) 통과, 3D 824, 웹 1107, 비교 1019, HUD 1266, 저장 코드 65, 출시 자료 43, 첫 환생 시뮬레이션 9, 성장 시뮬레이션 7, 그래픽 런타임 43 모두 통과
-- `python3 build.py` 두 번 실행해 같은 해시 확인: 429660바이트, sha256 `ad5f54776a85d4a0181b8f3c3842c11e6b6a8b659959adf9f256069e531ecc0e`, 한글 17004자, BOM 없음, 리모트 11개·스크립트 5개
-- GitHub Actions: 커밋 `1527c27`, `25ee303`, `b871238`, `b701a3a`, `defe220`, `dfcd7d0`, `3e240c2`, `715b2f7`, `0406e4b`, `de4c59d`, `435b0fb`, `8e4df15`, `4fa5392`, `863930b`, `65200bd`, `1ea7f31`, `3276e1f`, `6f8c73b`, `7fe3796`, `6415928`, `af703bd`, `abf3862`, `255b78b`, `77ff9f8`, `a12a544` 모두 `web-tests` 성공. `pages build and deployment`는 `0406e4b`, `de4c59d`, `435b0fb`, `8e4df15`, `4fa5392`, `863930b`, `65200bd`, `1ea7f31`, `3276e1f`, `6f8c73b`, `7fe3796`, `6415928`, `af703bd`, `abf3862`, `255b78b`, `77ff9f8`, `a12a544`와 이 문서 커밋까지 성공(중간 커밋의 Pages 실행은 다음 커밋으로 대체되어 취소될 수 있음)
+- Lua 자동 테스트 `PASSED: 5154  FAILED: 0` (보스 보상·광부 등급·주간 목표·함께 채굴·곡괭이 외형 패스·행운 광맥·광산별 도감 완성 보상·연속 채굴 콤보·보스 준비 진행도·보스 누적 보상 진행도·새 광산 해금 알림·도감 미발견 광물 위치 안내·로비 다음 광산 안내·환생 상점 다음 환생 보상의 서버/클라이언트/저장/영어 알림 검사와 그래픽 Lighting 목 조명·후처리·광물 발광·5단계 환경 입자·빛줄기·조명 예산·6단계 램프 그림자·7단계 환경 조명 배율·10단계 표면 반사·표면 반사 목록 정리 검사 포함)
+- 목 API 대조(27개 클래스·14개 서비스) 통과, 3D 824, 웹 1107, 비교 1019, HUD 1266, 저장 코드 65, 출시 자료 43, 첫 환생 시뮬레이션 9, 성장 시뮬레이션 7, 그래픽 런타임 44 모두 통과
+- `python3 build.py` 두 번 실행해 같은 해시 확인: 429945바이트, sha256 `d281b2887ad430a6fe5c524f076c58af19904d5d3daed852087f4489e0ecb0d9`, 한글 17041자, BOM 없음, 리모트 11개·스크립트 5개
+- GitHub Actions: 커밋 `1527c27`, `25ee303`, `b871238`, `b701a3a`, `defe220`, `dfcd7d0`, `3e240c2`, `715b2f7`, `0406e4b`, `de4c59d`, `435b0fb`, `8e4df15`, `4fa5392`, `863930b`, `65200bd`, `1ea7f31`, `3276e1f`, `6f8c73b`, `7fe3796`, `6415928`, `af703bd`, `abf3862`, `255b78b`, `77ff9f8`, `a12a544`, `6ad8607` 모두 `web-tests` 성공. `pages build and deployment`는 `0406e4b`, `de4c59d`, `435b0fb`, `8e4df15`, `4fa5392`, `863930b`, `65200bd`, `1ea7f31`, `3276e1f`, `6f8c73b`, `7fe3796`, `6415928`, `af703bd`, `abf3862`, `255b78b`, `77ff9f8`, `a12a544`, `6ad8607`와 이 문서 커밋까지 성공(중간 커밋의 Pages 실행은 다음 커밋으로 대체되어 취소될 수 있음)
 
 ### 사용자가 할 일
 
@@ -411,16 +411,16 @@ Studio 빠른 확인 S1~S13는 2026-12-22 사용자 확인으로 모두 통과�
 | 항목 | 내용 |
 | --- | --- |
 | 프로필별 표면 반사 | `GRAPHICS_PROFILES`에 `ReflectanceScale`을 추가했다(Low 0.35 / Medium 0.65 / High 1). `publishGraphicsProfile`이 플레이어 속성 `GraphicsReflectanceScale`로 발행한다. |
-| 단일 관리 | `updateSurfaceReflections`가 `DeepMineWorld`에서 `Reflectance > 0`인 파트(금속·수정 광물 표면)의 원래 값을 로컬 속성 `GraphicsBaseReflectance`에 기억하고 배율을 곱한다. `EffectsReduced`이면 배율 0으로 반짝임을 없앤다. `scanWorldGraphics`가 처음 한 번 등록하고, 이후 `DescendantAdded`로 새로 생긴 광물도 등록·갱신하며, `GraphicsReflectanceScale` 속성 신호에도 반응한다. |
+| 단일 관리 | `updateSurfaceReflections`가 `DeepMineWorld`에서 `Reflectance > 0`인 파트(금속·수정 광물 표면)의 원래 값을 로컬 속성 `GraphicsBaseReflectance`에 기억하고 배율을 곱한다. `EffectsReduced`이면 배율 0으로 반짝임을 없앤다. `scanWorldGraphics`가 처음 한 번 등록하고, 이후 `DescendantAdded`로 새로 생긴 광물도 등록·갱신하며, `GraphicsReflectanceScale` 속성 신호에도 반응한다. 파괴되거나 월드 밖으로 나간 파트는 다음 갱신 때 목록에서 빼서 오래 채굴해도 목록이 커지지 않는다(커밋 `6ad8607`). |
 | 범위 | Roblox에 실제 평면 반사(Planar Reflection) 기능이 없어 표면 환경 반사로 근사했다. Subsurface Scattering은 기존 Neon 광물·OreGlow·Bloom이 근사하고, Motion Blur는 Roblox 지원 기능이 없어 하지 않는다. |
-| 테스트 | `testGraphicsSurfaceReflections` 추가(High 유지, 배율 0.5로 감소, 효과 줄이기 0, 복구, 새 광물 0.12 등록·복구), Low/Medium 테스트에 배율 검사 추가. `tests/mocks.lua` BasePart 속성 목록에 `Reflectance`를 넣어 테스트에서도 실제 반사 값을 쓴다. `graphics_runtime_test.js` 40→43개. |
+| 테스트 | `testGraphicsSurfaceReflections` 추가(High 유지, 배율 0.5로 감소, 효과 줄이기 0, 복구, 새 광물 0.12 등록·복구, 파괴된 광물이 목록에서 빠지고 살아 있는 광물은 계속 배율을 따르는지 확인), Low/Medium 테스트에 배율 검사 추가. `tests/mocks.lua` BasePart 속성 목록에 `Reflectance`를 넣어 테스트에서도 실제 반사 값을 쓴다. `graphics_runtime_test.js` 40→44개. |
 
 ### 테스트·빌드
 
-- Luau 컴파일 통과, Lua 자동 테스트 `PASSED: 5152  FAILED: 0`
-- 목 API 대조(27개 클래스·14개 서비스) 통과, 3D 824, 웹 1107, 비교 1019, HUD 1266, 저장 코드 65, 출시 자료 43, 첫 환생 시뮬레이션 9, 성장 시뮬레이션 7, 그래픽 런타임 43 모두 통과
-- `python3 build.py` 두 번 실행해 같은 해시 확인: 429660바이트, sha256 `ad5f54776a85d4a0181b8f3c3842c11e6b6a8b659959adf9f256069e531ecc0e`, 한글 17004자, BOM 없음, 리모트 11개·스크립트 5개
-- GitHub Actions: 커밋 `a12a544` `web-tests`·`pages build and deployment` 성공
+- Luau 컴파일 통과, Lua 자동 테스트 `PASSED: 5154  FAILED: 0`
+- 목 API 대조(27개 클래스·14개 서비스) 통과, 3D 824, 웹 1107, 비교 1019, HUD 1266, 저장 코드 65, 출시 자료 43, 첫 환생 시뮬레이션 9, 성장 시뮬레이션 7, 그래픽 런타임 44 모두 통과
+- `python3 build.py` 두 번 실행해 같은 해시 확인: 429945바이트, sha256 `d281b2887ad430a6fe5c524f076c58af19904d5d3daed852087f4489e0ecb0d9`, 한글 17041자, BOM 없음, 리모트 11개·스크립트 5개
+- GitHub Actions: 커밋 `a12a544`, `6ad8607` `web-tests`·`pages build and deployment` 성공
 
 ### 사용자가 할 일
 
