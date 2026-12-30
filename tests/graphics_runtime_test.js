@@ -5,6 +5,8 @@ const ROOT = path.join(__dirname, "..");
 const client = fs.readFileSync(path.join(ROOT, "src/Client.lua"), "utf8");
 const pickaxe = fs.readFileSync(path.join(ROOT, "src/PickaxeClient.lua"), "utf8");
 const server = fs.readFileSync(path.join(ROOT, "src/Main.lua"), "utf8");
+const mocks = fs.readFileSync(path.join(ROOT, "tests/mocks.lua"), "utf8");
+const snapshot = JSON.parse(fs.readFileSync(path.join(ROOT, "tests/roblox_api_snapshot.json"), "utf8"));
 const checks = [
   [client.includes('local GRAPHICS_PROFILES = {'), "three graphics profiles are defined"],
   [client.includes('local function publishGraphicsProfile(index)') && client.includes('lightingService.GlobalShadows = profile.Shadows'), "world shadows follow the adaptive graphics profile"],
@@ -25,6 +27,14 @@ const checks = [
   [server.includes('block.CastShadow = true') && server.includes('block.Reflectance = surface.Reflectance') && server.includes('pcall(function()'), "ore reflectance is applied safely without changing hitbox size"],
   [server.includes('local oreGlowColors = {') && server.includes('glow.Name = "OreGlow"'), "only selected rare ores receive a lightweight glow"],
   [client.includes('updateOreGlowSettings()') && client.includes('workspace.DescendantAdded:Connect(function(descendant)') && client.includes('GetAttributeChangedSignal("EffectsReduced")'), "existing and newly spawned rare ore lights follow live graphics settings"],
+  [client.includes('local function applyOreGlowSetting(light)') && client.includes('light.Enabled = glowScale > 0.05') && client.includes('applyOreGlowSetting(descendant)'), "one helper owns ore glow scaling and enabled state"],
+  [client.includes('glowScale = 0') && client.includes('inst:IsA("PointLight") and inst.Name ~= "OreGlow"'), "reduced effects disable ore glow without a second PointLight owner"],
+  [client.includes('lightingService.GlobalShadows = profile.Shadows and not reduced') && client.includes('lightingService.ShadowSoftness = reduced and 0 or profile.ShadowSoftness'), "reduced effects change world shadow settings with the profile"],
+  [client.includes('atmosphere.Density = reduced and 0.04 or profile.AtmosphereDensity') && client.includes('atmosphere.Haze = reduced and 0.15 or profile.AtmosphereHaze') && client.includes('atmosphere.Glare = reduced and 0 or profile.BloomIntensity * 0.35'), "reduced effects lower atmosphere density, haze, and glare"],
+  [client.includes('bloom.Enabled = not reduced') && client.includes('bloom.Intensity = reduced and 0 or profile.BloomIntensity') && client.includes('colorGrade.Enabled = not reduced') && client.includes('colorGrade.Contrast = reduced and 0 or profile.ColorContrast'), "reduced effects disable bloom and color grading"],
+  [client.includes('GetAttributeChangedSignal("EffectsReduced"):Connect(function()') && client.includes('publishGraphicsProfile(graphicsProfileIndex)'), "changing reduced effects republishes the graphics profile"],
+  [mocks.includes('Lighting = true') && mocks.includes('Atmosphere = true') && mocks.includes('BloomEffect = true') && mocks.includes('ColorCorrectionEffect = true'), "test mocks include Lighting and post-processing effect classes"],
+  [snapshot.details && snapshot.details.Lighting && snapshot.details.Atmosphere && snapshot.details.BloomEffect && snapshot.details.ColorCorrectionEffect, "Roblox API snapshot covers Lighting and post-processing effect classes"],
 ];
 let failed = 0;
 for (const [ok, message] of checks) {

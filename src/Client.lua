@@ -315,17 +315,22 @@ local graphicsSampleStarted = os.clock()
 local graphicsFrameCount = 0
 local graphicsGoodWindows = 0
 
-local function updateOreGlowSettings()
+-- 희귀 광물 발광은 이 함수 하나만 Enabled·밝기·범위를 관리한다.
+local function applyOreGlowSetting(light)
     local glowScale = tonumber(player:GetAttribute("GraphicsLightScale")) or 1
     glowScale = math.clamp(glowScale, 0, 1)
     if player:GetAttribute("EffectsReduced") == true then
-        glowScale = math.min(glowScale, 0.3)
+        glowScale = 0
     end
+    light.Brightness = 0.65 * glowScale
+    light.Range = 7 * glowScale
+    light.Enabled = glowScale > 0.05
+end
+
+local function updateOreGlowSettings()
     for _, descendant in ipairs(workspace:GetDescendants()) do
         if descendant:IsA("PointLight") and descendant.Name == "OreGlow" then
-            descendant.Brightness = 0.65 * glowScale
-            descendant.Range = 7 * glowScale
-            descendant.Enabled = glowScale > 0.05
+            applyOreGlowSetting(descendant)
         end
     end
 end
@@ -333,15 +338,16 @@ end
 local function publishGraphicsProfile(index)
     graphicsProfileIndex = math.clamp(index, 1, graphicsDeviceCap)
     local profile = GRAPHICS_PROFILES[graphicsProfileIndex]
+    local reduced = player:GetAttribute("EffectsReduced") == true
     player:SetAttribute("GraphicsProfile", profile.Name)
     player:SetAttribute("GraphicsParticleScale", profile.ParticleScale)
     player:SetAttribute("GraphicsLightScale", profile.LightScale)
 
-    -- 조명·안개·후처리 효과를 현재 그래픽 예산에 맞춘다. 별도 최상위 변수를 늘리지 않는다.
+    -- 조명·안개·후처리 효과를 현재 그래픽 예산과 효과 줄이기 설정에 맞춘다. 별도 최상위 변수를 늘리지 않는다.
     pcall(function()
         local lightingService = game:GetService("Lighting")
-        lightingService.GlobalShadows = profile.Shadows
-        lightingService.ShadowSoftness = profile.ShadowSoftness
+        lightingService.GlobalShadows = profile.Shadows and not reduced
+        lightingService.ShadowSoftness = reduced and 0 or profile.ShadowSoftness
 
         local atmosphere = lightingService:FindFirstChild("DeepMineAtmosphere")
         if not atmosphere then
@@ -351,9 +357,9 @@ local function publishGraphicsProfile(index)
         end
         atmosphere.Color = Color3.fromRGB(190, 205, 225)
         atmosphere.Decay = Color3.fromRGB(105, 125, 155)
-        atmosphere.Density = profile.AtmosphereDensity
-        atmosphere.Haze = profile.AtmosphereHaze
-        atmosphere.Glare = profile.BloomIntensity * 0.35
+        atmosphere.Density = reduced and 0.04 or profile.AtmosphereDensity
+        atmosphere.Haze = reduced and 0.15 or profile.AtmosphereHaze
+        atmosphere.Glare = reduced and 0 or profile.BloomIntensity * 0.35
         atmosphere.Offset = 0.05
 
         local bloom = lightingService:FindFirstChild("DeepMineBloom")
@@ -362,7 +368,8 @@ local function publishGraphicsProfile(index)
             bloom.Name = "DeepMineBloom"
             bloom.Parent = lightingService
         end
-        bloom.Intensity = profile.BloomIntensity
+        bloom.Enabled = not reduced
+        bloom.Intensity = reduced and 0 or profile.BloomIntensity
         bloom.Size = profile.Name == "High" and 22 or (profile.Name == "Medium" and 16 or 10)
         bloom.Threshold = 1.25
 
@@ -372,13 +379,13 @@ local function publishGraphicsProfile(index)
             colorGrade.Name = "DeepMineColorGrade"
             colorGrade.Parent = lightingService
         end
-        colorGrade.Brightness = 0.01
-        colorGrade.Contrast = profile.ColorContrast
-        colorGrade.Saturation = profile.ColorSaturation
+        colorGrade.Enabled = not reduced
+        colorGrade.Brightness = reduced and 0 or 0.01
+        colorGrade.Contrast = reduced and 0 or profile.ColorContrast
+        colorGrade.Saturation = reduced and 0 or profile.ColorSaturation
         colorGrade.TintColor = Color3.fromRGB(250, 246, 235)
-
-        updateOreGlowSettings()
     end)
+    updateOreGlowSettings()
 end
 
 publishGraphicsProfile(graphicsProfileIndex)
@@ -386,19 +393,15 @@ publishGraphicsProfile(graphicsProfileIndex)
 -- 최초 광물과 이후 재생성되는 광물 모두 현재 플레이어의 그래픽 설정을 적용한다.
 workspace.DescendantAdded:Connect(function(descendant)
     if descendant:IsA("PointLight") and descendant.Name == "OreGlow" then
-        local glowScale = tonumber(player:GetAttribute("GraphicsLightScale")) or 1
-        glowScale = math.clamp(glowScale, 0, 1)
-        if player:GetAttribute("EffectsReduced") == true then
-            glowScale = math.min(glowScale, 0.3)
-        end
-        descendant.Brightness = 0.65 * glowScale
-        descendant.Range = 7 * glowScale
-        descendant.Enabled = glowScale > 0.05
+        applyOreGlowSetting(descendant)
     end
 end)
 updateOreGlowSettings()
 pcall(function()
-    player:GetAttributeChangedSignal("EffectsReduced"):Connect(updateOreGlowSettings)
+    -- 효과 줄이기는 조명·후처리도 다시 계산한다. 광물 발광은 publishGraphicsProfile 안에서 함께 갱신된다.
+    player:GetAttributeChangedSignal("EffectsReduced"):Connect(function()
+        publishGraphicsProfile(graphicsProfileIndex)
+    end)
     player:GetAttributeChangedSignal("GraphicsLightScale"):Connect(updateOreGlowSettings)
 end)
 
@@ -1929,8 +1932,9 @@ local function applySettings()
     player:SetAttribute("EffectsReduced", effectsReduced)
     if languageReady then player:SetAttribute("Language", language) end
     -- 조명도 함께 끄면 저사양 기기에서 화면 계산이 가벼워진다.
+    -- 희귀 광물 발광(OreGlow)은 applyOreGlowSetting이 단독으로 관리하므로 여기서 건드리지 않는다.
     for _, inst in ipairs(workspace:GetDescendants()) do
-        if inst:IsA("PointLight") then
+        if inst:IsA("PointLight") and inst.Name ~= "OreGlow" then
             inst.Enabled = not effectsReduced
         end
     end

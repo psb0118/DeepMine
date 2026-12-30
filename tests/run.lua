@@ -239,7 +239,8 @@ end
 -- 코드의 잘못된 이름을 자동 테스트가 놓친다. (예: workspace.DescendantRemoved)
 -- 아래 목록은 실제 Roblox API에 있는 이름만 담는다. 새 API를 쓰면 여기에도 추가한다.
 local VALID_CLASSES = {
-    Attachment = true, BillboardGui = true, Folder = true, Frame = true, Highlight = true,
+    Atmosphere = true, Attachment = true, BillboardGui = true, BloomEffect = true, ColorCorrectionEffect = true,
+    Folder = true, Frame = true, Highlight = true,
     IntValue = true, Part = true, ParticleEmitter = true, PointLight = true, ProximityPrompt = true,
     ScreenGui = true, Sound = true, SpawnLocation = true, SurfaceGui = true, TextButton = true,
     TextLabel = true, UICorner = true, UIGradient = true, UIPadding = true, UIScale = true,
@@ -247,6 +248,7 @@ local VALID_CLASSES = {
 }
 local VALID_SERVICES = {
     AnalyticsService = true, DataStoreService = true, Debris = true, HttpService = true,
+    Lighting = true,
     MarketplaceService = true, Players = true, ReplicatedStorage = true, ServerScriptService = true,
     SoundService = true, StarterPack = true, TweenService = true, UserInputService = true, Workspace = true,
 }
@@ -331,6 +333,10 @@ local CLASS_PROPS = {
     Camera = propList({ "ViewportSize", "CFrame", "FieldOfView", "CameraType", "CameraSubject" }),
     Game = propList({ "Workspace", "JobId" }),
     UserInputService = propList({ "TouchEnabled", "KeyboardEnabled" }),
+    Lighting = propList({ "GlobalShadows", "ShadowSoftness" }),
+    Atmosphere = propList({ "Color", "Decay", "Density", "Glare", "Haze", "Offset" }),
+    BloomEffect = propList({ "Enabled", "Intensity", "Size", "Threshold" }),
+    ColorCorrectionEffect = propList({ "Enabled", "Brightness", "Contrast", "Saturation", "TintColor" }),
 }
 -- 인스턴스 메서드 중 특정 클래스에만 있는 것. 여기 없는 메서드는 모든 인스턴스의 공통 메서드다.
 local CLASS_METHODS = {
@@ -6901,17 +6907,22 @@ local graphicsSampleStarted = os.clock()
 local graphicsFrameCount = 0
 local graphicsGoodWindows = 0
 
-local function updateOreGlowSettings()
+-- 희귀 광물 발광은 이 함수 하나만 Enabled·밝기·범위를 관리한다.
+local function applyOreGlowSetting(light)
     local glowScale = tonumber(player:GetAttribute("GraphicsLightScale")) or 1
     glowScale = math.clamp(glowScale, 0, 1)
     if player:GetAttribute("EffectsReduced") == true then
-        glowScale = math.min(glowScale, 0.3)
+        glowScale = 0
     end
+    light.Brightness = 0.65 * glowScale
+    light.Range = 7 * glowScale
+    light.Enabled = glowScale > 0.05
+end
+
+local function updateOreGlowSettings()
     for _, descendant in ipairs(workspace:GetDescendants()) do
         if descendant:IsA("PointLight") and descendant.Name == "OreGlow" then
-            descendant.Brightness = 0.65 * glowScale
-            descendant.Range = 7 * glowScale
-            descendant.Enabled = glowScale > 0.05
+            applyOreGlowSetting(descendant)
         end
     end
 end
@@ -6919,15 +6930,16 @@ end
 local function publishGraphicsProfile(index)
     graphicsProfileIndex = math.clamp(index, 1, graphicsDeviceCap)
     local profile = GRAPHICS_PROFILES[graphicsProfileIndex]
+    local reduced = player:GetAttribute("EffectsReduced") == true
     player:SetAttribute("GraphicsProfile", profile.Name)
     player:SetAttribute("GraphicsParticleScale", profile.ParticleScale)
     player:SetAttribute("GraphicsLightScale", profile.LightScale)
 
-    -- 조명·안개·후처리 효과를 현재 그래픽 예산에 맞춘다. 별도 최상위 변수를 늘리지 않는다.
+    -- 조명·안개·후처리 효과를 현재 그래픽 예산과 효과 줄이기 설정에 맞춘다. 별도 최상위 변수를 늘리지 않는다.
     pcall(function()
         local lightingService = game:GetService("Lighting")
-        lightingService.GlobalShadows = profile.Shadows
-        lightingService.ShadowSoftness = profile.ShadowSoftness
+        lightingService.GlobalShadows = profile.Shadows and not reduced
+        lightingService.ShadowSoftness = reduced and 0 or profile.ShadowSoftness
 
         local atmosphere = lightingService:FindFirstChild("DeepMineAtmosphere")
         if not atmosphere then
@@ -6937,9 +6949,9 @@ local function publishGraphicsProfile(index)
         end
         atmosphere.Color = Color3.fromRGB(190, 205, 225)
         atmosphere.Decay = Color3.fromRGB(105, 125, 155)
-        atmosphere.Density = profile.AtmosphereDensity
-        atmosphere.Haze = profile.AtmosphereHaze
-        atmosphere.Glare = profile.BloomIntensity * 0.35
+        atmosphere.Density = reduced and 0.04 or profile.AtmosphereDensity
+        atmosphere.Haze = reduced and 0.15 or profile.AtmosphereHaze
+        atmosphere.Glare = reduced and 0 or profile.BloomIntensity * 0.35
         atmosphere.Offset = 0.05
 
         local bloom = lightingService:FindFirstChild("DeepMineBloom")
@@ -6948,7 +6960,8 @@ local function publishGraphicsProfile(index)
             bloom.Name = "DeepMineBloom"
             bloom.Parent = lightingService
         end
-        bloom.Intensity = profile.BloomIntensity
+        bloom.Enabled = not reduced
+        bloom.Intensity = reduced and 0 or profile.BloomIntensity
         bloom.Size = profile.Name == "High" and 22 or (profile.Name == "Medium" and 16 or 10)
         bloom.Threshold = 1.25
 
@@ -6958,13 +6971,13 @@ local function publishGraphicsProfile(index)
             colorGrade.Name = "DeepMineColorGrade"
             colorGrade.Parent = lightingService
         end
-        colorGrade.Brightness = 0.01
-        colorGrade.Contrast = profile.ColorContrast
-        colorGrade.Saturation = profile.ColorSaturation
+        colorGrade.Enabled = not reduced
+        colorGrade.Brightness = reduced and 0 or 0.01
+        colorGrade.Contrast = reduced and 0 or profile.ColorContrast
+        colorGrade.Saturation = reduced and 0 or profile.ColorSaturation
         colorGrade.TintColor = Color3.fromRGB(250, 246, 235)
-
-        updateOreGlowSettings()
     end)
+    updateOreGlowSettings()
 end
 
 publishGraphicsProfile(graphicsProfileIndex)
@@ -6972,19 +6985,15 @@ publishGraphicsProfile(graphicsProfileIndex)
 -- 최초 광물과 이후 재생성되는 광물 모두 현재 플레이어의 그래픽 설정을 적용한다.
 workspace.DescendantAdded:Connect(function(descendant)
     if descendant:IsA("PointLight") and descendant.Name == "OreGlow" then
-        local glowScale = tonumber(player:GetAttribute("GraphicsLightScale")) or 1
-        glowScale = math.clamp(glowScale, 0, 1)
-        if player:GetAttribute("EffectsReduced") == true then
-            glowScale = math.min(glowScale, 0.3)
-        end
-        descendant.Brightness = 0.65 * glowScale
-        descendant.Range = 7 * glowScale
-        descendant.Enabled = glowScale > 0.05
+        applyOreGlowSetting(descendant)
     end
 end)
 updateOreGlowSettings()
 pcall(function()
-    player:GetAttributeChangedSignal("EffectsReduced"):Connect(updateOreGlowSettings)
+    -- 효과 줄이기는 조명·후처리도 다시 계산한다. 광물 발광은 publishGraphicsProfile 안에서 함께 갱신된다.
+    player:GetAttributeChangedSignal("EffectsReduced"):Connect(function()
+        publishGraphicsProfile(graphicsProfileIndex)
+    end)
     player:GetAttributeChangedSignal("GraphicsLightScale"):Connect(updateOreGlowSettings)
 end)
 
@@ -8515,8 +8524,9 @@ local function applySettings()
     player:SetAttribute("EffectsReduced", effectsReduced)
     if languageReady then player:SetAttribute("Language", language) end
     -- 조명도 함께 끄면 저사양 기기에서 화면 계산이 가벼워진다.
+    -- 희귀 광물 발광(OreGlow)은 applyOreGlowSetting이 단독으로 관리하므로 여기서 건드리지 않는다.
     for _, inst in ipairs(workspace:GetDescendants()) do
-        if inst:IsA("PointLight") then
+        if inst:IsA("PointLight") and inst.Name ~= "OreGlow" then
             inst.Enabled = not effectsReduced
         end
     end
@@ -16993,6 +17003,170 @@ local function testPickaxeFallback()
     check(p.Character:FindFirstChild("StarterPickaxe") ~= nil, "single pickaxe stays equipped")
 end
 
+-- 그래픽 조명: 목 Lighting에서 프로필과 효과 줄이기 적용을 실제로 확인한다.
+local function testGraphicsLighting()
+    local Config, DS = freshMain()
+    local C = M.joinPlayer("Graphics", 880)
+    M.advance(1.05)
+    M.localPlayer = C
+    M.playersService.LocalPlayer = C
+    local camera = M.newInstance("Camera")
+    camera.ViewportSize = Vector2.new(1280, 720)
+    M.workspace.CurrentCamera = camera
+    M.loadClient()
+
+    local lighting = game:GetService("Lighting")
+    local atmosphere = lighting:FindFirstChild("DeepMineAtmosphere")
+    local bloom = lighting:FindFirstChild("DeepMineBloom")
+    local grade = lighting:FindFirstChild("DeepMineColorGrade")
+    check(atmosphere ~= nil, "graphics creates cave atmosphere under Lighting")
+    check(bloom ~= nil, "graphics creates bloom under Lighting")
+    check(grade ~= nil, "graphics creates color grade under Lighting")
+    eq(C:GetAttribute("GraphicsProfile"), "High", "desktop starts on High graphics profile")
+    eq(lighting.GlobalShadows, true, "High profile enables world shadows")
+    approx(lighting.ShadowSoftness, 0.7, "High profile shadow softness")
+    approx(atmosphere.Density, 0.18, "High profile atmosphere density")
+    approx(atmosphere.Haze, 1.0, "High profile atmosphere haze")
+    approx(atmosphere.Glare, 0.14 * 0.35, "High profile atmosphere glare")
+    eq(bloom.Enabled, true, "High profile enables bloom")
+    approx(bloom.Intensity, 0.14, "High profile bloom intensity")
+    eq(bloom.Size, 22, "High profile bloom size")
+    approx(bloom.Threshold, 1.25, "bloom threshold")
+    eq(grade.Enabled, true, "High profile enables color grade")
+    approx(grade.Brightness, 0.01, "color grade brightness")
+    approx(grade.Contrast, 0.075, "High profile color grade contrast")
+    approx(grade.Saturation, 0.055, "High profile color grade saturation")
+
+    -- 새 희귀 광물 조명은 그래픽 배율을 따른다.
+    local host = M.newInstance("Part")
+    host.Name = "GlowHost"
+    host.Parent = M.workspace
+    local glow = M.newInstance("PointLight")
+    glow.Name = "OreGlow"
+    glow.Parent = host
+    approx(glow.Brightness, 0.65, "new ore glow uses full brightness on High")
+    approx(glow.Range, 7, "new ore glow uses full range on High")
+    eq(glow.Enabled, true, "new ore glow enabled on High")
+
+    -- 효과 줄이기 속성만 바꿔도 조명·후처리·광물 발광이 함께 줄어든다.
+    C:SetAttribute("EffectsReduced", true)
+    eq(lighting.GlobalShadows, false, "reduced effects disable world shadows")
+    approx(lighting.ShadowSoftness, 0, "reduced effects remove shadow softness")
+    approx(atmosphere.Density, 0.04, "reduced effects lower atmosphere density")
+    approx(atmosphere.Haze, 0.15, "reduced effects lower atmosphere haze")
+    approx(atmosphere.Glare, 0, "reduced effects remove atmosphere glare")
+    eq(bloom.Enabled, false, "reduced effects disable bloom")
+    approx(bloom.Intensity, 0, "reduced effects zero bloom intensity")
+    eq(grade.Enabled, false, "reduced effects disable color grade")
+    approx(grade.Brightness, 0, "reduced effects zero color grade brightness")
+    approx(grade.Contrast, 0, "reduced effects zero color grade contrast")
+    approx(grade.Saturation, 0, "reduced effects zero color grade saturation")
+    eq(glow.Enabled, false, "reduced effects disable existing ore glow")
+    approx(glow.Brightness, 0, "reduced effects zero ore glow brightness")
+    approx(glow.Range, 0, "reduced effects zero ore glow range")
+
+    -- 효과 줄이기 중 새로 생긴 광물 조명도 꺼진다.
+    local host2 = M.newInstance("Part")
+    host2.Name = "GlowHost2"
+    host2.Parent = M.workspace
+    local glow2 = M.newInstance("PointLight")
+    glow2.Name = "OreGlow"
+    glow2.Parent = host2
+    eq(glow2.Enabled, false, "new ore glow stays disabled while effects are reduced")
+
+    C:SetAttribute("EffectsReduced", false)
+    eq(bloom.Enabled, true, "restoring effects re-enables bloom")
+    eq(grade.Enabled, true, "restoring effects re-enables color grade")
+    eq(lighting.GlobalShadows, true, "restoring effects re-enables world shadows")
+    eq(glow.Enabled, true, "restoring effects re-enables existing ore glow")
+    eq(glow2.Enabled, true, "restoring effects re-enables new ore glow")
+    approx(glow.Brightness, 0.65, "restoring effects restores ore glow brightness")
+    approx(glow2.Range, 7, "restoring effects restores new ore glow range")
+    approx(atmosphere.Density, 0.18, "restoring effects restores atmosphere density")
+
+    -- 그래픽 밝기 배율은 광물 조명에만 적용된다.
+    C:SetAttribute("GraphicsLightScale", 0.5)
+    approx(glow.Brightness, 0.325, "ore glow follows light scale")
+    approx(glow.Range, 3.5, "ore glow range follows light scale")
+    eq(glow.Enabled, true, "scaled ore glow stays enabled")
+    C:SetAttribute("GraphicsLightScale", 1)
+
+    -- 실제 서버 설정 경로: 효과 줄이기에서 모든 PointLight가 꺼지고 OreGlow도 꺼진 상태를 유지한다.
+    M.remote("StateRequest").OnServerEvent:Fire(C, "Settings", {EffectsReduced = true})
+    M.advance(1.05)
+    eq(DS.Get(C).EffectsReduced, true, "server stores reduced effects setting")
+    eq(C:GetAttribute("EffectsReduced"), true, "client applies reduced effects from state")
+    local otherLight, oreGlowCount, repeatedEffects = nil, 0, 0
+    for _, inst in ipairs(M.workspace:GetDescendants()) do
+        if inst:IsA("PointLight") then
+            if inst.Name == "OreGlow" then
+                oreGlowCount += 1
+                eq(inst.Enabled, false, "ore glow disabled after reduced effects state")
+            else
+                otherLight = inst
+                eq(inst.Enabled, false, "world light disabled after reduced effects state")
+            end
+        end
+    end
+    for _, child in ipairs(lighting:GetChildren()) do
+        if child.Name == "DeepMineAtmosphere" or child.Name == "DeepMineBloom" or child.Name == "DeepMineColorGrade" then
+            repeatedEffects += 1
+        end
+    end
+    eq(repeatedEffects, 3, "lighting effects are reused instead of duplicated")
+    check(oreGlowCount >= 2, "workspace has ore glow lights to verify")
+    check(otherLight ~= nil, "workspace has other point lights to verify")
+
+    M.remote("StateRequest").OnServerEvent:Fire(C, "Settings", {EffectsReduced = false})
+    M.advance(1.05)
+    eq(C:GetAttribute("EffectsReduced"), false, "client restores normal effects from state")
+    eq(glow.Enabled, true, "ore glow enabled after normal effects state")
+    eq(otherLight.Enabled, true, "world light enabled after normal effects state")
+    eq(bloom.Enabled, true, "bloom enabled after normal effects state")
+    approx(atmosphere.Density, 0.18, "atmosphere restored after normal effects state")
+end
+
+-- 작은 터치 화면은 Low 프로필로 시작하고 조명 수치도 Low를 따른다.
+local function testGraphicsLowProfile()
+    local Config, DS = freshMain()
+    local input = game:GetService("UserInputService")
+    input.TouchEnabled = true
+    local C = M.joinPlayer("GraphicsLow", 881)
+    M.advance(1.05)
+    M.localPlayer = C
+    M.playersService.LocalPlayer = C
+    local camera = M.newInstance("Camera")
+    camera.ViewportSize = Vector2.new(640, 360)
+    M.workspace.CurrentCamera = camera
+    M.loadClient()
+
+    local lighting = game:GetService("Lighting")
+    local atmosphere = lighting:FindFirstChild("DeepMineAtmosphere")
+    local bloom = lighting:FindFirstChild("DeepMineBloom")
+    local grade = lighting:FindFirstChild("DeepMineColorGrade")
+    eq(C:GetAttribute("GraphicsProfile"), "Low", "small touch screen starts on Low graphics profile")
+    eq(C:GetAttribute("GraphicsParticleScale"), 0.35, "Low profile particle scale")
+    eq(C:GetAttribute("GraphicsLightScale"), 0.35, "Low profile light scale")
+    eq(lighting.GlobalShadows, false, "Low profile disables world shadows")
+    approx(lighting.ShadowSoftness, 0, "Low profile shadow softness is zero")
+    approx(atmosphere.Density, 0.10, "Low profile atmosphere density")
+    approx(atmosphere.Haze, 0.45, "Low profile atmosphere haze")
+    approx(bloom.Intensity, 0.04, "Low profile bloom intensity")
+    eq(bloom.Size, 10, "Low profile bloom size")
+    approx(grade.Contrast, 0.025, "Low profile color grade contrast")
+    approx(grade.Saturation, 0.015, "Low profile color grade saturation")
+
+    local host = M.newInstance("Part")
+    host.Name = "LowGlowHost"
+    host.Parent = M.workspace
+    local glow = M.newInstance("PointLight")
+    glow.Name = "OreGlow"
+    glow.Parent = host
+    approx(glow.Brightness, 0.65 * 0.35, "Low profile scales ore glow brightness")
+    approx(glow.Range, 7 * 0.35, "Low profile scales ore glow range")
+    eq(glow.Enabled, true, "Low profile keeps dim ore glow enabled")
+end
+
 -- 실행 ------------------------------------------------------------
 testConfig()
 testDataService()
@@ -18951,6 +19125,8 @@ testKoreanFont()
 testShutdown()
 testMineUnlockNotice()
 testClient()
+testGraphicsLighting()
+testGraphicsLowProfile()
 testActionFeedback()
 testActionFeedbackEnglish()
 testLanguage()

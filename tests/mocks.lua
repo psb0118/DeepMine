@@ -239,7 +239,8 @@ end
 -- 코드의 잘못된 이름을 자동 테스트가 놓친다. (예: workspace.DescendantRemoved)
 -- 아래 목록은 실제 Roblox API에 있는 이름만 담는다. 새 API를 쓰면 여기에도 추가한다.
 local VALID_CLASSES = {
-    Attachment = true, BillboardGui = true, Folder = true, Frame = true, Highlight = true,
+    Atmosphere = true, Attachment = true, BillboardGui = true, BloomEffect = true, ColorCorrectionEffect = true,
+    Folder = true, Frame = true, Highlight = true,
     IntValue = true, Part = true, ParticleEmitter = true, PointLight = true, ProximityPrompt = true,
     ScreenGui = true, Sound = true, SpawnLocation = true, SurfaceGui = true, TextButton = true,
     TextLabel = true, UICorner = true, UIGradient = true, UIPadding = true, UIScale = true,
@@ -247,6 +248,7 @@ local VALID_CLASSES = {
 }
 local VALID_SERVICES = {
     AnalyticsService = true, DataStoreService = true, Debris = true, HttpService = true,
+    Lighting = true,
     MarketplaceService = true, Players = true, ReplicatedStorage = true, ServerScriptService = true,
     SoundService = true, StarterPack = true, TweenService = true, UserInputService = true, Workspace = true,
 }
@@ -331,6 +333,10 @@ local CLASS_PROPS = {
     Camera = propList({ "ViewportSize", "CFrame", "FieldOfView", "CameraType", "CameraSubject" }),
     Game = propList({ "Workspace", "JobId" }),
     UserInputService = propList({ "TouchEnabled", "KeyboardEnabled" }),
+    Lighting = propList({ "GlobalShadows", "ShadowSoftness" }),
+    Atmosphere = propList({ "Color", "Decay", "Density", "Glare", "Haze", "Offset" }),
+    BloomEffect = propList({ "Enabled", "Intensity", "Size", "Threshold" }),
+    ColorCorrectionEffect = propList({ "Enabled", "Brightness", "Contrast", "Saturation", "TintColor" }),
 }
 -- 인스턴스 메서드 중 특정 클래스에만 있는 것. 여기 없는 메서드는 모든 인스턴스의 공통 메서드다.
 local CLASS_METHODS = {
