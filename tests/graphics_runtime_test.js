@@ -19,8 +19,10 @@ const checks = [
   [pickaxe.includes('math.max(6, math.floor(burstCount * graphicsParticleScale() + 0.5))'), "ore-break particle count is scaled"],
   [pickaxe.includes('EffectsReduced') && client.includes('EffectsReduced'), "manual reduced-effects setting remains present"],
   [server.includes('local oreSurface = {') && server.includes('Stone = {Material = Enum.Material.Basalt'), "stone and mineral surfaces use ore-specific materials"],
-  [server.includes('Copper = {Material = Enum.Material.CorrodedMetal') && server.includes('Gold = {Material = Enum.Material.Metal'), "metal ores have distinct surface finishes"],
+  [server.includes('Copper = {Material = Enum.Material.Metal') && server.includes('Gold = {Material = Enum.Material.Metal') && !server.includes('Enum.Material.CorrodedMetal'), "metal ores use valid Roblox materials"],
   [server.includes('block.Reflectance = surface.Reflectance') && server.includes('block.CastShadow = true'), "ore highlights and shadow casting are configured without changing hitbox size"],
+  [server.includes('local oreGlowColors = {') && server.includes('glow.Name = "OreGlow"'), "only selected rare ores receive a lightweight glow"],
+  [client.includes('descendant.Name == "OreGlow"') && client.includes('descendant.Brightness = 0.65 * glowScale') && client.includes('EffectsReduced'), "rare ore lights follow adaptive graphics and reduced-effects settings"],
 ];
 let failed = 0;
 for (const [ok, message] of checks) {

@@ -3737,7 +3737,7 @@ createOre = function(ore, position, folder, maxDepth)
     local block = part(nil, ore.Id, Vector3.new(6, 6, 6), CFrame.new(position), ore.Color, ore.Material)
     local oreSurface = {
         Stone = {Material = Enum.Material.Basalt, Reflectance = 0.015},
-        Copper = {Material = Enum.Material.CorrodedMetal, Reflectance = 0.06},
+        Copper = {Material = Enum.Material.Metal, Reflectance = 0.06},
         Iron = {Material = Enum.Material.Metal, Reflectance = 0.035},
         Gold = {Material = Enum.Material.Metal, Reflectance = 0.12},
         Crystal = {Material = Enum.Material.Neon, Reflectance = 0.04},
@@ -3755,6 +3755,25 @@ createOre = function(ore, position, folder, maxDepth)
         block.Reflectance = surface.Reflectance
     end
     block.CastShadow = true
+    -- 희귀 광물에만 작은 로컬 광원을 붙여 광산의 시각적 단서를 만든다.
+    local oreGlowColors = {
+        Crystal = Color3.fromRGB(115, 205, 255),
+        Ruby = Color3.fromRGB(255, 75, 95),
+        Diamond = Color3.fromRGB(180, 235, 255),
+        Prism = Color3.fromRGB(190, 125, 255),
+        Sapphire = Color3.fromRGB(75, 125, 255),
+        StarStone = Color3.fromRGB(255, 205, 105),
+    }
+    local glowColor = oreGlowColors[ore.Id]
+    if glowColor then
+        local glow = Instance.new("PointLight")
+        glow.Name = "OreGlow"
+        glow.Color = glowColor
+        glow.Brightness = 0.65
+        glow.Range = 7
+        glow.Shadows = false
+        glow.Parent = block
+    end
     -- 광물 캐시 속성과 함께 슬롯의 최대 깊이를 저장한다. 저장 데이터에는 추가되지 않는다.
     block.CanTouch = false
     block:SetAttribute("OreId", ore.Id)

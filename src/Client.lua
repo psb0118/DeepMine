@@ -361,6 +361,19 @@ local function publishGraphicsProfile(index)
         colorGrade.Contrast = profile.ColorContrast
         colorGrade.Saturation = profile.ColorSaturation
         colorGrade.TintColor = Color3.fromRGB(250, 246, 235)
+
+        -- 희귀 광물 광원은 현재 그래픽 예산과 수동 효과 감소 설정에 맞춘다.
+        local glowScale = profile.LightScale
+        if player:GetAttribute("EffectsReduced") == true then
+            glowScale = math.min(glowScale, 0.3)
+        end
+        for _, descendant in ipairs(workspace:GetDescendants()) do
+            if descendant:IsA("PointLight") and descendant.Name == "OreGlow" then
+                descendant.Brightness = 0.65 * glowScale
+                descendant.Range = 7 * glowScale
+                descendant.Enabled = glowScale > 0.05
+            end
+        end
     end)
 end
 
