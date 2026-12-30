@@ -1,6 +1,6 @@
 # Studio·실기기 확인 목록
 
-자동 테스트 5154개(로직), 웹 미리보기 테스트 1107개, Lua·웹 비교 테스트 1019개, HUD 문구·표시 값 비교 테스트 1266개, 3D 월드 테스트 824개, 저장 코드 테스트 65개, 출시 자료 테스트 43개, 첫 환생 시뮬레이션 점검 9개, 성장 시뮬레이션 점검 7개는 서버·클라이언트 로직과 웹 규칙만 확인한다. 테스트 목의 Roblox API 이름은 `python3 tests/mock_api_test.py`로 실제 API 덤프 스냅샷과 대조하며, 이 검사는 `tests/run_web_tests.sh`와 CI에서도 돈다. 아래 항목은 아직 실제 화면과 기기에서 확인하지 않았다. Studio와 휴대폰에서 직접 확인하고, 결과는 `QA_RECORD.md`에 기록한다.
+자동 테스트 5158개(로직), 웹 미리보기 테스트 1107개, Lua·웹 비교 테스트 1019개, HUD 문구·표시 값 비교 테스트 1266개, 3D 월드 테스트 824개, 저장 코드 테스트 65개, 출시 자료 테스트 43개, 첫 환생 시뮬레이션 점검 9개, 성장 시뮬레이션 점검 7개는 서버·클라이언트 로직과 웹 규칙만 확인한다. 테스트 목의 Roblox API 이름은 `python3 tests/mock_api_test.py`로 실제 API 덤프 스냅샷과 대조하며, 이 검사는 `tests/run_web_tests.sh`와 CI에서도 돈다. 아래 항목은 아직 실제 화면과 기기에서 확인하지 않았다. Studio와 휴대폰에서 직접 확인하고, 결과는 `QA_RECORD.md`에 기록한다.
 
 ## 2026-12-25 새 기능 Studio 확인
 
@@ -83,6 +83,16 @@
 | 효과 줄이기 | 설정에서 `효과: 줄이기`를 켜면 광물 표면 반사가 0이 되어 반짝임이 사라지고, `효과: 보통`으로 되돌리면 현재 프로필 배율로 돌아온다. 새로 다시 생긴 광물도 같은 규칙을 따른다. |
 | 범위 | 이 단계는 실제 평면 반사(거울)가 아니라 표면의 환경 반사 근사다. Planar Reflection은 Roblox에 없고, Subsurface Scattering은 기존 Neon 광물·OreGlow·Bloom으로 근사하며, Motion Blur는 지원 기능이 없어 하지 않는다. |
 
+## 2026-12-30 그래픽 에셋 ID 자리 준비 Studio 확인
+
+8단계 표면 텍스처와 9단계 하늘 이미지는 아직 에셋 ID가 비어 있어 꺼진 상태다. 나중에 ID만 넣으면 켜진다.
+
+| 확인할 것 | 보는 방법 |
+| --- | --- |
+| 꺼진 기본 상태 | 하늘은 기존 기본 하늘 그대로이고 광물 표면도 지금과 같다. Explorer에서 `Lighting` 아래에 `DeepMineSky`가 없고, 광물 파트 아래에 `DeepMineSurface`가 없다. |
+| 나중에 켜는 법 | `src/Client.lua`의 `GRAPHICS_ASSETS` 표에 Roblox에 올린 이미지의 숫자 에셋 ID를 적는다. 표면은 Rock·Metal·Crystal마다 Color·Normal·Roughness 세 ID가 모두 0보다 커야 `DeepMineSurface`가 붙고, Metalness는 있을 때만 쓴다. 하늘은 Up·Down·Left·Right·Front·Back 여섯 ID가 모두 0보다 커야 `DeepMineSky`가 생긴다. 하나라도 0이면 그 표면·하늘은 꺼진 상태다. |
+| 켠 모습 | ID를 채워 다시 빌드·플레이하면 해당 광물 표면에 질감이 입혀지고 하늘 6면이 보인다. ID를 0으로 되돌리면 `DeepMineSurface`·`DeepMineSky`가 사라져 이전 모습으로 돌아간다. |
+
 ## 이번 변경 확인 순서
 
 | 이번 변경 | 먼저 볼 곳 | 함께 볼 곳 |
@@ -130,6 +140,7 @@
 | 그래픽 6단계 (High 전용 램프 그림자·조명 기술 확인) | 2026-12-30 그래픽 6단계 Studio 확인 | 3번, 9번, QA_RECORD.md 14장 |
 | 그래픽 7단계 (환경 조명 배율) | 2026-12-30 그래픽 7단계 Studio 확인 | 3번, 9번, QA_RECORD.md 15장 |
 | 그래픽 10단계 (표면 반사 근사·Reflectance 배율) | 2026-12-30 그래픽 10단계 Studio 확인 | 3번, 9번, QA_RECORD.md 16장 |
+| 그래픽 에셋 ID 자리 준비 (표면 텍스처·하늘) | 2026-12-30 그래픽 에셋 ID 자리 준비 Studio 확인 | 3번, 9번, QA_RECORD.md 17장 |
 | Studio·휴대폰 확인 기록서 | QA_RECORD.md | 1~19번 |
 
 ## 준비
