@@ -2543,9 +2543,17 @@ local function testClient()
     M.workspace.CurrentCamera = replacementCamera
     M.workspace:GetPropertyChangedSignal("CurrentCamera"):Fire()
     check(uiScale.Scale < 0.8, "HUD rebinds after CurrentCamera replacement")
+    local guideFrame = hud:FindFirstChild("Tutorial")
+    eq(guideFrame.Size.X.Offset, 200, "guide width adapts to replacement camera")
+    -- 이전 카메라의 화면 변경은 더 이상 현재 HUD를 건드리지 않아야 한다.
+    camera.ViewportSize = Vector2.new(1280, 720)
+    camera:GetPropertyChangedSignal("ViewportSize"):Fire()
+    check(uiScale.Scale < 0.8, "old camera no longer updates the active HUD")
+    eq(guideFrame.Size.X.Offset, 200, "old camera no longer updates the guide width")
     replacementCamera.ViewportSize = Vector2.new(1280, 720)
     replacementCamera:GetPropertyChangedSignal("ViewportSize"):Fire()
     eq(uiScale.Scale, 1, "HUD restores full scale on a large replacement viewport")
+    eq(guideFrame.Size.X.Offset, 360, "guide width restores on a large replacement viewport")
     M.workspace.CurrentCamera = camera
     M.workspace:GetPropertyChangedSignal("CurrentCamera"):Fire()
     camera.ViewportSize = Vector2.new(1280, 720)
