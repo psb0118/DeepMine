@@ -7550,6 +7550,12 @@ local function testGraphicsAssetSlots()
     newOre:SetAttribute("OreId", "Gold")
     newOre.Parent = M.mineFolder()
     eq(newOre:FindFirstChildOfClass("SurfaceAppearance"), nil, "new ore gets no surface appearance while IDs are empty")
+    local rubyOre = M.newInstance("Part")
+    rubyOre.Name = "TestEmptyAssetRuby"
+    rubyOre.Anchored = true
+    rubyOre:SetAttribute("OreId", "Ruby")
+    rubyOre.Parent = M.mineFolder()
+    eq(rubyOre:FindFirstChildOfClass("SurfaceAppearance"), nil, "gem ore gets no surface appearance while its IDs are empty")
 end
 
 -- 실행 ------------------------------------------------------------

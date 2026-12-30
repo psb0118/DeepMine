@@ -6361,20 +6361,27 @@ local GRAPHICS_PROFILES = {
     [3] = {Name = "High", ParticleScale = 1, LightScale = 1, AmbientScale = 1, ShaftTransparency = 0.93, LampShadows = true, EnvironmentDiffuseScale = 0.65, EnvironmentSpecularScale = 0.35, ReflectanceScale = 1, Shadows = true, ShadowSoftness = 0.7, AtmosphereDensity = 0.18, AtmosphereHaze = 1.0, BloomIntensity = 0.14, ColorContrast = 0.075, ColorSaturation = 0.055},
 }
 -- 나중에 Roblox에 올린 이미지의 에셋 ID(숫자)를 여기에 넣는다. 0이면 그 효과는 꺼진 상태로 둔다.
--- 표면은 Color·Normal·Roughness가 모두 있어야 켜지고 Metalness는 있을 때만 쓴다. 하늘은 6면이 모두 있어야 켜진다.
+-- 표면은 9세트(바위·금속·수정·루비·다이아몬드·사파이어·에메랄드·자수정·황금)이고, Color·Normal·Roughness가 모두 있어야 켜지며 Metalness는 있을 때만 쓴다.
+-- 하늘은 6면(Up·Down·Left·Right·Front·Back)이 모두 있어야 켜진다. 에메랄드·자수정은 아직 광물이 없어 칸만 둔다.
 local GRAPHICS_ASSETS = {
     Sky = { Up = 0, Down = 0, Left = 0, Right = 0, Front = 0, Back = 0 },
     Surfaces = {
         Rock = { Color = 0, Normal = 0, Roughness = 0, Metalness = 0 },
         Metal = { Color = 0, Normal = 0, Roughness = 0, Metalness = 0 },
         Crystal = { Color = 0, Normal = 0, Roughness = 0, Metalness = 0 },
+        Ruby = { Color = 0, Normal = 0, Roughness = 0, Metalness = 0 },
+        Diamond = { Color = 0, Normal = 0, Roughness = 0, Metalness = 0 },
+        Sapphire = { Color = 0, Normal = 0, Roughness = 0, Metalness = 0 },
+        Emerald = { Color = 0, Normal = 0, Roughness = 0, Metalness = 0 },
+        Amethyst = { Color = 0, Normal = 0, Roughness = 0, Metalness = 0 },
+        Gold = { Color = 0, Normal = 0, Roughness = 0, Metalness = 0 },
     },
 }
 local ORE_TEXTURE_KINDS = {
     Stone = "Rock", Obsidian = "Rock",
-    Copper = "Metal", Iron = "Metal", Gold = "Metal",
-    Crystal = "Crystal", Ruby = "Crystal", Diamond = "Crystal", Magma = "Crystal",
-    Prism = "Crystal", Sapphire = "Crystal", StarStone = "Crystal",
+    Copper = "Metal", Iron = "Metal",
+    Crystal = "Crystal", Magma = "Crystal", Prism = "Crystal", StarStone = "Crystal",
+    Ruby = "Ruby", Diamond = "Diamond", Sapphire = "Sapphire", Gold = "Gold",
 }
 local graphicsCamera = workspace.CurrentCamera
 local graphicsWidth = graphicsCamera and graphicsCamera.ViewportSize.X or 1280
