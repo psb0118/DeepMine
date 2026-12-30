@@ -174,19 +174,31 @@ local function updateHudScale()
     local width = viewport and viewport.X or 1280
     local height = viewport and viewport.Y or 720
     local scale = math.min((width - 8) / uiLayout.RequiredWidth, (height - 8) / uiLayout.RequiredHeight)
-    scale = math.clamp(scale, 0.58, 1)
+    -- 아주 작은 창에서도 HUD가 화면 밖으로 밀려나지 않게 하되, 일반적인 휴대폰 크기에서는 1 이하로만 축소한다.
+    scale = math.clamp(scale, 0.45, 1)
     uiScale.Scale = scale
     hudRoot.Size = UDim2.fromScale(1 / scale, 1 / scale)
 end
-updateHudScale()
-local camera = workspace.CurrentCamera
-if camera then
-    if camera.GetPropertyChangedSignal then
-        camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateHudScale)
-    else
-        camera.Changed:Connect(updateHudScale)
+
+-- Roblox가 CurrentCamera를 교체하는 경우에도 새 카메라의 화면 크기 변경을 계속 감지한다.
+local hudCameraConnection
+local function bindHudCamera()
+    if hudCameraConnection then
+        hudCameraConnection:Disconnect()
+        hudCameraConnection = nil
     end
+    local camera = workspace.CurrentCamera
+    if camera then
+        if camera.GetPropertyChangedSignal then
+            hudCameraConnection = camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateHudScale)
+        elseif camera.Changed then
+            hudCameraConnection = camera.Changed:Connect(updateHudScale)
+        end
+    end
+    updateHudScale()
 end
+workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(bindHudCamera)
+bindHudCamera()
 
 local function corner(parent, radius)
     local c = Instance.new("UICorner")
