@@ -6322,19 +6322,14 @@ local function updateHudScale()
     hudRoot.Size = UDim2.fromScale(1 / scale, 1 / scale)
 end
 
--- Roblox가 CurrentCamera를 교체하는 경우에도 새 카메라의 화면 크기 변경을 계속 감지한다.
-local hudCameraConnection
+-- CurrentCamera가 교체되면 새 카메라의 화면 크기 변경도 감지한다.
 workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
-    if hudCameraConnection then
-        hudCameraConnection:Disconnect()
-        hudCameraConnection = nil
-    end
     local currentCamera = workspace.CurrentCamera
     if currentCamera then
         if currentCamera.GetPropertyChangedSignal then
-            hudCameraConnection = currentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateHudScale)
+            currentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateHudScale)
         elseif currentCamera.Changed then
-            hudCameraConnection = currentCamera.Changed:Connect(updateHudScale)
+            currentCamera.Changed:Connect(updateHudScale)
         end
     end
     updateHudScale()
@@ -6343,9 +6338,9 @@ do
     local initialCamera = workspace.CurrentCamera
     if initialCamera then
         if initialCamera.GetPropertyChangedSignal then
-            hudCameraConnection = initialCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateHudScale)
+            initialCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateHudScale)
         elseif initialCamera.Changed then
-            hudCameraConnection = initialCamera.Changed:Connect(updateHudScale)
+            initialCamera.Changed:Connect(updateHudScale)
         end
     end
     updateHudScale()
