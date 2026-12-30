@@ -7728,11 +7728,20 @@ bagPanel.Name = "BagPanel"
 bagPanel.AnchorPoint = Vector2.new(1, 0)
 bagPanel.Position = UDim2.new(1, -12, 0, 8)
 bagPanel.Size = UDim2.fromOffset(uiLayout.BagWidth, 78)
-bagPanel.BackgroundColor3 = PANEL_BG
-bagPanel.BackgroundTransparency = 0.1
+-- 가방 패널도 상태창·팝업과 같은 어두운 세로 그라데이션 표면을 사용한다.
+bagPanel.BackgroundColor3 = Color3.new(1, 1, 1)
+bagPanel.BackgroundTransparency = 0.06
 bagPanel.Parent = hudRoot
-corner(bagPanel, 12)
+corner(bagPanel, 16)
 stroke(bagPanel)
+panelShade = Instance.new("UIGradient")
+panelShade.Name = "PanelShade"
+panelShade.Rotation = 90
+panelShade.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(44, 58, 80)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(16, 21, 32)),
+})
+panelShade.Parent = bagPanel
 
 local bagTitleLabel = label(bagPanel, "Title", "가방", UDim2.fromOffset(14, 6), UDim2.fromOffset(30, 18), 13, ACCENT, Enum.Font.SourceSansBold)
 

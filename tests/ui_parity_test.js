@@ -1060,4 +1060,16 @@ for (const call of ["HudText.initialHud(", "HudText.status(", "HudText.quest(", 
   check(Ui.boss({ Area: "Mine", NextBoss: 3, Boss: { EndsAt: 200, Health: 90, MaxHealth: 120 } }, "ko", 90).indexOf("보스") === 0, "web boss keeps priority over the next boss HUD");
 }
 
+// --- shared HUD panel surface ------------------------------------
+check(clientLua.includes("bagPanel.BackgroundColor3 = Color3.new(1, 1, 1)")
+  && clientLua.includes("bagPanel.BackgroundTransparency = 0.06")
+  && clientLua.includes("corner(bagPanel, 16)")
+  && clientLua.includes("panelShade.Parent = bagPanel")
+  && clientLua.includes("Color3.fromRGB(44, 58, 80)")
+  && clientLua.includes("Color3.fromRGB(16, 21, 32)"),
+  "bag panel shares the dark gradient surface and rounded corners");
+check(clientLua.includes("local function makePopupPanel") && clientLua.includes("Color3.fromRGB(46, 60, 82)")
+  && clientLua.includes("Color3.fromRGB(16, 21, 32)"),
+  "popup panel keeps its dark gradient surface");
+
 console.log("UI PARITY TESTS PASSED: " + passed);
