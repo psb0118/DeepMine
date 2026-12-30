@@ -6324,23 +6324,32 @@ end
 
 -- Roblox가 CurrentCamera를 교체하는 경우에도 새 카메라의 화면 크기 변경을 계속 감지한다.
 local hudCameraConnection
-local function bindHudCamera()
+workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
     if hudCameraConnection then
         hudCameraConnection:Disconnect()
         hudCameraConnection = nil
     end
-    local camera = workspace.CurrentCamera
-    if camera then
-        if camera.GetPropertyChangedSignal then
-            hudCameraConnection = camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateHudScale)
-        elseif camera.Changed then
-            hudCameraConnection = camera.Changed:Connect(updateHudScale)
+    local currentCamera = workspace.CurrentCamera
+    if currentCamera then
+        if currentCamera.GetPropertyChangedSignal then
+            hudCameraConnection = currentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateHudScale)
+        elseif currentCamera.Changed then
+            hudCameraConnection = currentCamera.Changed:Connect(updateHudScale)
+        end
+    end
+    updateHudScale()
+end)
+do
+    local initialCamera = workspace.CurrentCamera
+    if initialCamera then
+        if initialCamera.GetPropertyChangedSignal then
+            hudCameraConnection = initialCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateHudScale)
+        elseif initialCamera.Changed then
+            hudCameraConnection = initialCamera.Changed:Connect(updateHudScale)
         end
     end
     updateHudScale()
 end
-workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(bindHudCamera)
-bindHudCamera()
 
 local function corner(parent, radius)
     local c = Instance.new("UICorner")
