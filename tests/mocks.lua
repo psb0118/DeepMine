@@ -167,7 +167,7 @@ local VALID_ENUMS = {
     HighlightDepthMode = { AlwaysOnTop = true },
     InfoType = { Asset = true, GamePass = true, Product = true },
     Material = { Basalt = true, Metal = true, Neon = true, Rock = true, Slate = true, SmoothPlastic = true, Wood = true },
-    NormalId = { Back = true },
+    NormalId = { Back = true, Bottom = true },
     PartType = { Ball = true, Cylinder = true },
     ProductPurchaseDecision = { NotProcessedYet = true, PurchaseGranted = true },
     RaycastFilterType = { Exclude = true },
@@ -241,7 +241,7 @@ end
 local VALID_CLASSES = {
     Atmosphere = true, Attachment = true, BillboardGui = true, BloomEffect = true, ColorCorrectionEffect = true,
     Folder = true, Frame = true, Highlight = true,
-    IntValue = true, MaterialVariant = true, Part = true, ParticleEmitter = true, PointLight = true, ProximityPrompt = true,
+    IntValue = true, MaterialVariant = true, Part = true, ParticleEmitter = true, PointLight = true, SpotLight = true, ProximityPrompt = true,
     ScreenGui = true, Sky = true, Sound = true, SpawnLocation = true, SurfaceAppearance = true, SurfaceGui = true, TextButton = true,
     TextLabel = true, UICorner = true, UIGradient = true, UIPadding = true, UIScale = true,
     UISizeConstraint = true, UIStroke = true, WedgePart = true, WeldConstraint = true,
@@ -320,6 +320,7 @@ local CLASS_PROPS = {
     Sound = propList({ "SoundId", "Volume", "PlaybackSpeed", "TimePosition", "Looped", "Playing", "IsPlaying", "PlayOnRemove" }),
     Attachment = propList({ "Position", "Orientation", "WorldPosition", "WorldOrientation", "CFrame" }),
     PointLight = propList({ "Range", "Color", "Brightness", "Enabled", "Shadows" }),
+    SpotLight = propList({ "Range", "Color", "Brightness", "Enabled", "Shadows", "Angle", "Face" }),
     ParticleEmitter = propList({
         "Texture", "Rate", "Lifetime", "Speed", "SpreadAngle", "Size", "Transparency", "Color",
         "LightEmission", "Enabled", "LightInfluence",
