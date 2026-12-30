@@ -5721,10 +5721,6 @@ local function makeBurst(position, color, count, lifetime, speed, sizeStart, siz
     particles.Lifetime = NumberRange.new(lifetime * 0.75, lifetime)
     particles.Speed = NumberRange.new(speed * (rare and 0.4 or 0.65), speed)
     particles.SpreadAngle = Vector2.new(180, 180)
-    particles.Drag = rare and 2 or 5
-    particles.Acceleration = Vector3.new(0, rare and 4 or -7, 0)
-    particles.Rotation = NumberRange.new(0, 360)
-    particles.RotSpeed = NumberRange.new(rare and -150 or -90, rare and 150 or 90)
     particles.Size = NumberSequence.new({
         NumberSequenceKeypoint.new(0, sizeStart),
         NumberSequenceKeypoint.new(1, sizeEnd)
