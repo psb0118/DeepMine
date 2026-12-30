@@ -2129,6 +2129,10 @@ createOre = function(ore, position, folder, maxDepth)
     local surface = oreSurface[ore.Id]
     if surface then
         block.Material = surface.Material
+        -- Reflectance는 Roblox BasePart 속성이다. 테스트 더블/구버전 환경에서는 실패해도 채굴을 막지 않는다.
+        pcall(function()
+            block.Reflectance = surface.Reflectance
+        end)
     end
     block.CastShadow = true
     -- 희귀 광물에만 작은 로컬 광원을 붙여 광산의 시각적 단서를 만든다.

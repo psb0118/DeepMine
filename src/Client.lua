@@ -315,6 +315,21 @@ local graphicsSampleStarted = os.clock()
 local graphicsFrameCount = 0
 local graphicsGoodWindows = 0
 
+local function updateOreGlowSettings()
+    local glowScale = tonumber(player:GetAttribute("GraphicsLightScale")) or 1
+    glowScale = math.clamp(glowScale, 0, 1)
+    if player:GetAttribute("EffectsReduced") == true then
+        glowScale = math.min(glowScale, 0.3)
+    end
+    for _, descendant in ipairs(workspace:GetDescendants()) do
+        if descendant:IsA("PointLight") and descendant.Name == "OreGlow" then
+            descendant.Brightness = 0.65 * glowScale
+            descendant.Range = 7 * glowScale
+            descendant.Enabled = glowScale > 0.05
+        end
+    end
+end
+
 local function publishGraphicsProfile(index)
     graphicsProfileIndex = math.clamp(index, 1, graphicsDeviceCap)
     local profile = GRAPHICS_PROFILES[graphicsProfileIndex]
@@ -362,22 +377,30 @@ local function publishGraphicsProfile(index)
         colorGrade.Saturation = profile.ColorSaturation
         colorGrade.TintColor = Color3.fromRGB(250, 246, 235)
 
-        -- 희귀 광물 광원은 현재 그래픽 예산과 수동 효과 감소 설정에 맞춘다.
-        local glowScale = profile.LightScale
-        if player:GetAttribute("EffectsReduced") == true then
-            glowScale = math.min(glowScale, 0.3)
-        end
-        for _, descendant in ipairs(workspace:GetDescendants()) do
-            if descendant:IsA("PointLight") and descendant.Name == "OreGlow" then
-                descendant.Brightness = 0.65 * glowScale
-                descendant.Range = 7 * glowScale
-                descendant.Enabled = glowScale > 0.05
-            end
-        end
+        updateOreGlowSettings()
     end)
 end
 
 publishGraphicsProfile(graphicsProfileIndex)
+
+-- 최초 광물과 이후 재생성되는 광물 모두 현재 플레이어의 그래픽 설정을 적용한다.
+workspace.DescendantAdded:Connect(function(descendant)
+    if descendant:IsA("PointLight") and descendant.Name == "OreGlow" then
+        local glowScale = tonumber(player:GetAttribute("GraphicsLightScale")) or 1
+        glowScale = math.clamp(glowScale, 0, 1)
+        if player:GetAttribute("EffectsReduced") == true then
+            glowScale = math.min(glowScale, 0.3)
+        end
+        descendant.Brightness = 0.65 * glowScale
+        descendant.Range = 7 * glowScale
+        descendant.Enabled = glowScale > 0.05
+    end
+end)
+updateOreGlowSettings()
+pcall(function()
+    player:GetAttributeChangedSignal("EffectsReduced"):Connect(updateOreGlowSettings)
+    player:GetAttributeChangedSignal("GraphicsLightScale"):Connect(updateOreGlowSettings)
+end)
 
 -- 6초 단위 평균 FPS를 이용한다. 한두 번의 순간적인 끊김으로 설정이 흔들리지 않게 한다.
 if RunService then

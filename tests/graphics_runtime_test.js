@@ -22,9 +22,9 @@ const checks = [
   [pickaxe.includes('NumberSequenceKeypoint.new(0.65, rare and 0.18 or 0.45)'), "rare ore particles remain visible longer during their fade"],
   [server.includes('local oreSurface = {') && server.includes('Stone = {Material = Enum.Material.Basalt'), "stone and mineral surfaces use ore-specific materials"],
   [server.includes('Copper = {Material = Enum.Material.Metal') && server.includes('Gold = {Material = Enum.Material.Metal') && !server.includes('Enum.Material.CorrodedMetal'), "metal ores use valid Roblox materials"],
-  [server.includes('block.CastShadow = true') && !server.includes('block.Reflectance = surface.Reflectance'), "ore surface effects avoid unsupported Part properties and preserve hitbox size"],
+  [server.includes('block.CastShadow = true') && server.includes('block.Reflectance = surface.Reflectance') && server.includes('pcall(function()'), "ore reflectance is applied safely without changing hitbox size"],
   [server.includes('local oreGlowColors = {') && server.includes('glow.Name = "OreGlow"'), "only selected rare ores receive a lightweight glow"],
-  [client.includes('descendant.Name == "OreGlow"') && client.includes('descendant.Brightness = 0.65 * glowScale') && client.includes('EffectsReduced'), "rare ore lights follow adaptive graphics and reduced-effects settings"],
+  [client.includes('updateOreGlowSettings()') && client.includes('workspace.DescendantAdded:Connect(function(descendant)') && client.includes('GetAttributeChangedSignal("EffectsReduced")'), "existing and newly spawned rare ore lights follow live graphics settings"],
 ];
 let failed = 0;
 for (const [ok, message] of checks) {
