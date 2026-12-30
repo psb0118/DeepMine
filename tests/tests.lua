@@ -8253,6 +8253,15 @@ local function testPickaxeSkinShopClient()
     local camera = M.newInstance("Camera")
     camera.ViewportSize = Vector2.new(1280, 720)
     M.workspace.CurrentCamera = camera
+    local specialPad = M.newInstance("Part")
+    specialPad.Name = "SpecialPad"
+    specialPad.Parent = M.workspace
+    local specialAnchor = M.newInstance("Attachment")
+    specialAnchor.Name = "InteractionAnchor"
+    specialAnchor.Parent = specialPad
+    local specialPrompt = M.newInstance("ProximityPrompt")
+    specialPrompt.Name = "StationPrompt"
+    specialPrompt.Parent = specialAnchor
     M.loadClient()
     M.remote("StateRequest").OnServerEvent:Fire(P)
     local hud = P:FindFirstChild("PlayerGui"):FindFirstChild("DeepMineHUD"):FindFirstChild("HudRoot")
