@@ -78,6 +78,13 @@ const checks = [
   [client.includes('local function applySky()') && client.includes('if not (upMap and downMap and leftMap and rightMap and frontMap and backMap) then') && client.includes('lightingService:FindFirstChild("DeepMineSky")') && client.includes('existing.SkyboxUp = upMap') && client.includes('existing.SkyboxBk = backMap'), "the sky stays off until all six face IDs are set"],
   [client.includes('if descendant:GetAttribute("OreId") ~= nil then') && client.includes('applyOreMaterialVariant(descendant)') && client.includes('applySky()') && mocks.includes('MaterialService = true') && mocks.includes('MaterialVariant = true') && snapshot.details.Sky && snapshot.details.SurfaceAppearance, "new ores use MaterialVariants and test mocks include the required service and class"],
   [["Rock", "Metal", "Crystal", "Ruby", "Diamond", "Sapphire", "Emerald", "Amethyst", "Gold"].every((name) => client.includes(name + ' = { Color =')) && ['Ruby = "DeepMine_Ruby"', 'Diamond = "DeepMine_Diamond"', 'Sapphire = "DeepMine_Sapphire"', 'Gold = "DeepMine_Gold"'].every((pair) => client.includes(pair)) && !client.includes('Emerald = "DeepMine_Emerald"') && !client.includes('Amethyst = "DeepMine_Amethyst"'), "nine surface texture slots exist and unused gem slots stay unmapped"],
+
+  [client.includes('makePopupPanel("StationPanel"') && client.includes('local function createStationUI()'), "NPC shop panels are isolated from the main LocalScript register scope"],
+  [client.includes('stationConfirm.Activated:Connect(function()') && client.includes('inst.Triggered:Connect(function()'), "NPC interactions open a confirmation panel and require an explicit confirm click"],
+  [client.includes('SellRequest"):FireServer()') && client.includes('UpgradeRequest"):FireServer()') && client.includes('BagUpgradeRequest"):FireServer()'), "NPC confirmation reuses the existing server action remotes"],
+  [server.includes('stationPromptAt[player] = {Station = stationId, At = os.clock()}') && server.includes('function canUseLobbyStation(player, stationId)'), "server records the selected NPC and validates station access"],
+  [server.includes('os.clock() - opened.At > 30') && server.includes('hrp.Position - position').includes('hrp.Position - position'), "NPC access authorization is time-limited and checks the player's distance"],
+  [server.includes('currentAreaId(player) == "Lobby" and not canUseLobbyStation(player, "Sell")') && server.includes('currentAreaId(player) == "Lobby" and not canUseLobbyStation(player, "Pickaxe")') && server.includes('currentAreaId(player) == "Lobby" and not canUseLobbyStation(player, "Bag")'), "lobby sales and upgrades require the matching nearby NPC prompt"],
 ];
 let failed = 0;
 for (const [ok, message] of checks) {

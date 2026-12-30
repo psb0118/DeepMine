@@ -7712,7 +7712,6 @@ workspace.DescendantAdded:Connect(connectStationPrompt)
     end
 end
 local refreshStationPanel = createStationUI()
-end
 
 -- 오른쪽 위 패널: 가방 목록 ----------------------------------
 
