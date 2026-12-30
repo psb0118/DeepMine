@@ -9242,13 +9242,15 @@ local function testSpecialShopClient()
     pack3:FindFirstChild("Buy").Activated:Fire()
     eq(#M.promptCalls, 2, "unavailable offers ignore clicks")
 
-    -- 다시 열면 실패한 가격만 다시 조회한다.
-    specialBtn.Activated:Fire()
-    eq(panel.Visible, false, "same button closes the special shop")
+    -- NPC 상점 패널은 닫기 버튼으로 닫고, 다시 NPC를 눌러 가격 조회를 재시도한다.
+    local closeShop = panel:FindFirstChild("Close")
+    check(closeShop ~= nil, "special shop close button exists")
+    closeShop.Activated:Fire()
+    eq(panel.Visible, false, "close button closes the special shop")
     M.productInfo[1003] = {IsForSale = true, PriceInRobux = 249}
     local callsBeforeReopen = #M.productInfoCalls
-    specialBtn.Activated:Fire()
-    eq(panel.Visible, true, "special shop reopens")
+    specialPrompt.Triggered:Fire()
+    eq(panel.Visible, true, "special shop reopens from the NPC prompt")
     eq(#M.productInfoCalls, callsBeforeReopen + 1, "reopen retries only failed product info")
     eq(M.productInfoCalls[#M.productInfoCalls].Id, 1003, "failed large coin pack is retried")
     eq(pack3:FindFirstChild("Buy").Text, "249 Robux", "retried price is shown")
