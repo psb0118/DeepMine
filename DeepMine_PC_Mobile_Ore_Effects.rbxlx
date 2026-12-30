@@ -7695,8 +7695,7 @@ local function updateActionButtons(state)
             stationPanel.Description.Text = detail
             stationPanel.Hint.Text = note
             stationPanel.Confirm.Text = buttonText
-            stationPanel.Confirm.Active = enabled
-            stationPanel.Confirm.AutoButtonColor = enabled
+            setButtonEnabled(stationPanel.Confirm, enabled)
             stationPanel.Confirm.BackgroundTransparency = enabled and 0 or 0.45
             stationPanel.Confirm.TextTransparency = enabled and 0 or 0.25
         end
