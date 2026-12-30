@@ -7212,6 +7212,7 @@ local function testGraphicsLowProfile()
     eq(C:GetAttribute("GraphicsProfile"), "Low", "small touch screen starts on Low graphics profile")
     eq(C:GetAttribute("GraphicsParticleScale"), 0.35, "Low profile particle scale")
     eq(C:GetAttribute("GraphicsLightScale"), 0.35, "Low profile light scale")
+    eq(C:GetAttribute("GraphicsReflectanceScale"), 0.35, "Low profile reflectance scale")
     eq(lighting.GlobalShadows, false, "Low profile disables world shadows")
     approx(lighting.ShadowSoftness, 0, "Low profile shadow softness is zero")
     approx(lighting.EnvironmentDiffuseScale, 0.25, "Low profile environment diffuse scale")
@@ -7379,6 +7380,7 @@ local function testGraphicsMediumProfile()
 
     eq(C:GetAttribute("GraphicsProfile"), "Medium", "wide touch screen starts on Medium graphics profile")
     eq(C:GetAttribute("GraphicsLightScale"), 0.65, "Medium profile light scale")
+    eq(C:GetAttribute("GraphicsReflectanceScale"), 0.65, "Medium profile reflectance scale")
     local lighting = game:GetService("Lighting")
     approx(lighting.EnvironmentDiffuseScale, 0.45, "Medium profile environment diffuse scale")
     approx(lighting.EnvironmentSpecularScale, 0.22, "Medium profile environment specular scale")
@@ -7461,6 +7463,54 @@ local function testGraphicsLampShadows()
     C:SetAttribute("GraphicsLightScale", 0.5)
     eq(firstLight.Shadows, true, "light scale change keeps High lamp shadows")
     C:SetAttribute("GraphicsLightScale", 1)
+end
+
+-- 그래픽 10단계: 평면 반사 대신 광물 표면의 환경 반사를 프로필 배율로 근사한다.
+local function testGraphicsSurfaceReflections()
+    local Config, DS = freshMain()
+    local C = M.joinPlayer("GraphicsReflect", 885)
+    M.advance(1.05)
+    M.localPlayer = C
+    M.playersService.LocalPlayer = C
+    local camera = M.newInstance("Camera")
+    camera.ViewportSize = Vector2.new(1280, 720)
+    M.workspace.CurrentCamera = camera
+    M.loadClient()
+
+    local target = nil
+    local baseReflectance = nil
+    for _, child in ipairs(M.mineFolder():GetChildren()) do
+        local base = child:GetAttribute("GraphicsBaseReflectance")
+        if base and base > 0 then
+            target = child
+            baseReflectance = base
+            break
+        end
+    end
+    check(target ~= nil, "main mine has a reflective ore")
+    if not target then return end
+    eq(C:GetAttribute("GraphicsReflectanceScale"), 1, "High profile reflectance scale attribute")
+    approx(target.Reflectance, baseReflectance, "High profile keeps full surface reflectance")
+    C:SetAttribute("GraphicsReflectanceScale", 0.5)
+    approx(target.Reflectance, baseReflectance * 0.5, "lower reflectance scale reduces ore reflection")
+    C:SetAttribute("GraphicsReflectanceScale", 1)
+    C:SetAttribute("EffectsReduced", true)
+    approx(target.Reflectance, 0, "reduced effects remove surface reflection")
+    C:SetAttribute("EffectsReduced", false)
+    approx(target.Reflectance, baseReflectance, "restoring effects restores surface reflection")
+
+    -- 새로 생기는 광물도 같은 반사 규칙을 받는다.
+    local newOre = M.newInstance("Part")
+    newOre.Name = "TestReflectiveOre"
+    newOre.Anchored = true
+    newOre.Reflectance = 0.12
+    newOre.Parent = M.mineFolder()
+    approx(newOre.Reflectance, 0.12, "new reflective ore keeps base reflectance on High")
+    approx(newOre:GetAttribute("GraphicsBaseReflectance"), 0.12, "new reflective ore stores base reflectance")
+    C:SetAttribute("EffectsReduced", true)
+    approx(newOre.Reflectance, 0, "reduced effects remove new ore reflection")
+    C:SetAttribute("EffectsReduced", false)
+    approx(newOre.Reflectance, 0.12, "restoring effects restores new ore reflection")
 end
 
 -- 실행 ------------------------------------------------------------
@@ -9426,6 +9476,7 @@ testGraphicsLowProfile()
 testGraphicsStageFive()
 testGraphicsMediumProfile()
 testGraphicsLampShadows()
+testGraphicsSurfaceReflections()
 testActionFeedback()
 testActionFeedbackEnglish()
 testLanguage()

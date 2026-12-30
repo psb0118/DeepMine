@@ -279,7 +279,7 @@ end
 local BASE_PROPS = { Name = true, Parent = true, ClassName = true, Archivable = true }
 local BASEPART_PROPS = propList({
     "Anchored", "CanCollide", "CanTouch", "CanQuery", "CastShadow", "CFrame", "Position", "Size",
-    "Color", "Material", "Transparency", "TopSurface", "BottomSurface", "Massless",
+    "Color", "Material", "Transparency", "Reflectance", "TopSurface", "BottomSurface", "Massless",
     "AssemblyLinearVelocity", "AssemblyAngularVelocity",
 })
 local GUI_PROPS = propList({

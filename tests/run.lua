@@ -279,7 +279,7 @@ end
 local BASE_PROPS = { Name = true, Parent = true, ClassName = true, Archivable = true }
 local BASEPART_PROPS = propList({
     "Anchored", "CanCollide", "CanTouch", "CanQuery", "CastShadow", "CFrame", "Position", "Size",
-    "Color", "Material", "Transparency", "TopSurface", "BottomSurface", "Massless",
+    "Color", "Material", "Transparency", "Reflectance", "TopSurface", "BottomSurface", "Massless",
     "AssemblyLinearVelocity", "AssemblyAngularVelocity",
 })
 local GUI_PROPS = propList({
@@ -6895,9 +6895,9 @@ do
 local RunService
 pcall(function() RunService = game:GetService("RunService") end)
 local GRAPHICS_PROFILES = {
-    [1] = {Name = "Low", ParticleScale = 0.35, LightScale = 0.35, AmbientScale = 0, ShaftTransparency = 1, LampShadows = false, EnvironmentDiffuseScale = 0.25, EnvironmentSpecularScale = 0.10, Shadows = false, ShadowSoftness = 0, AtmosphereDensity = 0.10, AtmosphereHaze = 0.45, BloomIntensity = 0.04, ColorContrast = 0.025, ColorSaturation = 0.015},
-    [2] = {Name = "Medium", ParticleScale = 0.65, LightScale = 0.65, AmbientScale = 0.5, ShaftTransparency = 0.96, LampShadows = false, EnvironmentDiffuseScale = 0.45, EnvironmentSpecularScale = 0.22, Shadows = true, ShadowSoftness = 0.45, AtmosphereDensity = 0.14, AtmosphereHaze = 0.75, BloomIntensity = 0.09, ColorContrast = 0.05, ColorSaturation = 0.035},
-    [3] = {Name = "High", ParticleScale = 1, LightScale = 1, AmbientScale = 1, ShaftTransparency = 0.93, LampShadows = true, EnvironmentDiffuseScale = 0.65, EnvironmentSpecularScale = 0.35, Shadows = true, ShadowSoftness = 0.7, AtmosphereDensity = 0.18, AtmosphereHaze = 1.0, BloomIntensity = 0.14, ColorContrast = 0.075, ColorSaturation = 0.055},
+    [1] = {Name = "Low", ParticleScale = 0.35, LightScale = 0.35, AmbientScale = 0, ShaftTransparency = 1, LampShadows = false, EnvironmentDiffuseScale = 0.25, EnvironmentSpecularScale = 0.10, ReflectanceScale = 0.35, Shadows = false, ShadowSoftness = 0, AtmosphereDensity = 0.10, AtmosphereHaze = 0.45, BloomIntensity = 0.04, ColorContrast = 0.025, ColorSaturation = 0.015},
+    [2] = {Name = "Medium", ParticleScale = 0.65, LightScale = 0.65, AmbientScale = 0.5, ShaftTransparency = 0.96, LampShadows = false, EnvironmentDiffuseScale = 0.45, EnvironmentSpecularScale = 0.22, ReflectanceScale = 0.65, Shadows = true, ShadowSoftness = 0.45, AtmosphereDensity = 0.14, AtmosphereHaze = 0.75, BloomIntensity = 0.09, ColorContrast = 0.05, ColorSaturation = 0.035},
+    [3] = {Name = "High", ParticleScale = 1, LightScale = 1, AmbientScale = 1, ShaftTransparency = 0.93, LampShadows = true, EnvironmentDiffuseScale = 0.65, EnvironmentSpecularScale = 0.35, ReflectanceScale = 1, Shadows = true, ShadowSoftness = 0.7, AtmosphereDensity = 0.18, AtmosphereHaze = 1.0, BloomIntensity = 0.14, ColorContrast = 0.075, ColorSaturation = 0.055},
 }
 local graphicsCamera = workspace.CurrentCamera
 local graphicsWidth = graphicsCamera and graphicsCamera.ViewportSize.X or 1280
@@ -6907,7 +6907,7 @@ local graphicsSampleStarted = os.clock()
 local graphicsFrameCount = 0
 local graphicsGoodWindows = 0
 -- 월드 조명·램프 빛줄기·환경 입자는 이 표 하나에 모아 관리한다.
-local gfx = { Lights = {}, Shafts = {}, Scanned = false, ShadowLights = {}, ShadowByKind = {} }
+local gfx = { Lights = {}, Shafts = {}, Scanned = false, ShadowLights = {}, ShadowByKind = {}, Reflective = {} }
 
 -- 희귀 광물 발광은 이 함수 하나만 Enabled·밝기·범위를 관리한다.
 local function applyOreGlowSetting(light)
@@ -6952,6 +6952,23 @@ local function updateWorldLights()
         light.Range = baseRange * lightScale
         light.Enabled = not reduced
         light.Shadows = castShadows and gfx.ShadowLights[light] == true
+    end
+end
+
+-- 평면 반사는 Roblox에 없어서, 금속·수정 광물 표면의 환경 반사를 프로필 배율로 조절해 근사한다.
+local function updateSurfaceReflections()
+    local reflectScale = tonumber(player:GetAttribute("GraphicsReflectanceScale")) or 1
+    reflectScale = math.clamp(reflectScale, 0, 1)
+    if player:GetAttribute("EffectsReduced") == true then
+        reflectScale = 0
+    end
+    for worldPart in pairs(gfx.Reflective) do
+        local baseReflectance = worldPart:GetAttribute("GraphicsBaseReflectance")
+        if baseReflectance == nil then
+            baseReflectance = tonumber(worldPart.Reflectance) or 0
+            worldPart:SetAttribute("GraphicsBaseReflectance", baseReflectance)
+        end
+        worldPart.Reflectance = baseReflectance * reflectScale
     end
 end
 
@@ -7010,8 +7027,13 @@ local function scanWorldGraphics()
             if descendant.Name ~= "OreGlow" then
                 gfx.Lights[descendant] = true
             end
-        elseif descendant:IsA("BasePart") and string.sub(descendant.Name, -4) == "Lamp" then
-            ensureLampShaft(descendant)
+        elseif descendant:IsA("BasePart") then
+            if string.sub(descendant.Name, -4) == "Lamp" then
+                ensureLampShaft(descendant)
+            end
+            if (tonumber(descendant.Reflectance) or 0) > 0 then
+                gfx.Reflective[descendant] = true
+            end
         end
     end
     gfx.Scanned = true
@@ -7122,6 +7144,7 @@ local function publishGraphicsProfile(index)
     player:SetAttribute("GraphicsProfile", profile.Name)
     player:SetAttribute("GraphicsParticleScale", profile.ParticleScale)
     player:SetAttribute("GraphicsLightScale", profile.LightScale)
+    player:SetAttribute("GraphicsReflectanceScale", profile.ReflectanceScale)
 
     -- 조명·안개·후처리 효과를 현재 그래픽 예산과 효과 줄이기 설정에 맞춘다. 별도 최상위 변수를 늘리지 않는다.
     pcall(function()
@@ -7171,6 +7194,7 @@ local function publishGraphicsProfile(index)
     updateOreGlowSettings()
     scanWorldGraphics()
     updateWorldLights()
+    updateSurfaceReflections()
     applyLampShafts()
     applyAmbientParticles()
 end
@@ -7190,10 +7214,16 @@ workspace.DescendantAdded:Connect(function(descendant)
             ensureLampShaft(descendant.Parent)
             updateWorldLights()
         end
-    elseif descendant:IsA("BasePart") and string.sub(descendant.Name, -4) == "Lamp" then
+    elseif descendant:IsA("BasePart") then
         local world = workspace:FindFirstChild("DeepMineWorld")
         if world and descendant:IsDescendantOf(world) then
-            ensureLampShaft(descendant)
+            if string.sub(descendant.Name, -4) == "Lamp" then
+                ensureLampShaft(descendant)
+            end
+            if (tonumber(descendant.Reflectance) or 0) > 0 then
+                gfx.Reflective[descendant] = true
+                updateSurfaceReflections()
+            end
         end
     end
 end)
@@ -7207,6 +7237,7 @@ pcall(function()
         updateOreGlowSettings()
         updateWorldLights()
     end)
+    player:GetAttributeChangedSignal("GraphicsReflectanceScale"):Connect(updateSurfaceReflections)
     player:GetAttributeChangedSignal("GraphicsArea"):Connect(applyAmbientParticles)
 end)
 
@@ -17382,6 +17413,7 @@ local function testGraphicsLowProfile()
     eq(C:GetAttribute("GraphicsProfile"), "Low", "small touch screen starts on Low graphics profile")
     eq(C:GetAttribute("GraphicsParticleScale"), 0.35, "Low profile particle scale")
     eq(C:GetAttribute("GraphicsLightScale"), 0.35, "Low profile light scale")
+    eq(C:GetAttribute("GraphicsReflectanceScale"), 0.35, "Low profile reflectance scale")
     eq(lighting.GlobalShadows, false, "Low profile disables world shadows")
     approx(lighting.ShadowSoftness, 0, "Low profile shadow softness is zero")
     approx(lighting.EnvironmentDiffuseScale, 0.25, "Low profile environment diffuse scale")
@@ -17549,6 +17581,7 @@ local function testGraphicsMediumProfile()
 
     eq(C:GetAttribute("GraphicsProfile"), "Medium", "wide touch screen starts on Medium graphics profile")
     eq(C:GetAttribute("GraphicsLightScale"), 0.65, "Medium profile light scale")
+    eq(C:GetAttribute("GraphicsReflectanceScale"), 0.65, "Medium profile reflectance scale")
     local lighting = game:GetService("Lighting")
     approx(lighting.EnvironmentDiffuseScale, 0.45, "Medium profile environment diffuse scale")
     approx(lighting.EnvironmentSpecularScale, 0.22, "Medium profile environment specular scale")
@@ -17631,6 +17664,54 @@ local function testGraphicsLampShadows()
     C:SetAttribute("GraphicsLightScale", 0.5)
     eq(firstLight.Shadows, true, "light scale change keeps High lamp shadows")
     C:SetAttribute("GraphicsLightScale", 1)
+end
+
+-- 그래픽 10단계: 평면 반사 대신 광물 표면의 환경 반사를 프로필 배율로 근사한다.
+local function testGraphicsSurfaceReflections()
+    local Config, DS = freshMain()
+    local C = M.joinPlayer("GraphicsReflect", 885)
+    M.advance(1.05)
+    M.localPlayer = C
+    M.playersService.LocalPlayer = C
+    local camera = M.newInstance("Camera")
+    camera.ViewportSize = Vector2.new(1280, 720)
+    M.workspace.CurrentCamera = camera
+    M.loadClient()
+
+    local target = nil
+    local baseReflectance = nil
+    for _, child in ipairs(M.mineFolder():GetChildren()) do
+        local base = child:GetAttribute("GraphicsBaseReflectance")
+        if base and base > 0 then
+            target = child
+            baseReflectance = base
+            break
+        end
+    end
+    check(target ~= nil, "main mine has a reflective ore")
+    if not target then return end
+    eq(C:GetAttribute("GraphicsReflectanceScale"), 1, "High profile reflectance scale attribute")
+    approx(target.Reflectance, baseReflectance, "High profile keeps full surface reflectance")
+    C:SetAttribute("GraphicsReflectanceScale", 0.5)
+    approx(target.Reflectance, baseReflectance * 0.5, "lower reflectance scale reduces ore reflection")
+    C:SetAttribute("GraphicsReflectanceScale", 1)
+    C:SetAttribute("EffectsReduced", true)
+    approx(target.Reflectance, 0, "reduced effects remove surface reflection")
+    C:SetAttribute("EffectsReduced", false)
+    approx(target.Reflectance, baseReflectance, "restoring effects restores surface reflection")
+
+    -- 새로 생기는 광물도 같은 반사 규칙을 받는다.
+    local newOre = M.newInstance("Part")
+    newOre.Name = "TestReflectiveOre"
+    newOre.Anchored = true
+    newOre.Reflectance = 0.12
+    newOre.Parent = M.mineFolder()
+    approx(newOre.Reflectance, 0.12, "new reflective ore keeps base reflectance on High")
+    approx(newOre:GetAttribute("GraphicsBaseReflectance"), 0.12, "new reflective ore stores base reflectance")
+    C:SetAttribute("EffectsReduced", true)
+    approx(newOre.Reflectance, 0, "reduced effects remove new ore reflection")
+    C:SetAttribute("EffectsReduced", false)
+    approx(newOre.Reflectance, 0.12, "restoring effects restores new ore reflection")
 end
 
 -- 실행 ------------------------------------------------------------
@@ -19596,6 +19677,7 @@ testGraphicsLowProfile()
 testGraphicsStageFive()
 testGraphicsMediumProfile()
 testGraphicsLampShadows()
+testGraphicsSurfaceReflections()
 testActionFeedback()
 testActionFeedbackEnglish()
 testLanguage()
