@@ -6309,19 +6309,7 @@ local MINE_GOALS_PANEL_HEIGHT = 40 + mineGoalTotal * uiLayout.MineGoalRowHeight 
 -- 일일 목표 4행 아래에 주간 목표 3행과 완주 보너스 줄이 붙는다.
 uiLayout.DailyGoalsPanelHeight = 40 + #Config.DAILY_GOALS * 58 + 24 + #Config.WEEKLY_GOALS * 58 + 26
 uiLayout.RequiredHeight = 16 + math.max(uiLayout.ShopPanelHeight, uiLayout.AchievementsPanelHeight, uiLayout.CollectionHeight, MINE_GOALS_PANEL_HEIGHT, uiLayout.DailyGoalsPanelHeight)
-local function updateHudScale()
-    local camera = workspace.CurrentCamera
-    local viewport = camera and camera.ViewportSize
-    local width = viewport and viewport.X or 1280
-    local height = viewport and viewport.Y or 720
-    local scale = math.min((width - 8) / uiLayout.RequiredWidth, (height - 8) / uiLayout.RequiredHeight)
-    -- 아주 작은 창에서도 HUD가 화면 밖으로 밀려나지 않게 하되, 일반적인 휴대폰 크기에서는 1 이하로만 축소한다.
-    scale = math.clamp(scale, 0.58, 1)
-    uiScale.Scale = scale
-    hudRoot.Size = UDim2.fromScale(1 / scale, 1 / scale)
-end
-
--- 카메라 연결은 길잡이 레이아웃 생성 뒤 한 번에 설정한다.
+-- HUD 크기 계산과 카메라 연결은 길잡이 레이아웃 생성 뒤 함께 설정한다.
 
 local function corner(parent, radius)
     local c = Instance.new("UICorner")
@@ -9459,32 +9447,35 @@ end
 
 updateTutorialLayout()
 
+-- 배율 갱신은 길잡이 레이아웃도 함께 다시 계산한다.
+uiLayout.UpdateScale = function()
+    local camera = workspace.CurrentCamera
+    local viewport = camera and camera.ViewportSize
+    local width = viewport and viewport.X or 1280
+    local height = viewport and viewport.Y or 720
+    local scale = math.min((width - 8) / uiLayout.RequiredWidth, (height - 8) / uiLayout.RequiredHeight)
+    -- 아주 작은 창에서도 HUD가 화면 밖으로 밀려나지 않게 하되, 일반적인 휴대폰 크기에서는 1 이하로만 축소한다.
+    scale = math.clamp(scale, 0.58, 1)
+    uiScale.Scale = scale
+    hudRoot.Size = UDim2.fromScale(1 / scale, 1 / scale)
+    updateTutorialLayout()
+end
+
 -- 카메라 교체 시 이전 연결을 끊고 새 카메라 하나에만 연결한다.
--- HUD 배율과 길잡이 너비를 같은 이벤트에서 갱신해 화면 상태가 서로 어긋나지 않게 한다.
 workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
     if uiLayout.CameraConnection then
         uiLayout.CameraConnection:Disconnect()
         uiLayout.CameraConnection = nil
     end
     if workspace.CurrentCamera then
-        uiLayout.CameraConnection = workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
-            updateHudScale()
-            updateTutorialLayout()
-        end)
+        uiLayout.CameraConnection = workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(uiLayout.UpdateScale)
     end
-    updateHudScale()
-    updateTutorialLayout()
+    uiLayout.UpdateScale()
 end)
-do
-    if workspace.CurrentCamera then
-        uiLayout.CameraConnection = workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
-            updateHudScale()
-            updateTutorialLayout()
-        end)
-    end
-    updateHudScale()
-    updateTutorialLayout()
+if workspace.CurrentCamera then
+    uiLayout.CameraConnection = workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(uiLayout.UpdateScale)
 end
+uiLayout.UpdateScale()
 tutorialShownKey = nil
 tutorialSkip.Activated:Connect(function()
     playClick()
