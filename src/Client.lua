@@ -1198,7 +1198,7 @@ local buttons = Instance.new("Frame")
 buttons.Name = "Buttons"
 buttons.BackgroundTransparency = 1
 buttons.Position = UDim2.fromOffset(12, touchLayout and 364 or 250)
-buttons.Size = UDim2.fromOffset(uiLayout.StatusWidth, 184)
+buttons.Size = UDim2.fromOffset(uiLayout.StatusWidth, 88)
 buttons.Visible = not touchLayout
 buttons.Parent = hudRoot
 
@@ -1220,14 +1220,7 @@ local function makeButton(name, text, x, y, topColor, bottomColor)
     return b
 end
 
-local sellBtn = makeButton("Sell", "판매", uiLayout.ButtonX1, 0, Color3.fromRGB(64, 186, 138), Color3.fromRGB(28, 118, 82))
-local upgradeBtn = makeButton("Upgrade", "곡괭이", uiLayout.ButtonX2, 0, Color3.fromRGB(230, 170, 66), Color3.fromRGB(152, 98, 28))
-local bagBtn = makeButton("Bag", "가방", uiLayout.ButtonX3, 0, Color3.fromRGB(68, 144, 220), Color3.fromRGB(34, 88, 154))
--- 이동 버튼 글자는 길어서 86px 폭 안에서 두 줄로 접히게 한다.
-for _, quickBtn in ipairs({sellBtn, upgradeBtn, bagBtn}) do
-    quickBtn.TextWrapped = true
-end
-local dailyBtn = makeButton("Daily", "일일 보상", uiLayout.ButtonX1, 48, Color3.fromRGB(220, 148, 52), Color3.fromRGB(148, 92, 28))
+local dailyBtn = makeButton("Daily", "일일 보상", uiLayout.ButtonX1, 0, Color3.fromRGB(220, 148, 52), Color3.fromRGB(148, 92, 28))
 -- 오늘 일일 보상을 아직 받지 않았을 때 버튼 위에 붙는 작은 표시.
 local dailyBadge = Instance.new("TextLabel")
 dailyBadge.Name = "Badge"
@@ -1244,38 +1237,18 @@ Config.applyKoreanFont(dailyBadge)
 dailyBadge.ZIndex = (dailyBtn.ZIndex or 1) + 1
 dailyBadge.Parent = dailyBtn
 corner(dailyBadge, 8)
-makeButton("MoreBtn", "메뉴", uiLayout.ButtonX2, 48, Color3.fromRGB(92, 130, 158), Color3.fromRGB(50, 78, 104))
-buttons:SetAttribute("SecondaryMenuExpanded", touchLayout)
-local shopBtn = makeButton("ShopBtn", "상점", uiLayout.ButtonX1, 96, Color3.fromRGB(152, 98, 208), Color3.fromRGB(92, 54, 146))
-local achievementsBtn = makeButton("AchievementsBtn", "업적", uiLayout.ButtonX2, 96, Color3.fromRGB(68, 154, 176), Color3.fromRGB(38, 100, 120))
-local mineGoalsBtn = makeButton("MineGoalsBtn", "광산 목표", uiLayout.ButtonX3, 96, Color3.fromRGB(226, 122, 80), Color3.fromRGB(150, 72, 44))
-local dailyGoalsBtn = makeButton("DailyGoalsBtn", "일일 목표", uiLayout.ButtonX1, 144, Color3.fromRGB(70, 168, 152), Color3.fromRGB(34, 104, 94))
-local guideBtn = makeButton("GuideBtn", "길잡이", uiLayout.ButtonX2, 144, Color3.fromRGB(72, 180, 204), Color3.fromRGB(34, 106, 128))
+local shopBtn = makeButton("ShopBtn", "상점", uiLayout.ButtonX2, 0, Color3.fromRGB(152, 98, 208), Color3.fromRGB(92, 54, 146))
+local achievementsBtn = makeButton("AchievementsBtn", "업적", uiLayout.ButtonX3, 0, Color3.fromRGB(68, 154, 176), Color3.fromRGB(38, 100, 120))
+local mineGoalsBtn = makeButton("MineGoalsBtn", "광산 목표", uiLayout.ButtonX1, 48, Color3.fromRGB(226, 122, 80), Color3.fromRGB(150, 72, 44))
+local dailyGoalsBtn = makeButton("DailyGoalsBtn", "일일 목표", uiLayout.ButtonX2, 48, Color3.fromRGB(70, 168, 152), Color3.fromRGB(34, 104, 94))
+local guideBtn = makeButton("GuideBtn", "길잡이", uiLayout.ButtonX1, 0, Color3.fromRGB(72, 180, 204), Color3.fromRGB(34, 106, 128))
 guideBtn.Parent = hudRoot
 guideBtn.AnchorPoint = Vector2.new(1, 0)
 guideBtn.Position = UDim2.new(1, -12, 0, 94)
 guideBtn.Size = UDim2.fromOffset(uiLayout.BagWidth, 32)
 guideBtn.ZIndex = 16
 guideBtn.TextSize = 13
-shopBtn.Visible = touchLayout
-achievementsBtn.Visible = touchLayout
-mineGoalsBtn.Visible = touchLayout
-dailyGoalsBtn.Visible = touchLayout
 guideBtn.Visible = false
-buttons:FindFirstChild("MoreBtn").Visible = not touchLayout
-setShownText(buttons:FindFirstChild("MoreBtn"),
-    touchLayout and pick("메뉴 닫기", "Close") or pick("메뉴", "Menu"))
-buttons:FindFirstChild("MoreBtn").Activated:Connect(function()
-    local expanded = not (buttons:GetAttribute("SecondaryMenuExpanded") == true)
-    buttons:SetAttribute("SecondaryMenuExpanded", expanded)
-    shopBtn.Visible = expanded
-    achievementsBtn.Visible = expanded
-    mineGoalsBtn.Visible = expanded
-    dailyGoalsBtn.Visible = expanded
-    setShownText(buttons:FindFirstChild("MoreBtn"),
-        expanded and pick("메뉴 닫기", "Close") or pick("메뉴", "Menu"))
-    playClick()
-end)
 
 -- 터치 기기에서는 이동 스틱과 점프 버튼을 가리지 않도록 기능 버튼 묶음을 기본 접어 둔다.
 -- 메뉴를 열면 기존 버튼을 그대로 보여 주며, 기능 선택 직후 자동으로 다시 접는다.
@@ -1298,8 +1271,7 @@ if touchLayout then
         playClick()
     end)
     for _, actionButton in ipairs({
-        sellBtn, upgradeBtn, bagBtn, dailyBtn, buttons:FindFirstChild("MoreBtn"), shopBtn,
-        achievementsBtn, mineGoalsBtn, dailyGoalsBtn,
+        dailyBtn, shopBtn, achievementsBtn, mineGoalsBtn, dailyGoalsBtn,
     }) do
         actionButton.Activated:Connect(closeMobileMenu)
     end
@@ -1330,17 +1302,6 @@ dailyBtn.Activated:Connect(function()
     remotes:WaitForChild("DailyRequest"):FireServer()
 end)
 
--- 퀵 버튼: 로비 발판으로 바로 이동하는 버튼. 판매·강화는 발판에서 직접 한다.
-local quickButtons = {
-    Sell = {Button = sellBtn,
-        TravelText = "판매소로 이동", TravelTextEn = "Go to Sales Pad"},
-    Pickaxe = {Button = upgradeBtn,
-        TravelText = "곡괭이 강화대로 이동", TravelTextEn = "Go to Pickaxe Pad",
-        Name = "곡괭이", NameEn = "Pickaxe"},
-    Bag = {Button = bagBtn,
-        TravelText = "가방 강화대로 이동", TravelTextEn = "Go to Bag Pad",
-        Name = "가방", NameEn = "Bag"},
-}
 DeepMineGuideOpen = false
 -- 보스·행운 광맥·연속 채굴 콤보가 살아 있는 동안 1초마다 표시를 다시 계산해 HUD에 반영한다.
 task.spawn(function()
@@ -1363,44 +1324,7 @@ task.spawn(function()
 end)
 
 local function updateActionButtons(state)
-    local function nextUpgradeCost(upgrades, stat, current)
-        for _, upgrade in ipairs(upgrades) do
-            if upgrade[stat] > current then return upgrade.Cost end
-        end
-        return nil
-    end
     currentState = state
-    local inMine = type(state) == "table" and type(state.Area) == "string" and state.Area ~= "Lobby"
-    if inMine then
-        local coins = math.max(0, math.floor(tonumber(state.Coins) or 0))
-        local sellTotal = math.max(0, math.floor(tonumber(state.SellTotal) or 0))
-        setShownText(sellBtn, pick("판매\n%s", "Sell\n%s"):format(formatNumber(sellTotal)))
-        showButtonEnabled(sellBtn, sellTotal > 0)
-
-        local pickCost = nextUpgradeCost(Config.PICKAXE_UPGRADES, "Power", tonumber(state.Power) or 1)
-        if pickCost then
-            setShownText(upgradeBtn, pick("곡괭이\n%s", "Pickaxe\n%s"):format(formatNumber(pickCost)))
-            showButtonEnabled(upgradeBtn, coins >= pickCost)
-        else
-            setShownText(upgradeBtn, pick("곡괭이\n최대", "Pickaxe\nMAX"))
-            showButtonEnabled(upgradeBtn, false)
-        end
-
-        local bagCost = nextUpgradeCost(Config.BAG_UPGRADES, "Capacity", tonumber(state.Capacity) or Config.DEFAULT_DATA.BagCapacity)
-        if bagCost then
-            setShownText(bagBtn, pick("가방\n%s", "Bag\n%s"):format(formatNumber(bagCost)))
-            showButtonEnabled(bagBtn, coins >= bagCost)
-        else
-            setShownText(bagBtn, pick("가방\n최대", "Bag\nMAX"))
-            showButtonEnabled(bagBtn, false)
-        end
-    else
-        for _, def in pairs(quickButtons) do
-            setShownText(def.Button, defText(def, "TravelText"))
-            setShown(def.Button, "TextSize", 11)
-            showButtonEnabled(def.Button, true)
-        end
-    end
     if state then dailyBadge.Visible = state.DailyAvailable == true end
 
     -- NPC 상점 창은 기존 상태 갱신 함수 안에서 한 번만 만들며, 별도 최상위 지역 변수를 추가하지 않는다.
@@ -1562,24 +1486,6 @@ local function updateActionButtons(state)
     end
 end
 
-local function handleQuickAction(station)
-    playClick()
-    local inMine = type(currentState) == "table"
-        and type(currentState.Area) == "string" and currentState.Area ~= "Lobby"
-    if not inMine then
-        remotes:WaitForChild("StateRequest"):FireServer("Travel", station)
-    elseif station == "Sell" then
-        remotes:WaitForChild("SellRequest"):FireServer()
-    elseif station == "Pickaxe" then
-        remotes:WaitForChild("UpgradeRequest"):FireServer()
-    elseif station == "Bag" then
-        remotes:WaitForChild("BagUpgradeRequest"):FireServer()
-    end
-end
-
-sellBtn.Activated:Connect(function() handleQuickAction("Sell") end)
-upgradeBtn.Activated:Connect(function() handleQuickAction("Pickaxe") end)
-bagBtn.Activated:Connect(function() handleQuickAction("Bag") end)
 updateActionButtons(nil)
 
 -- 오른쪽 위 패널: 가방 목록 ----------------------------------
@@ -3056,9 +2962,6 @@ applyLanguageUI = function()
     setShownText(achievementsBtn, pick("업적", "Awards"))
     setShownText(mineGoalsBtn, pick("광산 목표", "Mine Goals"))
     setShownText(dailyGoalsBtn, pick("일일 목표", "Daily Goals"))
-    setShownText(buttons:FindFirstChild("MoreBtn"),
-        (buttons:GetAttribute("SecondaryMenuExpanded") == true)
-            and pick("메뉴 닫기", "Close") or pick("메뉴", "Menu"))
     for _, item in ipairs(Config.REBIRTH_SHOP) do
         setShownText(shopRows[item.Id].Name, Config.textFor(item, "Name", language))
     end

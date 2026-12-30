@@ -67,12 +67,6 @@ function luaFormatNumber(value) {
   return text;
 }
 
-const baseDefs = {
-  Sell: Object.assign({}, Ui.quickTexts.Sell),
-  Pickaxe: Object.assign({ Upgrades: Config.PICKAXE_UPGRADES, Stat: "Power", Default: DEFAULTS.PickaxePower }, Ui.quickTexts.Pickaxe),
-  Bag: Object.assign({ Upgrades: Config.BAG_UPGRADES, Stat: "Capacity", Default: DEFAULTS.BagCapacity }, Ui.quickTexts.Bag),
-};
-
 // --- mobile HUD layout: tutorial avoids the button rows -------------
 {
   const mobileTutorial = Number((cssSource.match(/@media \(max-width: 939px\) \{[\s\S]*?\.tutorial \{ top: (\d+)px; \}/) || [])[1]);
@@ -115,9 +109,8 @@ const baseDefs = {
   const HINT_H = 44.4;
   const PROMPT_H = 33;
   const buttonSlots = [
-    { id: "Sell", x: 0, y: 0 }, { id: "Upgrade", x: 93, y: 0 }, { id: "Bag", x: 186, y: 0 },
-    { id: "ShopBtn", x: 0, y: 48 }, { id: "AchievementsBtn", x: 93, y: 48 }, { id: "Daily", x: 186, y: 48 },
-    { id: "DailyGoalsBtn", x: 0, y: 96 }, { id: "GuideBtn", x: 93, y: 96 }, { id: "MineGoalsBtn", x: 186, y: 96 },
+    { id: "Daily", x: 0, y: 0 }, { id: "ShopBtn", x: 93, y: 0 }, { id: "AchievementsBtn", x: 186, y: 0 },
+    { id: "MineGoalsBtn", x: 0, y: 48 }, { id: "DailyGoalsBtn", x: 93, y: 48 }, { id: "GuideBtn", x: 186, y: 48 },
   ];
   function overlaps(a, b) {
     return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
@@ -167,9 +160,9 @@ const baseDefs = {
     }
   }
   const scale432 = Ui.hudScaleFor(432, 659);
-  const menuBottom = (BUTTON_Y + 96 + BUTTON_H) * scale432;
+  const menuBottom = (BUTTON_Y + 48 + BUTTON_H) * scale432;
   check(mobileTutorial * scale432 >= menuBottom, "432x659 tutorial starts below the menu button row");
-  check(mobileTutorial >= BUTTON_Y + 96 + BUTTON_H, "tutorial top keeps a vertical gap below the button grid");
+  check(mobileTutorial >= BUTTON_Y + 48 + BUTTON_H, "tutorial top keeps a vertical gap below the button grid");
   const landscapeScale = Ui.hudScaleFor(844, 390);
   check((landscapeTutorial + TUTORIAL_H) * landscapeScale <= BUTTON_Y * landscapeScale, "short landscape tutorial stays above the button grid");
   check(landscapeFeedback >= landscapeTutorial + TUTORIAL_H, "short landscape feedback stays below the tutorial");
@@ -201,9 +194,6 @@ eq(L.collapse, lit("접기"), "bag collapse label matches Client.lua");
 eq(L.expand, lit("펼치기"), "bag expand label matches Client.lua");
 eq(L.collectionButton, lit("도감"), "collection button label matches Client.lua");
 eq(L.settingsButton, lit("설정"), "settings button label matches Client.lua");
-eq(L.menu.sell, lit("판매"), "sell button label matches Client.lua");
-eq(L.menu.pickaxe, lit("곡괭이"), "pickaxe button label matches Client.lua");
-eq(L.menu.bag, lit("가방"), "bag button label matches Client.lua");
 eq(L.menu.daily, lit("일일 보상"), "daily button label matches Client.lua");
 eq(L.menu.shop, lit("상점"), "shop button label matches Client.lua");
 eq(L.menu.achievements, lit("업적"), "achievements button label matches Client.lua");
@@ -347,24 +337,19 @@ luaRule(/setShownBar\(barFill, math\.clamp\(quest\.Progress \/ quest\.Count, 0, 
   eq(Ui.quest(rebirthQuest, { Coins: Config.rebirthCost(0), Power: Config.maxPickaxePower(), Rebirths: 0 }, "en").hint, rebirthQuest.Hint, "English rebirth hint returns to the pad hint when ready");
 }
 
-// --- quick buttons (travel) ---------------------------------------
-const QT = Ui.quickTexts;
-eq(QT.Sell.TravelText, lit("판매소로 이동"), "sell travel label matches Client.lua");
-eq(QT.Pickaxe.Name, lit("곡괭이"), "pickaxe quick name matches Client.lua");
-eq(QT.Pickaxe.TravelText, lit("곡괭이 강화대로 이동"), "pickaxe travel label matches Client.lua");
-eq(QT.Bag.Name, lit("가방"), "bag quick name matches Client.lua");
-eq(QT.Bag.TravelText, lit("가방 강화대로 이동"), "bag travel label matches Client.lua");
-luaRule(/setShownText\(def\.Button, defText\(def, "TravelText"\)\)/, "quick button travel text line");
-luaRule(/FireServer\("Travel", station\)/, "quick button sends Travel request");
-check(!/quickUnlocked/.test(clientLua), "quick buttons always travel without tutorial lock");
-{
-  eq(Ui.quickButton("Sell", baseDefs.Sell, {}, true), { text: lit("판매소로 이동"), size: 11, disabled: false }, "sell unlocked button travels");
-  eq(Ui.quickButton("Sell", baseDefs.Sell, {}, false), { text: lit("판매소로 이동"), size: 11, disabled: false }, "sell button travels even in the first quest");
-  eq(Ui.quickButton("Pickaxe", baseDefs.Pickaxe, { Power: 1, Coins: 0 }, false), { text: lit("곡괭이 강화대로 이동"), size: 11, disabled: false }, "pickaxe button travels even in the first quest");
-  eq(Ui.quickButton("Pickaxe", baseDefs.Pickaxe, { Power: 1, Coins: 0 }, true), { text: lit("곡괭이 강화대로 이동"), size: 11, disabled: false }, "pickaxe unlocked button travels");
-  eq(Ui.quickButton("Bag", baseDefs.Bag, { Capacity: DEFAULTS.BagCapacity, Coins: 0 }, false), { text: lit("가방 강화대로 이동"), size: 11, disabled: false }, "bag button travels even in the first quest");
-  eq(Ui.quickButton("Bag", baseDefs.Bag, { Capacity: DEFAULTS.BagCapacity, Coins: 0 }, true), { text: lit("가방 강화대로 이동"), size: 11, disabled: false }, "bag unlocked button travels");
-}
+// --- compact HUD menu ---------------------------------------------
+check(!clientLua.includes('makeButton("Sell"') && !clientLua.includes('makeButton("Upgrade"') && !clientLua.includes('makeButton("Bag"'), "Client HUD removes the redundant quick action buttons");
+check(!clientLua.includes("local quickButtons = {") && !clientLua.includes("handleQuickAction"), "Client HUD removes quick action handlers");
+check(!clientLua.includes("MoreBtn") && !clientLua.includes("SecondaryMenuExpanded"), "Client HUD removes the secondary menu toggle");
+luaRule(/buttons\.Size = UDim2\.fromOffset\(uiLayout\.StatusWidth, 88\)/, "Client menu frame fits two rows");
+luaRule(/local dailyBtn = makeButton\("Daily", "일일 보상", uiLayout\.ButtonX1, 0,/, "daily button starts the top row");
+luaRule(/local shopBtn = makeButton\("ShopBtn", "상점", uiLayout\.ButtonX2, 0,/, "shop button sits in the top row");
+luaRule(/local achievementsBtn = makeButton\("AchievementsBtn", "업적", uiLayout\.ButtonX3, 0,/, "achievements button ends the top row");
+luaRule(/local mineGoalsBtn = makeButton\("MineGoalsBtn", "광산 목표", uiLayout\.ButtonX1, 48,/, "mine goals button starts the second row");
+luaRule(/local dailyGoalsBtn = makeButton\("DailyGoalsBtn", "일일 목표", uiLayout\.ButtonX2, 48,/, "daily goals button sits in the second row");
+check(!uiSource.includes('hudButton("btn-sell"') && !uiSource.includes('hudButton("btn-pickaxe"') && !uiSource.includes('hudButton("btn-bag"'), "web HUD removes the quick action buttons");
+check(uiSource.includes('hudButton("btn-daily", L.menu.daily, 0, 0') && uiSource.includes('hudButton("btn-shop", L.menu.shop, 93, 0') && uiSource.includes('hudButton("btn-achievements", L.menu.achievements, 186, 0') && uiSource.includes('hudButton("btn-mine-goals", L.menu.mineGoals, 0, 48') && uiSource.includes('hudButton("btn-daily-goals", L.menu.dailyGoals, 93, 48') && uiSource.includes('hudButton("btn-guide", L.menu.guide, 186, 48'), "web menu uses the compact two-row grid");
+check(cssSource.includes(".buttons {\n  position: absolute;\n  left: 12px;\n  top: 250px;\n  width: 272px;\n  height: 88px;"), "web menu frame fits two rows");
 
 // --- bag panel ----------------------------------------------------
 const bagStep = Number(luaRule(/local rowsHeight = math\.max\(shown, 1\) \* (\d+)/, "bag row height")[1]);
@@ -646,7 +631,7 @@ eq(Ui.tutorial({ TutorialStep: -1, Quest: localQuest }, "ko", false), null, "ski
 eq(Ui.tutorial({ TutorialStep: -1, Quest: localQuest }, "ko", true), "지금 할 일: 광물 10개 캐기 (2/10)", "local guide shows the current repeat quest and progress");
 eq(Ui.tutorial({ TutorialStep: -1, Quest: { Text: "Mine 10 ores", Count: 10, Progress: 3, Repeat: true } }, "en", true), "To do: Mine 10 ores (3/10)", "English local guide shows the current quest and progress");
 {
-  const upgradeRepeat = { Id: "Pickaxe", Repeat: true, Text: "곡괭이 또는 가방 강화하기", Hint: "노란색 곡괭이 강화 발판이나 퀵 버튼을 이용하세요", Progress: 0, Count: 1, Reward: 450, Label: "반복 목표 5 / 6" };
+  const upgradeRepeat = { Id: "Pickaxe", Repeat: true, Text: "곡괭이 또는 가방 강화하기", Hint: "노란색 곡괭이 강화 발판을 이용하세요", Progress: 0, Count: 1, Reward: 450, Label: "반복 목표 5 / 6" };
   const maxState = { Power: Config.maxPickaxePower(), Capacity: Config.maxBagCapacity() };
   const maxKo = Ui.quest(upgradeRepeat, maxState, "ko");
   eq(maxKo.hint, lit("둘 다 최고 단계 · 환생 후 다시 강화"), "max gear repeat upgrade hint matches Client.lua");
@@ -717,7 +702,7 @@ for (const key of Object.keys(colorNames)) {
 }
 
 // --- HUD rendering uses the shared text helpers -------------------
-for (const call of ["HudText.initialHud(", "HudText.status(", "HudText.quest(", "HudText.quickButton(", "HudText.bag.", "HudText.shop.", "HudText.achievement.", "HudText.mineGoal.", "HudText.dailyGoal.", "HudText.collection.", "HudText.settings.", "HudText.tutorial(", "HudText.feedback(", "HudText.feedbackSnapshot("]) {
+for (const call of ["HudText.initialHud(", "HudText.status(", "HudText.quest(", "HudText.bag.", "HudText.shop.", "HudText.achievement.", "HudText.mineGoal.", "HudText.dailyGoal.", "HudText.collection.", "HudText.settings.", "HudText.tutorial(", "HudText.feedback(", "HudText.feedbackSnapshot("]) {
   check(uiSource.includes(call), "web/ui.js uses " + call);
 }
 
@@ -726,7 +711,6 @@ for (const call of ["HudText.initialHud(", "HudText.status(", "HudText.quest(", 
 {
   const LEN = Ui.labelsFor("en");
   eq(Ui.labelsFor("ko"), Ui.labels, "labelsFor ko returns the Korean labels");
-  eq(Ui.quickTextsFor("ko"), Ui.quickTexts, "quickTextsFor ko returns the Korean quick texts");
   for (const key of ["bag", "close", "skip", "shop", "achievements", "mineGoals", "dailyGoals", "collection", "settings", "emptyBag", "totalLabel", "collapse", "expand", "collectionButton", "settingsButton"]) {
     lit(LEN[key]);
   }
@@ -745,9 +729,6 @@ for (const call of ["HudText.initialHud(", "HudText.status(", "HudText.quest(", 
   eq(LEN.expand, "Show", "English expand label");
   eq(LEN.collectionButton, "Book", "English collection button");
   eq(LEN.settingsButton, "Setup", "English settings button");
-  eq(LEN.menu.sell, "Sell", "English sell button");
-  eq(LEN.menu.pickaxe, "Pickaxe", "English pickaxe button");
-  eq(LEN.menu.bag, "Bag", "English bag button");
   eq(LEN.menu.daily, "Daily", "English daily button");
   eq(LEN.menu.shop, "Shop", "English shop button");
   eq(LEN.menu.achievements, "Awards", "English achievements button");
@@ -799,28 +780,6 @@ for (const call of ["HudText.initialHud(", "HudText.status(", "HudText.quest(", 
   eq(Ui.quest(null, "en"), {
     step: "Guide", text: "All goals complete!", reward: "", hint: "Play freely now.", fill: 1, done: true,
   }, "English no-quest panel values match Client.lua");
-}
-{
-  const QTEN = Ui.quickTextsFor("en");
-  const enDefs = {
-    Sell: Object.assign({}, QTEN.Sell),
-    Pickaxe: Object.assign({ Upgrades: Config.PICKAXE_UPGRADES, Stat: "Power", Default: DEFAULTS.PickaxePower }, QTEN.Pickaxe),
-    Bag: Object.assign({ Upgrades: Config.BAG_UPGRADES, Stat: "Capacity", Default: DEFAULTS.BagCapacity }, QTEN.Bag),
-  };
-    eq(QTEN.Sell.TravelText, lit("Go to Sales Pad"), "English sell travel label matches Client.lua");
-    eq(QTEN.Pickaxe.Name, "Pickaxe", "English pickaxe quick name");
-    eq(QTEN.Pickaxe.TravelText, lit("Go to Pickaxe Pad"), "English pickaxe travel label matches Client.lua");
-      eq(QTEN.Bag.TravelText, lit("Go to Bag Pad"), "English bag travel label matches Client.lua");
-    eq(Ui.quickButton("Sell", enDefs.Sell, {}, true, "en"), { text: "Go to Sales Pad", size: 11, disabled: false }, "English lobby sell button travels");
-  eq(Ui.quickButton("Sell", enDefs.Sell, {}, false, "en"), { text: "Go to Sales Pad", size: 11, disabled: false }, "English lobby sell keeps travel fallback");
-  eq(Ui.quickButton("Pickaxe", enDefs.Pickaxe, { Power: 1, Coins: 0 }, true, "en"), { text: "Go to Pickaxe Pad", size: 11, disabled: false }, "English lobby pickaxe button travels");
-  eq(Ui.quickButton("Bag", enDefs.Bag, { Capacity: 30, Coins: 999999 }, false, "en"), { text: "Go to Bag Pad", size: 11, disabled: false }, "English lobby bag button travels");
-  eq(Ui.quickButton("Sell", enDefs.Sell, { Area: "Mine", SellTotal: 1234 }, true, "en"),
-    { text: "Sell\n1,234", size: 11, disabled: false }, "in-mine sell displays current total");
-  eq(Ui.quickButton("Pickaxe", enDefs.Pickaxe, { Area: "Mine", Power: 1, Coins: 0 }, true, "en"),
-    { text: "Pickaxe\n600", size: 11, disabled: true }, "in-mine pickaxe displays cost and affordability");
-  eq(Ui.quickButton("Bag", enDefs.Bag, { Area: "Mine", Capacity: 30, Coins: 999999 }, false, "en"),
-    { text: "Bag\n100", size: 11, disabled: false }, "in-mine bag displays cost and availability");
 }
 {
   eq(Ui.bag.value(1234, "en"), "1,234 coins", "English bag value matches Client.lua");

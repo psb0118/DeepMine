@@ -1193,7 +1193,7 @@ local function testFunnelLogging()
     M.time = 1800000000
     local A = M.joinPlayer("FunnelA", 301)
     M.advance(1.05)
-    -- 광산 안 퀵 버튼 RemoteEvent는 로비에서 직접 호출해도 실행되지 않는다.
+    -- 판매·강화 RemoteEvent는 로비에서 직접 호출해도 실행되지 않는다.
     local lobbyData = DS.Get(A)
     lobbyData.Ores.Stone = 1
     lobbyData.Coins = 100000
@@ -2581,7 +2581,7 @@ local function testClient()
         M.remote("StateRequest").OnServerEvent:Fire(C)
     end
 
-    -- quick buttons: repeat unlock regression and station unlock
+    -- compact HUD menu and station prompt flow
     local d = DS.Get(C)
     eq(status:FindFirstChild("QuestStep").Text, "목표 1 / 5", "client initial quest label")
     eq(M.lastState(C).Area, "Lobby", "client initial state reports lobby")
@@ -2661,16 +2661,21 @@ local function testClient()
     d.QuestProgress = 0
     sendState()
     eq(tutorialLabel.Text, "지금 할 일: 광물 3개 캐기 (0/3)", "pinned task progress returns to zero")
-    eq(buttons:FindFirstChild("Sell").Text, "판매소로 이동", "sell travel button available from the first quest")
-    eq(buttons:FindFirstChild("Upgrade").Text, "곡괭이 강화대로 이동", "pickaxe travel button available from the first quest")
-    eq(buttons:FindFirstChild("Bag").Text, "가방 강화대로 이동", "bag travel button available from the first quest")
-    eq(buttons:FindFirstChild("Sell").TextWrapped, true, "sell travel button wraps its label")
-    eq(buttons:FindFirstChild("Upgrade").TextWrapped, true, "pickaxe travel button wraps its label")
-    eq(buttons:FindFirstChild("Bag").TextWrapped, true, "bag travel button wraps its label")
-    local startHrp = C.Character:FindFirstChild("HumanoidRootPart")
-    buttons:FindFirstChild("Sell").Activated:Fire()
-    approx(startHrp.Position.X, -27, "first-quest sell button moves to sell pad x")
-    approx(startHrp.Position.Z, 15, "first-quest sell button moves to sell pad z")
+    eq(buttons:FindFirstChild("Sell"), nil, "HUD has no redundant sell quick button")
+    eq(buttons:FindFirstChild("Upgrade"), nil, "HUD has no redundant pickaxe quick button")
+    eq(buttons:FindFirstChild("Bag"), nil, "HUD has no redundant bag quick button")
+    eq(buttons:FindFirstChild("MoreBtn"), nil, "menu uses a compact fixed grid without a more toggle")
+    eq(buttons.Size.Y.Offset, 88, "menu frame fits two button rows")
+    eq(buttons:FindFirstChild("Daily").Position.X.Offset, 0, "daily starts the top menu row")
+    eq(buttons:FindFirstChild("Daily").Position.Y.Offset, 0, "daily sits on the top menu row")
+    eq(buttons:FindFirstChild("ShopBtn").Position.X.Offset, 93, "shop is centered on the top menu row")
+    eq(buttons:FindFirstChild("ShopBtn").Position.Y.Offset, 0, "shop sits on the top menu row")
+    eq(buttons:FindFirstChild("AchievementsBtn").Position.X.Offset, 186, "achievements ends the top menu row")
+    eq(buttons:FindFirstChild("AchievementsBtn").Position.Y.Offset, 0, "achievements sits on the top menu row")
+    eq(buttons:FindFirstChild("MineGoalsBtn").Position.X.Offset, 0, "mine goals starts the second menu row")
+    eq(buttons:FindFirstChild("MineGoalsBtn").Position.Y.Offset, 48, "mine goals sits on the second menu row")
+    eq(buttons:FindFirstChild("DailyGoalsBtn").Position.X.Offset, 93, "daily goals is centered on the second menu row")
+    eq(buttons:FindFirstChild("DailyGoalsBtn").Position.Y.Offset, 48, "daily goals sits on the second menu row")
     M.placeNear(C, Vector3.new(0, 4, 28))
     M.advance(1.05)
     d.QuestStep = 6
@@ -2679,13 +2684,9 @@ local function testClient()
     sendState()
     eq(status:FindFirstChild("QuestStep").Text, "반복 목표 1 / 6", "client repeat quest label")
     eq(status:FindFirstChild("QuestText").Text, "광물 10개 캐기", "client repeat quest text")
-    eq(buttons:FindFirstChild("Sell").Text, "판매소로 이동", "sell button unlocked in repeat quest")
-    eq(buttons:FindFirstChild("Upgrade").Text, "곡괭이 강화대로 이동", "upgrade button unlocked in repeat quest")
-    eq(buttons:FindFirstChild("Bag").Text, "가방 강화대로 이동", "bag button unlocked in repeat quest")
     d.QuestStep = 1
     d.QuestProgress = 0
     sendState()
-    eq(buttons:FindFirstChild("Sell").Text, "판매소로 이동", "sell button stays available for guide step 1")
     d.TutorialStep = 1
     d.QuestStep = 2
     d.QuestProgress = 0
@@ -2698,15 +2699,12 @@ local function testClient()
     sendState()
     eq(tutorialLabel.Text, "지금 할 일: 광물 3개 캐기 (0/3)", "pinned task returns to the first quest")
     M.triggerPad("SellPad", C)
-    eq(buttons:FindFirstChild("Sell").Text, "판매소로 이동", "sell unlocks after using sell pad")
-    eq(buttons:FindFirstChild("Upgrade").Text, "곡괭이 강화대로 이동", "upgrade button stays available after sell pad")
     local stationPanel = hud:FindFirstChild("StationPanel")
     check(stationPanel ~= nil and stationPanel.Visible, "sales NPC opens the station confirmation panel")
     eq(stationPanel:FindFirstChild("Confirm").Active, false, "empty bag disables sale confirmation")
     eq(M.lastNotify(C), nil, "empty sale is not executed before confirmation")
     d.QuestStep = 2
     sendState()
-    eq(buttons:FindFirstChild("Upgrade").Text, "곡괭이 강화대로 이동", "first guide quest done unlocks upgrade")
 
     -- collection panel with 12 ores in two columns
     d.Discoveries = {Stone = true, Diamond = true, Magma = true}
@@ -3296,7 +3294,7 @@ local function testClient()
     eq(status:FindFirstChild("QuestHint").Text, "둘 다 최고 단계 · 환생 후 다시 강화", "repeat upgrade hint points to rebirth at max gear")
     d.BagCapacity = 50
     refreshClientState()
-    eq(status:FindFirstChild("QuestHint").Text, "노란색 곡괭이 강화 발판이나 퀵 버튼을 이용하세요", "repeat upgrade hint returns to the pad hint when an upgrade remains")
+    eq(status:FindFirstChild("QuestHint").Text, "노란색 곡괭이 강화 발판을 이용하세요", "repeat upgrade hint returns to the pad hint when an upgrade remains")
     d.BagCapacity = savedBagForHint
 
     -- 건너뛴 튜토리얼 뒤 길잡이는 우측 상단에 계속 접근할 수 있다.
@@ -6091,7 +6089,7 @@ local function testRemoteValidation()
         M.lobbyPart(padName):FindFirstChild("StationPrompt", true).Triggered:Fire(P)
     end
     eq(#M.notifications(P), notesBefore, "far station triggers send no toast")
-    eq(M.lastState(P).Stations.Sell, false, "far sell pad does not unlock quick button")
+    eq(M.lastState(P).Stations.Sell, false, "far sell pad does not unlock the lobby station")
     eq(hrp.Position.Z, posBefore.Z, "far gate trigger does not teleport")
     eq(d.Rebirths, 0, "far rebirth pad does not rebirth")
     eq(d.VisitedMines.Deep, nil, "far gate trigger does not record visit")
@@ -6499,9 +6497,6 @@ local function testLanguage()
     eq(status:FindFirstChild("QuestHint").Text, "Follow the light beam and mine ores", "English quest hint label")
     eq(tutorial:FindFirstChild("Text").Text, "To do: Mine 3 ores (0/3)", "English pinned task text")
     eq(tutorial:FindFirstChild("Skip").Text, "Skip", "English tutorial skip button")
-    eq(buttons:FindFirstChild("Sell").Text, "Go to Sales Pad", "English sell travel button")
-    eq(buttons:FindFirstChild("Upgrade").Text, "Go to Pickaxe Pad", "English pickaxe travel button")
-    eq(buttons:FindFirstChild("Bag").Text, "Go to Bag Pad", "English bag travel button")
     eq(buttons:FindFirstChild("Daily").Text, "Daily", "English daily button")
     eq(hud:FindFirstChild("GuideBtn").Text, "Current Goal", "English guide button")
     eq(hud:FindFirstChild("GuideBtn").Visible, false, "English guide button hidden during tutorial")
@@ -6745,9 +6740,6 @@ local function testLanguage()
     eq(status:FindFirstChild("QuestReward").Text, "보상 60 코인", "Korean quest reward after toggle")
     eq(status:FindFirstChild("QuestHint").Text, "빛 기둥을 따라가 광물을 채굴하세요", "Korean quest hint after toggle")
     eq(tutorial:FindFirstChild("Text").Text, "지금 할 일: 광물 3개 캐기 (0/3)", "Korean pinned task after toggle")
-    eq(buttons:FindFirstChild("Sell").Text, "판매소로 이동", "Korean sell travel after toggle")
-    eq(buttons:FindFirstChild("Upgrade").Text, "곡괭이 강화대로 이동", "Korean pickaxe travel after toggle")
-    eq(buttons:FindFirstChild("Bag").Text, "가방 강화대로 이동", "Korean bag travel after toggle")
     eq(buttons:FindFirstChild("Daily").Text, "일일 보상", "Korean daily button after toggle")
     eq(buttons:FindFirstChild("ShopBtn").Text, "상점", "Korean shop button after toggle")
     eq(buttons:FindFirstChild("AchievementsBtn").Text, "업적", "Korean achievements button after toggle")
@@ -6811,7 +6803,6 @@ local function testLanguage()
     eq(C:GetAttribute("Language"), "en", "client language attribute en after toggling back")
     eq(hud:FindFirstChild("Toast").Text, "Language set to English.", "English language switch toast")
     eq(status:FindFirstChild("Coins").Text, "Coins 0", "English coins status after toggling back")
-    eq(buttons:FindFirstChild("Sell").Text, "Go to Sales Pad", "English sell travel after toggling back")
     eq(languageToggle.Text, "Language: English → 한국어", "English language toggle after toggling back")
     eq(autoRow:FindFirstChild("Name").Text, "Auto Mine", "English shop row name after toggling back")
     eq(titleBoard:FindFirstChild("Subtitle").Text, "Mine, sell, and rebirth!", "English lobby board after toggling back")
@@ -6819,7 +6810,7 @@ local function testLanguage()
     eq(treasurePrompt.ObjectText, "Hidden Treasure", "English treasure prompt after toggling back")
     eq(exitPrompt.ObjectText, "Lobby", "English exit prompt after toggling back")
 
-    -- 반복 목표·완료 표시·퀵 버튼 알림
+    -- 반복 목표·완료 표시·일일 보상 알림
     dc.QuestStep = #Config.QUESTS + 1
     dc.RepeatStep = 1
     dc.RepeatProgress = 0
@@ -6828,9 +6819,6 @@ local function testLanguage()
     eq(status:FindFirstChild("QuestText").Text, "Mine 10 ores", "English repeat text")
     eq(status:FindFirstChild("QuestReward").Text, "+120 coins", "English repeat reward")
     eq(status:FindFirstChild("QuestHint").Text, "Follow the light beam and mine ores", "English repeat hint")
-    eq(buttons:FindFirstChild("Sell").Text, "Go to Sales Pad", "English sell quick button unlocked")
-    eq(buttons:FindFirstChild("Upgrade").Text, "Go to Pickaxe Pad", "English upgrade quick button")
-    eq(buttons:FindFirstChild("Bag").Text, "Go to Bag Pad", "English bag quick button")
 
     dc.Rebirths = 1
     dc.RebirthCoins = 30
@@ -6855,13 +6843,8 @@ local function testLanguage()
 
     dc.Coins = 0
     sendState()
-    M.placeNear(C, Vector3.new(0, 4, 28))
-    buttons:FindFirstChild("Upgrade").Activated:Fire()
-    eq(C.Character:FindFirstChild("HumanoidRootPart").Position.X, 27, "quick pickaxe button moves to pickaxe pad x")
-    eq(C.Character:FindFirstChild("HumanoidRootPart").Position.Z, 15, "quick pickaxe button moves to pickaxe pad z")
-    eq(dc.Coins, 0, "quick pickaxe button does not upgrade by itself")
     buttons:FindFirstChild("Daily").Activated:Fire()
-    check(string.find(hud:FindFirstChild("Toast").Text, "Daily reward! 1-day streak +", 1, true) ~= nil, "English daily quick button toast")
+    check(string.find(hud:FindFirstChild("Toast").Text, "Daily reward! 1-day streak +", 1, true) ~= nil, "English daily button toast")
 
     -- PickaxeClient 광물 이름 말풍선도 화면 언어를 따른다.
     Config, DS = freshMain()
@@ -7967,6 +7950,8 @@ local function testTouchHudStartsCompact()
 
     menu.Activated:Fire()
     check(buttons.Visible, "mobile menu opens the existing action buttons")
+    eq(buttons.Size.Y.Offset, 88, "mobile action menu uses the two-row grid")
+    eq(buttons:FindFirstChild("MoreBtn"), nil, "mobile action menu has no more toggle")
     local shop = buttons:FindFirstChild("ShopBtn")
     check(shop ~= nil, "mobile menu retains the shop button")
     if shop then
@@ -9225,10 +9210,8 @@ local function testSpecialShopClient()
     local status = hud:FindFirstChild("Status")
     local bagPanel = hud:FindFirstChild("BagPanel")
     local panel = hud:FindFirstChild("SpecialShopPanel")
-    local moreBtn = buttons:FindFirstChild("MoreBtn")
-    eq(moreBtn.Visible, true, "secondary menu button is visible on desktop")
-    moreBtn.Activated:Fire()
-    eq(buttons:FindFirstChild("SpecialShopBtn"), nil, "secondary menu contains no obsolete special shop button")
+    eq(buttons:FindFirstChild("MoreBtn"), nil, "compact menu has no more toggle")
+    eq(buttons:FindFirstChild("SpecialShopBtn"), nil, "menu contains no obsolete special shop button")
     eq(panel.Visible, false, "special shop panel starts closed")
     local stoneRow = bagPanel:FindFirstChild("Rows"):FindFirstChild("Stone")
     eq(stoneRow:FindFirstChild("Value").Text, "2 코인", "bag row value is normal without double pass")

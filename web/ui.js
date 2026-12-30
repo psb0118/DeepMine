@@ -78,8 +78,8 @@
     collectionButton: "도감",
     settingsButton: "설정",
     menu: {
-      sell: "판매", pickaxe: "곡괭이", bag: "가방", daily: "일일 보상",
-      shop: "상점", achievements: "업적", mineGoals: "광산 목표", dailyGoals: "일일 목표", guide: "길잡이",
+      daily: "일일 보상", shop: "상점", achievements: "업적",
+      mineGoals: "광산 목표", dailyGoals: "일일 목표", guide: "길잡이",
     },
     noneQuest: { step: "안내 목표", text: "모든 목표 완료!", hint: "이제 자유롭게 플레이하세요." },
   };
@@ -102,32 +102,11 @@
     collectionButton: "Book",
     settingsButton: "Setup",
     menu: {
-      sell: "Sell", pickaxe: "Pickaxe", bag: "Bag", daily: "Daily",
-      shop: "Shop", achievements: "Awards", mineGoals: "Mine Goals", dailyGoals: "Daily Goals", guide: "Guide",
+      daily: "Daily", shop: "Shop", achievements: "Awards",
+      mineGoals: "Mine Goals", dailyGoals: "Daily Goals", guide: "Guide",
     },
     noneQuest: { step: "Guide", text: "All goals complete!", hint: "Play freely now." },
   };
-  const QUICK_TEXTS = {
-    Sell: { TravelText: "판매소로 이동" },
-    Pickaxe: {
-      Name: "곡괭이", TravelText: "곡괭이 강화대로 이동",
-    },
-    Bag: {
-      Name: "가방", TravelText: "가방 강화대로 이동",
-    },
-  };
-  const QUICK_TEXTS_EN = {
-    Sell: { LockedText: "Sell\nUse pad", TravelText: "Go to Sales Pad", Guide: "Use the green sales pad in the lobby first." },
-    Pickaxe: {
-      Name: "Pickaxe", LockedText: "Pickaxe\nUse pad", TravelText: "Go to Pickaxe Pad",
-      Guide: "Use the yellow pickaxe upgrade pad in the lobby first.",
-    },
-    Bag: {
-      Name: "Bag", LockedText: "Bag\nUse pad", TravelText: "Go to Bag Pad",
-      Guide: "Use the blue bag upgrade pad in the lobby first.",
-    },
-  };
-
   // Pure HUD text helpers. They mirror src/Client.lua so tests can compare
   // every label and displayed value without a browser DOM.
   // Every helper takes an optional language ("ko" default, or "en").
@@ -143,8 +122,6 @@
     feedbackTimes: { hideMs: 1800 },
     labels: LABELS,
     labelsFor: function (lang) { return langCode(lang) === "en" ? LABELS_EN : LABELS; },
-    quickTexts: QUICK_TEXTS,
-    quickTextsFor: function (lang) { return langCode(lang) === "en" ? QUICK_TEXTS_EN : QUICK_TEXTS; },
     count: function (done, total) { return done + " / " + total; },
     initialHud: function (lang) {
       const firstQuest = Config.QUESTS[0];
@@ -317,33 +294,6 @@
         fill: clamp(quest.Progress / quest.Count, 0, 1),
         done: false,
       };
-    },
-    nextUpgrade: function (def, state) {
-      const current = Math.floor(luaOr(state && state[def.Stat], def.Default));
-      for (const upgrade of def.Upgrades) {
-        if (upgrade[def.Stat] > current) return upgrade;
-      }
-      return null;
-    },
-    quickButton: function (station, def, state, unlocked, lang) {
-      if (state && state.Area && state.Area !== "Lobby") {
-        if (station === "Sell") {
-          const total = Math.max(0, Math.floor(Number(state.SellTotal) || 0));
-          return {
-            text: pickLang(lang, "판매\n", "Sell\n") + formatNumber(total),
-            size: 11,
-            disabled: total <= 0,
-          };
-        }
-        const upgrade = HudText.nextUpgrade(def, state);
-        if (!upgrade) return { text: def.Name + "\n" + pickLang(lang, "최대", "MAX"), size: 11, disabled: true };
-        return {
-          text: def.Name + "\n" + formatNumber(upgrade.Cost),
-          size: 11,
-          disabled: Math.floor(Number(state.Coins) || 0) < upgrade.Cost,
-        };
-      }
-      return { text: def.TravelText, size: 11, disabled: false };
     },
     poorCoins: function (cost, coins, lang) {
       if (langCode(lang) === "en") return "Not enough coins. Need " + formatNumber(cost) + " / have " + formatNumber(coins);
@@ -777,15 +727,12 @@
       </div>
 
       <div class="buttons">
-        ${hudButton("btn-sell", L.menu.sell, 0, 0, "#40ba8a", "#1c7652")}
-        ${hudButton("btn-pickaxe", L.menu.pickaxe, 93, 0, "#e6aa42", "#98621c")}
-        ${hudButton("btn-bag", L.menu.bag, 186, 0, "#4490dc", "#22589a")}
-        ${hudButton("btn-daily", L.menu.daily, 186, 48, "#dc9434", "#945c1c")}
-        ${hudButton("btn-shop", L.menu.shop, 0, 48, "#9862d0", "#5c3692")}
-        ${hudButton("btn-achievements", L.menu.achievements, 93, 48, "#449ab0", "#266478")}
-        ${hudButton("btn-mine-goals", L.menu.mineGoals, 186, 96, "#e27a50", "#96482c")}
-        ${hudButton("btn-daily-goals", L.menu.dailyGoals, 0, 96, "#46a898", "#22685e")}
-        ${hudButton("btn-guide", L.menu.guide, 93, 96, "#48b4cc", "#226a80")}
+        ${hudButton("btn-daily", L.menu.daily, 0, 0, "#dc9434", "#945c1c")}
+        ${hudButton("btn-shop", L.menu.shop, 93, 0, "#9862d0", "#5c3692")}
+        ${hudButton("btn-achievements", L.menu.achievements, 186, 0, "#449ab0", "#266478")}
+        ${hudButton("btn-mine-goals", L.menu.mineGoals, 0, 48, "#e27a50", "#96482c")}
+        ${hudButton("btn-daily-goals", L.menu.dailyGoals, 93, 48, "#46a898", "#22685e")}
+        ${hudButton("btn-guide", L.menu.guide, 186, 48, "#48b4cc", "#226a80")}
       </div>
 
       <div class="panel bag-panel" id="bag-panel">
@@ -893,9 +840,6 @@
     el.questReward = $("#quest-reward", hud);
     el.questHint = $("#quest-hint", hud);
     el.questBar = $("#quest-bar", hud);
-    el.btnSell = $("#btn-sell", hud);
-    el.btnPickaxe = $("#btn-pickaxe", hud);
-    el.btnBag = $("#btn-bag", hud);
     el.btnDaily = $("#btn-daily", hud);
     el.btnShop = $("#btn-shop", hud);
     el.btnAchievements = $("#btn-achievements", hud);
@@ -1151,26 +1095,8 @@
   }
 
   // ------------------------------------------------------------------
-  // Render: status, quick buttons, bag, popups, tutorial
+  // Render: status, menu, bag, popups, tutorial
   // ------------------------------------------------------------------
-  function nextUpgradeFor(def, state) {
-    return HudText.nextUpgrade(def, state);
-  }
-
-  function quickDefsFor(lang) {
-    const qt = HudText.quickTextsFor(lang);
-    return {
-      Sell: Object.assign({}, qt.Sell),
-      Pickaxe: Object.assign({ Upgrades: Config.PICKAXE_UPGRADES, Stat: "Power", Default: DEFAULTS.PickaxePower }, qt.Pickaxe),
-      Bag: Object.assign({ Upgrades: Config.BAG_UPGRADES, Stat: "Capacity", Default: DEFAULTS.BagCapacity }, qt.Bag),
-    };
-  }
-
-  function setHudButton(button, text, size, disabledLook) {
-    button.textContent = text;
-    button.style.fontSize = size + "px";
-    button.classList.toggle("is-disabled", !!disabledLook);
-  }
 
   function renderStatus(state) {
     const lang = uiLang();
@@ -1198,14 +1124,6 @@
   }
 
   function renderButtons(state) {
-    const lang = uiLang();
-    const defs = quickDefsFor(lang);
-    const sell = HudText.quickButton("Sell", defs.Sell, state, true, lang);
-    setHudButton(el.btnSell, sell.text, sell.size, sell.disabled);
-    const pick = HudText.quickButton("Pickaxe", defs.Pickaxe, state, true, lang);
-    setHudButton(el.btnPickaxe, pick.text, pick.size, pick.disabled);
-    const bag = HudText.quickButton("Bag", defs.Bag, state, true, lang);
-    setHudButton(el.btnBag, bag.text, bag.size, bag.disabled);
     el.btnDaily.classList.toggle("has-badge", state.DailyAvailable === true);
   }
 
@@ -1497,14 +1415,6 @@
   // ------------------------------------------------------------------
   // Actions
   // ------------------------------------------------------------------
-  function handleQuickAction(station) {
-    playClick();
-    const padKey = core.goToStation(station);
-    currentSceneKey = null;
-    renderAll();
-    if (padKey && world && world.teleportToPad) world.teleportToPad(padKey);
-  }
-
   const PANEL_TITLE_KEYS = {
     "shop-panel": "shop",
     "achievements-panel": "achievements",
@@ -1780,9 +1690,6 @@
     }
 
     // HUD buttons
-    el.btnSell.addEventListener("click", function () { handleQuickAction("Sell"); });
-    el.btnPickaxe.addEventListener("click", function () { handleQuickAction("Pickaxe"); });
-    el.btnBag.addEventListener("click", function () { handleQuickAction("Bag"); });
     el.btnDaily.addEventListener("click", function () { playClick(); core.claimDaily(); renderAll(); });
     el.btnShop.addEventListener("click", function () { playClick(); togglePanel("shop-panel"); });
     el.btnAchievements.addEventListener("click", function () { playClick(); togglePanel("achievements-panel"); });

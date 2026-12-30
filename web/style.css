@@ -589,7 +589,7 @@ body:not(.in-mine) #pickaxe { display: none; }
   left: 12px;
   top: 250px;
   width: 272px;
-  height: 136px;
+  height: 88px;
 }
 .hud-btn {
   position: absolute;
