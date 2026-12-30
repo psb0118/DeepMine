@@ -667,16 +667,12 @@ local function applyAmbientParticles()
     end
 end
 
--- 광산마다 아주 약한 색조 차이를 줘 장소를 구분한다. 광물 자체의 색을 해치지 않도록 채도·대비는 낮게 유지한다.
+-- 기존 전체 화면 색 보정 효과 하나에 광산별 색조를 합친다. 후처리 효과가 중첩되지 않게 한다.
 local function applyAreaColorGrade()
     pcall(function()
         local lightingService = game:GetService("Lighting")
-        local areaGrade = lightingService:FindFirstChild("DeepMineAreaGrade")
-        if not areaGrade then
-            areaGrade = Instance.new("ColorCorrectionEffect")
-            areaGrade.Name = "DeepMineAreaGrade"
-            areaGrade.Parent = lightingService
-        end
+        local colorGrade = lightingService:FindFirstChild("DeepMineColorGrade")
+        if not colorGrade then return end
         local area = player:GetAttribute("GraphicsArea") or "Lobby"
         local tints = {
             Mine = Color3.fromRGB(255, 252, 245),
@@ -684,13 +680,7 @@ local function applyAreaColorGrade()
             Lava = Color3.fromRGB(255, 241, 232),
             Frost = Color3.fromRGB(232, 246, 255),
         }
-        local tint = tints[area]
-        local reduced = player:GetAttribute("EffectsReduced") == true
-        areaGrade.Enabled = tint ~= nil and not reduced
-        areaGrade.TintColor = tint or Color3.fromRGB(255, 255, 255)
-        areaGrade.Brightness = 0
-        areaGrade.Contrast = area == "Lobby" and 0 or 0.012
-        areaGrade.Saturation = area == "Lobby" and 0 or 0.018
+        colorGrade.TintColor = tints[area] or Color3.fromRGB(250, 246, 235)
     end)
 end
 
