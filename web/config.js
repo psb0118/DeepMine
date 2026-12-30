@@ -539,6 +539,13 @@
     return item.BaseCost + item.CostStep * level;
   };
 
+  // 다음 환생에서 받을 환생 코인: 새 회차(지금 횟수 + 1) + 환생 보상 혜택
+  Config.nextRebirthReward = function (rebirths, gainLevel) {
+    const count = Math.max(0, Math.floor(Number(rebirths) || 0));
+    const level = Math.max(0, Math.floor(Number(gainLevel) || 0));
+    return count + 1 + Config.SHOP_REBIRTH_BONUS_PER_LEVEL * level;
+  };
+
   Config.normalizeLanguage = function (value) {
     return value === "en" ? "en" : Config.DEFAULT_LANGUAGE;
   };

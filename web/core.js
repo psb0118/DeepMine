@@ -670,7 +670,7 @@
         return false;
       }
       data.Rebirths += 1;
-      const coinReward = data.Rebirths + config.SHOP_REBIRTH_BONUS_PER_LEVEL * data.RebirthShop.RebirthGain;
+      const coinReward = config.nextRebirthReward(data.Rebirths - 1, data.RebirthShop.RebirthGain);
       data.RebirthCoins += coinReward;
       data.Coins = 0;
       data.PickaxePower = config.rebirthStartingPower(data.Rebirths);

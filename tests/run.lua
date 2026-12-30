@@ -1735,6 +1735,13 @@ function Config.shopCost(item, level)
     return item.BaseCost + item.CostStep * level
 end
 
+-- 다음 환생에서 받을 환생 코인: 새 회차(지금 횟수 + 1) + 환생 보상 혜택
+function Config.nextRebirthReward(rebirths, gainLevel)
+    local count = math.max(0, math.floor(tonumber(rebirths) or 0))
+    local level = math.max(0, math.floor(tonumber(gainLevel) or 0))
+    return count + 1 + Config.SHOP_REBIRTH_BONUS_PER_LEVEL * level
+end
+
 -- 언어 코드를 "ko" 또는 "en"으로 맞춘다. 모르는 값은 기본 언어로 돌린다.
 function Config.normalizeLanguage(value)
     if value == "en" then return "en" end
@@ -2738,6 +2745,7 @@ local shownArea = {} -- HUD에 마지막으로 보낸 현재 위치 Id
 local shownCoop = {} -- HUD에 마지막으로 보낸 함께 채굴 인원
 local miningCombo = {} -- 플레이어별 연속 채굴 콤보: {Count = 쌓인 콤보, Last = 마지막으로 광물을 부순 os.clock()}
 local sessionStart = {} -- 접속한 시각. 첫 환생 로그에 사용한다.
+local playerInitializing = {} -- PlayerAdded와 기존 플레이어 순회가 겹칠 때 초기화 중복 방지.
 local funnelLogged = {} -- 접속 중 이미 기록한 초반 진행 단계
 local progressionCheckpoint = {} -- 플레이 시간 통계를 마지막으로 반영한 os.clock()
 local mineTimeCheckpoint = {} -- 광산 체류 시간 측정 시각
@@ -2757,6 +2765,8 @@ local ACTION_REQUEST_LIMITS = {
     BagUpgrade = {Burst = 6, RefillPerSecond = 3},
     RebirthShop = {Burst = 8, RefillPerSecond = 4},
     DailyReward = {Burst = 3, RefillPerSecond = 1},
+    -- 정상 휘두름 간격보다 여유 있게 허용하되 비정상 RemoteEvent 연타는 제한한다.
+    Mine = {Burst = 8, RefillPerSecond = 6},
 }
 local STATE_REQUEST_BURST = 20
 local STATE_REQUEST_REFILL_PER_SECOND = 2
@@ -2843,6 +2853,7 @@ local function clearPlayerRuntime(player)
     shownArea[player] = nil
     shownCoop[player] = nil
     sessionStart[player] = nil
+    playerInitializing[player] = nil
     funnelLogged[player] = nil
     progressionCheckpoint[player] = nil
     mineTimeCheckpoint[player] = nil
@@ -3904,7 +3915,7 @@ local function rebirth(player)
         sendAnalytics("LogCustomEvent", player, "DeepMineFirstRebirth", firstRebirthSeconds or math.max(0, math.floor(elapsed)))
     end
     -- 환생 코인은 회차만큼 받고, 상점의 환생 보상 혜택만큼 더 받는다.
-    local coinReward = d.Rebirths + Config.SHOP_REBIRTH_BONUS_PER_LEVEL * d.RebirthShop.RebirthGain
+    local coinReward = Config.nextRebirthReward(d.Rebirths - 1, d.RebirthShop.RebirthGain)
     d.RebirthCoins += coinReward
     d.Coins = 0
     d.PickaxePower = Config.rebirthStartingPower(d.Rebirths)
@@ -4301,6 +4312,11 @@ local function spawnBoss(player, d, areaId, position, folder)
     bossToken += 1
     local token = bossToken
     bossState = {Block = block, Area = normalizeMineAreaId(areaId), ExpiresAt = os.time() + def.Duration, MaxHealth = maxHp, Token = token}
+    -- 보스는 서버 공용이므로 출현 시 모든 플레이어의 다음 출현 진행도를 초기화한다.
+    -- 보스가 살아 있는 동안에는 채굴 진행도를 쌓지 않아 처치 직후 연속 재출현하지 않게 한다.
+    for chargedPlayer in pairs(bossCharge) do
+        bossCharge[chargedPlayer] = 0
+    end
     block:SetAttribute("WaveRadius", def.WaveRadius)
     notifyAreaPlayers(function(data, lang)
         local name = Config.textFor(def, "Name", lang)
@@ -4743,11 +4759,12 @@ local function mineBlock(player, block, ore, swingResult)
         local comboMsg = registerMiningCombo(player, d, areaId, brokenBlocks)
         if comboMsg then messages[#messages + 1] = comboMsg end
         local combined = #messages > 0 and table.concat(messages, "\n") or nil
-        -- 일정 수를 캐면 보스 광물이 제한 시간 동안 나타난다.
-        bossCharge[player] = (bossCharge[player] or 0) + totalGained
-        if bossCharge[player] >= Config.BOSS_ORE.SpawnEvery and not bossState then
-            bossCharge[player] -= Config.BOSS_ORE.SpawnEvery
-            spawnBoss(player, d, areaId, primaryPos, primaryFolder)
+        -- 보스가 없는 동안에만 다음 출현 진행도를 쌓는다. 보스 출현 시 서버 전체 진행도는 초기화된다.
+        if not bossState then
+            bossCharge[player] = (bossCharge[player] or 0) + totalGained
+            if bossCharge[player] >= Config.BOSS_ORE.SpawnEvery then
+                spawnBoss(player, d, areaId, primaryPos, primaryFolder)
+            end
         end
         notifyAction(player, combined, "Mine", totalGained, areaId)
         if not autoSellIfFull(player, d) then
@@ -4809,8 +4826,50 @@ end
 
 createOre = function(ore, position, folder, maxDepth)
     local parentFolder = folder or mineFolder
-    -- 기존 채굴 판정과 히트박스를 지키고, 광물 종류의 색상·재질만 적용한다.
+    -- 광물 종류별 표면 질감: 기존 크기·색상·충돌·체력은 유지하고 시각 속성만 조정한다.
     local block = part(nil, ore.Id, Vector3.new(6, 6, 6), CFrame.new(position), ore.Color, ore.Material)
+    local oreSurface = {
+        Stone = {Material = Enum.Material.Basalt, Reflectance = 0.015},
+        Copper = {Material = Enum.Material.Metal, Reflectance = 0.06},
+        Iron = {Material = Enum.Material.Metal, Reflectance = 0.035},
+        Gold = {Material = Enum.Material.Metal, Reflectance = 0.12},
+        Crystal = {Material = Enum.Material.Neon, Reflectance = 0.04},
+        Obsidian = {Material = Enum.Material.Basalt, Reflectance = 0.10},
+        Ruby = {Material = Enum.Material.Neon, Reflectance = 0.07},
+        Diamond = {Material = Enum.Material.Neon, Reflectance = 0.12},
+        Magma = {Material = Enum.Material.Neon, Reflectance = 0.025},
+        Prism = {Material = Enum.Material.Neon, Reflectance = 0.09},
+        Sapphire = {Material = Enum.Material.Neon, Reflectance = 0.08},
+        StarStone = {Material = Enum.Material.Neon, Reflectance = 0.10},
+    }
+    local surface = oreSurface[ore.Id]
+    if surface then
+        block.Material = surface.Material
+        -- Reflectance는 Roblox BasePart 속성이다. 테스트 더블/구버전 환경에서는 실패해도 채굴을 막지 않는다.
+        pcall(function()
+            block.Reflectance = surface.Reflectance
+        end)
+    end
+    block.CastShadow = true
+    -- 희귀 광물에만 작은 로컬 광원을 붙여 광산의 시각적 단서를 만든다.
+    local oreGlowColors = {
+        Crystal = Color3.fromRGB(115, 205, 255),
+        Ruby = Color3.fromRGB(255, 75, 95),
+        Diamond = Color3.fromRGB(180, 235, 255),
+        Prism = Color3.fromRGB(190, 125, 255),
+        Sapphire = Color3.fromRGB(75, 125, 255),
+        StarStone = Color3.fromRGB(255, 205, 105),
+    }
+    local glowColor = oreGlowColors[ore.Id]
+    if glowColor then
+        local glow = Instance.new("PointLight")
+        glow.Name = "OreGlow"
+        glow.Color = glowColor
+        glow.Brightness = 0.65
+        glow.Range = 7
+        glow.Shadows = false
+        glow.Parent = block
+    end
     -- 광물 캐시 속성과 함께 슬롯의 최대 깊이를 저장한다. 저장 데이터에는 추가되지 않는다.
     block.CanTouch = false
     block:SetAttribute("OreId", ore.Id)
@@ -6008,6 +6067,9 @@ end
 -- 접속/이벤트 ------------------------------------------------
 
 local function onPlayer(player)
+    -- PlayerAdded와 GetPlayers() 순회가 같은 플레이어를 동시에 처리해도 한 번만 로드한다.
+    if playerInitializing[player] then return end
+    playerInitializing[player] = true
     sessionStart[player] = os.clock()
     local isSessionOnly, loadError = DataService.Load(player)
     if loadError then
@@ -6022,12 +6084,14 @@ local function onPlayer(player)
                     "Could not set up the session lock to protect your data. Please rejoin in a moment."))
             end
         end
+        playerInitializing[player] = nil
         clearPlayerRuntime(player)
         return
     end
     -- 불러오는 동안 플레이어가 나갔으면 데이터를 정리하고 끝낸다.
     if not player.Parent then
         DataService.Release(player)
+        playerInitializing[player] = nil
         clearPlayerRuntime(player)
         return
     end
@@ -6204,18 +6268,9 @@ local function onPlayer(player)
         end
     end)
     task.delay(1, setupCharacter, player)
+    playerInitializing[player] = nil
 end
 
-Remotes.MineRequest.OnServerEvent:Connect(function(player, block)
-    if typeof(block) ~= "Instance" or not block:IsA("BasePart") then return end
-    if not player.Parent or not DataService.Get(player) then return end
-    local folder = block.Parent
-    if folder ~= mineFolder and areaByFolder[folder] == nil then return end
-    local ore = Config.oreById(block:GetAttribute("OreId"))
-    if ore then
-        mineBlock(player, block, ore, true)
-    end
-end)
 -- 경제 관련 RemoteEvent는 기능별 독립 토큰 버킷으로 제한한다.
 -- 한 기능의 반복 요청이 다른 기능(예: 판매 후 강화)을 막지 않도록 버킷을 분리한다.
 local function allowActionRequest(player, actionId)
@@ -6244,6 +6299,16 @@ local function allowActionRequest(player, actionId)
     bucket.Tokens -= 1
     return true
 end
+
+Remotes.MineRequest.OnServerEvent:Connect(function(player, block)
+    if not player.Parent or not DataService.Get(player)
+        or not allowActionRequest(player, "Mine") then return end
+    if typeof(block) ~= "Instance" or not block:IsA("BasePart") then return end
+    local folder = block.Parent
+    if folder ~= mineFolder and areaByFolder[folder] == nil then return end
+    local ore = Config.oreById(block:GetAttribute("OreId"))
+    if ore then mineBlock(player, block, ore, true) end
+end)
 
 Remotes.SellRequest.OnServerEvent:Connect(function(player)
     if not DataService.Get(player) or currentAreaId(player) == "Lobby"
@@ -6817,6 +6882,146 @@ clickSound.Parent = SoundService
 local soundMuted = false
 local effectsReduced = false
 local settingsInitialized = false
+
+do
+-- 기기 성능에 맞춰 그래픽 효과의 예산을 자동 조절한다.
+-- 실제 GPU 모델을 추측하지 않고, 입력 장치·화면 크기와 일정 구간의 렌더 프레임 시간을 사용한다.
+local RunService
+pcall(function() RunService = game:GetService("RunService") end)
+local GRAPHICS_PROFILES = {
+    [1] = {Name = "Low", ParticleScale = 0.35, LightScale = 0.35, Shadows = false, ShadowSoftness = 0, AtmosphereDensity = 0.10, AtmosphereHaze = 0.45, BloomIntensity = 0.04, ColorContrast = 0.025, ColorSaturation = 0.015},
+    [2] = {Name = "Medium", ParticleScale = 0.65, LightScale = 0.65, Shadows = true, ShadowSoftness = 0.45, AtmosphereDensity = 0.14, AtmosphereHaze = 0.75, BloomIntensity = 0.09, ColorContrast = 0.05, ColorSaturation = 0.035},
+    [3] = {Name = "High", ParticleScale = 1, LightScale = 1, Shadows = true, ShadowSoftness = 0.7, AtmosphereDensity = 0.18, AtmosphereHaze = 1.0, BloomIntensity = 0.14, ColorContrast = 0.075, ColorSaturation = 0.055},
+}
+local graphicsCamera = workspace.CurrentCamera
+local graphicsWidth = graphicsCamera and graphicsCamera.ViewportSize.X or 1280
+local graphicsDeviceCap = touchLayout and (graphicsWidth < 700 and 1 or 2) or 3
+local graphicsProfileIndex = graphicsDeviceCap
+local graphicsSampleStarted = os.clock()
+local graphicsFrameCount = 0
+local graphicsGoodWindows = 0
+
+local function updateOreGlowSettings()
+    local glowScale = tonumber(player:GetAttribute("GraphicsLightScale")) or 1
+    glowScale = math.clamp(glowScale, 0, 1)
+    if player:GetAttribute("EffectsReduced") == true then
+        glowScale = math.min(glowScale, 0.3)
+    end
+    for _, descendant in ipairs(workspace:GetDescendants()) do
+        if descendant:IsA("PointLight") and descendant.Name == "OreGlow" then
+            descendant.Brightness = 0.65 * glowScale
+            descendant.Range = 7 * glowScale
+            descendant.Enabled = glowScale > 0.05
+        end
+    end
+end
+
+local function publishGraphicsProfile(index)
+    graphicsProfileIndex = math.clamp(index, 1, graphicsDeviceCap)
+    local profile = GRAPHICS_PROFILES[graphicsProfileIndex]
+    player:SetAttribute("GraphicsProfile", profile.Name)
+    player:SetAttribute("GraphicsParticleScale", profile.ParticleScale)
+    player:SetAttribute("GraphicsLightScale", profile.LightScale)
+
+    -- 조명·안개·후처리 효과를 현재 그래픽 예산에 맞춘다. 별도 최상위 변수를 늘리지 않는다.
+    pcall(function()
+        local lightingService = game:GetService("Lighting")
+        lightingService.GlobalShadows = profile.Shadows
+        lightingService.ShadowSoftness = profile.ShadowSoftness
+
+        local atmosphere = lightingService:FindFirstChild("DeepMineAtmosphere")
+        if not atmosphere then
+            atmosphere = Instance.new("Atmosphere")
+            atmosphere.Name = "DeepMineAtmosphere"
+            atmosphere.Parent = lightingService
+        end
+        atmosphere.Color = Color3.fromRGB(190, 205, 225)
+        atmosphere.Decay = Color3.fromRGB(105, 125, 155)
+        atmosphere.Density = profile.AtmosphereDensity
+        atmosphere.Haze = profile.AtmosphereHaze
+        atmosphere.Glare = profile.BloomIntensity * 0.35
+        atmosphere.Offset = 0.05
+
+        local bloom = lightingService:FindFirstChild("DeepMineBloom")
+        if not bloom then
+            bloom = Instance.new("BloomEffect")
+            bloom.Name = "DeepMineBloom"
+            bloom.Parent = lightingService
+        end
+        bloom.Intensity = profile.BloomIntensity
+        bloom.Size = profile.Name == "High" and 22 or (profile.Name == "Medium" and 16 or 10)
+        bloom.Threshold = 1.25
+
+        local colorGrade = lightingService:FindFirstChild("DeepMineColorGrade")
+        if not colorGrade then
+            colorGrade = Instance.new("ColorCorrectionEffect")
+            colorGrade.Name = "DeepMineColorGrade"
+            colorGrade.Parent = lightingService
+        end
+        colorGrade.Brightness = 0.01
+        colorGrade.Contrast = profile.ColorContrast
+        colorGrade.Saturation = profile.ColorSaturation
+        colorGrade.TintColor = Color3.fromRGB(250, 246, 235)
+
+        updateOreGlowSettings()
+    end)
+end
+
+publishGraphicsProfile(graphicsProfileIndex)
+
+-- 최초 광물과 이후 재생성되는 광물 모두 현재 플레이어의 그래픽 설정을 적용한다.
+workspace.DescendantAdded:Connect(function(descendant)
+    if descendant:IsA("PointLight") and descendant.Name == "OreGlow" then
+        local glowScale = tonumber(player:GetAttribute("GraphicsLightScale")) or 1
+        glowScale = math.clamp(glowScale, 0, 1)
+        if player:GetAttribute("EffectsReduced") == true then
+            glowScale = math.min(glowScale, 0.3)
+        end
+        descendant.Brightness = 0.65 * glowScale
+        descendant.Range = 7 * glowScale
+        descendant.Enabled = glowScale > 0.05
+    end
+end)
+updateOreGlowSettings()
+pcall(function()
+    player:GetAttributeChangedSignal("EffectsReduced"):Connect(updateOreGlowSettings)
+    player:GetAttributeChangedSignal("GraphicsLightScale"):Connect(updateOreGlowSettings)
+end)
+
+-- 6초 단위 평균 FPS를 이용한다. 한두 번의 순간적인 끊김으로 설정이 흔들리지 않게 한다.
+if RunService then
+RunService.RenderStepped:Connect(function()
+    graphicsFrameCount += 1
+    local now = os.clock()
+    local elapsed = now - graphicsSampleStarted
+    if elapsed < 6 then return end
+
+    local averageFps = graphicsFrameCount / math.max(elapsed, 0.001)
+    local nextIndex = graphicsProfileIndex
+    if averageFps < 32 then
+        nextIndex = 1
+        graphicsGoodWindows = 0
+    elseif averageFps < 46 then
+        nextIndex = math.min(graphicsProfileIndex, 2)
+        graphicsGoodWindows = 0
+    elseif averageFps >= 58 then
+        graphicsGoodWindows += 1
+        if graphicsGoodWindows >= 3 then
+            nextIndex = math.min(graphicsDeviceCap, graphicsProfileIndex + 1)
+            graphicsGoodWindows = 0
+        end
+    else
+        graphicsGoodWindows = 0
+    end
+
+    if nextIndex ~= graphicsProfileIndex then
+        publishGraphicsProfile(nextIndex)
+    end
+    graphicsFrameCount = 0
+    graphicsSampleStarted = now
+end)
+end
+end
 local languageToggle -- 설정 패널의 언어 버튼. 아래에서 만든다.
 local applyLanguageUI -- 아래에서 정의한다. 언어가 바뀌면 화면 전체를 다시 그린다.
 local function playClick()
@@ -7478,7 +7683,7 @@ shopPanel = makePopupPanel("ShopPanel", 320, uiLayout.ShopPanelHeight)
 
 local shopTitleLabel = label(shopPanel, "Title", "환생 상점", UDim2.fromOffset(14, 8), UDim2.fromOffset(140, 20), 15, VIOLET, Enum.Font.SourceSansBold)
 local shopCoinLabel = label(shopPanel, "Coins", "환생 코인 0", UDim2.fromOffset(14, 29), UDim2.fromOffset(130, 18), 13, GOLD, Enum.Font.SourceSansBold)
-local shopHintLabel = label(shopPanel, "Hint", "환생 시 획득", UDim2.fromOffset(146, 29), UDim2.fromOffset(160, 18), 11, MUTED, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
+local shopHintLabel = label(shopPanel, "Hint", "다음 환생: 환생 코인 +1개", UDim2.fromOffset(146, 29), UDim2.fromOffset(160, 18), 11, MUTED, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
 
 makeCloseButton(shopPanel, 262)
 
@@ -7536,6 +7741,11 @@ end
 local function updateShop(state)
     local coins = math.floor(state.RebirthCoins or 0)
     local levels = state.Shop or {}
+    -- 환생 상점 머리말: 다음 환생에서 받을 환생 코인 수를 미리 보여 준다.
+    local gainLevel = math.max(0, math.floor(tonumber(levels.RebirthGain) or 0))
+    local rebirths = math.max(0, math.floor(tonumber(state.Rebirths) or 0))
+    local nextReward = Config.nextRebirthReward(rebirths, gainLevel)
+    setShownText(shopHintLabel, pick(("다음 환생: 환생 코인 +%d개"):format(nextReward), ("Next: +%d Rebirth coins"):format(nextReward)))
     -- 위에서 정의한 표시 순서로 행 상태도 갱신한다.
     if language == "en" then
         setShownText(shopCoinLabel, "Rebirth coins " .. formatNumber(coins))
@@ -8776,7 +8986,6 @@ applyLanguageUI = function()
     setShownText(tutorialSkip, pick("건너뛰기", "Skip"))
     setShownText(guideBtn, pick("길잡이", "Guide"))
     setShownText(shopTitleLabel, pick("환생 상점", "Rebirth Shop"))
-    setShownText(shopHintLabel, pick("환생 시 획득", "Earned by rebirthing"))
     setShownText(achievementsTitleLabel, pick("업적", "Achievements"))
     setShownText(mineGoalsTitleLabel, pick("광산 목표", "Mine Goals"))
     setShownText(dailyGoalRows.Title, pick("일일 · 주간 목표", "Daily & Weekly Goals"))
@@ -8852,6 +9061,7 @@ applyLanguageUI = function()
         updateQuest(currentState.Quest, currentState)
         updateTutorial(currentState)
     else
+        updateShop({RebirthCoins = DEFAULTS.RebirthCoins, Shop = DEFAULTS.RebirthShop})
         updateSpecialShop(nil)
     end
 end
@@ -9244,6 +9454,16 @@ local function effectsReduced()
     return player:GetAttribute("EffectsReduced") == true
 end
 
+local function graphicsParticleScale()
+    local scale = tonumber(player:GetAttribute("GraphicsParticleScale"))
+    return math.clamp(scale or 1, 0.25, 1)
+end
+
+local function graphicsLightScale()
+    local scale = tonumber(player:GetAttribute("GraphicsLightScale"))
+    return math.clamp(scale or 1, 0.25, 1)
+end
+
 local mouse
 local busy = false
 -- Tool.Grip controls how the entire pickaxe sits in the hand; tilt it diagonally instead of laying the head across the shoulders.
@@ -9395,7 +9615,7 @@ local function playSound(position, soundId, volume, pitch)
 end
 
 -- 파티클 방출기 하나를 옮겨 가며 쓴다. 이미 나온 파티클은 그 자리에 남는다.
-local function makeBurst(position, color, count, lifetime, speed, sizeStart, sizeEnd)
+local function makeBurst(position, color, count, lifetime, speed, sizeStart, sizeEnd, rare)
     if not burstEmitter or not burstHost.Parent then
         burstHost = makeEffectHost("LocalBurstHost")
         local attachment = Instance.new("Attachment")
@@ -9410,14 +9630,15 @@ local function makeBurst(position, color, count, lifetime, speed, sizeStart, siz
     local particles = burstEmitter
     particles.Color = ColorSequence.new(color)
     particles.Lifetime = NumberRange.new(lifetime * 0.75, lifetime)
-    particles.Speed = NumberRange.new(speed * 0.65, speed)
+    particles.Speed = NumberRange.new(speed * (rare and 0.4 or 0.65), speed)
     particles.SpreadAngle = Vector2.new(180, 180)
     particles.Size = NumberSequence.new({
         NumberSequenceKeypoint.new(0, sizeStart),
         NumberSequenceKeypoint.new(1, sizeEnd)
     })
     particles.Transparency = NumberSequence.new({
-        NumberSequenceKeypoint.new(0, 0.08),
+        NumberSequenceKeypoint.new(0, rare and 0 or 0.08),
+        NumberSequenceKeypoint.new(0.65, rare and 0.18 or 0.45),
         NumberSequenceKeypoint.new(1, 1)
     })
     particles:Emit(count)
@@ -9434,7 +9655,8 @@ local function flashImpactLight(position, color)
     if impactTween then impactTween:Cancel() end
     impactHost.CFrame = CFrame.new(position)
     impactLight.Color = color
-    impactLight.Brightness = 1.4
+    impactLight.Range = 8 * graphicsLightScale()
+    impactLight.Brightness = 1.4 * graphicsLightScale()
     impactTween = TweenService:Create(impactLight, IMPACT_LIGHT_INFO, {Brightness = 0})
     impactTween:Play()
 end
@@ -9445,7 +9667,7 @@ local function impactAt(oreId, position)
     playSound(position, "rbxasset://sounds/snap.mp3", 0.4, 0.85 + math.random() * 0.25)
     if effectsReduced() then return end
     local color = oreColor(oreId)
-    makeBurst(position, color, 9, 0.28, 6, 0.22, 0.04)
+    makeBurst(position, color, math.max(3, math.floor(9 * graphicsParticleScale() + 0.5)), 0.28, 6, 0.22, 0.04)
     flashImpactLight(position, color)
 end
 
@@ -9504,7 +9726,9 @@ local function breakEffect(oreId, position, count, combo)
     if not effectsReduced() then
         local burstCount = rare and 40 or (oreId == "Crystal" and 34 or 24)
         burstCount += comboBonus * 10
-        makeBurst(position, color, burstCount, rare and 0.9 or 0.7, rare and 16 or 13, rare and 0.55 or 0.42, 0.03)
+        local particleScale = graphicsParticleScale()
+        burstCount = math.max(particleScale < 0.5 and 3 or 6, math.floor(burstCount * particleScale + 0.5))
+        makeBurst(position, color, burstCount, rare and 1.15 or 0.7, rare and 12 or 13, rare and 0.7 or 0.42, 0.03, rare)
 
         local sphere = Instance.new("Part")
         sphere.Name = "LocalOreBreakFlash"
@@ -10047,6 +10271,11 @@ local function testConfig()
     eq(Config.nextLockedMine(5), nil, "all mines open at rebirth five")
     eq(Config.nextLockedMine(6), nil, "all mines open after rebirth five")
     eq(Config.nextLockedMine(-1).Id, "Deep", "negative rebirths still need the deep mine")
+    eq(Config.nextRebirthReward(0, 0), 1, "next rebirth reward starts at one coin")
+    eq(Config.nextRebirthReward(1, 0), 2, "next rebirth reward follows the rebirth count")
+    eq(Config.nextRebirthReward(2, 2), 5, "next rebirth reward adds the rebirth gain bonus")
+    eq(Config.nextRebirthReward(-3, -1), 1, "next rebirth reward ignores negative values")
+    eq(Config.nextRebirthReward(nil, nil), 1, "next rebirth reward handles missing values")
     eq(Config.dailyGoalText(dailyArea, 1, "ko"), "오늘의 목표 광산: 일반 광산에서 광물 8개 캐기", "daily area Korean text")
     eq(Config.dailyGoalText(dailyArea, 2, "ko"), "오늘의 목표 광산: 심층 광산에서 광물 8개 캐기", "daily area Korean text follows the day")
     eq(Config.dailyGoalText(dailyArea, 3, "en"), "Today's goal: Mine 8 ores in Lava Mine", "daily area English text follows the day")
@@ -11840,6 +12069,29 @@ local function testStateRequestRateLimit()
     eq(DS.Get(Q).TutorialStep, tutorialBefore + 1, "tutorial advance remains functional")
 end
 
+-- 채굴 RemoteEvent 연속 요청 제한 ----------------------------------
+local function testMineRequestRateLimit()
+    local _, DS = freshMain()
+    local P = M.joinPlayer("MineRate", 95)
+    M.advance(1.05)
+    local target = M.oresIn(M.mineFolder())[1]
+    M.placeNear(P, target.Position + Vector3.new(0, 0, 4))
+    local d = DS.Get(P)
+    local before = target:GetAttribute("Health")
+
+    -- 잘못된 payload도 토큰을 소비하므로 유효한 광물 요청으로 연속 호출 제한을 검증한다.
+    for _ = 1, 8 do
+        M.remote("MineRequest").OnServerEvent:Fire(P, "invalid")
+    end
+    M.remote("MineRequest").OnServerEvent:Fire(P, target)
+    eq(target:GetAttribute("Health"), before, "mine request over burst is rejected")
+
+    -- 초당 6개 회복: 0.17초 뒤 토큰 하나가 생기면 정상 채굴이 다시 허용된다.
+    M.advance(0.17)
+    M.remote("MineRequest").OnServerEvent:Fire(P, target)
+    eq(target:GetAttribute("Health"), before - 1, "mine request works after token refill")
+end
+
 -- 경제 RemoteEvent 제한 ------------------------------------------------
 local function testActionRequestRateLimit()
     local Config, DS = freshMain()
@@ -12423,6 +12675,7 @@ local function testClient()
     buttons:FindFirstChild("ShopBtn").Activated:Fire()
     eq(shopPanel.Visible, true, "shop panel opens")
     eq(shopPanel:FindFirstChild("Coins").Text, "환생 코인 30", "shop coins label")
+    eq(shopPanel:FindFirstChild("Hint").Text, "다음 환생: 환생 코인 +1개", "shop next rebirth hint")
     local reachRow = shopPanel:FindFirstChild("Reach")
     local gainRow = shopPanel:FindFirstChild("RebirthGain")
     local autoRow = shopPanel:FindFirstChild("AutoMine")
@@ -14162,6 +14415,7 @@ local function testBossOre()
     check(M.notifyContains(C, "보스 광물 출현! 일반 광산에 고대 핵"), "other players see the boss spawn toast")
     check(M.notifyContains(B, "고대 핵이 에너지 파동을 모읍니다! 주황색 범위 밖으로 피하세요!"), "boss spawn announces the wave warning")
     check(not M.notifyContains(C, "고대 핵이 에너지 파동을 모읍니다"), "lobby player hears no wave warning")
+    eq(M.lastState(C).NextBoss, 20, "other players start a fresh boss cycle when the shared boss spawns")
 
     for i = 21, #blocks do
         blocks[i].Position = Vector3.new(400 + i * 20, 3, 0)
@@ -14182,6 +14436,18 @@ local function testBossOre()
     eq(#fires, firesBefore + 1, "only the normal ore sends a break effect")
     eq(fires[#fires][1], "Stone", "break effect ore id is the normal ore")
     eq(fires[#fires][4], 1, "boss excluded from the combo count")
+    eq(M.lastState(B).NextBoss, 20, "mining while a shared boss is alive does not preload the next boss")
+
+    local otherNormal = blocks[22]
+    otherNormal:SetAttribute("OreId", "Stone")
+    otherNormal:SetAttribute("Health", 1)
+    otherNormal:SetAttribute("MaxHealth", 1)
+    otherNormal.Position = boss.Position + Vector3.new(-4, 0, 0)
+    M.placeNear(C, otherNormal.Position + Vector3.new(0, 0, 6))
+    M.advance(0.31)
+    strike(C, otherNormal)
+    eq(M.lastState(C).NextBoss, 20, "another player cannot preload a boss while it is alive")
+    M.placeNear(C, Vector3.new(0, 4, 28)) -- 약점 알림 테스트를 위해 관찰자를 로비로 돌려놓는다.
 
     d.PickaxePower = 50
     local bossHpBefore = boss:GetAttribute("Health")
@@ -14216,6 +14482,16 @@ local function testBossOre()
     eq(fires[#fires][1], "BossCore", "boss break effect ore id")
     eq(fires[#fires][3], 1, "boss break effect count")
     eq(fires[#fires][4], 1, "boss break effect combo")
+
+    local afterBoss = blocks[23]
+    afterBoss:SetAttribute("OreId", "Stone")
+    afterBoss:SetAttribute("Health", 1)
+    afterBoss:SetAttribute("MaxHealth", 1)
+    afterBoss.Position = bossPos + Vector3.new(4, 0, 0)
+    M.placeNear(B, afterBoss.Position + Vector3.new(0, 0, 6))
+    M.advance(0.31)
+    strike(B, afterBoss)
+    eq(M.lastState(B).NextBoss, 19, "a new boss cycle starts after the previous boss is defeated")
 
     -- time limit: boss disappears after 60 seconds, health scales with rebirths
     local Config2, DS2 = freshMain()
@@ -16143,7 +16419,7 @@ local function testLanguage()
     eq(bagPanel:FindFirstChild("BagToggle").Text, "Hide", "English bag toggle")
     eq(bagPanel:FindFirstChild("TotalValue").Text, "0 coins", "English bag total value")
     eq(shopPanel:FindFirstChild("Title").Text, "Rebirth Shop", "English shop title")
-    eq(shopPanel:FindFirstChild("Hint").Text, "Earned by rebirthing", "English shop hint")
+    eq(shopPanel:FindFirstChild("Hint").Text, "Next: +1 Rebirth coins", "English shop hint")
     eq(shopPanel:FindFirstChild("Coins").Text, "Rebirth coins 0", "English shop coins")
     local autoRow = shopPanel:FindFirstChild("AutoMine")
     eq(autoRow:FindFirstChild("Name").Text, "Auto Mine", "English shop row name")
@@ -16389,7 +16665,7 @@ local function testLanguage()
     eq(stoneRow:FindFirstChild("Value").Text, "4 코인", "Korean bag row value after toggle")
     eq(bagPanel:FindFirstChild("TotalValue").Text, "59 코인", "Korean bag total after toggle")
     eq(shopPanel:FindFirstChild("Title").Text, "환생 상점", "Korean shop title after toggle")
-    eq(shopPanel:FindFirstChild("Hint").Text, "환생 시 획득", "Korean shop hint after toggle")
+    eq(shopPanel:FindFirstChild("Hint").Text, "다음 환생: 환생 코인 +1개", "Korean shop hint after toggle")
     eq(shopPanel:FindFirstChild("Coins").Text, "환생 코인 0", "Korean shop coins after toggle")
     eq(autoRow:FindFirstChild("Name").Text, "자동 채굴", "Korean shop row name after toggle")
     eq(autoRow:FindFirstChild("Effect").Text, "3초마다 주변 광물을 자동으로 캡니다", "Korean shop effect after toggle")
@@ -16463,6 +16739,7 @@ local function testLanguage()
     dc.Rebirths = 1
     dc.RebirthCoins = 30
     dc.RebirthShop.AutoMine = 1
+    dc.RebirthShop.RebirthGain = 1
     dc.MineGoals = {DeepRuby = 5}
     dc.DailyGoals = {DailyMine = 15}
     dc.Discoveries = {Stone = true}
@@ -16477,6 +16754,8 @@ local function testLanguage()
     eq(autoRow:FindFirstChild("Level").Text, "1 / 3", "English shop level updated")
     eq(autoRow:FindFirstChild("Effect").Text, "Auto-mines nearby ores every 3s", "English shop effect updated")
     eq(autoRow:FindFirstChild("Buy").Text, "14 Rebirth coins", "English shop next cost updated")
+    eq(shopPanel:FindFirstChild("Hint").Text, "Next: +3 Rebirth coins", "English shop next rebirth hint follows state")
+    dc.RebirthShop.RebirthGain = 0
 
     dc.Coins = 0
     sendState()
@@ -18640,6 +18919,7 @@ testMineLaneLayout()
 testMainMineBackLandmark()
 testMiningLineOfSight()
 testStateRequestRateLimit()
+testMineRequestRateLimit()
 testActionRequestRateLimit()
 testMovementSanity()
 testTutorial()

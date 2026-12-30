@@ -640,6 +640,11 @@ function prepWebBlocks(blocks, indices, oreId) {
   eq(Config.nextLockedMine(5), null, "web all mines open at rebirth five");
   eq(Config.nextLockedMine(6), null, "web all mines open after rebirth five");
   eq(Config.nextLockedMine(-1).Id, "Deep", "web negative rebirths still need the deep mine");
+  eq(Config.nextRebirthReward(0, 0), 1, "web next rebirth reward starts at one coin");
+  eq(Config.nextRebirthReward(1, 0), 2, "web next rebirth reward follows the rebirth count");
+  eq(Config.nextRebirthReward(2, 2), 5, "web next rebirth reward adds the rebirth gain bonus");
+  eq(Config.nextRebirthReward(-3, -1), 1, "web next rebirth reward ignores negative values");
+  eq(Config.nextRebirthReward(null, null), 1, "web next rebirth reward handles missing values");
 }
 
 // --- web sanitize for records and stage locks -------------------------

@@ -15,6 +15,7 @@ const dataServiceLua = read("src/DataService.lua");
 const clientLua = read("src/Client.lua");
 const pickaxeLua = read("src/PickaxeClient.lua");
 const webUi = read("web/ui.js");
+const webCore = read("web/core.js");
 const world3d = read("web/world3d.js");
 const indexHtml = read("index.html");
 
@@ -403,7 +404,7 @@ const TABLE_KEYS = [
 ];
 const CONFIG_FUNCTIONS = [
   "defaultRebirthShop", "defaultStats", "oreById", "stackValue", "maxPickaxePower",
-  "rebirthCost", "rebirthStartingPower", "shopItemById", "shopCost", "shopEffectText", "mineCooldown",
+  "rebirthCost", "rebirthStartingPower", "shopItemById", "shopCost", "nextRebirthReward", "shopEffectText", "mineCooldown",
   "luckChance", "autoMineInterval", "offlineReward", "dailyReward", "dailyWeekBonus", "achievementProgress", "dayNumber",
   "normalizeLanguage", "textFor", "isRareOre", "multiBreakExtra", "dailyMineAreaId", "mineAreaById", "dailyGoalText",
   "bossReward", "nextBossMilestone", "minerRankIndex", "weekNumber",
@@ -851,7 +852,16 @@ luaRule(mainLua, /if d\.Coins < nextUpgrade\.Cost then\s*\n\s*notify\(player, tr
 luaRule(mainLua, /local maxPower = Config\.maxPickaxePower\(\)\s*\n\s*if d\.PickaxePower < maxPower then\s*\n\s*notify\(player, tr\(d, "환생하려면 곡괭이를 최고 단계\(공격력 %d\)까지 강화해야 합니다\.", "To rebirth, upgrade your pickaxe to max \(power %d\)\.", maxPower\)\)/, "rebirth max pickaxe guard");
 luaRule(mainLua, /local cost = Config\.rebirthCost\(d\.Rebirths\)\s*\n\s*if d\.Coins < cost then\s*\n\s*notify\(player, tr\(d, "코인이 부족합니다\. 필요 %d \/ 보유 %d", "Not enough coins\. Need %d \/ have %d", cost, d\.Coins\)\)/, "rebirth cost guard");
 const rebirthRewardLine = luaRule(mainLua, /local coinReward = ([^\n]+)/, "rebirth coin reward formula")[1].trim();
-eq(rebirthRewardLine, "d.Rebirths + Config.SHOP_REBIRTH_BONUS_PER_LEVEL * d.RebirthShop.RebirthGain", "Main.lua rebirth reward formula text");
+eq(rebirthRewardLine, "Config.nextRebirthReward(d.Rebirths - 1, d.RebirthShop.RebirthGain)", "Main.lua rebirth reward formula text");
+luaRule(gameConfigLua, /function Config\.nextRebirthReward\(rebirths, gainLevel\)/, "GameConfig.lua defines nextRebirthReward");
+luaRule(clientLua, /local nextReward = Config\.nextRebirthReward\(rebirths, gainLevel\)/, "Client shows the next rebirth reward");
+check(webCore.includes("config.nextRebirthReward(data.Rebirths - 1, data.RebirthShop.RebirthGain)"), "web core rebirth reward uses nextRebirthReward");
+check(webUi.includes("Config.nextRebirthReward(state && state.Rebirths, shop.RebirthGain)"), "web shop hint uses nextRebirthReward");
+eq(Config.nextRebirthReward(0, 0), 1, "web next rebirth reward starts at one coin");
+eq(Config.nextRebirthReward(1, 0), 2, "web next rebirth reward follows the rebirth count");
+eq(Config.nextRebirthReward(2, 2), 5, "web next rebirth reward adds the shop gain bonus");
+eq(Config.nextRebirthReward(-3, -1), 1, "web next rebirth reward ignores negative values");
+eq(Config.nextRebirthReward(null, null), 1, "web next rebirth reward handles missing values");
 const rebirthFmt = luaLiteral(mainLua, "환생 완료!");
 const maxPickFmt = luaLiteral(mainLua, "환생하려면 곡괭이를 최고 단계");
 {
@@ -873,6 +883,7 @@ const maxPickFmt = luaLiteral(mainLua, "환생하려면 곡괭이를 최고 단�
   check(game.rebirth(), "rebirth succeeds with max pickaxe and cost");
   const reward = data.Rebirths + Config.SHOP_REBIRTH_BONUS_PER_LEVEL * data.RebirthShop.RebirthGain;
   eq(reward, 1 + Config.SHOP_REBIRTH_BONUS_PER_LEVEL * 2, "rebirth coin reward follows Main.lua formula");
+  eq(Config.nextRebirthReward(0, 2), reward, "nextRebirthReward matches the rebirth coin reward");
   eq(data.RebirthCoins, reward, "rebirth coins added");
   eq(data.Rebirths, 1, "rebirth count 1");
   eq(data.Coins, 0, "coins reset on rebirth");

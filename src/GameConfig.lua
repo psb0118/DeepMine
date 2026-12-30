@@ -555,6 +555,13 @@ function Config.shopCost(item, level)
     return item.BaseCost + item.CostStep * level
 end
 
+-- 다음 환생에서 받을 환생 코인: 새 회차(지금 횟수 + 1) + 환생 보상 혜택
+function Config.nextRebirthReward(rebirths, gainLevel)
+    local count = math.max(0, math.floor(tonumber(rebirths) or 0))
+    local level = math.max(0, math.floor(tonumber(gainLevel) or 0))
+    return count + 1 + Config.SHOP_REBIRTH_BONUS_PER_LEVEL * level
+end
+
 -- 언어 코드를 "ko" 또는 "en"으로 맞춘다. 모르는 값은 기본 언어로 돌린다.
 function Config.normalizeLanguage(value)
     if value == "en" then return "en" end

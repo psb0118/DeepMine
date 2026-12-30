@@ -1199,7 +1199,7 @@ local function rebirth(player)
         sendAnalytics("LogCustomEvent", player, "DeepMineFirstRebirth", firstRebirthSeconds or math.max(0, math.floor(elapsed)))
     end
     -- 환생 코인은 회차만큼 받고, 상점의 환생 보상 혜택만큼 더 받는다.
-    local coinReward = d.Rebirths + Config.SHOP_REBIRTH_BONUS_PER_LEVEL * d.RebirthShop.RebirthGain
+    local coinReward = Config.nextRebirthReward(d.Rebirths - 1, d.RebirthShop.RebirthGain)
     d.RebirthCoins += coinReward
     d.Coins = 0
     d.PickaxePower = Config.rebirthStartingPower(d.Rebirths)

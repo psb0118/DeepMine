@@ -1097,7 +1097,7 @@ shopPanel = makePopupPanel("ShopPanel", 320, uiLayout.ShopPanelHeight)
 
 local shopTitleLabel = label(shopPanel, "Title", "환생 상점", UDim2.fromOffset(14, 8), UDim2.fromOffset(140, 20), 15, VIOLET, Enum.Font.SourceSansBold)
 local shopCoinLabel = label(shopPanel, "Coins", "환생 코인 0", UDim2.fromOffset(14, 29), UDim2.fromOffset(130, 18), 13, GOLD, Enum.Font.SourceSansBold)
-local shopHintLabel = label(shopPanel, "Hint", "환생 시 획득", UDim2.fromOffset(146, 29), UDim2.fromOffset(160, 18), 11, MUTED, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
+local shopHintLabel = label(shopPanel, "Hint", "다음 환생: 환생 코인 +1개", UDim2.fromOffset(146, 29), UDim2.fromOffset(160, 18), 11, MUTED, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
 
 makeCloseButton(shopPanel, 262)
 
@@ -1155,6 +1155,11 @@ end
 local function updateShop(state)
     local coins = math.floor(state.RebirthCoins or 0)
     local levels = state.Shop or {}
+    -- 환생 상점 머리말: 다음 환생에서 받을 환생 코인 수를 미리 보여 준다.
+    local gainLevel = math.max(0, math.floor(tonumber(levels.RebirthGain) or 0))
+    local rebirths = math.max(0, math.floor(tonumber(state.Rebirths) or 0))
+    local nextReward = Config.nextRebirthReward(rebirths, gainLevel)
+    setShownText(shopHintLabel, pick(("다음 환생: 환생 코인 +%d개"):format(nextReward), ("Next: +%d Rebirth coins"):format(nextReward)))
     -- 위에서 정의한 표시 순서로 행 상태도 갱신한다.
     if language == "en" then
         setShownText(shopCoinLabel, "Rebirth coins " .. formatNumber(coins))
@@ -2395,7 +2400,6 @@ applyLanguageUI = function()
     setShownText(tutorialSkip, pick("건너뛰기", "Skip"))
     setShownText(guideBtn, pick("길잡이", "Guide"))
     setShownText(shopTitleLabel, pick("환생 상점", "Rebirth Shop"))
-    setShownText(shopHintLabel, pick("환생 시 획득", "Earned by rebirthing"))
     setShownText(achievementsTitleLabel, pick("업적", "Achievements"))
     setShownText(mineGoalsTitleLabel, pick("광산 목표", "Mine Goals"))
     setShownText(dailyGoalRows.Title, pick("일일 · 주간 목표", "Daily & Weekly Goals"))
@@ -2471,6 +2475,7 @@ applyLanguageUI = function()
         updateQuest(currentState.Quest, currentState)
         updateTutorial(currentState)
     else
+        updateShop({RebirthCoins = DEFAULTS.RebirthCoins, Shop = DEFAULTS.RebirthShop})
         updateSpecialShop(nil)
     end
 end

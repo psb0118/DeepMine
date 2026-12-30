@@ -201,7 +201,6 @@ eq(L.collapse, lit("접기"), "bag collapse label matches Client.lua");
 eq(L.expand, lit("펼치기"), "bag expand label matches Client.lua");
 eq(L.collectionButton, lit("도감"), "collection button label matches Client.lua");
 eq(L.settingsButton, lit("설정"), "settings button label matches Client.lua");
-eq(L.shopHint, lit("환생 시 획득"), "shop hint matches Client.lua");
 eq(L.menu.sell, lit("판매"), "sell button label matches Client.lua");
 eq(L.menu.pickaxe, lit("곡괭이"), "pickaxe button label matches Client.lua");
 eq(L.menu.bag, lit("가방"), "bag button label matches Client.lua");
@@ -231,6 +230,7 @@ eq(L.noneQuest.hint, lit("이제 자유롭게 플레이하세요."), "no-quest h
   eq(init.questReward, fmt(lit("보상 %d 코인"), [Config.QUESTS[0].Reward]), "initial quest reward matches Client.lua");
   eq(init.questHint, Config.QUESTS[0].Hint, "initial quest hint comes from first quest");
   eq(init.shopCoins, lit("환생 코인 ") + luaFormatNumber(DEFAULTS.RebirthCoins), "initial shop coins label matches Client.lua");
+  eq(init.shopHint, "다음 환생: 환생 코인 +1개", "initial shop next rebirth hint matches Client.lua");
   eq(init.sound, lit("소리: 켜짐"), "initial sound toggle matches Client.lua");
   eq(init.effects, lit("효과: 보통"), "initial effects toggle matches Client.lua");
   eq(init.bagTotal, lit("0 코인"), "initial bag total matches Client.lua");
@@ -401,6 +401,8 @@ eq(Ui.bag.layout(0, false).expandedHeight, bagInitialHeight, "initial bag height
 
 // --- shop panel ---------------------------------------------------
 luaRule(/setShownText\(shopCoinLabel, "환생 코인 " \.\. formatNumber\(coins\)\)/, "shop coins line");
+luaRule(/local nextReward = Config\.nextRebirthReward\(rebirths, gainLevel\)/, "shop next rebirth reward calculation");
+luaRule(/setShownText\(shopHintLabel, pick\(\("다음 환생: 환생 코인 \+%d개"\):format\(nextReward\), \("Next: \+%d Rebirth coins"\):format\(nextReward\)\)\)/, "shop hint shows the next rebirth reward");
 luaRule(/local level = math\.clamp\(math\.floor\(tonumber\(levels\[item\.Id\]\) or 0\), 0, item\.MaxLevel\)/, "shop level clamp");
 luaRule(/setShownText\(row\.Level, \("%d \/ %d"\):format\(level, item\.MaxLevel\)\)/, "shop level line");
 luaRule(/setShownText\(row\.Effect, Config\.shopEffectText\(item\.Id, math\.max\(level, 1\), language\)\)/, "shop effect line");
@@ -409,6 +411,13 @@ luaRule(/setShownText\(row\.Button, pick\(formatNumber\(cost\) \.\. " 환생 코
 for (const coins of [0, 12, 1234, 1234567]) {
   eq(Ui.shop.coins(coins), lit("환생 코인 ") + luaFormatNumber(coins), "shop coins " + coins + " matches Client.lua");
 }
+eq(Ui.shop.hint({}), "다음 환생: 환생 코인 +1개", "shop hint shows the next rebirth reward");
+eq(Ui.shop.hint({ Rebirths: 1, Shop: { RebirthGain: 0 } }), "다음 환생: 환생 코인 +2개", "shop hint follows the rebirth count");
+eq(Ui.shop.hint({ Rebirths: 2, Shop: { RebirthGain: 2 } }), "다음 환생: 환생 코인 +5개", "shop hint adds the rebirth gain bonus");
+eq(Ui.shop.hint({ Rebirths: -3, Shop: { RebirthGain: -2 } }), "다음 환생: 환생 코인 +1개", "shop hint ignores negative values");
+eq(Ui.shop.hint({}, "en"), "Next: +1 Rebirth coins", "English shop hint shows the next rebirth reward");
+eq(Ui.shop.hint({ Rebirths: 4, Shop: { RebirthGain: 5 } }, "en"), "Next: +10 Rebirth coins", "English shop hint follows count and bonus");
+check(uiSource.includes("HudText.shop.hint(state, lang)"), "web UI updates the shop hint from state");
 for (const item of Config.REBIRTH_SHOP) {
   const base = { RebirthCoins: 0, Shop: {} };
   eq(Ui.shop.row(item, base), {
@@ -716,7 +725,7 @@ for (const call of ["HudText.initialHud(", "HudText.status(", "HudText.quest(", 
   const LEN = Ui.labelsFor("en");
   eq(Ui.labelsFor("ko"), Ui.labels, "labelsFor ko returns the Korean labels");
   eq(Ui.quickTextsFor("ko"), Ui.quickTexts, "quickTextsFor ko returns the Korean quick texts");
-  for (const key of ["bag", "close", "skip", "shop", "achievements", "mineGoals", "dailyGoals", "collection", "settings", "emptyBag", "totalLabel", "collapse", "expand", "collectionButton", "settingsButton", "shopHint"]) {
+  for (const key of ["bag", "close", "skip", "shop", "achievements", "mineGoals", "dailyGoals", "collection", "settings", "emptyBag", "totalLabel", "collapse", "expand", "collectionButton", "settingsButton"]) {
     lit(LEN[key]);
   }
   eq(LEN.bag, "Bag", "English bag label");
@@ -734,7 +743,6 @@ for (const call of ["HudText.initialHud(", "HudText.status(", "HudText.quest(", 
   eq(LEN.expand, "Show", "English expand label");
   eq(LEN.collectionButton, "Book", "English collection button");
   eq(LEN.settingsButton, "Setup", "English settings button");
-  eq(LEN.shopHint, "Earned by rebirthing", "English shop hint");
   eq(LEN.menu.sell, "Sell", "English sell button");
   eq(LEN.menu.pickaxe, "Pickaxe", "English pickaxe button");
   eq(LEN.menu.bag, "Bag", "English bag button");
@@ -764,6 +772,7 @@ for (const call of ["HudText.initialHud(", "HudText.status(", "HudText.quest(", 
   eq(init.questReward, "+" + Config.QUESTS[0].Reward + " coins", "English initial quest reward");
   eq(init.questHint, Config.QUESTS[0].HintEn, "English initial quest hint");
   eq(init.shopCoins, "Rebirth coins 0", "English initial shop coins");
+  eq(init.shopHint, "Next: +1 Rebirth coins", "English initial shop next rebirth hint");
   eq(init.sound, "Sound: On", "English initial sound toggle");
   eq(init.effects, "Effects: Normal", "English initial effects toggle");
   eq(init.language, "Language: English → 한국어", "English language toggle label");

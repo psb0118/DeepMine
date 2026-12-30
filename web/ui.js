@@ -77,7 +77,6 @@
     expand: "펼치기",
     collectionButton: "도감",
     settingsButton: "설정",
-    shopHint: "환생 시 획득",
     menu: {
       sell: "판매", pickaxe: "곡괭이", bag: "가방", daily: "일일 보상",
       shop: "상점", achievements: "업적", mineGoals: "광산 목표", dailyGoals: "일일 목표", guide: "길잡이",
@@ -102,7 +101,6 @@
     expand: "Show",
     collectionButton: "Book",
     settingsButton: "Setup",
-    shopHint: "Earned by rebirthing",
     menu: {
       sell: "Sell", pickaxe: "Pickaxe", bag: "Bag", daily: "Daily",
       shop: "Shop", achievements: "Awards", mineGoals: "Mine Goals", dailyGoals: "Daily Goals", guide: "Guide",
@@ -166,6 +164,7 @@
         questReward: pickLang(lang, "보상 ", "+") + firstQuest.Reward + pickLang(lang, " 코인", " coins"),
         questHint: entryText(firstQuest, "Hint", lang),
         shopCoins: HudText.shop.coins(DEFAULTS.RebirthCoins, lang),
+        shopHint: HudText.shop.hint({}, lang),
         sound: HudText.settings.sound(DEFAULTS.SoundMuted, lang),
         effects: HudText.settings.effects(DEFAULTS.EffectsReduced, lang),
         language: HudText.settings.language(lang),
@@ -371,6 +370,11 @@
       },
     },
     shop: {
+      hint: function (state, lang) {
+        const shop = state && state.Shop ? state.Shop : {};
+        const reward = Config.nextRebirthReward(state && state.Rebirths, shop.RebirthGain);
+        return pickLang(lang, "다음 환생: 환생 코인 +" + reward + "개", "Next: +" + reward + " Rebirth coins");
+      },
       coins: function (coins, lang) {
         return pickLang(lang, "환생 코인 ", "Rebirth coins ") + formatNumber(luaOr(coins, 0));
       },
@@ -810,7 +814,7 @@
         <div class="popup-title" style="color:${COLORS.violet}">${L.shop}</div>
         <button class="mini-btn popup-close" data-close="shop-panel" style="left:262px">${L.close}</button>
         <div class="shop-coins" id="shop-coins">${init.shopCoins}</div>
-        <div class="shop-hint">${L.shopHint}</div>
+        <div class="shop-hint">${init.shopHint}</div>
         ${shopRowsHtml}
       </div>
 
@@ -1242,6 +1246,7 @@
     const lang = uiLang();
     // shop
     el.shopCoins.textContent = HudText.shop.coins(state.RebirthCoins, lang);
+    el.shopHint.textContent = HudText.shop.hint(state, lang);
     for (const item of Config.REBIRTH_SHOP) {
       const row = el.shopRows[item.Id];
       const info = HudText.shop.row(item, state, lang);
@@ -1532,7 +1537,7 @@
       const close = $(".popup-close", panel);
       if (close) close.textContent = L.close;
     }
-    el.shopHint.textContent = L.shopHint;
+    el.shopHint.textContent = HudText.shop.hint(core ? core.getState() : {}, lang);
     el.saveExport.textContent = pickLang(lang, "저장 코드 내보내기", "Export save code");
     el.saveImport.textContent = pickLang(lang, "저장 코드 불러오기", "Import save code");
     el.saveReset.textContent = pickLang(lang, "진행 초기화", "Reset progress");
