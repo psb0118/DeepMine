@@ -1358,7 +1358,7 @@ local quickButtons = {
         TravelText = "가방 강화대로 이동", TravelTextEn = "Go to Bag Pad",
         Name = "가방", NameEn = "Bag"},
 }
-local guideOpen = false
+DeepMineGuideOpen = false
 -- 보스·행운 광맥·연속 채굴 콤보가 살아 있는 동안 1초마다 표시를 다시 계산해 HUD에 반영한다.
 task.spawn(function()
     while true do
@@ -3328,14 +3328,14 @@ tutorialShownKey = nil
 tutorialSkip.Activated:Connect(function()
     playClick()
     local step = currentState and currentState.TutorialStep
-    if guideOpen and type(step) == "number" and step < 0 then
+    if DeepMineGuideOpen and type(step) == "number" and step < 0 then
         -- 건너뛴 뒤 다시 연 길잡이는 서버 상태를 바꾸지 않고 화면에서만 닫는다.
-        guideOpen = false
+        DeepMineGuideOpen = false
         updateTutorial(currentState)
         return
     end
     remotes:WaitForChild("StateRequest"):FireServer("TutorialSkip", {})
-    guideOpen = false
+    DeepMineGuideOpen = false
     -- 직접 숨긴 것도 캐시에 적어 둔다. 나중에 상태가 다시 보이기로 하면 그때 다시 그린다.
     tutorialShownKey = "hidden"
     tutorialFrame.Visible = false
@@ -3347,14 +3347,14 @@ function updateTutorial(state)
     local activeTutorial = type(step) == "number" and step >= 0
     local hasQuest = type(quest) == "table" and type(quest.Text) == "string"
     if activeTutorial then
-        guideOpen = false
+        DeepMineGuideOpen = false
     elseif not hasQuest then
-        guideOpen = false
+        DeepMineGuideOpen = false
     end
     buttons:SetAttribute("GuideAvailable", hasQuest and not activeTutorial)
     guideBtn.Visible = buttons:GetAttribute("SecondaryMenuExpanded") == true
         and buttons:GetAttribute("GuideAvailable") == true
-    local localGuide = not activeTutorial and guideOpen and hasQuest
+    local localGuide = not activeTutorial and DeepMineGuideOpen and hasQuest
     if not activeTutorial then
         if not localGuide then
             if tutorialShownKey ~= "hidden" then
@@ -3405,7 +3405,7 @@ end
 guideBtn.Activated:Connect(function()
     playClick()
     if type(currentState) ~= "table" or type(currentState.Quest) ~= "table" then return end
-    guideOpen = not guideOpen
+    DeepMineGuideOpen = not DeepMineGuideOpen
     updateTutorial(currentState)
 end)
 
