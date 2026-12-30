@@ -494,3 +494,16 @@ check(serverMainSource.includes('(hrp.Position - cfg.pos).Magnitude > STATION_MA
 for (const stationName of ["Sell", "Pickaxe", "Bag", "Rebirth"]) {
   check(serverMainSource.includes('name = "' + stationName + '", vendor = true'), stationName + " station enables vendor visuals");
 }
+
+
+// --- NPC station confirmation UI and server-side lobby authorization ---
+check(clientSource.includes('makePopupPanel("StationPanel"'), "station prompt opens a dedicated confirmation panel");
+check(clientSource.includes('inst.Triggered:Connect(function()'), "station UI opens from the local ProximityPrompt trigger");
+check(clientSource.includes('stationConfirm.Activated:Connect(function()'), "station actions require explicit confirmation");
+check(clientSource.includes('SellRequest"):FireServer()') && clientSource.includes('UpgradeRequest"):FireServer()') && clientSource.includes('BagUpgradeRequest"):FireServer()'), "station confirmation uses the existing server action remotes");
+check(serverMainSource.includes('stationPromptAt[player] = {Station = stationId, At = os.clock()}'), "server records which station prompt was opened");
+check(serverMainSource.includes('function canUseLobbyStation(player, stationId)'), "server validates lobby station interaction");
+check(serverMainSource.includes('os.clock() - opened.At > 30'), "lobby station authorization expires after a short window");
+check(serverMainSource.includes('currentAreaId(player) == "Lobby" and not canUseLobbyStation(player, "Sell")'), "lobby selling requires a recent nearby sales prompt");
+check(serverMainSource.includes('currentAreaId(player) == "Lobby" and not canUseLobbyStation(player, "Pickaxe")'), "lobby pickaxe upgrade requires the nearby NPC prompt");
+check(serverMainSource.includes('currentAreaId(player) == "Lobby" and not canUseLobbyStation(player, "Bag")'), "lobby bag upgrade requires the nearby NPC prompt");

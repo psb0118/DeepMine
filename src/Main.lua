@@ -36,6 +36,7 @@ local mineTimeCheckpoint = {} -- 광산 체류 시간 측정 시각
 local movementCheckpoints = {} -- 캐릭터별 이동 검사 기준점
 local mineIdAtPosition
 local stationsUsed = {} -- 접속 중 판매소·곡괭이·가방 발판을 이용했는지 (저장하지 않음)
+local stationPromptAt = {} -- 로비 상점 UI를 연 뒤 짧은 시간 동안만 판매·강화 요청을 허용한다.
 local stateRequestBuckets = {} -- 플레이어별 StateRequest 토큰 버킷
 local actionRequestBuckets = {} -- 플레이어별 기능 요청 토큰 버킷
 local doubleCoinsActive = {} -- 접속 중에만 유지하는 2배 코인 패스 상태
@@ -143,6 +144,7 @@ local function clearPlayerRuntime(player)
     mineTimeCheckpoint[player] = nil
     movementCheckpoints[player] = nil
     stationsUsed[player] = nil
+    stationPromptAt[player] = nil
     bossCharge[player] = nil
     wavePenaltyUntil[player] = nil
     miningCombo[player] = nil
@@ -2310,11 +2312,28 @@ local function markStationUsed(player, stationId)
     end
 end
 
-local function markStation(stationId, action)
+local STATION_POSITIONS = {
+    Sell = Vector3.new(-27, 0, 12),
+    Pickaxe = Vector3.new(27, 0, 12),
+    Bag = Vector3.new(27, 0, -8),
+}
+local function markStation(stationId)
     return function(player)
         markStationUsed(player, stationId)
-        action(player)
+        stationPromptAt[player] = {Station = stationId, At = os.clock()}
     end
+end
+
+-- 로비에서 상점 UI를 통한 판매·강화는 NPC 프롬프트를 최근에 열었고 실제로 가까이 있을 때만 허용한다.
+local function canUseLobbyStation(player, stationId)
+    local opened = stationPromptAt[player]
+    local position = STATION_POSITIONS[stationId]
+    if not opened or opened.Station ~= stationId or os.clock() - opened.At > 30 or not position then
+        return false
+    end
+    local char = player.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    return hrp ~= nil and (hrp.Position - position).Magnitude <= STATION_MAX_DISTANCE
 end
 
 local function makeStation(parent, cfg)
@@ -3139,17 +3158,17 @@ local function createWorld()
     makeStation(lobby, {
         name = "Sell", vendor = true, pos = Vector3.new(-27, 0, 12), padColor = Color3.fromRGB(47, 157, 115),
         signColor = Color3.fromRGB(110, 235, 175), title = "판매소", subtitle = "광물을 코인으로",
-        promptObject = "판매소", promptAction = "광물 판매", hold = 0, onTrigger = markStation("Sell", sell),
+        promptObject = "판매소", promptAction = "광물 판매", hold = 0, onTrigger = markStation("Sell"),
     })
     makeStation(lobby, {
         name = "Pickaxe", vendor = true, pos = Vector3.new(27, 0, 12), padColor = Color3.fromRGB(204, 151, 58),
         signColor = Color3.fromRGB(255, 210, 110), title = "곡괭이 강화", subtitle = "공격력 강화",
-        promptObject = "곡괭이 강화", promptAction = "강화하기", hold = 0, onTrigger = markStation("Pickaxe", upgradePickaxe),
+        promptObject = "곡괭이 강화", promptAction = "강화하기", hold = 0, onTrigger = markStation("Pickaxe"),
     })
     makeStation(lobby, {
         name = "Bag", vendor = true, pos = Vector3.new(27, 0, -8), padColor = Color3.fromRGB(58, 132, 204),
         signColor = Color3.fromRGB(120, 195, 255), title = "가방 강화", subtitle = "최대 칸 수 확장",
-        promptObject = "가방 강화", promptAction = "강화하기", hold = 0, onTrigger = markStation("Bag", upgradeBag),
+        promptObject = "가방 강화", promptAction = "강화하기", hold = 0, onTrigger = markStation("Bag"),
     })
     makeStation(lobby, {
         name = "Rebirth", vendor = true, pos = Vector3.new(-27, 0, -8), padColor = Color3.fromRGB(156, 84, 204),
@@ -3657,9 +3676,9 @@ Remotes.MineRequest.OnServerEvent:Connect(function(player, block)
 end)
 
 Remotes.SellRequest.OnServerEvent:Connect(function(player)
-    if not DataService.Get(player) or currentAreaId(player) == "Lobby"
-        or not allowActionRequest(player, "Sell") then return end
-    markStationUsed(player, "Sell")
+    if not DataService.Get(player) or not allowActionRequest(player, "Sell") then return end
+    if currentAreaId(player) == "Lobby" and not canUseLobbyStation(player, "Sell") then return end
+    if currentAreaId(player) ~= "Lobby" then markStationUsed(player, "Sell") end
     -- 자동 판매 여부는 서버 내부 조건으로만 결정한다. 클라이언트 인자를 신뢰하지 않는다.
     sell(player, false)
 end)
@@ -3741,15 +3760,15 @@ Remotes.StateRequest.OnServerEvent:Connect(function(player, action, payload)
     sendState(player)
 end)
 Remotes.UpgradeRequest.OnServerEvent:Connect(function(player)
-    if not DataService.Get(player) or currentAreaId(player) == "Lobby"
-        or not allowActionRequest(player, "PickaxeUpgrade") then return end
-    markStationUsed(player, "Pickaxe")
+    if not DataService.Get(player) or not allowActionRequest(player, "PickaxeUpgrade") then return end
+    if currentAreaId(player) == "Lobby" and not canUseLobbyStation(player, "Pickaxe") then return end
+    if currentAreaId(player) ~= "Lobby" then markStationUsed(player, "Pickaxe") end
     upgradePickaxe(player)
 end)
 Remotes.BagUpgradeRequest.OnServerEvent:Connect(function(player)
-    if not DataService.Get(player) or currentAreaId(player) == "Lobby"
-        or not allowActionRequest(player, "BagUpgrade") then return end
-    markStationUsed(player, "Bag")
+    if not DataService.Get(player) or not allowActionRequest(player, "BagUpgrade") then return end
+    if currentAreaId(player) == "Lobby" and not canUseLobbyStation(player, "Bag") then return end
+    if currentAreaId(player) ~= "Lobby" then markStationUsed(player, "Bag") end
     upgradeBag(player)
 end)
 Remotes.ShopRequest.OnServerEvent:Connect(function(player, itemId)
