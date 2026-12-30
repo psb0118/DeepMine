@@ -1172,7 +1172,7 @@ function M.oresIn(folder)
 end
 function M.triggerPad(padName, player)
     local pad = M.lobbyPart(padName)
-    local prompt = pad:FindFirstChild("StationPrompt")
+    local prompt = pad:FindFirstChild("StationPrompt", true)
     -- 실제 플레이처럼 발판 위에 선 플레이어가 프롬프트를 누른 것으로 맞춘다.
     local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
     if hrp then hrp.Position = pad.Position + mockV3(0, 4, 0) end
