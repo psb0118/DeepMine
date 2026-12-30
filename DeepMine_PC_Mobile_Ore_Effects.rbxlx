@@ -9462,25 +9462,31 @@ updateTutorialLayout()
 
 -- 카메라 교체 시 이전 연결을 끊고 새 카메라 하나에만 연결한다.
 -- HUD 배율과 길잡이 너비를 같은 이벤트에서 갱신해 화면 상태가 서로 어긋나지 않게 한다.
-local hudCameraViewportConnection
-do
-    local function bindHudCamera()
-        if hudCameraViewportConnection then
-            hudCameraViewportConnection:Disconnect()
-            hudCameraViewportConnection = nil
-        end
-        local camera = workspace.CurrentCamera
-        if camera then
-            hudCameraViewportConnection = camera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
-                updateHudScale()
-                updateTutorialLayout()
-            end)
-        end
-        updateHudScale()
-        updateTutorialLayout()
+workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
+    if uiLayout.CameraConnection then
+        uiLayout.CameraConnection:Disconnect()
+        uiLayout.CameraConnection = nil
     end
-    workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(bindHudCamera)
-    bindHudCamera()
+    local camera = workspace.CurrentCamera
+    if camera then
+        uiLayout.CameraConnection = camera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+            updateHudScale()
+            updateTutorialLayout()
+        end)
+    end
+    updateHudScale()
+    updateTutorialLayout()
+end)
+do
+    local camera = workspace.CurrentCamera
+    if camera then
+        uiLayout.CameraConnection = camera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+            updateHudScale()
+            updateTutorialLayout()
+        end)
+    end
+    updateHudScale()
+    updateTutorialLayout()
 end
 tutorialShownKey = nil
 tutorialSkip.Activated:Connect(function()
