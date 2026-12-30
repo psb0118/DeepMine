@@ -1257,12 +1257,17 @@ dailyBadge.Parent = dailyBtn
 corner(dailyBadge, 8)
 makeButton("MoreBtn", "메뉴", uiLayout.ButtonX2, 48, Color3.fromRGB(92, 130, 158), Color3.fromRGB(50, 78, 104))
 buttons:SetAttribute("SecondaryMenuExpanded", touchLayout)
-buttons:SetAttribute("GuideAvailable", false)
 local shopBtn = makeButton("ShopBtn", "상점", uiLayout.ButtonX1, 96, Color3.fromRGB(152, 98, 208), Color3.fromRGB(92, 54, 146))
 local achievementsBtn = makeButton("AchievementsBtn", "업적", uiLayout.ButtonX2, 96, Color3.fromRGB(68, 154, 176), Color3.fromRGB(38, 100, 120))
 local mineGoalsBtn = makeButton("MineGoalsBtn", "광산 목표", uiLayout.ButtonX3, 96, Color3.fromRGB(226, 122, 80), Color3.fromRGB(150, 72, 44))
 local dailyGoalsBtn = makeButton("DailyGoalsBtn", "일일 목표", uiLayout.ButtonX1, 144, Color3.fromRGB(70, 168, 152), Color3.fromRGB(34, 104, 94))
-local guideBtn = makeButton("GuideBtn", "길잡이", uiLayout.ButtonX2, 144, Color3.fromRGB(72, 180, 204), Color3.fromRGB(34, 106, 128))
+local guideBtn = makeButton("GuideBtn", "현재 목표", uiLayout.ButtonX2, 144, Color3.fromRGB(72, 180, 204), Color3.fromRGB(34, 106, 128))
+guideBtn.Parent = hudRoot
+guideBtn.AnchorPoint = Vector2.new(1, 0)
+guideBtn.Position = UDim2.new(1, -12, 0, 94)
+guideBtn.Size = UDim2.fromOffset(uiLayout.BagWidth, 32)
+guideBtn.ZIndex = 16
+guideBtn.TextSize = 13
 local specialShopBtn = makeButton("SpecialShopBtn", "특별 상점", uiLayout.ButtonX3, 144, Color3.fromRGB(232, 158, 66), Color3.fromRGB(140, 82, 28))
 shopBtn.Visible = touchLayout
 achievementsBtn.Visible = touchLayout
@@ -1281,7 +1286,6 @@ buttons:FindFirstChild("MoreBtn").Activated:Connect(function()
     achievementsBtn.Visible = expanded
     mineGoalsBtn.Visible = expanded
     dailyGoalsBtn.Visible = expanded
-    guideBtn.Visible = expanded and buttons:GetAttribute("GuideAvailable") == true
     specialShopBtn.Visible = false
     setShownText(buttons:FindFirstChild("MoreBtn"),
         expanded and pick("메뉴 닫기", "Close") or pick("메뉴", "Menu"))
@@ -1317,7 +1321,7 @@ if touchLayout then
     end)
     for _, actionButton in ipairs({
         sellBtn, upgradeBtn, bagBtn, dailyBtn, buttons:FindFirstChild("MoreBtn"), shopBtn,
-        achievementsBtn, mineGoalsBtn, dailyGoalsBtn, guideBtn, specialShopBtn,
+        achievementsBtn, mineGoalsBtn, dailyGoalsBtn, specialShopBtn,
     }) do
         actionButton.Activated:Connect(closeMobileMenu)
     end
@@ -3053,7 +3057,7 @@ applyLanguageUI = function()
     setShownText(bagEmpty, pick("비어 있음", "Empty"))
     setShownText(bagTotalLabel, pick("판매 합계", "Total value"))
     setShownText(tutorialSkip, pick("건너뛰기", "Skip"))
-    setShownText(guideBtn, pick("길잡이", "Guide"))
+    setShownText(guideBtn, pick("현재 목표", "Current Goal"))
     setShownText(shopTitleLabel, pick("환생 상점", "Rebirth Shop"))
     setShownText(achievementsTitleLabel, pick("업적", "Achievements"))
     setShownText(mineGoalsTitleLabel, pick("광산 목표", "Mine Goals"))
@@ -3309,33 +3313,25 @@ tutorialText.TextYAlignment = Enum.TextYAlignment.Center
 
 tutorialSkip = makeSmallButton(tutorialFrame, "Skip", "건너뛰기", 318, 11, 90, 24)
 
--- 초반 곡괭이 강화 안내가 좌측 상태창과 겹치지 않도록 화면 폭에 따라 배치한다.
+-- 길잡이는 가방 패널 아래 오른쪽에 고정해 메뉴 버튼과 겹치지 않게 한다.
 local function updateTutorialLayout()
     local camera = workspace.CurrentCamera
     local viewport = camera and camera.ViewportSize
     local width = viewport and viewport.X or 1280
-    local height = viewport and viewport.Y or 720
-    local frameWidth
+    local frameWidth = math.max(uiLayout.BagWidth, math.min(360, width - uiLayout.StatusWidth - 48))
+    guideBtn.Position = UDim2.new(1, -12, 0, 94)
+    guideBtn.Size = UDim2.fromOffset(uiLayout.BagWidth, 32)
+    tutorialFrame.AnchorPoint = Vector2.new(1, 0)
+    tutorialFrame.Position = UDim2.new(1, -12, 0, 132)
+    tutorialFrame.Size = UDim2.fromOffset(frameWidth, 46)
+    tutorialText.Size = UDim2.fromOffset(math.max(96, frameWidth - 96), 34)
+    tutorialText.TextSize = touchLayout and 12 or 14
+    tutorialSkip.Position = UDim2.fromOffset(frameWidth - 78, 11)
+    tutorialSkip.Size = UDim2.fromOffset(68, 24)
     if touchLayout then
-        -- 모바일: 목표 배너와 메뉴 버튼 사이에 간격을 두고, 메뉴를 열어도 버튼을 가리지 않는다.
-        tutorialFrame.AnchorPoint = Vector2.new(0, 0)
-        tutorialFrame.Position = UDim2.fromOffset(12, 266)
-        frameWidth = math.max(260, math.min(420, width - 24))
         if mobileMenuButton then mobileMenuButton.Position = UDim2.fromOffset(12, 320) end
         buttons.Position = UDim2.fromOffset(12, 364)
-    elseif width >= 988 then
-        tutorialFrame.AnchorPoint = Vector2.new(0.5, 0)
-        tutorialFrame.Position = UDim2.new(0.5, 0, 0, 8)
-        frameWidth = 420
-    else
-        -- 중간 폭 화면에서는 상단 상태창·가방 패널과 겹치지 않도록 아래쪽 중앙에 둔다.
-        tutorialFrame.AnchorPoint = Vector2.new(0.5, 1)
-        tutorialFrame.Position = UDim2.new(0.5, 0, 1, -64)
-        frameWidth = math.max(260, math.min(420, width - 24))
     end
-    tutorialFrame.Size = UDim2.fromOffset(frameWidth, 46)
-    tutorialText.Size = UDim2.fromOffset(math.max(120, frameWidth - 120), 34)
-    tutorialSkip.Position = UDim2.fromOffset(frameWidth - 102, 11)
 end
 
 updateTutorialLayout()
@@ -3370,9 +3366,8 @@ function updateTutorial(state)
     elseif not hasQuest then
         DeepMineGuideOpen = false
     end
-    buttons:SetAttribute("GuideAvailable", hasQuest and not activeTutorial)
-    guideBtn.Visible = buttons:GetAttribute("SecondaryMenuExpanded") == true
-        and buttons:GetAttribute("GuideAvailable") == true
+    guideBtn.Visible = hasQuest and not activeTutorial
+    setShownText(guideBtn, DeepMineGuideOpen and pick("목표 숨기기", "Hide Goal") or pick("현재 목표", "Current Goal"))
     local localGuide = not activeTutorial and DeepMineGuideOpen and hasQuest
     if not activeTutorial then
         if not localGuide then

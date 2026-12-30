@@ -3232,8 +3232,9 @@ local function testClient()
     eq(tutorial:FindFirstChild("Text").Text, "지금 할 일: 광물 3개 캐기", "pinned task is restored after skip")
 
     -- 환생 목표 힌트: 부족한 조건을 한 줄로 보여 준다.
-    local guideBtn = buttons:FindFirstChild("GuideBtn")
-    check(guideBtn ~= nil, "guide button exists")
+    local guideBtn = hud:FindFirstChild("GuideBtn")
+    check(guideBtn ~= nil, "guide button exists at the HUD root")
+    eq(guideBtn.Parent, hud, "guide button is outside the expandable menu")
     eq(guideBtn.Visible, false, "guide button is hidden during the active tutorial")
     local savedHintCoins, savedHintPower = d.Coins, d.PickaxePower
     local savedHintQuestStep, savedHintQuestProgress, savedHintTutorial = d.QuestStep, d.QuestProgress, d.TutorialStep
@@ -3273,18 +3274,16 @@ local function testClient()
     eq(status:FindFirstChild("QuestHint").Text, "노란색 곡괭이 강화 발판이나 퀵 버튼을 이용하세요", "repeat upgrade hint returns to the pad hint when an upgrade remains")
     d.BagCapacity = savedBagForHint
 
-    -- 건너뛴 튜토리얼 뒤 길잡이는 보조 메뉴 안에 숨겨져 있다.
+    -- 건너뛴 튜토리얼 뒤 길잡이는 우측 상단에 계속 접근할 수 있다.
     d.TutorialStep = -1
     d.QuestStep = 6
     d.RepeatStep = 1
     d.RepeatProgress = 2
     refreshClientState()
     eq(tutorial.Visible, false, "banner stays hidden after the tutorial is skipped")
-    eq(guideBtn.Visible, false, "guide button stays hidden while the optional menu is collapsed")
-    local moreBtn = buttons:FindFirstChild("MoreBtn")
-    check(moreBtn ~= nil, "secondary menu button exists")
-    moreBtn.Activated:Fire()
-    eq(guideBtn.Visible, true, "guide appears after opening the optional menu")
+    eq(guideBtn.Visible, true, "guide button remains visible outside the optional menu")
+    eq(guideBtn.Position.Y.Offset, 94, "guide button sits below the right-side bag panel")
+    eq(tutorial.Position.Y.Offset, 132, "guide card sits below the guide button")
     guideBtn.Activated:Fire()
     eq(tutorial.Visible, true, "guide button reopens the task banner")
     eq(tutorial:FindFirstChild("Text").Text, "지금 할 일: 광물 10개 캐기 (2/10)", "guide banner shows the current repeat quest progress")
@@ -6479,8 +6478,8 @@ local function testLanguage()
     eq(buttons:FindFirstChild("Upgrade").Text, "Go to Pickaxe Pad", "English pickaxe travel button")
     eq(buttons:FindFirstChild("Bag").Text, "Go to Bag Pad", "English bag travel button")
     eq(buttons:FindFirstChild("Daily").Text, "Daily", "English daily button")
-    eq(buttons:FindFirstChild("GuideBtn").Text, "Guide", "English guide button")
-    eq(buttons:FindFirstChild("GuideBtn").Visible, false, "English guide button hidden during tutorial")
+    eq(hud:FindFirstChild("GuideBtn").Text, "Current Goal", "English guide button")
+    eq(hud:FindFirstChild("GuideBtn").Visible, false, "English guide button hidden during tutorial")
     eq(buttons:FindFirstChild("ShopBtn").Text, "Shop", "English shop button")
     eq(buttons:FindFirstChild("AchievementsBtn").Text, "Awards", "English achievements button")
     eq(buttons:FindFirstChild("MineGoalsBtn").Text, "Mine Goals", "English mine goals button")
