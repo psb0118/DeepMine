@@ -9258,10 +9258,18 @@ remotes:WaitForChild("StateRequest"):FireServer()</ProtectedString>
     <Item class="MaterialVariant">
       <Properties>
         <token name="BaseMaterial">788</token>
-        <Content name="ColorMap"><url>rbxassetid://98219158332018</url></Content>
-        <Content name="NormalMap"><url>rbxassetid://102949345260921</url></Content>
-        <Content name="RoughnessMap"><url>rbxassetid://127517106501821</url></Content>
-        <Content name="MetalnessMap"><url>rbxassetid://96076109654538</url></Content>
+        <Content name="ColorMap">
+          <url>rbxassetid://98219158332018</url>
+        </Content>
+        <Content name="NormalMap">
+          <url>rbxassetid://102949345260921</url>
+        </Content>
+        <Content name="RoughnessMap">
+          <url>rbxassetid://127517106501821</url>
+        </Content>
+        <Content name="MetalnessMap">
+          <url>rbxassetid://96076109654538</url>
+        </Content>
         <string name="Name">DeepMine_Rock</string>
         <float name="StudsPerTile">6</float>
       </Properties>
@@ -9269,10 +9277,18 @@ remotes:WaitForChild("StateRequest"):FireServer()</ProtectedString>
     <Item class="MaterialVariant">
       <Properties>
         <token name="BaseMaterial">1088</token>
-        <Content name="ColorMap"><url>rbxassetid://90245540895909</url></Content>
-        <Content name="NormalMap"><url>rbxassetid://91778559589645</url></Content>
-        <Content name="RoughnessMap"><url>rbxassetid://110358920144982</url></Content>
-        <Content name="MetalnessMap"><url>rbxassetid://115872791584575</url></Content>
+        <Content name="ColorMap">
+          <url>rbxassetid://90245540895909</url>
+        </Content>
+        <Content name="NormalMap">
+          <url>rbxassetid://91778559589645</url>
+        </Content>
+        <Content name="RoughnessMap">
+          <url>rbxassetid://110358920144982</url>
+        </Content>
+        <Content name="MetalnessMap">
+          <url>rbxassetid://115872791584575</url>
+        </Content>
         <string name="Name">DeepMine_Metal</string>
         <float name="StudsPerTile">6</float>
       </Properties>
@@ -9280,10 +9296,18 @@ remotes:WaitForChild("StateRequest"):FireServer()</ProtectedString>
     <Item class="MaterialVariant">
       <Properties>
         <token name="BaseMaterial">288</token>
-        <Content name="ColorMap"><url>rbxassetid://106864555442043</url></Content>
-        <Content name="NormalMap"><url>rbxassetid://116006310123457</url></Content>
-        <Content name="RoughnessMap"><url>rbxassetid://118365842806116</url></Content>
-        <Content name="MetalnessMap"><url>rbxassetid://119409383785537</url></Content>
+        <Content name="ColorMap">
+          <url>rbxassetid://106864555442043</url>
+        </Content>
+        <Content name="NormalMap">
+          <url>rbxassetid://116006310123457</url>
+        </Content>
+        <Content name="RoughnessMap">
+          <url>rbxassetid://118365842806116</url>
+        </Content>
+        <Content name="MetalnessMap">
+          <url>rbxassetid://119409383785537</url>
+        </Content>
         <string name="Name">DeepMine_Crystal</string>
         <float name="StudsPerTile">6</float>
       </Properties>
@@ -9291,10 +9315,18 @@ remotes:WaitForChild("StateRequest"):FireServer()</ProtectedString>
     <Item class="MaterialVariant">
       <Properties>
         <token name="BaseMaterial">288</token>
-        <Content name="ColorMap"><url>rbxassetid://91671601500840</url></Content>
-        <Content name="NormalMap"><url>rbxassetid://103169613569999</url></Content>
-        <Content name="RoughnessMap"><url>rbxassetid://105431105566332</url></Content>
-        <Content name="MetalnessMap"><url>rbxassetid://75819523204792</url></Content>
+        <Content name="ColorMap">
+          <url>rbxassetid://91671601500840</url>
+        </Content>
+        <Content name="NormalMap">
+          <url>rbxassetid://103169613569999</url>
+        </Content>
+        <Content name="RoughnessMap">
+          <url>rbxassetid://105431105566332</url>
+        </Content>
+        <Content name="MetalnessMap">
+          <url>rbxassetid://75819523204792</url>
+        </Content>
         <string name="Name">DeepMine_Ruby</string>
         <float name="StudsPerTile">6</float>
       </Properties>
@@ -9302,10 +9334,18 @@ remotes:WaitForChild("StateRequest"):FireServer()</ProtectedString>
     <Item class="MaterialVariant">
       <Properties>
         <token name="BaseMaterial">288</token>
-        <Content name="ColorMap"><url>rbxassetid://135823611322454</url></Content>
-        <Content name="NormalMap"><url>rbxassetid://117531168887348</url></Content>
-        <Content name="RoughnessMap"><url>rbxassetid://73793286345591</url></Content>
-        <Content name="MetalnessMap"><url>rbxassetid://128845328118954</url></Content>
+        <Content name="ColorMap">
+          <url>rbxassetid://135823611322454</url>
+        </Content>
+        <Content name="NormalMap">
+          <url>rbxassetid://117531168887348</url>
+        </Content>
+        <Content name="RoughnessMap">
+          <url>rbxassetid://73793286345591</url>
+        </Content>
+        <Content name="MetalnessMap">
+          <url>rbxassetid://128845328118954</url>
+        </Content>
         <string name="Name">DeepMine_Diamond</string>
         <float name="StudsPerTile">6</float>
       </Properties>
@@ -9313,10 +9353,18 @@ remotes:WaitForChild("StateRequest"):FireServer()</ProtectedString>
     <Item class="MaterialVariant">
       <Properties>
         <token name="BaseMaterial">288</token>
-        <Content name="ColorMap"><url>rbxassetid://138751806976652</url></Content>
-        <Content name="NormalMap"><url>rbxassetid://95778969741639</url></Content>
-        <Content name="RoughnessMap"><url>rbxassetid://135166700632988</url></Content>
-        <Content name="MetalnessMap"><url>rbxassetid://81642003406035</url></Content>
+        <Content name="ColorMap">
+          <url>rbxassetid://138751806976652</url>
+        </Content>
+        <Content name="NormalMap">
+          <url>rbxassetid://95778969741639</url>
+        </Content>
+        <Content name="RoughnessMap">
+          <url>rbxassetid://135166700632988</url>
+        </Content>
+        <Content name="MetalnessMap">
+          <url>rbxassetid://81642003406035</url>
+        </Content>
         <string name="Name">DeepMine_Sapphire</string>
         <float name="StudsPerTile">6</float>
       </Properties>
@@ -9324,10 +9372,18 @@ remotes:WaitForChild("StateRequest"):FireServer()</ProtectedString>
     <Item class="MaterialVariant">
       <Properties>
         <token name="BaseMaterial">1088</token>
-        <Content name="ColorMap"><url>rbxassetid://123733754772528</url></Content>
-        <Content name="NormalMap"><url>rbxassetid://115833721111721</url></Content>
-        <Content name="RoughnessMap"><url>rbxassetid://81418042384760</url></Content>
-        <Content name="MetalnessMap"><url>rbxassetid://117714674850411</url></Content>
+        <Content name="ColorMap">
+          <url>rbxassetid://123733754772528</url>
+        </Content>
+        <Content name="NormalMap">
+          <url>rbxassetid://115833721111721</url>
+        </Content>
+        <Content name="RoughnessMap">
+          <url>rbxassetid://81418042384760</url>
+        </Content>
+        <Content name="MetalnessMap">
+          <url>rbxassetid://117714674850411</url>
+        </Content>
         <string name="Name">DeepMine_Gold</string>
         <float name="StudsPerTile">6</float>
       </Properties>

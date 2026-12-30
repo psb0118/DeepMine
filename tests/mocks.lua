@@ -241,14 +241,14 @@ end
 local VALID_CLASSES = {
     Atmosphere = true, Attachment = true, BillboardGui = true, BloomEffect = true, ColorCorrectionEffect = true,
     Folder = true, Frame = true, Highlight = true,
-    IntValue = true, Part = true, ParticleEmitter = true, PointLight = true, ProximityPrompt = true,
+    IntValue = true, MaterialVariant = true, Part = true, ParticleEmitter = true, PointLight = true, ProximityPrompt = true,
     ScreenGui = true, Sky = true, Sound = true, SpawnLocation = true, SurfaceAppearance = true, SurfaceGui = true, TextButton = true,
     TextLabel = true, UICorner = true, UIGradient = true, UIPadding = true, UIScale = true,
     UISizeConstraint = true, UIStroke = true, WedgePart = true, WeldConstraint = true,
 }
 local VALID_SERVICES = {
     AnalyticsService = true, DataStoreService = true, Debris = true, HttpService = true,
-    Lighting = true,
+    Lighting = true, MaterialService = true,
     MarketplaceService = true, Players = true, ReplicatedStorage = true, ServerScriptService = true,
     SoundService = true, StarterPack = true, TweenService = true, UserInputService = true, Workspace = true,
 }
@@ -279,7 +279,7 @@ end
 local BASE_PROPS = { Name = true, Parent = true, ClassName = true, Archivable = true }
 local BASEPART_PROPS = propList({
     "Anchored", "CanCollide", "CanTouch", "CanQuery", "CastShadow", "CFrame", "Position", "Size",
-    "Color", "Material", "Transparency", "Reflectance", "TopSurface", "BottomSurface", "Massless",
+    "Color", "Material", "MaterialVariant", "Transparency", "Reflectance", "TopSurface", "BottomSurface", "Massless",
     "AssemblyLinearVelocity", "AssemblyAngularVelocity",
 })
 local GUI_PROPS = propList({
