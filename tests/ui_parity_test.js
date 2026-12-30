@@ -1088,7 +1088,7 @@ check(clientLua.includes("outline.Thickness = 1.5") && clientLua.includes("butto
   "buttons share a consistent thin outline and corner radius");
 check(clientLua.includes("button.TextTruncate = Enum.TextTruncate.AtEnd"),
   "long button labels truncate instead of spilling outside narrow buttons");
-check((clientLua.match(/setButtonEnabled\(confirm, enabled\)/g) || []).length === 2,
+check(clientLua.includes("setButtonEnabled(confirm, enabled)") && clientLua.includes("setButtonEnabled(stationPanel.Confirm, enabled)"),
   "station confirmation buttons use the same enabled/disabled visual and input state");
 check(!clientLua.includes("confirm.BackgroundTransparency = enabled and 0 or 0.45"),
   "station confirmation buttons no longer use a separate disabled appearance");
