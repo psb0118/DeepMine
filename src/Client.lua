@@ -156,8 +156,9 @@ uiLayout.ButtonX3 = uiLayout.ButtonX2 * 2
 uiLayout.RequiredWidth = uiLayout.StatusWidth + uiLayout.BagWidth + 24
 uiLayout.ShopPanelHeight = 52 + #Config.REBIRTH_SHOP * 46 + 10
 uiLayout.AchievementsPanelHeight = 40 + 46 + 46 + #Config.ACHIEVEMENTS * 46 + 6
+uiLayout.CollectionColumns = 2
 uiLayout.CollectionWidth = 420
-uiLayout.CollectionHeight = 52 + math.ceil(#Config.ORES / 2) * 44 + 24
+uiLayout.CollectionHeight = 52 + math.ceil(#Config.ORES / uiLayout.CollectionColumns) * 44 + 24
 local mineGoalTotal = 0
 for _, info in ipairs(Config.MINE_GOAL_AREAS) do
     mineGoalTotal += #(Config.MINE_GOALS[info.Id] or {})
@@ -2453,8 +2454,8 @@ makeCloseButton(collectionPanel, uiLayout.CollectionWidth - 60)
 
 local collectionRows = {}
 for i, ore in ipairs(Config.ORES) do
-    local column = (i - 1) % COLLECTION_COLUMNS
-    local rowIndex = math.floor((i - 1) / COLLECTION_COLUMNS)
+    local column = (i - 1) % uiLayout.CollectionColumns
+    local rowIndex = math.floor((i - 1) / uiLayout.CollectionColumns)
     local row = Instance.new("Frame")
     row.Name = ore.Id
     row.BackgroundColor3 = PANEL_ROW
@@ -2480,7 +2481,7 @@ for i, ore in ipairs(Config.ORES) do
     collectionRows[ore.Id] = { Name = nameLabel, Reward = rewardLabel, Record = recordLabel, Status = statusLabel }
 end
 -- 완성 보상 줄은 새 최상위 local을 만들지 않으려고 같은 표에 담아 둔다.
-collectionRows.Bonus = label(collectionPanel, "Bonus", "", UDim2.fromOffset(14, 52 + math.ceil(#Config.ORES / COLLECTION_COLUMNS) * 44 + 2), UDim2.fromOffset(uiLayout.CollectionWidth - 28, 16), 10, MUTED, Enum.Font.SourceSans)
+collectionRows.Bonus = label(collectionPanel, "Bonus", "", UDim2.fromOffset(14, 52 + math.ceil(#Config.ORES / uiLayout.CollectionColumns) * 44 + 2), UDim2.fromOffset(uiLayout.CollectionWidth - 28, 16), 10, MUTED, Enum.Font.SourceSans)
 
 local collectionKey = nil
 local function updateCollection(state)
