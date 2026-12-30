@@ -8426,10 +8426,7 @@ local function applySettings()
     player:SetAttribute("SoundMuted", soundMuted)
     player:SetAttribute("EffectsReduced", effectsReduced)
     if languageReady then player:SetAttribute("Language", language) end
-    -- 설정 변경 시 월드 전체를 다시 훑지 않고, 캐시된 그래픽 객체만 갱신한다.
-    updateOreGlowSettings()
-    updateWorldLights()
-    updateSurfaceReflections()
+    -- EffectsReduced 변경 신호가 그래픽 프로필을 다시 적용하고 캐시된 효과를 갱신한다.
 end
 
 local function sendSettings()
