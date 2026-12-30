@@ -667,6 +667,33 @@ local function applyAmbientParticles()
     end
 end
 
+-- 광산마다 아주 약한 색조 차이를 줘 장소를 구분한다. 광물 자체의 색을 해치지 않도록 채도·대비는 낮게 유지한다.
+local function applyAreaColorGrade()
+    pcall(function()
+        local lightingService = game:GetService("Lighting")
+        local areaGrade = lightingService:FindFirstChild("DeepMineAreaGrade")
+        if not areaGrade then
+            areaGrade = Instance.new("ColorCorrectionEffect")
+            areaGrade.Name = "DeepMineAreaGrade"
+            areaGrade.Parent = lightingService
+        end
+        local area = player:GetAttribute("GraphicsArea") or "Lobby"
+        local tints = {
+            Mine = Color3.fromRGB(255, 252, 245),
+            Deep = Color3.fromRGB(245, 238, 255),
+            Lava = Color3.fromRGB(255, 241, 232),
+            Frost = Color3.fromRGB(232, 246, 255),
+        }
+        local tint = tints[area]
+        local reduced = player:GetAttribute("EffectsReduced") == true
+        areaGrade.Enabled = tint ~= nil and not reduced
+        areaGrade.TintColor = tint or Color3.fromRGB(255, 255, 255)
+        areaGrade.Brightness = 0
+        areaGrade.Contrast = area == "Lobby" and 0 or 0.012
+        areaGrade.Saturation = area == "Lobby" and 0 or 0.018
+    end)
+end
+
 local function publishGraphicsProfile(index)
     graphicsProfileIndex = math.clamp(index, 1, graphicsDeviceCap)
     local profile = GRAPHICS_PROFILES[graphicsProfileIndex]
@@ -728,6 +755,7 @@ local function publishGraphicsProfile(index)
     applySky()
     applyLampShafts()
     applyAmbientParticles()
+    applyAreaColorGrade()
 end
 
 publishGraphicsProfile(graphicsProfileIndex)
@@ -772,7 +800,10 @@ pcall(function()
         updateWorldLights()
     end)
     player:GetAttributeChangedSignal("GraphicsReflectanceScale"):Connect(updateSurfaceReflections)
-    player:GetAttributeChangedSignal("GraphicsArea"):Connect(applyAmbientParticles)
+    player:GetAttributeChangedSignal("GraphicsArea"):Connect(function()
+        applyAmbientParticles()
+        applyAreaColorGrade()
+    end)
 end)
 
 -- 6초 단위 평균 FPS를 이용한다. 한두 번의 순간적인 끊김으로 설정이 흔들리지 않게 한다.

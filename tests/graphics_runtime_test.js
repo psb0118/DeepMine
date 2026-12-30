@@ -13,6 +13,8 @@ const checks = [
   [client.includes('local function publishGraphicsProfile(index)') && client.includes('lightingService.GlobalShadows = profile.Shadows'), "world shadows follow the adaptive graphics profile"],
   [client.includes('DeepMineAtmosphere') && client.includes('AtmosphereDensity = 0.18'), "cave atmosphere density is profile-scaled"],
   [client.includes('DeepMineBloom') && client.includes('DeepMineColorGrade'), "bloom and color grading effects are created once and reused"],
+  [client.includes('DeepMineAreaGrade') && client.includes('local tints = {') && client.includes('Deep = Color3.fromRGB(245, 238, 255)') && client.includes('Lava = Color3.fromRGB(255, 241, 232)') && client.includes('Frost = Color3.fromRGB(232, 246, 255)'), "each mine has a subtle distinct local color grade"],
+  [client.includes('areaGrade.Enabled = tint ~= nil and not reduced') && client.includes('GetAttributeChangedSignal("GraphicsArea"):Connect(function()') && client.includes('applyAreaColorGrade()'), "area color grading updates on mine changes and respects reduced effects"],
   [client.includes('ParticleScale = 0.35') && client.includes('ParticleScale = 0.65') && client.includes('ParticleScale = 1'), "particle budgets cover low, medium, and high"],
   [client.includes('RunService.RenderStepped:Connect(function(deltaTime)'), "runtime frame sampling is connected"],
   [client.includes('local motionFovState = { Camera = nil, Base = 70, LastApplied = 70 }') && client.includes('local targetFov = motionFovState.Base + maxFovBoost * moveAmount'), "movement FOV uses a stable camera baseline and a small movement-only boost"],
