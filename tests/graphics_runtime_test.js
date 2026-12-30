@@ -14,7 +14,7 @@ const checks = [
   [client.includes('DeepMineAtmosphere') && client.includes('AtmosphereDensity = 0.18'), "cave atmosphere density is profile-scaled"],
   [client.includes('DeepMineBloom') && client.includes('DeepMineColorGrade'), "bloom and color grading effects are created once and reused"],
   [client.includes('ParticleScale = 0.35') && client.includes('ParticleScale = 0.65') && client.includes('ParticleScale = 1'), "particle budgets cover low, medium, and high"],
-  [client.includes('RunService.RenderStepped:Connect(function()'), "runtime frame sampling is connected"],
+  [client.includes('RunService.RenderStepped:Connect(function(deltaTime)'), "runtime frame sampling is connected"],
   [client.includes('local motionFovState = { Camera = nil, Base = 70, LastApplied = 70 }') && client.includes('local targetFov = motionFovState.Base + maxFovBoost * moveAmount'), "movement FOV uses a stable camera baseline and a small movement-only boost"],
   [client.includes('profile.Name == "Low" and 1 or (profile.Name == "Medium" and 1.7 or 2.4)') && client.includes('if player:GetAttribute("EffectsReduced") == true') && client.includes('local smoothing = 1 - math.exp(-math.max(tonumber(deltaTime) or 0, 0) * 6)'), "movement FOV is quality-scaled, smoothly interpolated, and disabled by reduced effects"],
   [client.includes('local externalDelta = currentCamera.FieldOfView - motionFovState.LastApplied') && client.includes('motionFovState.Camera ~= currentCamera'), "camera replacement and external FOV changes preserve the user's camera settings"],
