@@ -3377,12 +3377,21 @@ local function testClient()
         end
         return n
     end
-    eq(countClass("ParticleEmitter"), 1, "break bursts share one particle emitter")
+    local function countEffectEmitters()
+        local n = 0
+        for _, inst in ipairs(M.workspace:GetDescendants()) do
+            if inst.ClassName == "ParticleEmitter" and inst.Name ~= "AmbientParticles" and inst.Name ~= "AmbientSmoke" then
+                n += 1
+            end
+        end
+        return n
+    end
+    eq(countEffectEmitters(), 1, "break bursts share one particle emitter")
     local soundCountBeforePool = M.soundCount
     for i = 1, 5 do
         M.remote("OreBroken"):FireClient(C, "Stone", Vector3.new(i, 3, 0), 1)
     end
-    eq(countClass("ParticleEmitter"), 1, "more breaks still use one emitter")
+    eq(countEffectEmitters(), 1, "more breaks still use one emitter")
     check(countClass("Sound") <= 4, "break sounds use a small pool")
     eq(M.soundCount, soundCountBeforePool + 5, "pooled sounds still play each time")
     local comboAnchors = countParts("LocalOreBreakEffect")
@@ -3395,12 +3404,12 @@ local function testClient()
     pickTool.Activated:Fire()
     M.advance(0.35)
     eq(countClass("PointLight"), lightsBefore + 1, "first impact creates one light host")
-    local emittersBeforeHit = countClass("ParticleEmitter")
+    local emittersBeforeHit = countEffectEmitters()
     local soundsBeforeHit = M.soundCount
     pickTool.Activated:Fire()
     M.advance(0.35)
+    eq(countEffectEmitters(), emittersBeforeHit, "impact reuses the burst emitter")
     eq(countClass("PointLight"), lightsBefore + 1, "second impact reuses the light host")
-    eq(countClass("ParticleEmitter"), emittersBeforeHit, "impact reuses the burst emitter")
     check(countClass("Sound") <= 4, "impact uses the sound pool")
     eq(M.soundCount, soundsBeforeHit + 1, "impact plays one sound")
 
@@ -7215,6 +7224,170 @@ local function testGraphicsLowProfile()
     approx(glow.Brightness, 0.65 * 0.35, "Low profile scales ore glow brightness")
     approx(glow.Range, 7 * 0.35, "Low profile scales ore glow range")
     eq(glow.Enabled, true, "Low profile keeps dim ore glow enabled")
+
+    -- Low profile: world lamps are scaled, light shafts are hidden, ambient particles stay off.
+    local lamp = M.mineFolder():FindFirstChild("MineLamp")
+    local lampLight = lamp and lamp:FindFirstChildOfClass("PointLight")
+    check(lampLight ~= nil, "Low profile world lamp exists")
+    approx(lampLight.Brightness, 1.5 * 0.35, "Low profile scales lamp brightness")
+    approx(lampLight.Range, 46 * 0.35, "Low profile scales lamp range")
+    eq(lampLight.Enabled, true, "Low profile keeps world lamp enabled")
+    local shaft = lamp and lamp:FindFirstChild("LightShaft")
+    check(shaft ~= nil, "Low profile lamp has a light shaft part")
+    if shaft then approx(shaft.Transparency, 1, "Low profile hides light shafts") end
+    local host = M.workspace:FindFirstChild("DeepMineAmbientHost")
+    local emitter = host and host:FindFirstChild("AmbientParticles")
+    check(emitter ~= nil, "Low profile ambient emitter exists")
+    M.placeNear(C, Vector3.new(0, 4, -100))
+    M.remote("StateRequest").OnServerEvent:Fire(C)
+    M.advance(1.05)
+    eq(M.lastState(C).Area, "Mine", "Low profile state reports main mine")
+    eq(emitter.Enabled, false, "Low profile keeps ambient particles off in the mine")
+    eq(emitter.Rate, 0, "Low profile ambient rate is zero")
+end
+
+-- 그래픽 5단계: 구역별 환경 입자, 램프 빛줄기, 월드 조명 예산.
+local function testGraphicsStageFive()
+    local Config, DS = freshMain()
+    local C = M.joinPlayer("GraphicsFive", 882)
+    M.advance(1.05)
+    M.localPlayer = C
+    M.playersService.LocalPlayer = C
+    local camera = M.newInstance("Camera")
+    camera.ViewportSize = Vector2.new(1280, 720)
+    M.workspace.CurrentCamera = camera
+    M.loadClient()
+
+    local lighting = game:GetService("Lighting")
+    local mainLamp = M.mineFolder():FindFirstChild("MineLamp")
+    check(mainLamp ~= nil, "main mine has a lamp")
+    local shaft = mainLamp and mainLamp:FindFirstChild("LightShaft")
+    check(shaft ~= nil, "lamp gets a light shaft part")
+    if shaft then
+        eq(shaft.Material, Enum.Material.Neon, "light shaft uses neon material")
+        eq(shaft.Shape, Enum.PartType.Cylinder, "light shaft is a cylinder")
+        eq(shaft.Anchored, true, "light shaft is anchored")
+        eq(shaft.CanCollide, false, "light shaft does not block movement")
+        eq(shaft.CanQuery, false, "light shaft does not block raycasts")
+        eq(shaft.CastShadow, false, "light shaft does not cast shadows")
+        approx(shaft.Transparency, 0.93, "High profile light shaft transparency")
+    end
+    local mainLight = mainLamp and mainLamp:FindFirstChildOfClass("PointLight")
+    check(mainLight ~= nil, "main lamp light exists")
+    approx(mainLight.Brightness, 1.5, "High profile keeps lamp brightness")
+    approx(mainLight.Range, 46, "High profile keeps lamp range")
+    eq(mainLight.Enabled, true, "High profile keeps lamp enabled")
+    local shaftCount = 0
+    for _, inst in ipairs(M.mineFolder():GetDescendants()) do
+        if inst.Name == "LightShaft" then shaftCount += 1 end
+    end
+    eq(shaftCount, 9, "every main mine lamp gets one light shaft")
+
+    local host = M.workspace:FindFirstChild("DeepMineAmbientHost")
+    check(host ~= nil, "ambient particle host exists")
+    local emitter = host and host:FindFirstChild("AmbientParticles")
+    local smoke = host and host:FindFirstChild("AmbientSmoke")
+    check(emitter ~= nil and smoke ~= nil, "ambient and smoke particle emitters exist")
+    eq(emitter.Enabled, false, "ambient particles stay off in the lobby")
+    eq(emitter.Rate, 0, "lobby ambient rate is zero")
+    eq(smoke.Enabled, false, "lobby smoke stays off")
+
+    -- Main mine dust.
+    M.placeNear(C, Vector3.new(0, 4, -100))
+    M.remote("StateRequest").OnServerEvent:Fire(C)
+    M.advance(1.05)
+    eq(M.lastState(C).Area, "Mine", "player state reports main mine")
+    eq(C:GetAttribute("GraphicsArea"), "Mine", "client publishes graphics area for the mine")
+    eq(emitter.Enabled, true, "main mine enables ambient dust")
+    approx(emitter.Rate, 12, "High profile dust rate")
+    eq(emitter.SpreadAngle.X, 180, "ambient particles spread in all directions")
+    eq(smoke.Enabled, false, "main mine has no smoke")
+
+    -- Lava mine embers and smoke.
+    M.placeNear(C, Vector3.new(0, 4, -600))
+    M.remote("StateRequest").OnServerEvent:Fire(C)
+    M.advance(1.05)
+    eq(M.lastState(C).Area, "Lava", "player state reports lava mine")
+    approx(emitter.Rate, 18, "High profile ember rate")
+    eq(smoke.Enabled, true, "lava mine enables smoke")
+    approx(smoke.Rate, 5, "High profile smoke rate")
+
+    -- Frost mine snow.
+    M.placeNear(C, Vector3.new(0, 4, -840))
+    M.remote("StateRequest").OnServerEvent:Fire(C)
+    M.advance(1.05)
+    eq(M.lastState(C).Area, "Frost", "player state reports frost mine")
+    approx(emitter.Rate, 20, "High profile snow rate")
+    eq(smoke.Enabled, false, "frost mine has no smoke")
+
+    -- Reduced effects turn off world lamps, shafts, and ambient particles.
+    C:SetAttribute("EffectsReduced", true)
+    eq(mainLight.Enabled, false, "reduced effects disable world lamps")
+    approx(shaft.Transparency, 1, "reduced effects hide light shafts")
+    eq(emitter.Enabled, false, "reduced effects disable ambient particles")
+    eq(emitter.Rate, 0, "reduced effects zero ambient rate")
+    eq(smoke.Enabled, false, "reduced effects disable smoke")
+
+    -- A lamp that arrives while effects are reduced follows the same rules.
+    local newLamp = M.newInstance("Part")
+    newLamp.Name = "TestLamp"
+    newLamp.Size = Vector3.new(2.5, 0.5, 8)
+    newLamp.CFrame = CFrame.new(0, 23.75, -100)
+    newLamp.Parent = M.mineFolder()
+    local newLight = M.newInstance("PointLight")
+    newLight.Brightness = 2
+    newLight.Range = 20
+    newLight.Parent = newLamp
+    eq(newLight.Enabled, false, "new lamp light stays off while effects are reduced")
+    local newShaft = newLamp:FindFirstChild("LightShaft")
+    check(newShaft ~= nil, "new lamp gets a light shaft")
+    if newShaft then approx(newShaft.Transparency, 1, "new shaft stays hidden while effects are reduced") end
+
+    C:SetAttribute("EffectsReduced", false)
+    eq(mainLight.Enabled, true, "restoring effects re-enables world lamps")
+    approx(shaft.Transparency, 0.93, "restoring effects shows light shafts")
+    eq(emitter.Enabled, true, "restoring effects re-enables ambient particles")
+    approx(emitter.Rate, 20, "restoring effects restores ambient rate")
+    eq(newLight.Enabled, true, "new lamp light enables after restoring effects")
+    approx(newLight.Brightness, 2, "new lamp keeps High profile brightness")
+    approx(newLight.Range, 20, "new lamp keeps High profile range")
+    if newShaft then approx(newShaft.Transparency, 0.93, "new shaft shows after restoring effects") end
+end
+
+-- 넓은 터치 화면은 Medium 프로필로 시작하고 조명·빛줄기·입자도 Medium을 따른다.
+local function testGraphicsMediumProfile()
+    local Config, DS = freshMain()
+    local input = game:GetService("UserInputService")
+    input.TouchEnabled = true
+    local C = M.joinPlayer("GraphicsMid", 883)
+    M.advance(1.05)
+    M.localPlayer = C
+    M.playersService.LocalPlayer = C
+    local camera = M.newInstance("Camera")
+    camera.ViewportSize = Vector2.new(1024, 768)
+    M.workspace.CurrentCamera = camera
+    M.loadClient()
+
+    eq(C:GetAttribute("GraphicsProfile"), "Medium", "wide touch screen starts on Medium graphics profile")
+    eq(C:GetAttribute("GraphicsLightScale"), 0.65, "Medium profile light scale")
+    local lamp = M.mineFolder():FindFirstChild("MineLamp")
+    local light = lamp and lamp:FindFirstChildOfClass("PointLight")
+    check(light ~= nil, "Medium profile world lamp exists")
+    approx(light.Brightness, 1.5 * 0.65, "Medium profile scales lamp brightness")
+    approx(light.Range, 46 * 0.65, "Medium profile scales lamp range")
+    eq(light.Enabled, true, "Medium profile keeps world lamp enabled")
+    local shaft = lamp and lamp:FindFirstChild("LightShaft")
+    check(shaft ~= nil, "Medium profile lamp has a light shaft part")
+    if shaft then approx(shaft.Transparency, 0.96, "Medium profile light shaft transparency") end
+    local host = M.workspace:FindFirstChild("DeepMineAmbientHost")
+    local emitter = host and host:FindFirstChild("AmbientParticles")
+    check(emitter ~= nil, "Medium profile ambient emitter exists")
+    M.placeNear(C, Vector3.new(0, 4, -100))
+    M.remote("StateRequest").OnServerEvent:Fire(C)
+    M.advance(1.05)
+    eq(M.lastState(C).Area, "Mine", "Medium profile state reports main mine")
+    eq(emitter.Enabled, true, "Medium profile enables ambient dust")
+    approx(emitter.Rate, 6, "Medium profile halves ambient dust rate")
 end
 
 -- 실행 ------------------------------------------------------------
@@ -9177,6 +9350,8 @@ testMineUnlockNotice()
 testClient()
 testGraphicsLighting()
 testGraphicsLowProfile()
+testGraphicsStageFive()
+testGraphicsMediumProfile()
 testActionFeedback()
 testActionFeedbackEnglish()
 testLanguage()

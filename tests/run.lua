@@ -6895,9 +6895,9 @@ do
 local RunService
 pcall(function() RunService = game:GetService("RunService") end)
 local GRAPHICS_PROFILES = {
-    [1] = {Name = "Low", ParticleScale = 0.35, LightScale = 0.35, Shadows = false, ShadowSoftness = 0, AtmosphereDensity = 0.10, AtmosphereHaze = 0.45, BloomIntensity = 0.04, ColorContrast = 0.025, ColorSaturation = 0.015},
-    [2] = {Name = "Medium", ParticleScale = 0.65, LightScale = 0.65, Shadows = true, ShadowSoftness = 0.45, AtmosphereDensity = 0.14, AtmosphereHaze = 0.75, BloomIntensity = 0.09, ColorContrast = 0.05, ColorSaturation = 0.035},
-    [3] = {Name = "High", ParticleScale = 1, LightScale = 1, Shadows = true, ShadowSoftness = 0.7, AtmosphereDensity = 0.18, AtmosphereHaze = 1.0, BloomIntensity = 0.14, ColorContrast = 0.075, ColorSaturation = 0.055},
+    [1] = {Name = "Low", ParticleScale = 0.35, LightScale = 0.35, AmbientScale = 0, ShaftTransparency = 1, Shadows = false, ShadowSoftness = 0, AtmosphereDensity = 0.10, AtmosphereHaze = 0.45, BloomIntensity = 0.04, ColorContrast = 0.025, ColorSaturation = 0.015},
+    [2] = {Name = "Medium", ParticleScale = 0.65, LightScale = 0.65, AmbientScale = 0.5, ShaftTransparency = 0.96, Shadows = true, ShadowSoftness = 0.45, AtmosphereDensity = 0.14, AtmosphereHaze = 0.75, BloomIntensity = 0.09, ColorContrast = 0.05, ColorSaturation = 0.035},
+    [3] = {Name = "High", ParticleScale = 1, LightScale = 1, AmbientScale = 1, ShaftTransparency = 0.93, Shadows = true, ShadowSoftness = 0.7, AtmosphereDensity = 0.18, AtmosphereHaze = 1.0, BloomIntensity = 0.14, ColorContrast = 0.075, ColorSaturation = 0.055},
 }
 local graphicsCamera = workspace.CurrentCamera
 local graphicsWidth = graphicsCamera and graphicsCamera.ViewportSize.X or 1280
@@ -6906,6 +6906,8 @@ local graphicsProfileIndex = graphicsDeviceCap
 local graphicsSampleStarted = os.clock()
 local graphicsFrameCount = 0
 local graphicsGoodWindows = 0
+-- 월드 조명·램프 빛줄기·환경 입자는 이 표 하나에 모아 관리한다.
+local gfx = { Lights = {}, Shafts = {}, Scanned = false }
 
 -- 희귀 광물 발광은 이 함수 하나만 Enabled·밝기·범위를 관리한다.
 local function applyOreGlowSetting(light)
@@ -6924,6 +6926,181 @@ local function updateOreGlowSettings()
         if descendant:IsA("PointLight") and descendant.Name == "OreGlow" then
             applyOreGlowSetting(descendant)
         end
+    end
+end
+
+-- 광산 월드의 램프·탐험등·보물등은 밝기와 범위를 프로필 배율로 줄이고, 효과 줄이기에서는 끈다.
+local function updateWorldLights()
+    local lightScale = tonumber(player:GetAttribute("GraphicsLightScale")) or 1
+    lightScale = math.clamp(lightScale, 0, 1)
+    local reduced = player:GetAttribute("EffectsReduced") == true
+    for light in pairs(gfx.Lights) do
+        local baseBrightness = light:GetAttribute("GraphicsBaseBrightness")
+        local baseRange = light:GetAttribute("GraphicsBaseRange")
+        if baseBrightness == nil then
+            baseBrightness = tonumber(light.Brightness) or 0
+            light:SetAttribute("GraphicsBaseBrightness", baseBrightness)
+        end
+        if baseRange == nil then
+            baseRange = tonumber(light.Range) or 0
+            light:SetAttribute("GraphicsBaseRange", baseRange)
+        end
+        light.Brightness = baseBrightness * lightScale
+        light.Range = baseRange * lightScale
+        light.Enabled = not reduced
+    end
+end
+
+-- 램프 아래에 반투명 원통 하나를 붙여 공기 중 빛줄기를 근사한다. 클라이언트에만 보인다.
+local function ensureLampShaft(lamp)
+    if not lamp or not lamp:IsA("BasePart") then return end
+    if string.sub(lamp.Name, -4) ~= "Lamp" then return end
+    if lamp:FindFirstChild("LightShaft") then return end
+    local light = lamp:FindFirstChildOfClass("PointLight")
+    if not light then return end
+    local shaft = Instance.new("Part")
+    shaft.Name = "LightShaft"
+    shaft.Shape = Enum.PartType.Cylinder
+    shaft.Size = Vector3.new(18, 5.5, 5.5)
+    shaft.Anchored = true
+    shaft.CanCollide = false
+    shaft.CanTouch = false
+    shaft.CanQuery = false
+    shaft.CastShadow = false
+    shaft.Material = Enum.Material.Neon
+    shaft.Color = light.Color or Color3.fromRGB(255, 220, 160)
+    shaft.Transparency = 1
+    local lampCFrame = lamp.CFrame
+    if lampCFrame then
+        shaft.CFrame = lampCFrame * CFrame.new(0, -(lamp.Size.Y * 0.5 + 9.3), 0) * CFrame.Angles(0, 0, math.rad(90))
+    end
+    shaft.Parent = lamp
+    gfx.Shafts[#gfx.Shafts + 1] = shaft
+    local profile = GRAPHICS_PROFILES[graphicsProfileIndex]
+    local reduced = player:GetAttribute("EffectsReduced") == true
+    shaft.Transparency = reduced and 1 or profile.ShaftTransparency
+end
+
+local function applyLampShafts()
+    local profile = GRAPHICS_PROFILES[graphicsProfileIndex]
+    local reduced = player:GetAttribute("EffectsReduced") == true
+    local transparency = reduced and 1 or profile.ShaftTransparency
+    for _, shaft in ipairs(gfx.Shafts) do
+        shaft.Transparency = transparency
+    end
+end
+
+local function scanWorldGraphics()
+    if gfx.Scanned then return end
+    local world = workspace:FindFirstChild("DeepMineWorld")
+    if not world then return end
+    for _, descendant in ipairs(world:GetDescendants()) do
+        if descendant:IsA("PointLight") then
+            if descendant.Name ~= "OreGlow" then
+                gfx.Lights[descendant] = true
+            end
+        elseif descendant:IsA("BasePart") and string.sub(descendant.Name, -4) == "Lamp" then
+            ensureLampShaft(descendant)
+        end
+    end
+    gfx.Scanned = true
+end
+
+-- 구역별 환경 입자: 광산은 먼지, 용암 광산은 불씨와 연기, 빙하 광산은 눈을 띄운다.
+local function applyAmbientParticles()
+    if not gfx.Host or not gfx.Host.Parent then
+        local host = Instance.new("Part")
+        host.Name = "DeepMineAmbientHost"
+        host.Size = Vector3.new(0.2, 0.2, 0.2)
+        host.Anchored = true
+        host.CanCollide = false
+        host.CanTouch = false
+        host.CanQuery = false
+        host.CastShadow = false
+        host.Transparency = 1
+        host.Parent = workspace
+        local emitter = Instance.new("ParticleEmitter")
+        emitter.Name = "AmbientParticles"
+        emitter.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+        emitter.Rate = 0
+        emitter.Enabled = false
+        emitter.Parent = host
+        local smoke = Instance.new("ParticleEmitter")
+        smoke.Name = "AmbientSmoke"
+        smoke.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+        smoke.Rate = 0
+        smoke.Enabled = false
+        smoke.Parent = host
+        gfx.Host = host
+        gfx.Emitter = emitter
+        gfx.Smoke = smoke
+    end
+    local emitter, smoke = gfx.Emitter, gfx.Smoke
+    local area = player:GetAttribute("GraphicsArea") or "Lobby"
+    local profile = GRAPHICS_PROFILES[graphicsProfileIndex]
+    local scale = player:GetAttribute("EffectsReduced") == true and 0 or profile.AmbientScale
+    if area == "Lobby" or scale <= 0 then
+        emitter.Enabled = false
+        emitter.Rate = 0
+        smoke.Enabled = false
+        smoke.Rate = 0
+        return
+    end
+    emitter.Enabled = true
+    emitter.SpreadAngle = Vector2.new(180, 180)
+    if area == "Frost" then
+        emitter.Rate = 20 * scale
+        emitter.Color = ColorSequence.new(Color3.fromRGB(225, 242, 255))
+        emitter.Lifetime = NumberRange.new(4.5, 6.5)
+        emitter.Speed = NumberRange.new(0.8, 1.6)
+        emitter.LightEmission = 0.35
+        emitter.Size = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.22), NumberSequenceKeypoint.new(1, 0.06)})
+        emitter.Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0.15),
+            NumberSequenceKeypoint.new(0.65, 0.45),
+            NumberSequenceKeypoint.new(1, 1),
+        })
+        smoke.Enabled = false
+        smoke.Rate = 0
+    elseif area == "Lava" then
+        emitter.Rate = 18 * scale
+        emitter.Color = ColorSequence.new(Color3.fromRGB(255, 150, 80))
+        emitter.Lifetime = NumberRange.new(1.6, 2.8)
+        emitter.Speed = NumberRange.new(1.8, 3.6)
+        emitter.LightEmission = 0.65
+        emitter.Size = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.16), NumberSequenceKeypoint.new(1, 0.04)})
+        emitter.Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0.05),
+            NumberSequenceKeypoint.new(0.65, 0.4),
+            NumberSequenceKeypoint.new(1, 1),
+        })
+        smoke.Enabled = true
+        smoke.Rate = 5 * scale
+        smoke.SpreadAngle = Vector2.new(180, 180)
+        smoke.Color = ColorSequence.new(Color3.fromRGB(92, 84, 80))
+        smoke.Lifetime = NumberRange.new(3, 5)
+        smoke.Speed = NumberRange.new(0.5, 1.1)
+        smoke.LightEmission = 0
+        smoke.Size = NumberSequence.new({NumberSequenceKeypoint.new(0, 1.8), NumberSequenceKeypoint.new(1, 3.2)})
+        smoke.Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0.86),
+            NumberSequenceKeypoint.new(0.65, 0.92),
+            NumberSequenceKeypoint.new(1, 1),
+        })
+    else
+        emitter.Rate = 12 * scale
+        emitter.Color = ColorSequence.new(Color3.fromRGB(228, 222, 200))
+        emitter.Lifetime = NumberRange.new(5, 7)
+        emitter.Speed = NumberRange.new(0.5, 1.1)
+        emitter.LightEmission = 0.1
+        emitter.Size = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.14), NumberSequenceKeypoint.new(1, 0.04)})
+        emitter.Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0.72),
+            NumberSequenceKeypoint.new(0.65, 0.88),
+            NumberSequenceKeypoint.new(1, 1),
+        })
+        smoke.Enabled = false
+        smoke.Rate = 0
     end
 end
 
@@ -6978,28 +7155,54 @@ local function publishGraphicsProfile(index)
         colorGrade.TintColor = Color3.fromRGB(250, 246, 235)
     end)
     updateOreGlowSettings()
+    scanWorldGraphics()
+    updateWorldLights()
+    applyLampShafts()
+    applyAmbientParticles()
 end
 
 publishGraphicsProfile(graphicsProfileIndex)
 
--- 최초 광물과 이후 재생성되는 광물 모두 현재 플레이어의 그래픽 설정을 적용한다.
+-- 최초 광물과 이후 재생성되는 광물·조명 모두 현재 플레이어의 그래픽 설정을 적용한다.
 workspace.DescendantAdded:Connect(function(descendant)
-    if descendant:IsA("PointLight") and descendant.Name == "OreGlow" then
-        applyOreGlowSetting(descendant)
+    if descendant:IsA("PointLight") then
+        if descendant.Name == "OreGlow" then
+            applyOreGlowSetting(descendant)
+            return
+        end
+        local world = workspace:FindFirstChild("DeepMineWorld")
+        if world and descendant:IsDescendantOf(world) then
+            gfx.Lights[descendant] = true
+            updateWorldLights()
+            ensureLampShaft(descendant.Parent)
+        end
+    elseif descendant:IsA("BasePart") and string.sub(descendant.Name, -4) == "Lamp" then
+        local world = workspace:FindFirstChild("DeepMineWorld")
+        if world and descendant:IsDescendantOf(world) then
+            ensureLampShaft(descendant)
+        end
     end
 end)
 updateOreGlowSettings()
 pcall(function()
-    -- 효과 줄이기는 조명·후처리도 다시 계산한다. 광물 발광은 publishGraphicsProfile 안에서 함께 갱신된다.
+    -- 효과 줄이기는 조명·후처리·빛줄기·환경 입자도 다시 계산한다.
     player:GetAttributeChangedSignal("EffectsReduced"):Connect(function()
         publishGraphicsProfile(graphicsProfileIndex)
     end)
-    player:GetAttributeChangedSignal("GraphicsLightScale"):Connect(updateOreGlowSettings)
+    player:GetAttributeChangedSignal("GraphicsLightScale"):Connect(function()
+        updateOreGlowSettings()
+        updateWorldLights()
+    end)
+    player:GetAttributeChangedSignal("GraphicsArea"):Connect(applyAmbientParticles)
 end)
 
 -- 6초 단위 평균 FPS를 이용한다. 한두 번의 순간적인 끊김으로 설정이 흔들리지 않게 한다.
 if RunService then
 RunService.RenderStepped:Connect(function()
+    local currentCamera = workspace.CurrentCamera
+    if currentCamera and gfx.Host and gfx.Host.Parent then
+        gfx.Host.CFrame = CFrame.new(currentCamera.CFrame.Position)
+    end
     graphicsFrameCount += 1
     local now = os.clock()
     local elapsed = now - graphicsSampleStarted
@@ -8524,9 +8727,10 @@ local function applySettings()
     player:SetAttribute("EffectsReduced", effectsReduced)
     if languageReady then player:SetAttribute("Language", language) end
     -- 조명도 함께 끄면 저사양 기기에서 화면 계산이 가벼워진다.
-    -- 희귀 광물 발광(OreGlow)은 applyOreGlowSetting이 단독으로 관리하므로 여기서 건드리지 않는다.
+    -- 희귀 광물 발광(OreGlow)은 applyOreGlowSetting, 월드 조명은 updateWorldLights가 단독으로 관리한다.
+    local world = workspace:FindFirstChild("DeepMineWorld")
     for _, inst in ipairs(workspace:GetDescendants()) do
-        if inst:IsA("PointLight") and inst.Name ~= "OreGlow" then
+        if inst:IsA("PointLight") and inst.Name ~= "OreGlow" and not (world and inst:IsDescendantOf(world)) then
             inst.Enabled = not effectsReduced
         end
     end
@@ -8950,6 +9154,8 @@ local function updateStatus(state)
     end
     setShownText(pickaxeLabel, pickaxeInfoText(state.Power or 1))
     local areaTexts = areaInfoTexts(state.Area or "Lobby", state.Rebirths or 0)
+    -- 구역이 바뀌면 클라이언트 환경 입자(눈·먼지·불씨)도 그 구역에 맞춘다.
+    player:SetAttribute("GraphicsArea", type(state.Area) == "string" and state.Area or "Lobby")
     setShownText(areaLabel, areaTexts.area)
     setShownText(areaOresLabel, areaTexts.ores)
     setShownText(nextAreaLabel, areaTexts.nextArea)
@@ -13327,12 +13533,21 @@ local function testClient()
         end
         return n
     end
-    eq(countClass("ParticleEmitter"), 1, "break bursts share one particle emitter")
+    local function countEffectEmitters()
+        local n = 0
+        for _, inst in ipairs(M.workspace:GetDescendants()) do
+            if inst.ClassName == "ParticleEmitter" and inst.Name ~= "AmbientParticles" and inst.Name ~= "AmbientSmoke" then
+                n += 1
+            end
+        end
+        return n
+    end
+    eq(countEffectEmitters(), 1, "break bursts share one particle emitter")
     local soundCountBeforePool = M.soundCount
     for i = 1, 5 do
         M.remote("OreBroken"):FireClient(C, "Stone", Vector3.new(i, 3, 0), 1)
     end
-    eq(countClass("ParticleEmitter"), 1, "more breaks still use one emitter")
+    eq(countEffectEmitters(), 1, "more breaks still use one emitter")
     check(countClass("Sound") <= 4, "break sounds use a small pool")
     eq(M.soundCount, soundCountBeforePool + 5, "pooled sounds still play each time")
     local comboAnchors = countParts("LocalOreBreakEffect")
@@ -13345,12 +13560,12 @@ local function testClient()
     pickTool.Activated:Fire()
     M.advance(0.35)
     eq(countClass("PointLight"), lightsBefore + 1, "first impact creates one light host")
-    local emittersBeforeHit = countClass("ParticleEmitter")
+    local emittersBeforeHit = countEffectEmitters()
     local soundsBeforeHit = M.soundCount
     pickTool.Activated:Fire()
     M.advance(0.35)
+    eq(countEffectEmitters(), emittersBeforeHit, "impact reuses the burst emitter")
     eq(countClass("PointLight"), lightsBefore + 1, "second impact reuses the light host")
-    eq(countClass("ParticleEmitter"), emittersBeforeHit, "impact reuses the burst emitter")
     check(countClass("Sound") <= 4, "impact uses the sound pool")
     eq(M.soundCount, soundsBeforeHit + 1, "impact plays one sound")
 
@@ -17165,6 +17380,170 @@ local function testGraphicsLowProfile()
     approx(glow.Brightness, 0.65 * 0.35, "Low profile scales ore glow brightness")
     approx(glow.Range, 7 * 0.35, "Low profile scales ore glow range")
     eq(glow.Enabled, true, "Low profile keeps dim ore glow enabled")
+
+    -- Low profile: world lamps are scaled, light shafts are hidden, ambient particles stay off.
+    local lamp = M.mineFolder():FindFirstChild("MineLamp")
+    local lampLight = lamp and lamp:FindFirstChildOfClass("PointLight")
+    check(lampLight ~= nil, "Low profile world lamp exists")
+    approx(lampLight.Brightness, 1.5 * 0.35, "Low profile scales lamp brightness")
+    approx(lampLight.Range, 46 * 0.35, "Low profile scales lamp range")
+    eq(lampLight.Enabled, true, "Low profile keeps world lamp enabled")
+    local shaft = lamp and lamp:FindFirstChild("LightShaft")
+    check(shaft ~= nil, "Low profile lamp has a light shaft part")
+    if shaft then approx(shaft.Transparency, 1, "Low profile hides light shafts") end
+    local host = M.workspace:FindFirstChild("DeepMineAmbientHost")
+    local emitter = host and host:FindFirstChild("AmbientParticles")
+    check(emitter ~= nil, "Low profile ambient emitter exists")
+    M.placeNear(C, Vector3.new(0, 4, -100))
+    M.remote("StateRequest").OnServerEvent:Fire(C)
+    M.advance(1.05)
+    eq(M.lastState(C).Area, "Mine", "Low profile state reports main mine")
+    eq(emitter.Enabled, false, "Low profile keeps ambient particles off in the mine")
+    eq(emitter.Rate, 0, "Low profile ambient rate is zero")
+end
+
+-- 그래픽 5단계: 구역별 환경 입자, 램프 빛줄기, 월드 조명 예산.
+local function testGraphicsStageFive()
+    local Config, DS = freshMain()
+    local C = M.joinPlayer("GraphicsFive", 882)
+    M.advance(1.05)
+    M.localPlayer = C
+    M.playersService.LocalPlayer = C
+    local camera = M.newInstance("Camera")
+    camera.ViewportSize = Vector2.new(1280, 720)
+    M.workspace.CurrentCamera = camera
+    M.loadClient()
+
+    local lighting = game:GetService("Lighting")
+    local mainLamp = M.mineFolder():FindFirstChild("MineLamp")
+    check(mainLamp ~= nil, "main mine has a lamp")
+    local shaft = mainLamp and mainLamp:FindFirstChild("LightShaft")
+    check(shaft ~= nil, "lamp gets a light shaft part")
+    if shaft then
+        eq(shaft.Material, Enum.Material.Neon, "light shaft uses neon material")
+        eq(shaft.Shape, Enum.PartType.Cylinder, "light shaft is a cylinder")
+        eq(shaft.Anchored, true, "light shaft is anchored")
+        eq(shaft.CanCollide, false, "light shaft does not block movement")
+        eq(shaft.CanQuery, false, "light shaft does not block raycasts")
+        eq(shaft.CastShadow, false, "light shaft does not cast shadows")
+        approx(shaft.Transparency, 0.93, "High profile light shaft transparency")
+    end
+    local mainLight = mainLamp and mainLamp:FindFirstChildOfClass("PointLight")
+    check(mainLight ~= nil, "main lamp light exists")
+    approx(mainLight.Brightness, 1.5, "High profile keeps lamp brightness")
+    approx(mainLight.Range, 46, "High profile keeps lamp range")
+    eq(mainLight.Enabled, true, "High profile keeps lamp enabled")
+    local shaftCount = 0
+    for _, inst in ipairs(M.mineFolder():GetDescendants()) do
+        if inst.Name == "LightShaft" then shaftCount += 1 end
+    end
+    eq(shaftCount, 9, "every main mine lamp gets one light shaft")
+
+    local host = M.workspace:FindFirstChild("DeepMineAmbientHost")
+    check(host ~= nil, "ambient particle host exists")
+    local emitter = host and host:FindFirstChild("AmbientParticles")
+    local smoke = host and host:FindFirstChild("AmbientSmoke")
+    check(emitter ~= nil and smoke ~= nil, "ambient and smoke particle emitters exist")
+    eq(emitter.Enabled, false, "ambient particles stay off in the lobby")
+    eq(emitter.Rate, 0, "lobby ambient rate is zero")
+    eq(smoke.Enabled, false, "lobby smoke stays off")
+
+    -- Main mine dust.
+    M.placeNear(C, Vector3.new(0, 4, -100))
+    M.remote("StateRequest").OnServerEvent:Fire(C)
+    M.advance(1.05)
+    eq(M.lastState(C).Area, "Mine", "player state reports main mine")
+    eq(C:GetAttribute("GraphicsArea"), "Mine", "client publishes graphics area for the mine")
+    eq(emitter.Enabled, true, "main mine enables ambient dust")
+    approx(emitter.Rate, 12, "High profile dust rate")
+    eq(emitter.SpreadAngle.X, 180, "ambient particles spread in all directions")
+    eq(smoke.Enabled, false, "main mine has no smoke")
+
+    -- Lava mine embers and smoke.
+    M.placeNear(C, Vector3.new(0, 4, -600))
+    M.remote("StateRequest").OnServerEvent:Fire(C)
+    M.advance(1.05)
+    eq(M.lastState(C).Area, "Lava", "player state reports lava mine")
+    approx(emitter.Rate, 18, "High profile ember rate")
+    eq(smoke.Enabled, true, "lava mine enables smoke")
+    approx(smoke.Rate, 5, "High profile smoke rate")
+
+    -- Frost mine snow.
+    M.placeNear(C, Vector3.new(0, 4, -840))
+    M.remote("StateRequest").OnServerEvent:Fire(C)
+    M.advance(1.05)
+    eq(M.lastState(C).Area, "Frost", "player state reports frost mine")
+    approx(emitter.Rate, 20, "High profile snow rate")
+    eq(smoke.Enabled, false, "frost mine has no smoke")
+
+    -- Reduced effects turn off world lamps, shafts, and ambient particles.
+    C:SetAttribute("EffectsReduced", true)
+    eq(mainLight.Enabled, false, "reduced effects disable world lamps")
+    approx(shaft.Transparency, 1, "reduced effects hide light shafts")
+    eq(emitter.Enabled, false, "reduced effects disable ambient particles")
+    eq(emitter.Rate, 0, "reduced effects zero ambient rate")
+    eq(smoke.Enabled, false, "reduced effects disable smoke")
+
+    -- A lamp that arrives while effects are reduced follows the same rules.
+    local newLamp = M.newInstance("Part")
+    newLamp.Name = "TestLamp"
+    newLamp.Size = Vector3.new(2.5, 0.5, 8)
+    newLamp.CFrame = CFrame.new(0, 23.75, -100)
+    newLamp.Parent = M.mineFolder()
+    local newLight = M.newInstance("PointLight")
+    newLight.Brightness = 2
+    newLight.Range = 20
+    newLight.Parent = newLamp
+    eq(newLight.Enabled, false, "new lamp light stays off while effects are reduced")
+    local newShaft = newLamp:FindFirstChild("LightShaft")
+    check(newShaft ~= nil, "new lamp gets a light shaft")
+    if newShaft then approx(newShaft.Transparency, 1, "new shaft stays hidden while effects are reduced") end
+
+    C:SetAttribute("EffectsReduced", false)
+    eq(mainLight.Enabled, true, "restoring effects re-enables world lamps")
+    approx(shaft.Transparency, 0.93, "restoring effects shows light shafts")
+    eq(emitter.Enabled, true, "restoring effects re-enables ambient particles")
+    approx(emitter.Rate, 20, "restoring effects restores ambient rate")
+    eq(newLight.Enabled, true, "new lamp light enables after restoring effects")
+    approx(newLight.Brightness, 2, "new lamp keeps High profile brightness")
+    approx(newLight.Range, 20, "new lamp keeps High profile range")
+    if newShaft then approx(newShaft.Transparency, 0.93, "new shaft shows after restoring effects") end
+end
+
+-- 넓은 터치 화면은 Medium 프로필로 시작하고 조명·빛줄기·입자도 Medium을 따른다.
+local function testGraphicsMediumProfile()
+    local Config, DS = freshMain()
+    local input = game:GetService("UserInputService")
+    input.TouchEnabled = true
+    local C = M.joinPlayer("GraphicsMid", 883)
+    M.advance(1.05)
+    M.localPlayer = C
+    M.playersService.LocalPlayer = C
+    local camera = M.newInstance("Camera")
+    camera.ViewportSize = Vector2.new(1024, 768)
+    M.workspace.CurrentCamera = camera
+    M.loadClient()
+
+    eq(C:GetAttribute("GraphicsProfile"), "Medium", "wide touch screen starts on Medium graphics profile")
+    eq(C:GetAttribute("GraphicsLightScale"), 0.65, "Medium profile light scale")
+    local lamp = M.mineFolder():FindFirstChild("MineLamp")
+    local light = lamp and lamp:FindFirstChildOfClass("PointLight")
+    check(light ~= nil, "Medium profile world lamp exists")
+    approx(light.Brightness, 1.5 * 0.65, "Medium profile scales lamp brightness")
+    approx(light.Range, 46 * 0.65, "Medium profile scales lamp range")
+    eq(light.Enabled, true, "Medium profile keeps world lamp enabled")
+    local shaft = lamp and lamp:FindFirstChild("LightShaft")
+    check(shaft ~= nil, "Medium profile lamp has a light shaft part")
+    if shaft then approx(shaft.Transparency, 0.96, "Medium profile light shaft transparency") end
+    local host = M.workspace:FindFirstChild("DeepMineAmbientHost")
+    local emitter = host and host:FindFirstChild("AmbientParticles")
+    check(emitter ~= nil, "Medium profile ambient emitter exists")
+    M.placeNear(C, Vector3.new(0, 4, -100))
+    M.remote("StateRequest").OnServerEvent:Fire(C)
+    M.advance(1.05)
+    eq(M.lastState(C).Area, "Mine", "Medium profile state reports main mine")
+    eq(emitter.Enabled, true, "Medium profile enables ambient dust")
+    approx(emitter.Rate, 6, "Medium profile halves ambient dust rate")
 end
 
 -- 실행 ------------------------------------------------------------
@@ -19127,6 +19506,8 @@ testMineUnlockNotice()
 testClient()
 testGraphicsLighting()
 testGraphicsLowProfile()
+testGraphicsStageFive()
+testGraphicsMediumProfile()
 testActionFeedback()
 testActionFeedbackEnglish()
 testLanguage()

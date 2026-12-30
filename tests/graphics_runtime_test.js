@@ -35,6 +35,13 @@ const checks = [
   [client.includes('GetAttributeChangedSignal("EffectsReduced"):Connect(function()') && client.includes('publishGraphicsProfile(graphicsProfileIndex)'), "changing reduced effects republishes the graphics profile"],
   [mocks.includes('Lighting = true') && mocks.includes('Atmosphere = true') && mocks.includes('BloomEffect = true') && mocks.includes('ColorCorrectionEffect = true'), "test mocks include Lighting and post-processing effect classes"],
   [snapshot.details && snapshot.details.Lighting && snapshot.details.Atmosphere && snapshot.details.BloomEffect && snapshot.details.ColorCorrectionEffect, "Roblox API snapshot covers Lighting and post-processing effect classes"],
+  [client.includes('AmbientScale = 0, ShaftTransparency = 1') && client.includes('AmbientScale = 0.5, ShaftTransparency = 0.96') && client.includes('AmbientScale = 1, ShaftTransparency = 0.93'), "graphics profiles scale ambient particles and light shafts"],
+  [client.includes('shaft.Name = "LightShaft"') && client.includes('Enum.PartType.Cylinder') && client.includes('shaft.CanQuery = false') && client.includes('shaft.CastShadow = false'), "lamps get local-only translucent light shaft parts"],
+  [client.includes('DeepMineAmbientHost') && client.includes('AmbientParticles') && client.includes('AmbientSmoke') && client.includes('emitter.Rate = 20 * scale') && client.includes('emitter.Rate = 18 * scale') && client.includes('smoke.Rate = 5 * scale') && client.includes('emitter.Rate = 12 * scale'), "area ambient particles cover dust, embers, smoke, and snow"],
+  [client.includes('light:GetAttribute("GraphicsBaseBrightness")') && client.includes('light.Brightness = baseBrightness * lightScale') && client.includes('light.Enabled = not reduced'), "world lamps and exploration lights follow the graphics light budget"],
+  [client.includes('not (world and inst:IsDescendantOf(world))') && client.includes('updateWorldLights()'), "world lights have one owner separate from the settings sweep"],
+  [client.includes('GetAttributeChangedSignal("GraphicsArea"):Connect(applyAmbientParticles)') && client.includes('player:SetAttribute("GraphicsArea"'), "area changes update ambient particles"],
+  [client.includes('ensureLampShaft(descendant.Parent)') && client.includes('ensureLampShaft(descendant)'), "new lamps and their lights receive shafts and budgets"],
 ];
 let failed = 0;
 for (const [ok, message] of checks) {
