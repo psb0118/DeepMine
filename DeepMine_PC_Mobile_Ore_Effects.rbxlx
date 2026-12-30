@@ -6364,24 +6364,31 @@ local GRAPHICS_PROFILES = {
 -- 표면은 9세트(바위·금속·수정·루비·다이아몬드·사파이어·에메랄드·자수정·황금)이고, Color·Normal·Roughness가 모두 있어야 켜지며 Metalness는 있을 때만 쓴다.
 -- 하늘은 6면(Up·Down·Left·Right·Front·Back)이 모두 있어야 켜진다. 에메랄드·자수정은 아직 광물이 없어 칸만 둔다.
 local GRAPHICS_ASSETS = {
-    Sky = { Up = 0, Down = 0, Left = 0, Right = 0, Front = 0, Back = 0 },
+    Sky = {
+        Up = 112056338231037, Down = 79124020762590,
+        Left = 136383780589674, Right = 119244761651641,
+        Front = 113793109793024, Back = 93371555008477,
+    },
     Surfaces = {
-        Rock = { Color = 0, Normal = 0, Roughness = 0, Metalness = 0 },
-        Metal = { Color = 0, Normal = 0, Roughness = 0, Metalness = 0 },
-        Crystal = { Color = 0, Normal = 0, Roughness = 0, Metalness = 0 },
-        Ruby = { Color = 0, Normal = 0, Roughness = 0, Metalness = 0 },
-        Diamond = { Color = 0, Normal = 0, Roughness = 0, Metalness = 0 },
-        Sapphire = { Color = 0, Normal = 0, Roughness = 0, Metalness = 0 },
+        Rock = { Color = 98219158332018, Normal = 102949345260921, Roughness = 127517106501821, Metalness = 96076109654538 },
+        Metal = { Color = 90245540895909, Normal = 91778559589645, Roughness = 110358920144982, Metalness = 115872791584575 },
+        Crystal = { Color = 106864555442043, Normal = 116006310123457, Roughness = 118365842806116, Metalness = 119409383785537 },
+        Ruby = { Color = 91671601500840, Normal = 103169613569999, Roughness = 105431105566332, Metalness = 75819523204792 },
+        Diamond = { Color = 135823611322454, Normal = 117531168887348, Roughness = 73793286345591, Metalness = 128845328118954 },
+        Sapphire = { Color = 138751806976652, Normal = 95778969741639, Roughness = 135166700632988, Metalness = 81642003406035 },
         Emerald = { Color = 0, Normal = 0, Roughness = 0, Metalness = 0 },
         Amethyst = { Color = 0, Normal = 0, Roughness = 0, Metalness = 0 },
-        Gold = { Color = 0, Normal = 0, Roughness = 0, Metalness = 0 },
+        Gold = { Color = 123733754772528, Normal = 115833721111721, Roughness = 81418042384760, Metalness = 117714674850411 },
     },
 }
-local ORE_TEXTURE_KINDS = {
-    Stone = "Rock", Obsidian = "Rock",
-    Copper = "Metal", Iron = "Metal",
-    Crystal = "Crystal", Magma = "Crystal", Prism = "Crystal", StarStone = "Crystal",
-    Ruby = "Ruby", Diamond = "Diamond", Sapphire = "Sapphire", Gold = "Gold",
+-- MaterialVariant는 place에 미리 저장하고, NotReplicated인 Part 속성은 각 클라이언트에서 지정한다.
+local ORE_TEXTURE_VARIANTS = {
+    Stone = "DeepMine_Rock", Obsidian = "DeepMine_Rock",
+    Copper = "DeepMine_Metal", Iron = "DeepMine_Metal",
+    Crystal = "DeepMine_Crystal", Magma = "DeepMine_Crystal",
+    Prism = "DeepMine_Crystal", StarStone = "DeepMine_Crystal",
+    Ruby = "DeepMine_Ruby", Diamond = "DeepMine_Diamond",
+    Sapphire = "DeepMine_Sapphire", Gold = "DeepMine_Gold",
 }
 local graphicsCamera = workspace.CurrentCamera
 local graphicsWidth = graphicsCamera and graphicsCamera.ViewportSize.X or 1280
@@ -6467,37 +6474,19 @@ local function assetImageUrl(assetId)
     return "rbxassetid://" .. tostring(math.floor(numericId))
 end
 
--- 광물 표면 텍스처: 에셋 ID가 준비된 표면에만 SurfaceAppearance를 붙이고, 비어 있으면 붙이지 않는다.
-local function applySurfaceAppearance(block)
-    if not block or not block:IsA("BasePart") then return end
+-- 일반 Part 광물에는 MaterialService의 MaterialVariant를 적용한다.
+-- PBR 맵은 Plugin Security 속성이므로 place에 저장하고, NotReplicated 속성만 클라이언트에서 지정한다.
+local function applyOreMaterialVariant(block)
+    if not block or not block:IsA("BasePart") then return false end
     local oreId = block:GetAttribute("OreId")
-    local kind = oreId and ORE_TEXTURE_KINDS[oreId]
-    local maps = kind and GRAPHICS_ASSETS.Surfaces[kind]
-    local colorMap = maps and assetImageUrl(maps.Color)
-    local normalMap = maps and assetImageUrl(maps.Normal)
-    local roughnessMap = maps and assetImageUrl(maps.Roughness)
-    local existing = block:FindFirstChildOfClass("SurfaceAppearance")
-    if not (colorMap and normalMap and roughnessMap) then
-        if existing then existing:Destroy() end
-        return
-    end
-    if existing then
-        existing.ColorMap = colorMap
-        existing.NormalMap = normalMap
-        existing.RoughnessMap = roughnessMap
-        existing.MetalnessMap = assetImageUrl(maps.Metalness) or ""
-        return
-    end
-    local appearance = Instance.new("SurfaceAppearance")
-    appearance.Name = "DeepMineSurface"
-    appearance.ColorMap = colorMap
-    appearance.NormalMap = normalMap
-    appearance.RoughnessMap = roughnessMap
-    local metalnessMap = assetImageUrl(maps.Metalness)
-    if metalnessMap then
-        appearance.MetalnessMap = metalnessMap
-    end
-    appearance.Parent = block
+    local variantName = oreId and ORE_TEXTURE_VARIANTS[oreId]
+    if not variantName then return false end
+    local materialService = game:GetService("MaterialService")
+    local variant = materialService:FindFirstChild(variantName)
+    if not variant or not variant:IsA("MaterialVariant") then return false end
+    return pcall(function()
+        block.MaterialVariant = variantName
+    end)
 end
 
 -- 하늘 텍스처: 6면 ID가 모두 있을 때만 Sky를 만들고, 하나라도 비면 기존 DeepMineSky를 지워 기본 하늘로 둔다.
@@ -6593,7 +6582,7 @@ local function scanWorldGraphics()
                 gfx.Reflective[descendant] = true
             end
             if descendant:GetAttribute("OreId") ~= nil then
-                applySurfaceAppearance(descendant)
+                applyOreMaterialVariant(descendant)
             end
         end
     end
@@ -6787,7 +6776,7 @@ workspace.DescendantAdded:Connect(function(descendant)
                 updateSurfaceReflections()
             end
             if descendant:GetAttribute("OreId") ~= nil then
-                applySurfaceAppearance(descendant)
+                applyOreMaterialVariant(descendant)
             end
         end
     end
@@ -9260,6 +9249,88 @@ end)
 remotes:WaitForChild("StateRequest"):FireServer()</ProtectedString>
         </Properties>
       </Item>
+    </Item>
+  </Item>
+  <Item class="MaterialService">
+    <Properties>
+      <string name="Name">MaterialService</string>
+    </Properties>
+    <Item class="MaterialVariant">
+      <Properties>
+        <token name="BaseMaterial">788</token>
+        <Content name="ColorMap"><url>rbxassetid://98219158332018</url></Content>
+        <Content name="NormalMap"><url>rbxassetid://102949345260921</url></Content>
+        <Content name="RoughnessMap"><url>rbxassetid://127517106501821</url></Content>
+        <Content name="MetalnessMap"><url>rbxassetid://96076109654538</url></Content>
+        <string name="Name">DeepMine_Rock</string>
+        <float name="StudsPerTile">6</float>
+      </Properties>
+    </Item>
+    <Item class="MaterialVariant">
+      <Properties>
+        <token name="BaseMaterial">1088</token>
+        <Content name="ColorMap"><url>rbxassetid://90245540895909</url></Content>
+        <Content name="NormalMap"><url>rbxassetid://91778559589645</url></Content>
+        <Content name="RoughnessMap"><url>rbxassetid://110358920144982</url></Content>
+        <Content name="MetalnessMap"><url>rbxassetid://115872791584575</url></Content>
+        <string name="Name">DeepMine_Metal</string>
+        <float name="StudsPerTile">6</float>
+      </Properties>
+    </Item>
+    <Item class="MaterialVariant">
+      <Properties>
+        <token name="BaseMaterial">288</token>
+        <Content name="ColorMap"><url>rbxassetid://106864555442043</url></Content>
+        <Content name="NormalMap"><url>rbxassetid://116006310123457</url></Content>
+        <Content name="RoughnessMap"><url>rbxassetid://118365842806116</url></Content>
+        <Content name="MetalnessMap"><url>rbxassetid://119409383785537</url></Content>
+        <string name="Name">DeepMine_Crystal</string>
+        <float name="StudsPerTile">6</float>
+      </Properties>
+    </Item>
+    <Item class="MaterialVariant">
+      <Properties>
+        <token name="BaseMaterial">288</token>
+        <Content name="ColorMap"><url>rbxassetid://91671601500840</url></Content>
+        <Content name="NormalMap"><url>rbxassetid://103169613569999</url></Content>
+        <Content name="RoughnessMap"><url>rbxassetid://105431105566332</url></Content>
+        <Content name="MetalnessMap"><url>rbxassetid://75819523204792</url></Content>
+        <string name="Name">DeepMine_Ruby</string>
+        <float name="StudsPerTile">6</float>
+      </Properties>
+    </Item>
+    <Item class="MaterialVariant">
+      <Properties>
+        <token name="BaseMaterial">288</token>
+        <Content name="ColorMap"><url>rbxassetid://135823611322454</url></Content>
+        <Content name="NormalMap"><url>rbxassetid://117531168887348</url></Content>
+        <Content name="RoughnessMap"><url>rbxassetid://73793286345591</url></Content>
+        <Content name="MetalnessMap"><url>rbxassetid://128845328118954</url></Content>
+        <string name="Name">DeepMine_Diamond</string>
+        <float name="StudsPerTile">6</float>
+      </Properties>
+    </Item>
+    <Item class="MaterialVariant">
+      <Properties>
+        <token name="BaseMaterial">288</token>
+        <Content name="ColorMap"><url>rbxassetid://138751806976652</url></Content>
+        <Content name="NormalMap"><url>rbxassetid://95778969741639</url></Content>
+        <Content name="RoughnessMap"><url>rbxassetid://135166700632988</url></Content>
+        <Content name="MetalnessMap"><url>rbxassetid://81642003406035</url></Content>
+        <string name="Name">DeepMine_Sapphire</string>
+        <float name="StudsPerTile">6</float>
+      </Properties>
+    </Item>
+    <Item class="MaterialVariant">
+      <Properties>
+        <token name="BaseMaterial">1088</token>
+        <Content name="ColorMap"><url>rbxassetid://123733754772528</url></Content>
+        <Content name="NormalMap"><url>rbxassetid://115833721111721</url></Content>
+        <Content name="RoughnessMap"><url>rbxassetid://81418042384760</url></Content>
+        <Content name="MetalnessMap"><url>rbxassetid://117714674850411</url></Content>
+        <string name="Name">DeepMine_Gold</string>
+        <float name="StudsPerTile">6</float>
+      </Properties>
     </Item>
   </Item>
   <Item class="Lighting">
