@@ -7575,9 +7575,8 @@ upgradeBtn.Activated:Connect(function() handleQuickAction("Pickaxe") end)
 bagBtn.Activated:Connect(function() handleQuickAction("Bag") end)
 updateActionButtons(nil)
 
--- NPC 상점 창: 현재 보유량·다음 단계·비용을 확인한 뒤 실행한다.
-local refreshStationPanel
- do
+-- NPC 상점 창은 별도 함수 범위에 둬 메인 LocalScript의 레지스터 한도를 지킨다.
+local function createStationUI()
 local stationPanel = makePopupPanel("StationPanel", touchLayout and 340 or 420, 258)
 stationPanel.ZIndex = 30
 local stationTitle = label(stationPanel, "Title", "판매소", UDim2.fromOffset(20, 16), UDim2.new(1, -88, 0, 30), 22, GOLD, Enum.Font.SourceSansBold)
@@ -7649,7 +7648,7 @@ local function stationDetails(station, state)
     return "", false, "", ""
 end
 
-refreshStationPanel = function()
+local function refreshStationPanel()
     if not stationPanel.Visible or not activeStation or type(currentState) ~= "table" then return end
     local description, enabled, hint, buttonText = stationDetails(activeStation, currentState)
     stationDescription.Text = description
@@ -7708,6 +7707,11 @@ for _, inst in ipairs(workspace:GetDescendants()) do
     connectStationPrompt(inst)
 end
 workspace.DescendantAdded:Connect(connectStationPrompt)
+    return function()
+        if stationPanel.Visible then refreshStationPanel() end
+    end
+end
+local refreshStationPanel = createStationUI()
 end
 
 -- 오른쪽 위 패널: 가방 목록 ----------------------------------
