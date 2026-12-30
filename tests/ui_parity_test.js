@@ -1079,3 +1079,16 @@ check(!clientLua.includes("BackgroundColor3 = Color3.fromRGB(54, 48, 42)"),
   "legacy warm-brown progress tracks are removed");
 
 console.log("UI PARITY TESTS PASSED: " + passed);
+
+
+// --- unified button interaction and shape -------------------------
+check(clientLua.includes("button.Active = enabled") && clientLua.includes("button.AutoButtonColor = enabled"),
+  "disabled buttons reject input and disable hover/press tint");
+check(clientLua.includes("outline.Thickness = 1.5") && clientLua.includes("buttonCorner.CornerRadius = UDim.new(0, 8)"),
+  "buttons share a consistent thin outline and corner radius");
+check(clientLua.includes("button.TextTruncate = Enum.TextTruncate.AtEnd"),
+  "long button labels truncate instead of spilling outside narrow buttons");
+check((clientLua.match(/setButtonEnabled\(confirm, enabled\)/g) || []).length === 2,
+  "station confirmation buttons use the same enabled/disabled visual and input state");
+check(!clientLua.includes("confirm.BackgroundTransparency = enabled and 0 or 0.45"),
+  "station confirmation buttons no longer use a separate disabled appearance");

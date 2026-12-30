@@ -6349,8 +6349,11 @@ local function styleButton(button, topColor, bottomColor)
     outline.Name = "Outline"
     outline.Color = BUTTON_BORDER
     outline.Transparency = 0.1
-    outline.Thickness = 2
+    outline.Thickness = 1.5
     outline.Parent = button
+    local buttonCorner = button:FindFirstChildOfClass("UICorner")
+    if buttonCorner then buttonCorner.CornerRadius = UDim.new(0, 8) end
+    button.TextTruncate = Enum.TextTruncate.AtEnd
     buttonStyles[button] = {Gradient = gradient, Top = topColor, Bottom = bottomColor}
     setButtonColors(button, topColor, bottomColor)
 end
@@ -6358,6 +6361,8 @@ end
 local function setButtonEnabled(button, enabled)
     local style = buttonStyles[button]
     if not style then return end
+    button.Active = enabled
+    button.AutoButtonColor = enabled
     if enabled then
         setButtonColors(button, style.Top, style.Bottom)
         button.TextColor3 = Color3.new(1, 1, 1)
@@ -7617,10 +7622,7 @@ local function updateActionButtons(state)
             description.Text = detail
             hint.Text = note
             confirm.Text = buttonText
-            confirm.Active = enabled
-            confirm.AutoButtonColor = enabled
-            confirm.BackgroundTransparency = enabled and 0 or 0.45
-            confirm.TextTransparency = enabled and 0 or 0.25
+            setButtonEnabled(confirm, enabled)
         end
 
         local function openPanel(station)
