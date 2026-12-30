@@ -153,6 +153,8 @@ uiLayout.BagInnerWidth = uiLayout.BagWidth - 28
 uiLayout.ButtonX1 = 0
 uiLayout.ButtonX2 = uiLayout.ButtonWidth + uiLayout.ButtonGap
 uiLayout.ButtonX3 = uiLayout.ButtonX2 * 2
+uiLayout.ButtonRowWidth = uiLayout.ButtonX3 + uiLayout.ButtonWidth
+uiLayout.ButtonRowFits = uiLayout.ButtonRowWidth <= uiLayout.StatusWidth
 uiLayout.RequiredWidth = uiLayout.StatusWidth + uiLayout.BagWidth + 24
 uiLayout.ShopPanelHeight = 52 + #Config.REBIRTH_SHOP * 46 + 10
 uiLayout.AchievementsPanelHeight = 40 + 46 + 46 + #Config.ACHIEVEMENTS * 46 + 6
@@ -3320,11 +3322,14 @@ updateTutorialLayout()
 uiLayout.UpdateScale = function()
     local camera = workspace.CurrentCamera
     local viewport = camera and camera.ViewportSize
-    local width = viewport and viewport.X or 1280
-    local height = viewport and viewport.Y or 720
-    local scale = math.min((width - 8) / uiLayout.RequiredWidth, (height - 8) / uiLayout.RequiredHeight)
-    -- 아주 작은 창에서도 HUD가 화면 밖으로 밀려나지 않게 하되, 일반적인 휴대폰 크기에서는 1 이하로만 축소한다.
-    scale = math.clamp(scale, 0.58, 1)
+    local width = math.max(1, viewport and viewport.X or 1280)
+    local height = math.max(1, viewport and viewport.Y or 720)
+    -- 화면 가장자리 12px씩을 비워 두고, 가로·세로 중 더 빡빡한 쪽에 맞춘다.
+    local availableWidth = math.max(1, width - 24)
+    local availableHeight = math.max(1, height - 24)
+    local scale = math.min(availableWidth / uiLayout.RequiredWidth, availableHeight / uiLayout.RequiredHeight)
+    -- 극단적으로 작은 창에서도 HUD가 화면 밖으로 밀려나지 않도록 축소 한계를 둔다.
+    scale = math.clamp(scale, 0.48, 1)
     uiScale.Scale = scale
     hudRoot.Size = UDim2.fromScale(1 / scale, 1 / scale)
     updateTutorialLayout()

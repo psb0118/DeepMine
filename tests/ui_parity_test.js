@@ -1093,4 +1093,15 @@ check(clientLua.includes("setButtonEnabled(confirm, enabled)") && clientLua.incl
 check(!clientLua.includes("confirm.BackgroundTransparency = enabled and 0 or 0.45"),
   "station confirmation buttons no longer use a separate disabled appearance");
 
+
+
+// --- responsive HUD bounds and button row -------------------------
+check(clientLua.includes("uiLayout.ButtonRowWidth = uiLayout.ButtonX3 + uiLayout.ButtonWidth")
+  && clientLua.includes("uiLayout.ButtonRowFits = uiLayout.ButtonRowWidth <= uiLayout.StatusWidth"),
+  "three-button rows are measured against the status panel width on touch and desktop layouts");
+check(clientLua.includes("local availableWidth = math.max(1, width - 24)")
+  && clientLua.includes("local availableHeight = math.max(1, height - 24)")
+  && clientLua.includes("math.clamp(scale, 0.48, 1)"),
+  "HUD scaling keeps a viewport margin and handles compact window sizes safely");
+
 console.log("UI PARITY TESTS PASSED: " + passed);
