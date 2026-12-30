@@ -458,11 +458,36 @@ body:not(.in-mine) #pickaxe { display: none; }
   white-space: nowrap;
 }
 #bag-label { top: 52px; }
-#power-label { top: 70px; }
+.bag-next-line {
+  position: absolute;
+  left: 146px;
+  top: 52px;
+  width: 112px;
+  height: 18px;
+  font-size: 10px;
+  line-height: 18px;
+  color: #b2a89a;
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#bag-label.is-full, #bag-next-label.is-full { color: #ff7468; }
+.bag-cap-bar {
+  position: absolute;
+  left: 14px;
+  top: 70px;
+  width: 244px;
+  height: 5px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: #1b2331;
+}
+#power-label { top: 77px; }
 .rebirth-line {
   position: absolute;
   left: 14px;
-  top: 88px;
+  top: 95px;
   width: 244px;
   height: 18px;
   font-size: 14px;
@@ -473,7 +498,7 @@ body:not(.in-mine) #pickaxe { display: none; }
 .info-line {
   position: absolute;
   left: 14px;
-  top: 107px;
+  top: 114px;
   width: 244px;
   height: 15px;
   font-size: 12px;
@@ -486,7 +511,7 @@ body:not(.in-mine) #pickaxe { display: none; }
 .area-line {
   position: absolute;
   left: 14px;
-  top: 125px;
+  top: 132px;
   width: 244px;
   height: 15px;
   font-size: 12px;
@@ -509,14 +534,14 @@ body:not(.in-mine) #pickaxe { display: none; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
-#area-ores-label { top: 141px; }
-#next-area-label { top: 156px; color: #bed0e2; }
-#boss-label { top: 172px; color: #bc92ff; font-weight: 700; }
+#area-ores-label { top: 148px; }
+#next-area-label { top: 163px; color: #bed0e2; }
+#boss-label { top: 179px; color: #bc92ff; font-weight: 700; }
 .boss-line { position: absolute; left: 14px; width: 244px; height: 16px; font-size: 13px; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .divider {
   position: absolute;
   left: 14px;
-  top: 176px;
+  top: 183px;
   width: 244px;
   height: 1px;
   background: rgba(96, 82, 64, .55);
@@ -524,7 +549,7 @@ body:not(.in-mine) #pickaxe { display: none; }
 #quest-text {
   position: absolute;
   left: 14px;
-  top: 181px;
+  top: 188px;
   width: 176px;
   height: 20px;
   font-size: 15px;
@@ -538,7 +563,7 @@ body:not(.in-mine) #pickaxe { display: none; }
 #quest-reward {
   position: absolute;
   left: 178px;
-  top: 182px;
+  top: 189px;
   width: 80px;
   height: 18px;
   font-size: 12px;
@@ -550,7 +575,7 @@ body:not(.in-mine) #pickaxe { display: none; }
 #quest-hint {
   position: absolute;
   left: 14px;
-  top: 201px;
+  top: 208px;
   width: 244px;
   height: 15px;
   font-size: 12px;
@@ -563,7 +588,7 @@ body:not(.in-mine) #pickaxe { display: none; }
 .quest-bar {
   position: absolute;
   left: 14px;
-  top: 220px;
+  top: 227px;
   width: 244px;
   height: 7px;
   border-radius: 4px;

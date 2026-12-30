@@ -3082,6 +3082,46 @@ local function testClient()
     bagToggle.Activated:Fire()
     eq(rows.Visible, true, "bag expands rows")
 
+    -- bag capacity progress, next upgrade price and full-bag warning
+    local statusBag = status:FindFirstChild("Bag")
+    local statusBagNext = status:FindFirstChild("BagNext")
+    local bagCapBg = status:FindFirstChild("BagCapBg")
+    local bagCapFill = bagCapBg and bagCapBg:FindFirstChild("BagCapFill")
+    check(statusBagNext and bagCapBg and bagCapFill, "bag capacity progress widgets exist")
+    if statusBagNext and bagCapBg and bagCapFill then
+        local bagState = M.lastState(C)
+        local savedOres, savedCapacity, savedUsed = bagState.Ores, bagState.Capacity, bagState.Used
+        local function pushBagHud(ores, used, capacity)
+            bagState.Ores = ores
+            bagState.Used = used
+            bagState.Capacity = capacity
+            M.remote("StateUpdate"):FireClient(C, bagState)
+        end
+        eq(statusBag.Text, "가방 3 / 30", "bag status shows used and capacity")
+        eq(statusBagNext.Text, "다음 50칸 · 100 코인", "bag next upgrade shows capacity and price")
+        approx(bagCapFill.Size.X.Scale, 0.1, "bag capacity bar follows used fraction")
+        pushBagHud({Stone = 30}, 30, 30)
+        eq(statusBag.Text, "가방 30 / 30", "full bag status shows full capacity")
+        eq(statusBagNext.Text, "가득 참! 판매소로", "full bag shows warning")
+        approx(bagCapFill.Size.X.Scale, 1, "full bag capacity bar is full")
+        approx(statusBag.TextColor3.R, 1, "full bag status turns warning red")
+        approx(statusBag.TextColor3.G, 116 / 255, "full bag status warning green")
+        approx(statusBagNext.TextColor3.G, 116 / 255, "full bag warning text turns red")
+        approx(bagCapFill.BackgroundColor3.G, 116 / 255, "full bag bar turns warning red")
+        pushBagHud({Stone = 1}, 1, 50)
+        eq(statusBag.Text, "가방 1 / 50", "bag status follows upgraded capacity")
+        eq(statusBagNext.Text, "다음 80칸 · 300 코인", "bag next upgrade advances after upgrade")
+        pushBagHud({Stone = 1}, 1, 120)
+        eq(statusBagNext.Text, "다음 200칸 · 2,000 코인", "bag next price uses thousands separator")
+        pushBagHud({Stone = 1}, 1, Config.maxBagCapacity())
+        eq(statusBagNext.Text, "최대 용량", "max bag shows max capacity label")
+        pushBagHud(savedOres, savedUsed, savedCapacity)
+        eq(statusBag.Text, "가방 3 / 30", "bag status restored after progression checks")
+        eq(statusBagNext.Text, "다음 50칸 · 100 코인", "bag next info restored after progression checks")
+        approx(statusBag.TextColor3.G, 243 / 255, "bag status color returns after space opens")
+        approx(bagCapFill.BackgroundColor3.G, 198 / 255, "bag bar returns to accent color")
+    end
+
     -- settings panel: sound mute, effects reduce, world lights off
     local settingsBtn = bagPanel:FindFirstChild("SettingsBtn")
     settingsBtn.Activated:Fire()
@@ -6485,6 +6525,7 @@ local function testLanguage()
     eq(hud:FindFirstChild("Toast").Text, "Welcome to DEEP MINE! Follow the light beam and mine some ores.", "English welcome toast")
     eq(status:FindFirstChild("Coins").Text, "Coins 0", "English coins status")
     eq(status:FindFirstChild("Bag").Text, "Bag 0 / 30", "English bag status")
+    eq(status:FindFirstChild("BagNext").Text, "Next 50 · 100 coins", "English next bag upgrade")
     eq(status:FindFirstChild("Power").Text, "Pickaxe power 1", "English power status")
     eq(status:FindFirstChild("PickaxeInfo").Text, "Wooden Pickaxe · Lv 1/5", "English pickaxe info")
     eq(status:FindFirstChild("Area").Text, "Location: Lobby", "English area label")
@@ -6683,6 +6724,15 @@ local function testLanguage()
     eq(rows:FindFirstChild("Gold"):FindFirstChild("Name").Text, "Gold", "English gold bag row")
     eq(rows:FindFirstChild("Gold"):FindFirstChild("Value").Text, "55 coins", "English gold bag value")
     eq(bagPanel:FindFirstChild("TotalValue").Text, "59 coins", "English bag total after state")
+    eq(status:FindFirstChild("BagNext").Text, "Next 50 · 100 coins", "English next bag upgrade after state")
+    local savedEnOres, savedEnCapacity = dc.Ores, dc.BagCapacity
+    dc.Ores = {Stone = dc.BagCapacity}
+    sendState()
+    eq(status:FindFirstChild("Bag").Text, "Bag 30 / 30", "English full bag status")
+    eq(status:FindFirstChild("BagNext").Text, "Full! Sell at pad", "English full bag warning")
+    dc.Ores, dc.BagCapacity = savedEnOres, savedEnCapacity
+    sendState()
+    eq(status:FindFirstChild("BagNext").Text, "Next 50 · 100 coins", "English next bag upgrade restored")
 
     -- 영어 환생 목표 힌트도 부족한 조건을 보여 준다.
     local enHintCoins, enHintPower = dc.Coins, dc.PickaxePower
@@ -6729,6 +6779,7 @@ local function testLanguage()
     check(stoneRow ~= nil, "Korean bag stone row recreated after toggle")
     eq(status:FindFirstChild("Coins").Text, "코인 0", "Korean coins status after toggle")
     eq(status:FindFirstChild("Bag").Text, "가방 3 / 30", "Korean bag status after toggle")
+    eq(status:FindFirstChild("BagNext").Text, "다음 50칸 · 100 코인", "Korean next bag upgrade after toggle")
     eq(status:FindFirstChild("Power").Text, "곡괭이 공격력 1", "Korean power status after toggle")
     eq(status:FindFirstChild("PickaxeInfo").Text, "나무 곡괭이 · 1/5단계", "Korean pickaxe info after toggle")
     eq(status:FindFirstChild("Area").Text, "위치: 로비", "Korean area label after toggle")

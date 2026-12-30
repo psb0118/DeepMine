@@ -130,6 +130,7 @@
         questStep: pickLang(lang, "목표 1 / ", "Quest 1 / ") + Config.QUESTS.length,
         coins: status.coins,
         bag: pickLang(lang, "가방 0 / ", "Bag 0 / ") + DEFAULTS.BagCapacity,
+        bagNext: HudText.bag.progress({}, lang).nextText,
         power: status.power,
         rebirth: status.rebirth,
         pickaxe: status.pickaxe,
@@ -316,6 +317,28 @@
           totalY: totalY,
           expandedHeight: expandedHeight,
           height: collapsed ? 34 : expandedHeight,
+        };
+      },
+      progress: function (state, lang) {
+        const used = Math.max(0, Math.floor(Number(luaOr(state && state.Used, 0)) || 0));
+        const capacity = Math.max(1, Math.floor(Number(luaOr(state && state.Capacity, DEFAULTS.BagCapacity)) || DEFAULTS.BagCapacity));
+        const full = used >= capacity;
+        let next = null;
+        for (const upgrade of Config.BAG_UPGRADES) {
+          if (upgrade.Capacity > capacity) { next = upgrade; break; }
+        }
+        let nextText;
+        if (full) nextText = pickLang(lang, "가득 참! 판매소로", "Full! Sell at pad");
+        else if (next) nextText = pickLang(lang, "다음 " + next.Capacity + "칸 · " + formatNumber(next.Cost) + " 코인", "Next " + next.Capacity + " · " + formatNumber(next.Cost) + " coins");
+        else nextText = pickLang(lang, "최대 용량", "Max capacity");
+        return {
+          text: pickLang(lang, "가방 ", "Bag ") + used + " / " + capacity,
+          nextText: nextText,
+          fill: clamp(used / capacity, 0, 1),
+          full: full,
+          maxed: next === null,
+          nextCapacity: next ? next.Capacity : 0,
+          nextCost: next ? next.Cost : 0,
         };
       },
     },
@@ -710,6 +733,8 @@
         </div>
         <div id="coins-label" class="coins-label">${init.coins}</div>
         <div id="bag-label" class="stat-line">${init.bag}</div>
+        <div id="bag-next-label" class="bag-next-line">${init.bagNext}</div>
+        <div class="bar-bg bag-cap-bar"><div id="bag-cap-fill" class="bar-fill"></div></div>
         <div id="power-label" class="stat-line">${init.power}</div>
         <div id="rebirth-label" class="rebirth-line">${init.rebirth}</div>
         <div id="pickaxe-label" class="info-line">${init.pickaxe}</div>
@@ -829,6 +854,8 @@
     el.questStep = $("#quest-step", hud);
     el.coinsLabel = $("#coins-label", hud);
     el.bagLabel = $("#bag-label", hud);
+    el.bagNextLabel = $("#bag-next-label", hud);
+    el.bagCapFill = $("#bag-cap-fill", hud);
     el.powerLabel = $("#power-label", hud);
     el.rebirthLabel = $("#rebirth-label", hud);
     el.pickaxeLabel = $("#pickaxe-label", hud);
@@ -1101,8 +1128,14 @@
   function renderStatus(state) {
     const lang = uiLang();
     const st = HudText.status(state, lang);
+    const bag = HudText.bag.progress(state, lang);
     el.coinsLabel.textContent = st.coins;
     el.bagLabel.textContent = st.bag;
+    el.bagNextLabel.textContent = bag.nextText;
+    el.bagLabel.classList.toggle("is-full", bag.full);
+    el.bagNextLabel.classList.toggle("is-full", bag.full);
+    el.bagCapFill.style.width = (bag.fill * 100) + "%";
+    el.bagCapFill.style.background = bag.full ? "#ff7468" : COLORS.accent;
     el.powerLabel.textContent = st.power;
     el.rebirthLabel.textContent = st.rebirth;
     el.pickaxeLabel.textContent = st.pickaxe;

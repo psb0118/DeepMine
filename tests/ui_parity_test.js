@@ -210,6 +210,7 @@ eq(L.noneQuest.hint, lit("이제 자유롭게 플레이하세요."), "no-quest h
   eq(init.questStep, fmt(lit("목표 1 / %d"), [Config.QUESTS.length]), "initial quest step matches Client.lua");
   eq(init.coins, lit("코인 ") + luaFormatNumber(DEFAULTS.Coins), "initial coins label matches Client.lua");
   eq(init.bag, fmt(lit("가방 0 / %d"), [DEFAULTS.BagCapacity]), "initial bag label matches Client.lua");
+  eq(init.bagNext, fmt(lit("다음 %d칸 · %s 코인"), [50, "100"]), "initial bag next upgrade matches Client.lua");
   eq(init.power, fmt(lit("곡괭이 공격력 %d"), [DEFAULTS.PickaxePower]), "initial power label matches Client.lua");
   eq(init.rebirth, lit("환생 0회 · 광물 가치 +0%"), "initial rebirth label matches Client.lua");
   eq(init.pickaxe, "나무 곡괭이 · 1/5단계", "initial pickaxe info matches Client.lua");
@@ -233,7 +234,15 @@ eq(L.noneQuest.hint, lit("이제 자유롭게 플레이하세요."), "no-quest h
 
 // --- status panel values -----------------------------------------
 luaRule(/setShownText\(coinsLabel, "코인 " \.\. formatNumber\(state\.Coins or 0\)\)/, "status coins line");
-luaRule(/setShownText\(bagLabel, \("가방 %d \/ %d"\):format\(math\.floor\(state\.Used or 0\), math\.floor\(state\.Capacity or 0\)\)\)/, "status bag line");
+luaRule(/setShownText\(bagLabel, \("가방 %d \/ %d"\):format\(used, capacity\)\)/, "status bag line");
+luaRule(/local used = math\.max\(0, math\.floor\(tonumber\(state\.Used\) or 0\)\)/, "status used count");
+luaRule(/local bagFull = used >= capacity/, "status bag full detection");
+luaRule(/bagNextText = pick\("가득 참! 판매소로", "Full! Sell at pad"\)/, "status full bag warning text");
+luaRule(/bagNextText = pick\(\s*\n\s*\("다음 %d칸 · %s 코인"\):format\(nextBagUpgrade\.Capacity, formatNumber\(nextBagUpgrade\.Cost\)\),/, "status next bag capacity and price");
+luaRule(/setShownText\(uiLayout\.BagNextLabel, bagNextText\)/, "status next bag line");
+luaRule(/setShownBar\(uiLayout\.BagCapFill, math\.clamp\(used \/ capacity, 0, 1\)\)/, "status bag progress fill");
+check(clientLua.includes('Name = "BagCapBg"') && clientLua.includes('Name = "BagCapFill"'), "status panel has bag capacity progress widgets");
+check(clientLua.includes('uiLayout.BagNextLabel = label(panel, "BagNext"') && clientLua.includes('TextColor3", bagFull and Color3.fromRGB(255, 116, 104) or TEXT_COLOR'), "status panel marks a full bag in red");
 luaRule(/setShownText\(powerLabel, \("곡괭이 공격력 %d"\):format\(math\.floor\(state\.Power or 1\)\)\)/, "status power line");
 luaRule(/local mult = state\.Multiplier or \(1 \+ \(state\.Rebirths or 0\) \* Config\.REBIRTH_VALUE_BONUS\)/, "status multiplier fallback");
 luaRule(/local bonus = math\.floor\(\(mult - 1\) \* 100 \+ 0\.5\)/, "status value bonus rounding");
@@ -368,6 +377,35 @@ for (const value of [0, 2, 110, 12345, 1234567]) {
 eq(Ui.bag.total(0), lit("0 코인"), "empty bag total matches Client.lua");
 eq(Ui.bag.toggle(false), lit("접기"), "expanded bag toggle label matches Client.lua");
 eq(Ui.bag.toggle(true), lit("펼치기"), "collapsed bag toggle label matches Client.lua");
+{
+  const fresh = Ui.bag.progress({ Used: 0, Capacity: 30 }, "ko");
+  eq(fresh.text, "가방 0 / 30", "bag progress text");
+  eq(fresh.nextText, "다음 50칸 · 100 코인", "bag progress next upgrade");
+  eq(fresh.fill, 0, "empty bag progress fill");
+  eq(fresh.full, false, "empty bag is not full");
+  eq(fresh.maxed, false, "fresh bag is not maxed");
+  eq(fresh.nextCapacity, 50, "bag progress next capacity value");
+  eq(fresh.nextCost, 100, "bag progress next price value");
+  const partial = Ui.bag.progress({ Used: 15, Capacity: 50 }, "ko");
+  eq(partial.nextText, "다음 80칸 · 300 코인", "mid bag progress next upgrade");
+  eq(partial.fill, 0.3, "mid bag progress fill");
+  eq(Ui.bag.progress({ Used: 10, Capacity: 120 }, "ko").nextText, "다음 200칸 · 2,000 코인", "bag progress formats price with comma");
+  eq(Ui.bag.progress({ Used: 10, Capacity: 120 }, "en").nextText, "Next 200 · 2,000 coins", "English bag progress next upgrade");
+  const maxBag = Ui.bag.progress({ Used: 10, Capacity: 200 }, "ko");
+  eq(maxBag.nextText, lit("최대 용량"), "max bag progress label");
+  eq(maxBag.maxed, true, "max bag progress flag");
+  eq(Ui.bag.progress({ Used: 10, Capacity: 200 }, "en").nextText, "Max capacity", "English max bag progress label");
+  const fullBag = Ui.bag.progress({ Used: 30, Capacity: 30 }, "ko");
+  eq(fullBag.text, "가방 30 / 30", "full bag progress text");
+  eq(fullBag.nextText, lit("가득 참! 판매소로"), "full bag warning text");
+  eq(fullBag.fill, 1, "full bag progress fill");
+  eq(fullBag.full, true, "full bag progress flag");
+  eq(Ui.bag.progress({ Used: 30, Capacity: 30 }, "en").nextText, "Full! Sell at pad", "English full bag warning");
+  eq(Ui.bag.progress({ Used: 200, Capacity: 200 }, "ko").nextText, lit("가득 참! 판매소로"), "full warning wins over max capacity");
+}
+check(uiSource.includes('id="bag-next-label"') && uiSource.includes('id="bag-cap-fill"'), "web status has bag capacity progress widgets");
+check(cssSource.includes(".bag-next-line {") && cssSource.includes("left: 146px;") && cssSource.includes("width: 112px;") && cssSource.includes(".bag-cap-bar {") && cssSource.includes("top: 70px;\n  width: 244px;\n  height: 5px;"), "web bag progress widgets match Client.lua layout");
+check(cssSource.includes("#power-label { top: 77px; }") && cssSource.includes(".quest-bar {\n  position: absolute;\n  left: 14px;\n  top: 227px;"), "web status rows make room for the bag progress bar");
 for (const shown of [0, 1, 3, 12]) {
   const rowsHeight = Math.max(shown, 1) * bagStep;
   const totalY = Number(bagBaseRule[1]) + rowsHeight + Number(bagBaseRule[2]);
@@ -745,6 +783,7 @@ for (const call of ["HudText.initialHud(", "HudText.status(", "HudText.quest(", 
   eq(init.questStep, "Quest 1 / " + Config.QUESTS.length, "English initial quest step");
   eq(init.coins, "Coins 0", "English initial coins");
   eq(init.bag, "Bag 0 / " + DEFAULTS.BagCapacity, "English initial bag");
+  eq(init.bagNext, "Next 50 · 100 coins", "English initial next bag upgrade");
   eq(init.power, "Pickaxe power 1", "English initial power");
   eq(init.rebirth, "Rebirth 0 · Ore value +0%", "English initial rebirth");
   eq(init.pickaxe, "Wooden Pickaxe · Lv 1/5", "English initial pickaxe info");

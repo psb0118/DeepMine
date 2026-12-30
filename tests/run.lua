@@ -7731,14 +7731,37 @@ local questStepLabel = label(panel, "QuestStep", ("목표 1 / %d"):format(#Confi
     touchLayout and 10 or 12, Color3.fromRGB(190, 208, 226), Enum.Font.SourceSans, Enum.TextXAlignment.Right)
 local coinsLabel = label(panel, "Coins", "코인 " .. formatNumber(DEFAULTS.Coins), UDim2.fromOffset(14, 27), UDim2.fromOffset(uiLayout.StatusInnerWidth, 24), 20, GOLD, Enum.Font.SourceSansBold)
 local bagLabel = label(panel, "Bag", ("가방 0 / %d"):format(DEFAULTS.BagCapacity), UDim2.fromOffset(14, 52), UDim2.fromOffset(uiLayout.StatusInnerWidth, 18), 15, TEXT_COLOR)
-local powerLabel = label(panel, "Power", ("곡괭이 공격력 %d"):format(DEFAULTS.PickaxePower), UDim2.fromOffset(14, 70), UDim2.fromOffset(uiLayout.StatusInnerWidth, 18), 15, TEXT_COLOR)
-local rebirthLabel = label(panel, "Rebirth", "환생 0회 · 광물 가치 +0%", UDim2.fromOffset(14, 88), UDim2.fromOffset(uiLayout.StatusInnerWidth, 18), 14, VIOLET)
-local pickaxeLabel = label(panel, "PickaxeInfo", pickaxeInfoText(DEFAULTS.PickaxePower), UDim2.fromOffset(14, 107), UDim2.fromOffset(uiLayout.StatusInnerWidth, 15), 12, GOLD, Enum.Font.SourceSans)
+-- 다음 가방 용량과 가격을 현재 용량과 같은 줄 오른쪽에 작게 보여 준다.
+uiLayout.BagNextLabel = label(panel, "BagNext",
+    pick(
+        ("다음 %d칸 · %s 코인"):format(Config.BAG_UPGRADES[1].Capacity, formatNumber(Config.BAG_UPGRADES[1].Cost)),
+        ("Next %d · %s coins"):format(Config.BAG_UPGRADES[1].Capacity, formatNumber(Config.BAG_UPGRADES[1].Cost))
+    ),
+    UDim2.fromOffset(uiLayout.StatusWidth - 14 - 112, 52), UDim2.fromOffset(112, 18), 10, MUTED, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
+-- 가방 사용량 진행 막대. 가득 차면 빨간색으로 바뀐다.
+uiLayout.BagCapBg = Instance.new("Frame")
+uiLayout.BagCapBg.Name = "BagCapBg"
+uiLayout.BagCapBg.Position = UDim2.fromOffset(14, 70)
+uiLayout.BagCapBg.Size = UDim2.fromOffset(uiLayout.StatusInnerWidth, 5)
+uiLayout.BagCapBg.BackgroundColor3 = Color3.fromRGB(27, 35, 49)
+uiLayout.BagCapBg.BorderSizePixel = 0
+uiLayout.BagCapBg.Parent = panel
+corner(uiLayout.BagCapBg, 3)
+uiLayout.BagCapFill = Instance.new("Frame")
+uiLayout.BagCapFill.Name = "BagCapFill"
+uiLayout.BagCapFill.Size = UDim2.fromScale(0, 1)
+uiLayout.BagCapFill.BackgroundColor3 = ACCENT
+uiLayout.BagCapFill.BorderSizePixel = 0
+uiLayout.BagCapFill.Parent = uiLayout.BagCapBg
+corner(uiLayout.BagCapFill, 3)
+local powerLabel = label(panel, "Power", ("곡괭이 공격력 %d"):format(DEFAULTS.PickaxePower), UDim2.fromOffset(14, 77), UDim2.fromOffset(uiLayout.StatusInnerWidth, 18), 15, TEXT_COLOR)
+local rebirthLabel = label(panel, "Rebirth", "환생 0회 · 광물 가치 +0%", UDim2.fromOffset(14, 95), UDim2.fromOffset(uiLayout.StatusInnerWidth, 18), 14, VIOLET)
+local pickaxeLabel = label(panel, "PickaxeInfo", pickaxeInfoText(DEFAULTS.PickaxePower), UDim2.fromOffset(14, 114), UDim2.fromOffset(uiLayout.StatusInnerWidth, 15), 12, GOLD, Enum.Font.SourceSans)
 local initialArea = areaInfoTexts("Lobby", 0)
-local areaLabel = label(panel, "Area", initialArea.area, UDim2.fromOffset(14, 125), UDim2.fromOffset(uiLayout.StatusInnerWidth, 15), 12, Color3.fromRGB(190, 208, 226), Enum.Font.SourceSansBold)
-local areaOresLabel = label(panel, "AreaOres", initialArea.ores, UDim2.fromOffset(14, 141), UDim2.fromOffset(uiLayout.StatusInnerWidth, 14), 11, MUTED)
-local nextAreaLabel = label(panel, "NextArea", initialArea.nextArea, UDim2.fromOffset(14, 156), UDim2.fromOffset(uiLayout.StatusInnerWidth, 14), 11, Color3.fromRGB(190, 208, 226))
-local bossLabel = label(panel, "Boss", "", UDim2.fromOffset(14, 172), UDim2.fromOffset(uiLayout.StatusInnerWidth, 16), 13, VIOLET, Enum.Font.SourceSansBold)
+local areaLabel = label(panel, "Area", initialArea.area, UDim2.fromOffset(14, 132), UDim2.fromOffset(uiLayout.StatusInnerWidth, 15), 12, Color3.fromRGB(190, 208, 226), Enum.Font.SourceSansBold)
+local areaOresLabel = label(panel, "AreaOres", initialArea.ores, UDim2.fromOffset(14, 148), UDim2.fromOffset(uiLayout.StatusInnerWidth, 14), 11, MUTED)
+local nextAreaLabel = label(panel, "NextArea", initialArea.nextArea, UDim2.fromOffset(14, 163), UDim2.fromOffset(uiLayout.StatusInnerWidth, 14), 11, Color3.fromRGB(190, 208, 226))
+local bossLabel = label(panel, "Boss", "", UDim2.fromOffset(14, 179), UDim2.fromOffset(uiLayout.StatusInnerWidth, 16), 13, VIOLET, Enum.Font.SourceSansBold)
 bossLabel.Visible = false
 
 -- 상태 갱신 때마다 클라이언트가 받은 최신 상태를 기억해 둔다.
@@ -7837,20 +7860,20 @@ end
 
 local divider = Instance.new("Frame")
 divider.Name = "Divider"
-divider.Position = UDim2.fromOffset(14, 190)
+divider.Position = UDim2.fromOffset(14, 197)
 divider.Size = UDim2.fromOffset(uiLayout.StatusInnerWidth, 1)
 divider.BackgroundColor3 = DIVIDER_COLOR
 divider.BackgroundTransparency = 0.45
 divider.BorderSizePixel = 0
 divider.Parent = panel
 
-local questTextLabel = label(panel, "QuestText", FIRST_QUEST.Text, UDim2.fromOffset(14, 195), UDim2.fromOffset(uiLayout.QuestTextWidth, 20), 15, TEXT_COLOR, Enum.Font.SourceSansBold)
-local questRewardLabel = label(panel, "QuestReward", ("보상 %d 코인"):format(FIRST_QUEST.Reward), UDim2.fromOffset(uiLayout.QuestRewardX, 196), UDim2.fromOffset(uiLayout.QuestRewardWidth, 18), 12, GOLD, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
-local questHintLabel = label(panel, "QuestHint", FIRST_QUEST.Hint, UDim2.fromOffset(14, 215), UDim2.fromOffset(uiLayout.StatusInnerWidth, 15), 12, MUTED, Enum.Font.SourceSans)
+local questTextLabel = label(panel, "QuestText", FIRST_QUEST.Text, UDim2.fromOffset(14, 202), UDim2.fromOffset(uiLayout.QuestTextWidth, 20), 15, TEXT_COLOR, Enum.Font.SourceSansBold)
+local questRewardLabel = label(panel, "QuestReward", ("보상 %d 코인"):format(FIRST_QUEST.Reward), UDim2.fromOffset(uiLayout.QuestRewardX, 203), UDim2.fromOffset(uiLayout.QuestRewardWidth, 18), 12, GOLD, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
+local questHintLabel = label(panel, "QuestHint", FIRST_QUEST.Hint, UDim2.fromOffset(14, 222), UDim2.fromOffset(uiLayout.StatusInnerWidth, 15), 12, MUTED, Enum.Font.SourceSans)
 
 local barBg = Instance.new("Frame")
 barBg.Name = "BarBg"
-barBg.Position = UDim2.fromOffset(14, 234)
+barBg.Position = UDim2.fromOffset(14, 241)
 barBg.Size = UDim2.fromOffset(uiLayout.StatusInnerWidth, 7)
 barBg.BackgroundColor3 = Color3.fromRGB(27, 35, 49)
 barBg.BorderSizePixel = 0
@@ -9579,15 +9602,44 @@ local function updateQuest(quest, state)
 end
 
 local function updateStatus(state)
+    local used = math.max(0, math.floor(tonumber(state.Used) or 0))
+    local capacity = math.max(1, math.floor(tonumber(state.Capacity) or DEFAULTS.BagCapacity))
+    local bagFull = used >= capacity
+    local nextBagUpgrade = nil
+    for _, upgrade in ipairs(Config.BAG_UPGRADES) do
+        if upgrade.Capacity > capacity then
+            nextBagUpgrade = upgrade
+            break
+        end
+    end
+    local bagNextText, bagNextColor
+    if bagFull then
+        bagNextText = pick("가득 참! 판매소로", "Full! Sell at pad")
+        bagNextColor = Color3.fromRGB(255, 116, 104)
+    elseif nextBagUpgrade then
+        bagNextText = pick(
+            ("다음 %d칸 · %s 코인"):format(nextBagUpgrade.Capacity, formatNumber(nextBagUpgrade.Cost)),
+            ("Next %d · %s coins"):format(nextBagUpgrade.Capacity, formatNumber(nextBagUpgrade.Cost))
+        )
+        bagNextColor = MUTED
+    else
+        bagNextText = pick("최대 용량", "Max capacity")
+        bagNextColor = MUTED
+    end
     if language == "en" then
         setShownText(coinsLabel, "Coins " .. formatNumber(state.Coins or 0))
-        setShownText(bagLabel, ("Bag %d / %d"):format(math.floor(state.Used or 0), math.floor(state.Capacity or 0)))
+        setShownText(bagLabel, ("Bag %d / %d"):format(used, capacity))
         setShownText(powerLabel, ("Pickaxe power %d"):format(math.floor(state.Power or 1)))
     else
         setShownText(coinsLabel, "코인 " .. formatNumber(state.Coins or 0))
-        setShownText(bagLabel, ("가방 %d / %d"):format(math.floor(state.Used or 0), math.floor(state.Capacity or 0)))
+        setShownText(bagLabel, ("가방 %d / %d"):format(used, capacity))
         setShownText(powerLabel, ("곡괭이 공격력 %d"):format(math.floor(state.Power or 1)))
     end
+    setShown(bagLabel, "TextColor3", bagFull and Color3.fromRGB(255, 116, 104) or TEXT_COLOR)
+    setShownText(uiLayout.BagNextLabel, bagNextText)
+    setShown(uiLayout.BagNextLabel, "TextColor3", bagNextColor)
+    setShown(uiLayout.BagCapFill, "BackgroundColor3", bagFull and Color3.fromRGB(255, 116, 104) or ACCENT)
+    setShownBar(uiLayout.BagCapFill, math.clamp(used / capacity, 0, 1))
     setShownText(pickaxeLabel, pickaxeInfoText(state.Power or 1))
     local areaTexts = areaInfoTexts(state.Area or "Lobby", state.Rebirths or 0)
     -- 구역이 바뀌면 클라이언트 환경 입자(눈·먼지·불씨)도 그 구역에 맞춘다.
@@ -9709,6 +9761,12 @@ applyLanguageUI = function()
         updateQuest(currentState.Quest, currentState)
         updateTutorial(currentState)
     else
+        local firstBagUpgrade = Config.BAG_UPGRADES[1]
+        setShownText(uiLayout.BagNextLabel, pick(
+            ("다음 %d칸 · %s 코인"):format(firstBagUpgrade.Capacity, formatNumber(firstBagUpgrade.Cost)),
+            ("Next %d · %s coins"):format(firstBagUpgrade.Capacity, formatNumber(firstBagUpgrade.Cost))
+        ))
+        setShown(uiLayout.BagNextLabel, "TextColor3", MUTED)
         updateShop({RebirthCoins = DEFAULTS.RebirthCoins, Shop = DEFAULTS.RebirthShop})
         updateSpecialShop(nil)
     end
@@ -13690,6 +13748,46 @@ local function testClient()
     bagToggle.Activated:Fire()
     eq(rows.Visible, true, "bag expands rows")
 
+    -- bag capacity progress, next upgrade price and full-bag warning
+    local statusBag = status:FindFirstChild("Bag")
+    local statusBagNext = status:FindFirstChild("BagNext")
+    local bagCapBg = status:FindFirstChild("BagCapBg")
+    local bagCapFill = bagCapBg and bagCapBg:FindFirstChild("BagCapFill")
+    check(statusBagNext and bagCapBg and bagCapFill, "bag capacity progress widgets exist")
+    if statusBagNext and bagCapBg and bagCapFill then
+        local bagState = M.lastState(C)
+        local savedOres, savedCapacity, savedUsed = bagState.Ores, bagState.Capacity, bagState.Used
+        local function pushBagHud(ores, used, capacity)
+            bagState.Ores = ores
+            bagState.Used = used
+            bagState.Capacity = capacity
+            M.remote("StateUpdate"):FireClient(C, bagState)
+        end
+        eq(statusBag.Text, "가방 3 / 30", "bag status shows used and capacity")
+        eq(statusBagNext.Text, "다음 50칸 · 100 코인", "bag next upgrade shows capacity and price")
+        approx(bagCapFill.Size.X.Scale, 0.1, "bag capacity bar follows used fraction")
+        pushBagHud({Stone = 30}, 30, 30)
+        eq(statusBag.Text, "가방 30 / 30", "full bag status shows full capacity")
+        eq(statusBagNext.Text, "가득 참! 판매소로", "full bag shows warning")
+        approx(bagCapFill.Size.X.Scale, 1, "full bag capacity bar is full")
+        approx(statusBag.TextColor3.R, 1, "full bag status turns warning red")
+        approx(statusBag.TextColor3.G, 116 / 255, "full bag status warning green")
+        approx(statusBagNext.TextColor3.G, 116 / 255, "full bag warning text turns red")
+        approx(bagCapFill.BackgroundColor3.G, 116 / 255, "full bag bar turns warning red")
+        pushBagHud({Stone = 1}, 1, 50)
+        eq(statusBag.Text, "가방 1 / 50", "bag status follows upgraded capacity")
+        eq(statusBagNext.Text, "다음 80칸 · 300 코인", "bag next upgrade advances after upgrade")
+        pushBagHud({Stone = 1}, 1, 120)
+        eq(statusBagNext.Text, "다음 200칸 · 2,000 코인", "bag next price uses thousands separator")
+        pushBagHud({Stone = 1}, 1, Config.maxBagCapacity())
+        eq(statusBagNext.Text, "최대 용량", "max bag shows max capacity label")
+        pushBagHud(savedOres, savedUsed, savedCapacity)
+        eq(statusBag.Text, "가방 3 / 30", "bag status restored after progression checks")
+        eq(statusBagNext.Text, "다음 50칸 · 100 코인", "bag next info restored after progression checks")
+        approx(statusBag.TextColor3.G, 243 / 255, "bag status color returns after space opens")
+        approx(bagCapFill.BackgroundColor3.G, 198 / 255, "bag bar returns to accent color")
+    end
+
     -- settings panel: sound mute, effects reduce, world lights off
     local settingsBtn = bagPanel:FindFirstChild("SettingsBtn")
     settingsBtn.Activated:Fire()
@@ -17093,6 +17191,7 @@ local function testLanguage()
     eq(hud:FindFirstChild("Toast").Text, "Welcome to DEEP MINE! Follow the light beam and mine some ores.", "English welcome toast")
     eq(status:FindFirstChild("Coins").Text, "Coins 0", "English coins status")
     eq(status:FindFirstChild("Bag").Text, "Bag 0 / 30", "English bag status")
+    eq(status:FindFirstChild("BagNext").Text, "Next 50 · 100 coins", "English next bag upgrade")
     eq(status:FindFirstChild("Power").Text, "Pickaxe power 1", "English power status")
     eq(status:FindFirstChild("PickaxeInfo").Text, "Wooden Pickaxe · Lv 1/5", "English pickaxe info")
     eq(status:FindFirstChild("Area").Text, "Location: Lobby", "English area label")
@@ -17291,6 +17390,15 @@ local function testLanguage()
     eq(rows:FindFirstChild("Gold"):FindFirstChild("Name").Text, "Gold", "English gold bag row")
     eq(rows:FindFirstChild("Gold"):FindFirstChild("Value").Text, "55 coins", "English gold bag value")
     eq(bagPanel:FindFirstChild("TotalValue").Text, "59 coins", "English bag total after state")
+    eq(status:FindFirstChild("BagNext").Text, "Next 50 · 100 coins", "English next bag upgrade after state")
+    local savedEnOres, savedEnCapacity = dc.Ores, dc.BagCapacity
+    dc.Ores = {Stone = dc.BagCapacity}
+    sendState()
+    eq(status:FindFirstChild("Bag").Text, "Bag 30 / 30", "English full bag status")
+    eq(status:FindFirstChild("BagNext").Text, "Full! Sell at pad", "English full bag warning")
+    dc.Ores, dc.BagCapacity = savedEnOres, savedEnCapacity
+    sendState()
+    eq(status:FindFirstChild("BagNext").Text, "Next 50 · 100 coins", "English next bag upgrade restored")
 
     -- 영어 환생 목표 힌트도 부족한 조건을 보여 준다.
     local enHintCoins, enHintPower = dc.Coins, dc.PickaxePower
@@ -17337,6 +17445,7 @@ local function testLanguage()
     check(stoneRow ~= nil, "Korean bag stone row recreated after toggle")
     eq(status:FindFirstChild("Coins").Text, "코인 0", "Korean coins status after toggle")
     eq(status:FindFirstChild("Bag").Text, "가방 3 / 30", "Korean bag status after toggle")
+    eq(status:FindFirstChild("BagNext").Text, "다음 50칸 · 100 코인", "Korean next bag upgrade after toggle")
     eq(status:FindFirstChild("Power").Text, "곡괭이 공격력 1", "Korean power status after toggle")
     eq(status:FindFirstChild("PickaxeInfo").Text, "나무 곡괭이 · 1/5단계", "Korean pickaxe info after toggle")
     eq(status:FindFirstChild("Area").Text, "위치: 로비", "Korean area label after toggle")
