@@ -3963,7 +3963,7 @@ local function makeStation(parent, cfg)
         -- 플레이어가 서는 쪽(+Z)에 카운터를 두고 상인은 뒤쪽에 배치한다.
         decor(stall, "CounterFront", Vector3.new(8, 2, 2.4),
             CFrame.new(cfg.pos + Vector3.new(0, 1.3, 2.8)),
-            Color3.fromRGB(83, 63, 48), Enum.Material.WoodPlanks)
+            Color3.fromRGB(83, 63, 48), Enum.Material.Wood)
         decor(stall, "CounterTop", Vector3.new(8.5, 0.3, 2.8),
             CFrame.new(cfg.pos + Vector3.new(0, 2.45, 2.8)),
             Color3.fromRGB(143, 111, 76), Enum.Material.Wood)
