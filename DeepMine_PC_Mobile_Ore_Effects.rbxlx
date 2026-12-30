@@ -6397,6 +6397,8 @@ local graphicsProfileIndex = graphicsDeviceCap
 local graphicsSampleStarted = os.clock()
 local graphicsFrameCount = 0
 local graphicsGoodWindows = 0
+-- 이동 중에만 FOV를 아주 조금 넓혀 속도감을 준다. 카메라 교체·줌 변경은 기준값에 반영한다.
+local motionFovState = { Camera = nil, Base = 70, LastApplied = 70 }
 -- 월드 조명·램프 빛줄기·환경 입자는 이 표 하나에 모아 관리한다.
 local gfx = { Lights = {}, Shafts = {}, ShaftLights = {}, Scanned = false, ShadowLights = {}, ShadowByKind = {}, Reflective = {} }
 
@@ -6828,8 +6830,36 @@ end)
 
 -- 6초 단위 평균 FPS를 이용한다. 한두 번의 순간적인 끊김으로 설정이 흔들리지 않게 한다.
 if RunService then
-RunService.RenderStepped:Connect(function()
+RunService.RenderStepped:Connect(function(deltaTime)
     local currentCamera = workspace.CurrentCamera
+    if currentCamera then
+        if motionFovState.Camera ~= currentCamera then
+            motionFovState.Camera = currentCamera
+            motionFovState.Base = currentCamera.FieldOfView
+            motionFovState.LastApplied = currentCamera.FieldOfView
+        else
+            -- 다른 카메라 시스템이 FOV를 바꾼 경우, 그 변경분을 기준 FOV에 보존한다.
+            local externalDelta = currentCamera.FieldOfView - motionFovState.LastApplied
+            if math.abs(externalDelta) &gt; 0.05 then
+                motionFovState.Base = math.clamp(motionFovState.Base + externalDelta, 40, 100)
+            end
+        end
+        local moveAmount = 0
+        local character = player.Character
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        if humanoid and humanoid.MoveDirection.Magnitude &gt; 0.05 then
+            moveAmount = math.clamp(humanoid.MoveDirection.Magnitude, 0, 1)
+        end
+        local profile = GRAPHICS_PROFILES[graphicsProfileIndex]
+        local maxFovBoost = profile.Name == "Low" and 1 or (profile.Name == "Medium" and 1.7 or 2.4)
+        if player:GetAttribute("EffectsReduced") == true then
+            maxFovBoost = 0
+        end
+        local targetFov = motionFovState.Base + maxFovBoost * moveAmount
+        local smoothing = 1 - math.exp(-math.max(tonumber(deltaTime) or 0, 0) * 6)
+        currentCamera.FieldOfView += (targetFov - currentCamera.FieldOfView) * smoothing
+        motionFovState.LastApplied = currentCamera.FieldOfView
+    end
     if currentCamera and gfx.Host and gfx.Host.Parent then
         gfx.Host.CFrame = CFrame.new(currentCamera.CFrame.Position)
     end
