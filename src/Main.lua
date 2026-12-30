@@ -2372,10 +2372,11 @@ local function makeStation(parent, cfg)
             cfg.signColor, Enum.Material.SmoothPlastic)
 
         -- 프롬프트는 상인 앞 카운터에 표시한다. 서버 거리 검사는 기존과 동일하다.
-        promptAnchor = decor(stall, "InteractionAnchor", Vector3.new(1, 1, 1),
-            CFrame.new(cfg.pos + Vector3.new(0, 2.9, 1.55)),
-            Color3.new(1, 1, 1), Enum.Material.SmoothPlastic)
-        promptAnchor.Transparency = 1
+        -- 바닥 패드 아래에 Attachment를 두되, 상인 앞 허리 높이로 올려 프롬프트가 카운터 위에 뜨게 한다.
+        promptAnchor = Instance.new("Attachment")
+        promptAnchor.Name = "InteractionAnchor"
+        promptAnchor.Position = Vector3.new(0, 2.6, 1.55)
+        promptAnchor.Parent = pad
     end
 
     -- 안내판은 작고 읽기 쉽게 유지한다. 게이트는 기존 크기를 보존한다.
