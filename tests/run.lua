@@ -333,7 +333,7 @@ local CLASS_PROPS = {
     Camera = propList({ "ViewportSize", "CFrame", "FieldOfView", "CameraType", "CameraSubject" }),
     Game = propList({ "Workspace", "JobId" }),
     UserInputService = propList({ "TouchEnabled", "KeyboardEnabled" }),
-    Lighting = propList({ "GlobalShadows", "ShadowSoftness" }),
+    Lighting = propList({ "GlobalShadows", "ShadowSoftness", "EnvironmentDiffuseScale", "EnvironmentSpecularScale" }),
     Atmosphere = propList({ "Color", "Decay", "Density", "Glare", "Haze", "Offset" }),
     BloomEffect = propList({ "Enabled", "Intensity", "Size", "Threshold" }),
     ColorCorrectionEffect = propList({ "Enabled", "Brightness", "Contrast", "Saturation", "TintColor" }),
@@ -6895,9 +6895,9 @@ do
 local RunService
 pcall(function() RunService = game:GetService("RunService") end)
 local GRAPHICS_PROFILES = {
-    [1] = {Name = "Low", ParticleScale = 0.35, LightScale = 0.35, AmbientScale = 0, ShaftTransparency = 1, LampShadows = false, Shadows = false, ShadowSoftness = 0, AtmosphereDensity = 0.10, AtmosphereHaze = 0.45, BloomIntensity = 0.04, ColorContrast = 0.025, ColorSaturation = 0.015},
-    [2] = {Name = "Medium", ParticleScale = 0.65, LightScale = 0.65, AmbientScale = 0.5, ShaftTransparency = 0.96, LampShadows = false, Shadows = true, ShadowSoftness = 0.45, AtmosphereDensity = 0.14, AtmosphereHaze = 0.75, BloomIntensity = 0.09, ColorContrast = 0.05, ColorSaturation = 0.035},
-    [3] = {Name = "High", ParticleScale = 1, LightScale = 1, AmbientScale = 1, ShaftTransparency = 0.93, LampShadows = true, Shadows = true, ShadowSoftness = 0.7, AtmosphereDensity = 0.18, AtmosphereHaze = 1.0, BloomIntensity = 0.14, ColorContrast = 0.075, ColorSaturation = 0.055},
+    [1] = {Name = "Low", ParticleScale = 0.35, LightScale = 0.35, AmbientScale = 0, ShaftTransparency = 1, LampShadows = false, EnvironmentDiffuseScale = 0.25, EnvironmentSpecularScale = 0.10, Shadows = false, ShadowSoftness = 0, AtmosphereDensity = 0.10, AtmosphereHaze = 0.45, BloomIntensity = 0.04, ColorContrast = 0.025, ColorSaturation = 0.015},
+    [2] = {Name = "Medium", ParticleScale = 0.65, LightScale = 0.65, AmbientScale = 0.5, ShaftTransparency = 0.96, LampShadows = false, EnvironmentDiffuseScale = 0.45, EnvironmentSpecularScale = 0.22, Shadows = true, ShadowSoftness = 0.45, AtmosphereDensity = 0.14, AtmosphereHaze = 0.75, BloomIntensity = 0.09, ColorContrast = 0.05, ColorSaturation = 0.035},
+    [3] = {Name = "High", ParticleScale = 1, LightScale = 1, AmbientScale = 1, ShaftTransparency = 0.93, LampShadows = true, EnvironmentDiffuseScale = 0.65, EnvironmentSpecularScale = 0.35, Shadows = true, ShadowSoftness = 0.7, AtmosphereDensity = 0.18, AtmosphereHaze = 1.0, BloomIntensity = 0.14, ColorContrast = 0.075, ColorSaturation = 0.055},
 }
 local graphicsCamera = workspace.CurrentCamera
 local graphicsWidth = graphicsCamera and graphicsCamera.ViewportSize.X or 1280
@@ -7128,6 +7128,9 @@ local function publishGraphicsProfile(index)
         local lightingService = game:GetService("Lighting")
         lightingService.GlobalShadows = profile.Shadows and not reduced
         lightingService.ShadowSoftness = reduced and 0 or profile.ShadowSoftness
+        -- 하늘 텍스처 없이 기본 하늘·안개가 주는 환경 확산 빛과 표면 반사를 프로필별로 조절한다.
+        lightingService.EnvironmentDiffuseScale = reduced and 0.10 or profile.EnvironmentDiffuseScale
+        lightingService.EnvironmentSpecularScale = reduced and 0.04 or profile.EnvironmentSpecularScale
 
         local atmosphere = lightingService:FindFirstChild("DeepMineAtmosphere")
         if not atmosphere then
@@ -17251,6 +17254,8 @@ local function testGraphicsLighting()
     eq(C:GetAttribute("GraphicsProfile"), "High", "desktop starts on High graphics profile")
     eq(lighting.GlobalShadows, true, "High profile enables world shadows")
     approx(lighting.ShadowSoftness, 0.7, "High profile shadow softness")
+    approx(lighting.EnvironmentDiffuseScale, 0.65, "High profile environment diffuse scale")
+    approx(lighting.EnvironmentSpecularScale, 0.35, "High profile environment specular scale")
     approx(atmosphere.Density, 0.18, "High profile atmosphere density")
     approx(atmosphere.Haze, 1.0, "High profile atmosphere haze")
     approx(atmosphere.Glare, 0.14 * 0.35, "High profile atmosphere glare")
@@ -17278,6 +17283,8 @@ local function testGraphicsLighting()
     C:SetAttribute("EffectsReduced", true)
     eq(lighting.GlobalShadows, false, "reduced effects disable world shadows")
     approx(lighting.ShadowSoftness, 0, "reduced effects remove shadow softness")
+    approx(lighting.EnvironmentDiffuseScale, 0.10, "reduced effects lower environment diffuse scale")
+    approx(lighting.EnvironmentSpecularScale, 0.04, "reduced effects lower environment specular scale")
     approx(atmosphere.Density, 0.04, "reduced effects lower atmosphere density")
     approx(atmosphere.Haze, 0.15, "reduced effects lower atmosphere haze")
     approx(atmosphere.Glare, 0, "reduced effects remove atmosphere glare")
@@ -17304,6 +17311,8 @@ local function testGraphicsLighting()
     eq(bloom.Enabled, true, "restoring effects re-enables bloom")
     eq(grade.Enabled, true, "restoring effects re-enables color grade")
     eq(lighting.GlobalShadows, true, "restoring effects re-enables world shadows")
+    approx(lighting.EnvironmentDiffuseScale, 0.65, "restoring effects restores environment diffuse scale")
+    approx(lighting.EnvironmentSpecularScale, 0.35, "restoring effects restores environment specular scale")
     eq(glow.Enabled, true, "restoring effects re-enables existing ore glow")
     eq(glow2.Enabled, true, "restoring effects re-enables new ore glow")
     approx(glow.Brightness, 0.65, "restoring effects restores ore glow brightness")
@@ -17375,6 +17384,8 @@ local function testGraphicsLowProfile()
     eq(C:GetAttribute("GraphicsLightScale"), 0.35, "Low profile light scale")
     eq(lighting.GlobalShadows, false, "Low profile disables world shadows")
     approx(lighting.ShadowSoftness, 0, "Low profile shadow softness is zero")
+    approx(lighting.EnvironmentDiffuseScale, 0.25, "Low profile environment diffuse scale")
+    approx(lighting.EnvironmentSpecularScale, 0.10, "Low profile environment specular scale")
     approx(atmosphere.Density, 0.10, "Low profile atmosphere density")
     approx(atmosphere.Haze, 0.45, "Low profile atmosphere haze")
     approx(bloom.Intensity, 0.04, "Low profile bloom intensity")
@@ -17538,6 +17549,9 @@ local function testGraphicsMediumProfile()
 
     eq(C:GetAttribute("GraphicsProfile"), "Medium", "wide touch screen starts on Medium graphics profile")
     eq(C:GetAttribute("GraphicsLightScale"), 0.65, "Medium profile light scale")
+    local lighting = game:GetService("Lighting")
+    approx(lighting.EnvironmentDiffuseScale, 0.45, "Medium profile environment diffuse scale")
+    approx(lighting.EnvironmentSpecularScale, 0.22, "Medium profile environment specular scale")
     local lamp = M.mineFolder():FindFirstChild("MineLamp")
     local light = lamp and lamp:FindFirstChildOfClass("PointLight")
     check(light ~= nil, "Medium profile world lamp exists")
