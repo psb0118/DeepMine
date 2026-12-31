@@ -3083,6 +3083,7 @@ end
 local tutorialSkip
 local tutorialShownKey = nil
 local updateTutorial
+local refreshHotbar
 
 applyLanguageUI = function()
     if languageReady then setPlayerAttributeIfChanged("Language", language) end
@@ -3154,6 +3155,7 @@ applyLanguageUI = function()
         bagRowCache[id] = nil
     end
     bagShownCount = nil
+    if refreshHotbar then refreshHotbar() end
     applyWorldLanguage()
     applySettings()
     -- 토글 직후에는 아직 이전 언어가 담긴 상태가 남아 있다. 다시 그리는 동안 언어가 되돌아가지 않게 맞춘다.
@@ -3654,7 +3656,13 @@ local function requestHotbarSave()
     for index = 1, HOTBAR_SLOT_COUNT do payload[index] = savedSlotNames[index] or "" end
     remotes:WaitForChild("StateRequest"):FireServer("HotbarSlots", payload)
 end
-local function refreshHotbar()
+refreshHotbar = function()
+    setShownText(inventoryButton, pick("인벤토리", "Inventory"))
+    setShownText(inventoryTitle, pick("아이템 인벤토리", "Item Inventory"))
+    setShownText(inventoryClose, pick("닫기", "Close"))
+    setShownText(inventoryEmpty, pick("추가 아이템이 없습니다", "No extra items"))
+    setShownText(inventoryPrev, pick("이전", "Prev"))
+    setShownText(inventoryNext, pick("다음", "Next"))
     local tools = collectPlayerTools()
     local assigned = {}
     for index = 1, HOTBAR_SLOT_COUNT do
