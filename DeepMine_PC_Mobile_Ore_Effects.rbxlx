@@ -5946,29 +5946,17 @@ local function createBreakEffectSlot()
     label.TextStrokeColor3 = Color3.fromRGB(10, 15, 22)
     label.Parent = gui
 
-    local sphere = Instance.new("Part")
-    sphere.Name = "LocalOreBreakFlash"
-    sphere.Shape = Enum.PartType.Ball
-    sphere.Size = Vector3.new(1, 1, 1)
-    sphere.Anchored = true
-    sphere.Material = Enum.Material.Neon
-    sphere.Transparency = 1
-    sphere.CanCollide = false
-    sphere.CanTouch = false
-    sphere.CanQuery = false
-    sphere.Parent = workspace
-
+    -- 저사양/효과 감소 설정에서는 플래시 파트를 아예 만들지 않는다.
     return {
         Anchor = anchor,
         Gui = gui,
         Label = label,
-        Sphere = sphere,
+        Sphere = nil,
         FloatMoveTween = nil,
         FloatFadeTween = nil,
         FlashTween = nil,
     }
 end
-
 local function acquireBreakEffectSlot(position)
     breakEffectCursor = breakEffectCursor % BREAK_EFFECT_POOL_SIZE + 1
     local slot = BREAK_EFFECT_POOL[breakEffectCursor]
@@ -5986,9 +5974,11 @@ local function acquireBreakEffectSlot(position)
     slot.Gui.StudsOffset = Vector3.new(0, 3.4, 0)
     slot.Label.TextTransparency = 0
     slot.Label.TextStrokeTransparency = 0.2
-    slot.Sphere.CFrame = CFrame.new(position)
-    slot.Sphere.Size = Vector3.new(1, 1, 1)
-    slot.Sphere.Transparency = 1
+    if slot.Sphere then
+        slot.Sphere.CFrame = CFrame.new(position)
+        slot.Sphere.Size = Vector3.new(1, 1, 1)
+        slot.Sphere.Transparency = 1
+    end
     return slot
 end
 
@@ -6007,6 +5997,20 @@ local function showFloatText(slot, text, color)
 end
 
 local function showBreakFlash(slot, position, color, rare, comboBonus)
+    if not slot.Sphere or not slot.Sphere.Parent then
+        local sphere = Instance.new("Part")
+        sphere.Name = "LocalOreBreakFlash"
+        sphere.Shape = Enum.PartType.Ball
+        sphere.Size = Vector3.new(1, 1, 1)
+        sphere.Anchored = true
+        sphere.Material = Enum.Material.Neon
+        sphere.Transparency = 1
+        sphere.CanCollide = false
+        sphere.CanTouch = false
+        sphere.CanQuery = false
+        sphere.Parent = workspace
+        slot.Sphere = sphere
+    end
     local sphere = slot.Sphere
     sphere.CFrame = CFrame.new(position)
     sphere.Color = color

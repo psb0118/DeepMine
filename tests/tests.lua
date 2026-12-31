@@ -3468,7 +3468,7 @@ local function testClient()
     local soundsBeforeBreak = M.soundCount
     M.remote("OreBroken"):FireClient(C, "Stone", Vector3.new(0, 5, 0), 1)
     check(countParts("LocalOreBreakEffect") > anchorsBefore, "reduced effects still shows float text anchor")
-    eq(countParts("LocalOreBreakFlash"), flashesBefore, "reduced effects skips flash")
+    eq(countParts("LocalOreBreakFlash"), flashesBefore, "reduced effects skips flash creation for new pool slots")
     eq(M.soundCount, soundsBeforeBreak, "muted break effect plays no sound")
     -- unreduced but muted: flash returns, sound stays off
     effectsToggle.Activated:Fire()
@@ -3508,7 +3508,8 @@ local function testClient()
     eq(M.soundCount, soundCountBeforePool + 5, "pooled sounds still play each time")
     local comboAnchors = countParts("LocalOreBreakEffect")
     M.remote("OreBroken"):FireClient(C, "BossCore", Vector3.new(0, 3, 0), 1, 3)
-    check(countParts("LocalOreBreakEffect") > comboAnchors, "boss combo break effect creates an anchor")
+    eq(countParts("LocalOreBreakEffect"), comboAnchors, "boss combo break effect reuses the bounded anchor pool")
+    check(countParts("LocalOreBreakEffect") <= 8, "break effect anchors never exceed the pool limit")
     local hitTarget = M.oresIn(M.mineFolder())[1]
     local lightsBefore = countClass("PointLight")
     M.placeNear(C, hitTarget.Position + Vector3.new(0, 0, 4))
