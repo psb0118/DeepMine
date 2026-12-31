@@ -2761,7 +2761,8 @@ local function makeExplorationRoom(folder, area, prefix, side, z0, event)
             rune.Color = active and activeColor or area.WallColor
             glow.Color = active and activeColor or area.LampColor
             runeLight.Color = active and activeColor or area.LightColor
-            runeLight.Brightness = active and 2.4 or 0.7
+            -- 클라이언트가 그래픽 배율을 곱할 수 있게 기준 밝기만 서버 상태로 알린다.
+            runeLight:SetAttribute("LightBaseBrightness", active and 2.4 or 0.7)
         end
         local status = solved and "완료 / COMPLETE" or ("공명 / ALIGNED: " .. tostring(progress) .. "/3")
         clueText.Text = clueOrderText .. "\n" .. status
@@ -2775,6 +2776,7 @@ local function makeExplorationRoom(folder, area, prefix, side, z0, event)
         runeLight.Color = area.LightColor
         runeLight.Brightness = 0.7
         runeLight.Range = 9
+        runeLight:SetAttribute("LightBaseBrightness", 0.7)
         runeLight.Parent = runeGlow
 
         local runePrompt = Instance.new("ProximityPrompt")

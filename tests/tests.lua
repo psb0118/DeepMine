@@ -3941,11 +3941,16 @@ local function testExplorationEvent()
 
     local firstRune = sequence[1]
     local firstPart = eventFolder:FindFirstChild(eventArea .. "ExplorationRune" .. tostring(firstRune))
+    local firstGlow = eventFolder:FindFirstChild(eventArea .. "ExplorationRuneGlow" .. tostring(firstRune))
+    local firstRuneLight = firstGlow and firstGlow:FindFirstChildOfClass("PointLight")
+    check(firstRuneLight ~= nil, "exploration rune light exists")
     M.placeNear(P, firstPart.Position + Vector3.new(0, 0, 2))
     runePrompts[firstRune].Triggered:Fire(P)
     eq(clue:GetAttribute("PuzzleProgress"), 1, "first correct rune advances puzzle progress")
     eq(firstPart:GetAttribute("PuzzleActivated"), true, "correct rune receives an activated visual state")
     eq(firstPart.Material, Enum.Material.Neon, "activated rune glows with neon material")
+    eq(firstRuneLight and firstRuneLight:GetAttribute("LightBaseBrightness"), 2.4, "activated rune publishes its brighter client-scaled light base")
+    eq(firstRuneLight and firstRuneLight.Brightness, 0.7, "server does not overwrite client-scaled rune brightness")
     local clueGui = clue:FindFirstChild("ExplorationRuneClueGui")
     local clueText = clueGui and clueGui:FindFirstChild("ExplorationRuneClueText")
     contains(clueText and clueText.Text or "", "1/3", "clue board displays live puzzle progress")
@@ -3955,6 +3960,7 @@ local function testExplorationEvent()
     eq(clue:GetAttribute("PuzzleProgress"), 0, "wrong rune resets puzzle progress")
     eq(firstPart:GetAttribute("PuzzleActivated"), false, "wrong order clears activated rune state")
     eq(firstPart.Material, Enum.Material.Metal, "wrong order restores inactive rune material")
+    eq(firstRuneLight and firstRuneLight:GetAttribute("LightBaseBrightness"), 0.7, "reset rune restores its dim client-scaled light base")
     contains(clueText and clueText.Text or "", "0/3", "clue board resets its progress display")
 
     for step = 1, 3 do
@@ -7740,6 +7746,69 @@ local function testGraphicsAssetSlots()
     eq(rubyOre.MaterialVariant, "DeepMine_Ruby", "new ruby ore receives its dedicated variant")
 end
 
+-- 그래픽: 클라이언트 시작 전부터 있던 희귀 광물 조명과 서버가 밝기를 바꾸는 룬 조명도 배율을 따른다.
+local function testGraphicsInitialGlowAndDynamicLight()
+    local Config, DS = freshMain()
+    local input = game:GetService("UserInputService")
+    input.TouchEnabled = true
+    local C = M.joinPlayer("GraphicsWarm", 887)
+    M.advance(1.05)
+    M.localPlayer = C
+    M.playersService.LocalPlayer = C
+    local camera = M.newInstance("Camera")
+    camera.ViewportSize = Vector2.new(640, 360)
+    M.workspace.CurrentCamera = camera
+
+    local mine = M.mineFolder()
+    local glowHost = M.newInstance("Part")
+    glowHost.Name = "PreClientRareGlow"
+    glowHost.Anchored = true
+    glowHost.Parent = mine
+    local existingGlow = M.newInstance("PointLight")
+    existingGlow.Name = "OreGlow"
+    existingGlow.Brightness = 0.65
+    existingGlow.Range = 7
+    existingGlow.Enabled = true
+    existingGlow.Parent = glowHost
+
+    local runeHost = M.newInstance("Part")
+    runeHost.Name = "PreClientRuneGlow"
+    runeHost.Anchored = true
+    runeHost.Parent = mine
+    local runeLight = M.newInstance("PointLight")
+    runeLight.Brightness = 0.7
+    runeLight.Range = 9
+    runeLight.Enabled = true
+    runeLight:SetAttribute("LightBaseBrightness", 0.7)
+    runeLight.Parent = runeHost
+
+    M.loadClient()
+    eq(C:GetAttribute("GraphicsProfile"), "Low", "small touch screen starts on Low for warmup lights")
+    approx(existingGlow.Brightness, 0.65 * 0.35, "Low profile scales ore glows that existed before client load")
+    approx(existingGlow.Range, 7 * 0.35, "Low profile scales range of ore glows that existed before client load")
+    eq(existingGlow.Enabled, true, "Low profile keeps pre-existing ore glow enabled")
+    approx(runeLight.Brightness, 0.7 * 0.35, "Low profile scales a server-driven world light at load")
+
+    -- 서버가 룬 조명의 기준 밝기를 바꾸면 클라이언트가 즉시 현재 배율로 다시 계산한다.
+    runeLight:SetAttribute("LightBaseBrightness", 2.4)
+    approx(runeLight.Brightness, 2.4 * 0.35, "changed server light base follows the active graphics scale")
+    runeLight:SetAttribute("LightBaseBrightness", 0.7)
+    approx(runeLight.Brightness, 0.7 * 0.35, "lowered server light base follows the active graphics scale")
+
+    -- 효과 줄이기에서 껐다가 되돌려도 기준 밝기는 서버 값(룬 활성 등)을 유지한다.
+    runeLight:SetAttribute("LightBaseBrightness", 2.4)
+    C:SetAttribute("EffectsReduced", true)
+    eq(runeLight.Enabled, false, "reduced effects disable the server-driven world light")
+    C:SetAttribute("EffectsReduced", false)
+    approx(runeLight.Brightness, 2.4 * 0.35, "restoring effects keeps the server-driven active brightness scaled")
+    approx(existingGlow.Brightness, 0.65 * 0.35, "restoring effects keeps pre-existing ore glow scaled")
+
+    -- 제거된 조명의 기준 밝기 감시는 끊어서 이후 속성 변경이 끝난 조명을 건드리지 않게 한다.
+    runeLight:Destroy()
+    runeLight:SetAttribute("LightBaseBrightness", 3)
+    approx(runeLight.Brightness, 2.4 * 0.35, "removed world light disconnects its base brightness watcher")
+end
+
 -- 실행 ------------------------------------------------------------
 testConfig()
 testDataService()
@@ -9782,6 +9851,7 @@ testGraphicsMediumProfile()
 testGraphicsLampShadows()
 testGraphicsSurfaceReflections()
 testGraphicsAssetSlots()
+testGraphicsInitialGlowAndDynamicLight()
 testActionFeedback()
 testActionFeedbackEnglish()
 testLanguage()

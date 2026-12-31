@@ -336,7 +336,7 @@ local graphicsGoodWindows = 0
 -- 이동 중에만 FOV를 아주 조금 넓혀 속도감을 준다. 카메라 교체·줌 변경은 기준값에 반영한다.
 local motionFovState = { Camera = nil, Base = 70, LastApplied = 70 }
 -- 월드 조명·램프 빛줄기·환경 입자는 이 표 하나에 모아 관리한다.
-local gfx = { Lights = {}, OreGlows = {}, Shafts = {}, ShaftLights = {}, Scanned = false, ShadowLights = {}, ShadowByKind = {}, Reflective = {} }
+local gfx = { Lights = {}, OreGlows = {}, Shafts = {}, ShaftLights = {}, Scanned = false, ShadowLights = {}, ShadowByKind = {}, Reflective = {}, LightWatchers = {} }
 -- 속성 변경 신호와 프로필 게시가 같은 갱신을 연달아 요청할 때 캐시 순회를 한 번만 수행한다.
 local lastOreGlowScale, lastOreGlowReduced
 local lastWorldLightScale, lastWorldLightReduced, lastWorldLightProfile
@@ -376,12 +376,16 @@ local function applyWorldLight(light)
     local lightScale = math.clamp(tonumber(player:GetAttribute("GraphicsLightScale")) or 1, 0, 1)
     local reduced = player:GetAttribute("EffectsReduced") == true
     local profile = GRAPHICS_PROFILES[graphicsProfileIndex]
-    local baseBrightness = light:GetAttribute("GraphicsBaseBrightness")
-    local baseRange = light:GetAttribute("GraphicsBaseRange")
+    -- 룬 조명처럼 서버가 기준 밝기를 바꾸는 조명은 그 값을 우선 읽는다.
+    local baseBrightness = tonumber(light:GetAttribute("LightBaseBrightness"))
     if baseBrightness == nil then
-        baseBrightness = tonumber(light.Brightness) or 0
-        light:SetAttribute("GraphicsBaseBrightness", baseBrightness)
+        baseBrightness = light:GetAttribute("GraphicsBaseBrightness")
+        if baseBrightness == nil then
+            baseBrightness = tonumber(light.Brightness) or 0
+            light:SetAttribute("GraphicsBaseBrightness", baseBrightness)
+        end
     end
+    local baseRange = light:GetAttribute("GraphicsBaseRange")
     if baseRange == nil then
         baseRange = tonumber(light.Range) or 0
         light:SetAttribute("GraphicsBaseRange", baseRange)
@@ -392,6 +396,14 @@ local function applyWorldLight(light)
     light.Shadows = profile.LampShadows == true and not reduced and gfx.ShadowLights[light] == true
 end
 
+-- 서버가 기준 밝기를 바꾸는 조명(탐험 룬 등)은 바뀔 때마다 현재 그래픽 배율을 다시 적용한다.
+local function watchWorldLightBase(light)
+    if gfx.LightWatchers[light] or light:GetAttribute("LightBaseBrightness") == nil then return end
+    gfx.LightWatchers[light] = light:GetAttributeChangedSignal("LightBaseBrightness"):Connect(function()
+        applyWorldLight(light)
+    end)
+end
+
 local function updateWorldLights()
     local scale = math.clamp(tonumber(player:GetAttribute("GraphicsLightScale")) or 1, 0, 1)
     local reduced = player:GetAttribute("EffectsReduced") == true
@@ -400,8 +412,12 @@ local function updateWorldLights()
     lastWorldLightScale, lastWorldLightReduced, lastWorldLightProfile = scale, reduced, graphicsProfileIndex
     for light in pairs(gfx.Lights) do
         if light:IsDescendantOf(workspace) then
+            watchWorldLightBase(light)
             applyWorldLight(light)
         else
+            local watcher = gfx.LightWatchers[light]
+            if watcher then watcher:Disconnect() end
+            gfx.LightWatchers[light] = nil
             gfx.Lights[light] = nil
         end
     end
@@ -765,8 +781,8 @@ local function publishGraphicsProfile(index)
         colorGrade.Saturation = reduced and 0 or profile.ColorSaturation
         colorGrade.TintColor = Color3.fromRGB(250, 246, 235)
     end)
-    updateOreGlowSettings()
     scanWorldGraphics()
+    updateOreGlowSettings()
     updateWorldLights()
     updateSurfaceReflections()
     applySky()
@@ -821,6 +837,7 @@ workspace.DescendantAdded:Connect(function(descendant)
         if world and descendant:IsDescendantOf(world) then
             gfx.Lights[descendant] = true
             ensureLampShaft(descendant.Parent)
+            watchWorldLightBase(descendant)
             applyWorldLight(descendant)
         end
     elseif descendant:IsA("BasePart") then
@@ -860,6 +877,9 @@ local function promoteShadowLamp(kind, removedRoot)
 end
 
 workspace.DescendantRemoving:Connect(function(descendant)
+    local lightWatcher = gfx.LightWatchers[descendant]
+    if lightWatcher then lightWatcher:Disconnect() end
+    gfx.LightWatchers[descendant] = nil
     gfx.OreGlows[descendant] = nil
     gfx.Lights[descendant] = nil
     gfx.Reflective[descendant] = nil
