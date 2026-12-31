@@ -935,3 +935,57 @@ Studio 빠른 확인 S1~S13는 2026-12-22 사용자 확인으로 모두 통과�
 | --- | --- |
 | Studio 확인 | `CHECKLIST.md`의 `2026-12-31 언어 전환 월드 체력 표시 보존 Studio 확인` 표로 체력 바가 줄어든 상태와 실행 중 문구가 바뀐 프롬프트의 언어 전환, 간판·프롬프트 번역을 직접 플레이해 확인한다. |
 | 추가 작업 | 없음. 코드·place·문서는 이번 커밋까지 `main`과 동기화되어 있다. |
+
+## 28. 2026-12-31 게임플레이 회귀 QA: 단축 슬롯·아이템 인벤토리 언어 전환
+
+언어를 바꿔도 단축 슬롯 도구 이름과 아이템 인벤토리 문구·선택 안내가 이전 언어로 남던 문제를 찾아 고쳤다. 기능·밸런스·텍스처 ID는 바꾸지 않았다.
+
+### 발견한 문제와 수정
+
+| 문제 | 원인 | 수정 |
+| --- | --- | --- |
+| 언어를 바꿔도 아이템 인벤토리 버튼·제목·닫기·이전·다음·빈 안내가 이전 언어로 남음 | `inventoryButton`·`inventoryTitle`·`inventoryClose`·`inventoryEmpty`·`inventoryPrev`·`inventoryNext`를 만들 때 `pick(...)`으로 한 번만 정하고, `applyLanguageUI`에서 다시 바꾸지 않았다. | `refreshHotbar`가 이 문구들을 현재 언어로 갱신하고, `applyLanguageUI`가 단축 슬롯 UI가 만들어진 뒤 `refreshHotbar`를 호출하게 했다. 함수 정의보다 먼저 호출될 수 있어 `local refreshHotbar`를 미리 선언하고 nil일 때는 건너뛴다. |
+| 언어를 바꿔도 단축 슬롯 도구 이름·선택 안내·추가 도구 문구가 이전 언어로 남음 | `refreshHotbar`는 도구가 바뀌거나 슬롯·인벤토리 버튼을 누를 때만 실행됐고, 언어 변경 때는 호출되지 않았다. 선택한 슬롯 안내는 `setShownText`가 아니라 직접 `Text`를 쓰고 있어 언어 변경 경로에서 빠져 있었다. | `applyLanguageUI`에서 `refreshHotbar`를 호출해 도구 이름, 선택 안내, 추가 도구 목록의 `배치`/`Assign` 문구를 새 언어로 다시 그린다. 처음 언어가 기기 언어와 저장 언어가 달라도 첫 상태 동기화 때 같은 경로로 맞춰진다. |
+
+### 수정한 파일
+
+| 파일 | 내용 |
+| --- | --- |
+| `src/Client.lua` | `applyLanguageUI`에서 `refreshHotbar`를 호출하도록 미리 선언하고 호출을 추가했다. `refreshHotbar`가 아이템 인벤토리 버튼·제목·닫기·빈 안내·이전·다음 문구를 현재 언어로 갱신한다. |
+| `tests/tests.lua` | `testHotbarInventoryLanguageSwitch` 회귀 테스트(23개 검사)를 추가했다. 단축 슬롯을 선택한 상태에서 한국어→English→한국어로 전환해 슬롯 도구 이름, 인벤토리 버튼·제목·닫기·빈 안내·이전·다음, 선택 안내가 함께 바뀌는지 확인한다. |
+| `DeepMine_PC_Mobile_Ore_Effects.rbxlx` | `Client.lua` 변경을 반영해 다시 빌드했다. |
+| `CHECKLIST.md` | 자동 테스트 수를 갱신하고 `2026-12-31 단축 슬롯·아이템 인벤토리 언어 전환 Studio 확인` 표와 확인 순서 행을 추가했다. |
+| `QA_RECORD.md` | 이 장을 추가했다. |
+
+### 기존 기능 보존 여부
+
+광산 4개, 광물 12종, 첫 발견 보상, 숨은 보물상자·광산별 목표, 일일 목표·반복 퀘스트, 자동 채굴, 곡괭이 속도·행운, 환생, 가방·판매, 사용자 지정 단축 슬롯, PC·모바일 UI, 그래픽 자동 조절, 탐험 룬 퍼즐과 보상, 보스·보상, 패스·코인 상품, 저장 구조(`DATA_VERSION=4`)와 RemoteEvent 11개를 그대로 유지했다. 슬롯 선택·교환·해제, 도구 장착, 페이지 이동과 기존 언어 전환 동작은 그대로 유지된다.
+
+### 테스트 결과
+
+- 수정 전 새 회귀 테스트에서 8개 검사가 실패했다: `FAIL: inventory button follows English (expected Inventory, got 인벤토리)`, `FAIL: inventory title follows English (expected Item Inventory, got 아이템 인벤토리)`, `FAIL: inventory close button follows English (expected Close, got 닫기)`, 빈 안내·이전·다음·단축 슬롯 도구 이름·선택 안내도 같은 이유로 실패. 결과는 `PASSED: 5702  FAILED: 8`이었다.
+- 수정 뒤 Luau 0.751 테스트 `PASSED: 5710  FAILED: 0`. 기존 단축 슬롯·인벤토리 테스트와 언어 전환 테스트도 모두 통과했다.
+- 목 API 대조 통과(31개 클래스·15개 서비스·21개 enum·42개 클래스 속성표), 웹 1109, 비교 1019, HUD 1275, 3D 824, 저장 코드 65, 출시 자료 43, 첫 환생 시뮬레이션 9, 성장 시뮬레이션 19, 그래픽 런타임 98, 튜토리얼 레이아웃 통과.
+- `bash tests/run_web_tests.sh` 전체 통과(안에서 `mock_api_test.py` 포함).
+
+### 빌드·place 동기화와 텍스처 보존
+
+- `python3 build.py`를 두 번 실행해 같은 결과를 확인했다: 487043바이트, sha256 `b4c0a9f93766c0f4dcf92db8bd6d5384fb4e4c43b7466084b1c3731773f79c42`, 한글 18772자, BOM 없음, 스크립트 5개(ModuleScript 2·Script 1·LocalScript 2), RemoteEvent 11개. 빌드한 place의 5개 스크립트 원문이 `src/*.lua`와 모두 일치한다.
+- 직전 place와 비교: `MaterialVariant` 7개와 각 4개 맵 URL이 모두 같고 PBR URL ID 28개가 그대로다. `src/Client.lua`의 `GRAPHICS_ASSETS` 블록 기준선(28개 PBR ID + Skybox 6면 ID, sha256 `2a5ee852dc0cca3358fdb0ddf65f6f9a08c1b9e96e5d227639caedc1b820bdc3`)이 수정 전후 같다.
+
+### 커밋·푸시·자동 검사
+
+- 기능 커밋 `e0f1425bbea560bde9b5483fa85ebc54483db9ec`을 `main`에 푸시했다. 푸시 전 원격 `main`이 `bc904fe0e0f1e6dcb01c63af92aad6c0a69d5ab6`임을 확인하고 `--force-with-lease`로 충돌을 막았다.
+- GitHub Actions: `web-tests` completed/success, `pages build and deployment` completed/success.
+- 실제 Roblox Studio·휴대폰 화면은 이번 작업 환경에서 보지 않았다. 자동 테스트는 목 환경에서 로직만 검증했고, 실제 기기에서의 글자 잘림·줄바꿈과 PC·모바일 레이아웃은 측정하지 않았다.
+
+### 실제 Roblox Studio에서 추가 확인할 사항
+
+`CHECKLIST.md`의 `2026-12-31 단축 슬롯·아이템 인벤토리 언어 전환 Studio 확인` 표에 정리했다. 아이템 인벤토리를 열어 슬롯을 선택한 상태에서 한국어↔English를 바꿨을 때 단축 슬롯 도구 이름, 인벤토리 버튼·제목·닫기·이전·다음·빈 안내·선택 안내·추가 도구의 `배치`/`Assign` 문구가 새 언어로 바뀌고, PC·휴대폰에서 글자가 잘리지 않는지 확인한다.
+
+### 사용자가 할 일
+
+| 항목 | 내용 |
+| --- | --- |
+| Studio 확인 | `CHECKLIST.md`의 `2026-12-31 단축 슬롯·아이템 인벤토리 언어 전환 Studio 확인` 표로 슬롯 선택 상태의 언어 전환과 인벤토리 문구·레이아웃을 직접 플레이해 확인한다. |
+| 추가 작업 | 없음. 코드·place·문서는 이번 커밋까지 `main`과 동기화되어 있다. |
