@@ -889,15 +889,16 @@ Studio 빠른 확인 S1~S13는 2026-12-22 사용자 확인으로 모두 통과�
 | 문제 | 원인 | 수정 |
 | --- | --- | --- |
 | 언어를 바꾸면 광물 체력 바 숫자가 최대 체력으로 되돌아감 | 클라이언트 `localizeWorldInstance`가 `TextLabel`을 처음 볼 때 글자를 `worldTextOriginals[inst]`에 저장하고, 언어가 바뀔 때마다 그 글자를 다시 써서 번역했다. 광물 체력 바는 서버의 `updateHealthBar`가 `1 / 3`처럼 바꾸지만, 언어를 바꾸면 처음 저장한 `3 / 3`을 다시 써서 실제 체력·막대와 숫자가 어긋났다. 보스·행운 광맥·재생성 광물의 체력 바도 같은 구조다. | `TextLabel` 기록을 `{Original, Applied}`로 바꿨다. 현재 글자가 마지막으로 적용한 글자(`Applied`)와 다르면 다른 코드가 바꾼 것으로 보고 현재 글자를 새 `Original`로 삼는다. 그 뒤 번역해 `Applied`를 갱신하므로, 바뀐 체력 숫자는 유지되고 간판·프롬프트는 기존처럼 언어에 맞춰 바뀐다. |
+| 언어를 바꾸면 실행 중 바뀐 프롬프트 문구가 처음 문구로 되돌아감 | `ProximityPrompt` 기록도 처음 본 `ActionText`·`ObjectText`만 저장해, 실행 중 다른 코드가 문구를 바꾸면 언어 전환 때 처음 문구로 덮어썼다. | 프롬프트 기록을 `{ActionOriginal, ActionApplied, ObjectOriginal, ObjectApplied}`로 바꿨다. 각 필드의 현재 값이 마지막으로 적용한 값과 다르면 바뀐 문구를 새 기준으로 삼아 유지한다. |
 
 ### 수정한 파일
 
 | 파일 | 내용 |
 | --- | --- |
-| `src/Client.lua` | `localizeWorldInstance`의 `TextLabel` 기록을 `{Original, Applied}`로 바꿔 바뀐 글자를 새 기준으로 유지하고, `ProximityPrompt` 기록은 기존처럼 동작하게 구분했다. |
-| `tests/tests.lua` | `testDynamicWorldTextLanguageSwitch` 회귀 테스트(6개 검사)를 추가했다. 체력 바 글자를 `1 / 999`로 바꾼 뒤 한국어→English→한국어로 전환해 숫자가 유지되는지 확인한다. |
+| `src/Client.lua` | `localizeWorldInstance`의 `TextLabel` 기록을 `{Original, Applied}`로, `ProximityPrompt` 기록을 `{ActionOriginal, ActionApplied, ObjectOriginal, ObjectApplied}`로 바꿔 실행 중 바뀐 글자·문구를 새 기준으로 유지하게 했다. |
+| `tests/tests.lua` | `testDynamicWorldTextLanguageSwitch`(6개 검사)로 체력 바 글자를 `1 / 999`로 바꾼 뒤 언어를 전환해 숫자가 유지되는지 확인한다. `testDynamicPromptTextLanguageSwitch`(8개 검사)로 프롬프트의 `ActionText`·`ObjectText`를 `한정 판매`·`보물 상자`로 바꾼 뒤 한국어→English→한국어 전환에서 문구가 유지되는지 확인한다. |
 | `DeepMine_PC_Mobile_Ore_Effects.rbxlx` | `Client.lua` 변경을 반영해 다시 빌드했다. |
-| `CHECKLIST.md` | 자동 테스트 수를 갱신하고 `2026-12-31 언어 전환 월드 체력 표시 보존 Studio 확인` 표와 확인 순서 행을 추가했다. |
+| `CHECKLIST.md` | 자동 테스트 수를 갱신하고 `2026-12-31 언어 전환 월드 체력 표시 보존 Studio 확인` 표(실행 중 바뀐 프롬프트 문구 확인 포함)와 확인 순서 행을 추가했다. |
 | `QA_RECORD.md` | 이 장을 추가했다. |
 
 ### 기존 기능 보존 여부
@@ -906,29 +907,31 @@ Studio 빠른 확인 S1~S13는 2026-12-22 사용자 확인으로 모두 통과�
 
 ### 테스트 결과
 
-- 수정 전 새 회귀 테스트에서 2개 검사가 실패했다: `FAIL: language switch keeps updated world health text (expected 1 / 999, got 3 / 3)`, `PASSED: 5677  FAILED: 2`.
-- 수정 뒤 Luau 0.751 테스트 `PASSED: 5679  FAILED: 0`. 기존 언어 전환·월드 간판·프롬프트 테스트도 모두 통과했다.
+- 체력 바 회귀 테스트 수정 전 2개 실패: `FAIL: language switch keeps updated world health text (expected 1 / 999, got 3 / 3)`, `PASSED: 5677  FAILED: 2`.
+- 프롬프트 회귀 테스트 수정 전 4개 실패: `FAIL: language switch keeps updated prompt action (expected 한정 판매, got Sell ores)`, `FAIL: language switch keeps updated prompt object (expected 보물 상자, got Sales Pad)`, `FAIL: switching back keeps updated prompt action (expected 한정 판매, got 광물 판매)`, `FAIL: switching back keeps updated prompt object (expected 보물 상자, got 판매소)`, `PASSED: 5683  FAILED: 4`.
+- 수정 뒤 Luau 0.751 테스트 `PASSED: 5687  FAILED: 0`. 기존 언어 전환·월드 간판·프롬프트 테스트도 모두 통과했다.
 - 목 API 대조 통과(31개 클래스·15개 서비스·21개 enum·42개 클래스 속성표), 웹 1109, 비교 1019, HUD 1275, 3D 824, 저장 코드 65, 출시 자료 43, 첫 환생 시뮬레이션 9, 성장 시뮬레이션 19, 그래픽 런타임 98, 튜토리얼 레이아웃 통과.
 - `python3 tests/mock_api_test.py` 통과. `bash tests/run_web_tests.sh` 전체 통과.
 
 ### 빌드·place 동기화와 텍스처 보존
 
-- `python3 build.py`를 두 번 실행해 같은 결과를 확인했다: 485940바이트, sha256 `19456d9c6ac9f22274b9009229dd433f00da647832acff585b409241faf58117`, 한글 18713자, BOM 없음, 스크립트 5개(ModuleScript 2·Script 1·LocalScript 2), RemoteEvent 11개. 빌드한 place의 5개 스크립트 원문이 `src/*.lua`와 모두 일치한다.
+- `python3 build.py`를 두 번 실행해 같은 결과를 확인했다: 486566바이트, sha256 `99f86418bf9e8d0d040b619c928aaa68caacc23d8ade3d15c070f75b47fb979b`, 한글 18745자, BOM 없음, 스크립트 5개(ModuleScript 2·Script 1·LocalScript 2), RemoteEvent 11개. 빌드한 place의 5개 스크립트 원문이 `src/*.lua`와 모두 일치한다.
 - 직전 place와 비교: `MaterialVariant` 7개와 각 4개 맵 URL이 모두 같고 PBR URL ID 28개가 그대로다. `src/Client.lua`의 `GRAPHICS_ASSETS` 블록 기준선(28개 PBR ID + Skybox 6면 ID, sha256 `2a5ee852dc0cca3358fdb0ddf65f6f9a08c1b9e96e5d227639caedc1b820bdc3`)이 수정 전후 같다.
 
 ### 커밋·푸시·자동 검사
 
-- 기능 커밋 `fdf42a1581aad68cb7235d85e14a65d860c4a81d`을 `main`에 푸시했다. 푸시 전 원격 `main`이 `9b39fe1203357d7e26aa005d81de79426342958b`임을 확인하고 `--force-with-lease`로 충돌을 막았다.
-- GitHub Actions: `web-tests` completed/success, `pages build and deployment` completed/success.
+- 체력 바 수정 커밋 `fdf42a1581aad68cb7235d85e14a65d860c4a81d`을 `main`에 푸시했다. 푸시 전 원격 `main`이 `9b39fe1203357d7e26aa005d81de79426342958b`임을 확인하고 `--force-with-lease`로 충돌을 막았다.
+- 프롬프트 문구 수정 커밋 `7e734702facc5c11d22c3dd2a7c6520c7d86ed9f`을 `main`에 추가로 푸시했다. 푸시 전 원격 `main`은 `b3a2935dba1c53dbdfdace1cdda139cf02046bc7`이었고 `--force-with-lease`로 충돌을 막았다.
+- GitHub Actions: 두 기능 커밋 모두 `web-tests` completed/success, `pages build and deployment` completed/success.
 - 실제 Roblox Studio·휴대폰 화면은 이번 작업 환경에서 보지 않았다. 자동 테스트는 목 환경에서 로직만 검증했고, 실제 서버 전투 중 체력 바와 언어 전환의 화면 표시는 측정하지 않았다.
 
 ### 실제 Roblox Studio에서 추가 확인할 사항
 
-`CHECKLIST.md`의 `2026-12-31 언어 전환 월드 체력 표시 보존 Studio 확인` 표에 정리했다. 광물·보스·행운 광맥을 한 대 쳐 체력 숫자가 줄어든 상태에서 언어를 한국어↔English로 바꿨을 때 체력 숫자와 막대가 그대로 유지되는지, 간판·프롬프트는 정상적으로 번역되고 되돌아오는지 확인한다.
+`CHECKLIST.md`의 `2026-12-31 언어 전환 월드 체력 표시 보존 Studio 확인` 표에 정리했다. 광물·보스·행운 광맥을 한 대 쳐 체력 숫자가 줄어든 상태에서 언어를 한국어↔English로 바꿨을 때 체력 숫자와 막대가 그대로 유지되는지, 간판·프롬프트는 정상적으로 번역되고 되돌아오는지 확인한다. 실행 중 다른 스크립트로 프롬프트 문구를 바꾼 경우에도 그 문구가 유지되는지 확인한다.
 
 ### 사용자가 할 일
 
 | 항목 | 내용 |
 | --- | --- |
-| Studio 확인 | `CHECKLIST.md`의 `2026-12-31 언어 전환 월드 체력 표시 보존 Studio 확인` 표로 체력 바가 줄어든 상태의 언어 전환과 간판·프롬프트 번역을 직접 플레이해 확인한다. |
+| Studio 확인 | `CHECKLIST.md`의 `2026-12-31 언어 전환 월드 체력 표시 보존 Studio 확인` 표로 체력 바가 줄어든 상태와 실행 중 문구가 바뀐 프롬프트의 언어 전환, 간판·프롬프트 번역을 직접 플레이해 확인한다. |
 | 추가 작업 | 없음. 코드·place·문서는 이번 커밋까지 `main`과 동기화되어 있다. |
