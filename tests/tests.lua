@@ -3510,6 +3510,23 @@ local function testClient()
     M.remote("OreBroken"):FireClient(C, "BossCore", Vector3.new(0, 3, 0), 1, 3)
     eq(countParts("LocalOreBreakEffect"), comboAnchors, "boss combo break effect reuses the bounded anchor pool")
     check(countParts("LocalOreBreakEffect") <= 8, "break effect anchors never exceed the pool limit")
+    -- Long-run stress: repeatedly break ores beyond the pool size and ensure instances plateau.
+    local function countNamed(name)
+        local n = 0
+        for _, inst in ipairs(M.workspace:GetDescendants()) do
+            if inst.Name == name then n += 1 end
+        end
+        return n
+    end
+    for i = 1, 40 do
+        M.remote("OreBroken"):FireClient(C, "Stone", Vector3.new(i % 9, 4, 0), 1, (i % 6) + 1)
+    end
+    local pooledAnchors = countNamed("LocalOreBreakEffect")
+    local pooledFlashes = countNamed("LocalOreBreakFlash")
+    check(pooledAnchors <= 8, "long break streak keeps anchors within pool size")
+    check(pooledFlashes <= 8, "long break streak keeps flash parts within pool size")
+    eq(countNamed("LocalOreBreakEffect"), pooledAnchors, "long break streak reuses existing anchors")
+    eq(countNamed("LocalOreBreakFlash"), pooledFlashes, "long break streak reuses existing flash parts")
     local hitTarget = M.oresIn(M.mineFolder())[1]
     local lightsBefore = countClass("PointLight")
     M.placeNear(C, hitTarget.Position + Vector3.new(0, 0, 4))
