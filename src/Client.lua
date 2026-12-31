@@ -3395,7 +3395,7 @@ guideBtn.Activated:Connect(function()
     updateTutorial(currentState)
 end)
 
-do
+local function buildHotbar()
 -- 아이템 단축 슬롯 ------------------------------------------------
 -- 실제 Backpack/Character 안에 있는 Tool만 표시한다. 광물 가방 데이터와는 분리한다.
 local StarterGui
@@ -3649,6 +3649,7 @@ end)
 refreshHotbar()
 
 end
+buildHotbar()
 
 -- 첫 행동 피드백: 몇 초만 보였다가 사라지는 짧은 배너 --------------------
 
