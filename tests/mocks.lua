@@ -159,6 +159,8 @@ function MockCFrame.Angles() return MockCFrame.new(mockV3(0, 0, 0)) end
 local VALID_ENUMS = {
     AnalyticsCustomFieldKeys = { CustomField01 = true, CustomField02 = true, CustomField03 = true },
     AutomaticSize = { Y = true },
+    CoreGuiType = { Backpack = true },
+    KeyCode = { One = true, Two = true, Three = true, Four = true, Five = true },
     EasingDirection = { In = true, Out = true },
     EasingStyle = { Quad = true },
     Font = { SourceSans = true, SourceSansBold = true },
@@ -240,14 +242,14 @@ end
 -- 아래 목록은 실제 Roblox API에 있는 이름만 담는다. 새 API를 쓰면 여기에도 추가한다.
 local VALID_CLASSES = {
     Atmosphere = true, Attachment = true, BillboardGui = true, BloomEffect = true, ColorCorrectionEffect = true,
-    Folder = true, Frame = true, Highlight = true,
+    Folder = true, Frame = true, Highlight = true, ScrollingFrame = true,
     IntValue = true, MaterialVariant = true, Part = true, ParticleEmitter = true, PointLight = true, SpotLight = true, ProximityPrompt = true,
     ScreenGui = true, Sky = true, Sound = true, SpawnLocation = true, SurfaceAppearance = true, SurfaceGui = true, TextButton = true,
     TextLabel = true, UICorner = true, UIGradient = true, UIPadding = true, UIScale = true,
     UISizeConstraint = true, UIStroke = true, WedgePart = true, WeldConstraint = true,
 }
 local VALID_SERVICES = {
-    AnalyticsService = true, DataStoreService = true, Debris = true, HttpService = true,
+    AnalyticsService = true, DataStoreService = true, Debris = true, HttpService = true, StarterGui = true,
     Lighting = true, MaterialService = true,
     MarketplaceService = true, Players = true, ReplicatedStorage = true, ServerScriptService = true,
     SoundService = true, StarterPack = true, TweenService = true, UserInputService = true, Workspace = true,
@@ -263,6 +265,7 @@ local CLASS_SIGNALS = {
     -- GuiButton(TextButton/ImageButton)의 실제 신호
     TextButton = { Activated = true, MouseButton1Click = true, MouseButton1Down = true, MouseButton1Up = true, MouseEnter = true, MouseLeave = true },
     MarketplaceService = { PromptGamePassPurchaseFinished = true },
+    UserInputService = { InputBegan = true },
 }
 
 local function propList(names)
@@ -308,6 +311,7 @@ local CLASS_PROPS = {
     SurfaceGui = propList({ "SizingMode", "PixelsPerStud", "Face", "AlwaysOnTop", "LightInfluence", "Enabled", "Adornee" }),
     ScreenGui = propList({ "ResetOnSpawn", "ZIndexBehavior", "ScreenInsets", "IgnoreGuiInset", "Enabled", "DisplayOrder" }),
     Frame = GUI_PROPS,
+    ScrollingFrame = extendProps(GUI_PROPS, { "CanvasSize", "CanvasPosition", "ScrollBarThickness", "ScrollingDirection" }),
     TextLabel = TEXT_PROPS,
     TextButton = extendProps(TEXT_PROPS, { "AutoButtonColor", "Active" }),
     UICorner = propList({ "CornerRadius" }),
@@ -344,6 +348,7 @@ local CLASS_PROPS = {
 -- 인스턴스 메서드 중 특정 클래스에만 있는 것. 여기 없는 메서드는 모든 인스턴스의 공통 메서드다.
 local CLASS_METHODS = {
     Game = { GetService = true, BindToClose = true },
+    StarterGui = { SetCoreGuiEnabled = true },
     Workspace = { Raycast = true },
     RemoteEvent = { FireClient = true, FireAllClients = true, FireServer = true },
     Sound = { Play = true, Stop = true },
@@ -702,6 +707,10 @@ function InstanceMethods:GetService(name)
     end
     return svc
 end
+function InstanceMethods:SetCoreGuiEnabled(coreType, enabled)
+    M.coreGuiEnabled = M.coreGuiEnabled or {}
+    M.coreGuiEnabled[coreType and coreType.Name or tostring(coreType)] = enabled
+end
 function InstanceMethods:Play()
     if self.ClassName == "Sound" then
         M.lastSound = self
@@ -855,6 +864,9 @@ function M.setup()
     M.workspace = ws
     local players = gameObj:GetService("Players")
     M.playersService = players
+    M.starterGui = gameObj:GetService("StarterGui")
+    M.coreGuiEnabled = {}
+    M.userInputService = gameObj:GetService("UserInputService")
 
     local replicated = gameObj:GetService("ReplicatedStorage")
     local modules = newInstance("Folder")

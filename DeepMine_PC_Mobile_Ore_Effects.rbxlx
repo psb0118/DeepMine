@@ -9537,6 +9537,234 @@ guideBtn.Activated:Connect(function()
     updateTutorial(currentState)
 end)
 
+-- 아이템 단축 슬롯 ------------------------------------------------
+-- 실제 Backpack/Character 안에 있는 Tool만 표시한다. 광물 가방 데이터와는 분리한다.
+local StarterGui = game:GetService("StarterGui")
+pcall(function()
+    StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
+end)
+
+local HOTBAR_SLOT_COUNT = 5
+local HOTBAR_SLOT_SIZE = 58
+local HOTBAR_GAP = 7
+local HOTBAR_WIDTH = HOTBAR_SLOT_COUNT * HOTBAR_SLOT_SIZE + (HOTBAR_SLOT_COUNT - 1) * HOTBAR_GAP
+local hotbarFrame = Instance.new("Frame")
+hotbarFrame.Name = "Hotbar"
+hotbarFrame.AnchorPoint = Vector2.new(0.5, 1)
+hotbarFrame.Position = UDim2.new(0.5, 0, 1, -12)
+hotbarFrame.Size = UDim2.fromOffset(HOTBAR_WIDTH + 80, 72)
+hotbarFrame.BackgroundTransparency = 1
+hotbarFrame.ZIndex = 8
+hotbarFrame.Parent = hudRoot
+
+local hotbarSlots = {}
+local slotTools = {}
+for index = 1, HOTBAR_SLOT_COUNT do
+    local slot = Instance.new("TextButton")
+    slot.Name = "Slot" .. index
+    slot.Position = UDim2.fromOffset((index - 1) * (HOTBAR_SLOT_SIZE + HOTBAR_GAP), 4)
+    slot.Size = UDim2.fromOffset(HOTBAR_SLOT_SIZE, HOTBAR_SLOT_SIZE)
+    slot.BackgroundColor3 = PANEL_BG
+    slot.BackgroundTransparency = 0.04
+    slot.BorderSizePixel = 0
+    slot.Text = ""
+    slot.AutoButtonColor = true
+    slot.ZIndex = 9
+    slot.Parent = hotbarFrame
+    corner(slot, 10)
+    local outline = stroke(slot)
+    outline.Name = "Selection"
+    outline.Thickness = 1.5
+    local keyLabel = label(slot, "Key", tostring(index), UDim2.fromOffset(5, 2), UDim2.fromOffset(14, 14), 10, MUTED, Enum.Font.SourceSansBold)
+    keyLabel.ZIndex = 11
+    local iconLabel = label(slot, "Icon", "", UDim2.fromOffset(5, 12), UDim2.fromOffset(HOTBAR_SLOT_SIZE - 10, 27), 21, TEXT_COLOR, Enum.Font.SourceSansBold, Enum.TextXAlignment.Center)
+    iconLabel.ZIndex = 11
+    local nameLabel = label(slot, "ItemName", "", UDim2.fromOffset(2, 40), UDim2.fromOffset(HOTBAR_SLOT_SIZE - 4, 14), 10, TEXT_COLOR, Enum.Font.SourceSansBold, Enum.TextXAlignment.Center)
+    nameLabel.TextTruncate = Enum.TextTruncate.AtEnd
+    nameLabel.ZIndex = 11
+    hotbarSlots[index] = {Button = slot, Icon = iconLabel, Name = nameLabel, Outline = outline}
+end
+
+local inventoryButton = Instance.new("TextButton")
+inventoryButton.Name = "InventoryButton"
+inventoryButton.Position = UDim2.fromOffset(HOTBAR_WIDTH + 8, 4)
+inventoryButton.Size = UDim2.fromOffset(72, HOTBAR_SLOT_SIZE)
+inventoryButton.BackgroundColor3 = PANEL_BG
+inventoryButton.BackgroundTransparency = 0.04
+inventoryButton.BorderSizePixel = 0
+inventoryButton.Text = pick("인벤토리", "Inventory")
+inventoryButton.TextSize = 12
+inventoryButton.TextWrapped = true
+inventoryButton.Font = Enum.Font.SourceSansBold
+Config.applyKoreanFont(inventoryButton)
+inventoryButton.TextColor3 = TEXT_COLOR
+inventoryButton.ZIndex = 9
+inventoryButton.Parent = hotbarFrame
+corner(inventoryButton, 10)
+stroke(inventoryButton)
+
+local inventoryPanel = Instance.new("Frame")
+inventoryPanel.Name = "ItemInventoryPanel"
+inventoryPanel.AnchorPoint = Vector2.new(0.5, 0.5)
+inventoryPanel.Position = UDim2.fromScale(0.5, 0.5)
+inventoryPanel.Size = UDim2.fromOffset(340, 270)
+inventoryPanel.BackgroundColor3 = PANEL_BG
+inventoryPanel.BackgroundTransparency = 0.03
+inventoryPanel.Visible = false
+inventoryPanel.ZIndex = 30
+inventoryPanel.Parent = hudRoot
+corner(inventoryPanel, 14)
+stroke(inventoryPanel)
+local inventoryTitle = label(inventoryPanel, "Title", pick("아이템 인벤토리", "Item Inventory"), UDim2.fromOffset(14, 10), UDim2.fromOffset(250, 28), 18, TEXT_COLOR, Enum.Font.SourceSansBold)
+inventoryTitle.ZIndex = 31
+local inventoryClose = makeSmallButton(inventoryPanel, "Close", pick("닫기", "Close"), 276, 10, 50, 26)
+inventoryClose.ZIndex = 32
+local inventoryHint = label(inventoryPanel, "Hint", pick("단축 슬롯에 들어가지 않은 도구", "Tools not assigned to the hotbar"), UDim2.fromOffset(14, 42), UDim2.fromOffset(310, 22), 12, MUTED, Enum.Font.SourceSans)
+inventoryHint.ZIndex = 31
+local inventoryList = Instance.new("ScrollingFrame")
+inventoryList.Name = "Items"
+inventoryList.Position = UDim2.fromOffset(12, 72)
+inventoryList.Size = UDim2.fromOffset(316, 184)
+inventoryList.BackgroundTransparency = 1
+inventoryList.BorderSizePixel = 0
+inventoryList.ScrollBarThickness = 4
+inventoryList.CanvasSize = UDim2.fromOffset(316, 0)
+inventoryList.ZIndex = 31
+inventoryList.Parent = inventoryPanel
+local inventoryEmpty = label(inventoryList, "Empty", pick("추가 아이템이 없습니다", "No extra items"), UDim2.fromOffset(8, 12), UDim2.fromOffset(300, 30), 14, MUTED, Enum.Font.SourceSans, Enum.TextXAlignment.Center)
+inventoryEmpty.ZIndex = 32
+
+local function toolDisplay(tool)
+    if tool.Name == "StarterPickaxe" then
+        return pick("곡괭이", "Pickaxe"), "⛏"
+    end
+    return tool.Name, "◆"
+end
+
+local function collectPlayerTools()
+    local found, seen = {}, {}
+    local backpack = player:FindFirstChildOfClass("Backpack") or player:FindFirstChild("Backpack")
+    local character = player.Character
+    local function collect(container)
+        if not container then return end
+        for _, child in ipairs(container:GetChildren()) do
+            if child.ClassName == "Tool" and not seen[child] then
+                seen[child] = true
+                found[#found + 1] = child
+            end
+        end
+    end
+    collect(backpack)
+    collect(character)
+    table.sort(found, function(a, b) return a.Name &lt; b.Name end)
+    return found
+end
+
+local function equipHotbarTool(tool)
+    if not tool or not tool.Parent then return end
+    local character = player.Character
+    local backpack = player:FindFirstChildOfClass("Backpack") or player:FindFirstChild("Backpack")
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+    if not (character and backpack and humanoid) then return end
+    if tool.Parent == character then
+        tool.Parent = backpack
+        return
+    end
+    for _, child in ipairs(character:GetChildren()) do
+        if child.ClassName == "Tool" then child.Parent = backpack end
+    end
+    humanoid:EquipTool(tool)
+end
+
+local function refreshHotbar()
+    local tools = collectPlayerTools()
+    for index = 1, HOTBAR_SLOT_COUNT do
+        local item = tools[index]
+        slotTools[index] = item
+        local slot = hotbarSlots[index]
+        local title, glyph = "", ""
+        if item then title, glyph = toolDisplay(item) end
+        setShownText(slot.Name, title)
+        setShownText(slot.Icon, glyph)
+        slot.Button.Active = item ~= nil
+        slot.Button.AutoButtonColor = item ~= nil
+        slot.Outline.Color = item and (item.Parent == player.Character and ACCENT or STROKE_COLOR) or DIVIDER_COLOR
+        slot.Outline.Transparency = item and 0.02 or 0.65
+        slot.Button.BackgroundTransparency = item and 0.04 or 0.35
+    end
+
+    for _, child in ipairs(inventoryList:GetChildren()) do
+        if child.Name ~= "Empty" then child:Destroy() end
+    end
+    local extraCount = math.max(0, #tools - HOTBAR_SLOT_COUNT)
+    inventoryList.CanvasSize = UDim2.fromOffset(316, math.max(184, extraCount * 38))
+    inventoryEmpty.Visible = extraCount == 0
+    if extraCount &gt; 0 then
+        inventoryEmpty.Visible = false
+        for index = HOTBAR_SLOT_COUNT + 1, #tools do
+            local item = tools[index]
+            local display = toolDisplay(item)
+            local row = Instance.new("TextButton")
+            row.Name = "Item_" .. tostring(index)
+            row.Position = UDim2.fromOffset(4, (index - HOTBAR_SLOT_COUNT - 1) * 38)
+            row.Size = UDim2.fromOffset(306, 32)
+            row.BackgroundColor3 = PANEL_ROW
+            row.BorderSizePixel = 0
+            row.Text = display .. "  ·  " .. pick("장착", "Equip")
+            row.TextSize = 13
+            row.Font = Enum.Font.SourceSansBold
+            Config.applyKoreanFont(row)
+            row.TextColor3 = TEXT_COLOR
+            row.ZIndex = 32
+            row.Parent = inventoryList
+            corner(row, 7)
+            row.Activated:Connect(function() equipHotbarTool(item) end)
+        end
+    end
+end
+
+for index = 1, HOTBAR_SLOT_COUNT do
+    hotbarSlots[index].Button.Activated:Connect(function()
+        equipHotbarTool(slotTools[index])
+        refreshHotbar()
+    end)
+end
+inventoryButton.Activated:Connect(function()
+    inventoryPanel.Visible = not inventoryPanel.Visible
+    refreshHotbar()
+end)
+inventoryClose.Activated:Connect(function() inventoryPanel.Visible = false end)
+
+local function bindToolContainer(container)
+    if not container then return end
+    container.ChildAdded:Connect(refreshHotbar)
+    container.ChildRemoved:Connect(refreshHotbar)
+end
+local backpack = player:FindFirstChildOfClass("Backpack") or player:WaitForChild("Backpack")
+bindToolContainer(backpack)
+if player.Character then bindToolContainer(player.Character) end
+player.CharacterAdded:Connect(function(character)
+    bindToolContainer(character)
+    task.defer(refreshHotbar)
+end)
+pcall(function()
+    UserInputService.InputBegan:Connect(function(input, gameProcessed)
+        if gameProcessed then return end
+        local key = input and input.KeyCode
+        local keyName = key and key.Name or tostring(key)
+        local index = tonumber(string.match(keyName, "One$") and "1"
+            or string.match(keyName, "Two$") and "2"
+            or string.match(keyName, "Three$") and "3"
+            or string.match(keyName, "Four$") and "4"
+            or string.match(keyName, "Five$") and "5")
+        if index and slotTools[index] then
+            equipHotbarTool(slotTools[index])
+            refreshHotbar()
+        end
+    end)
+end)
+refreshHotbar()
+
 -- 첫 행동 피드백: 몇 초만 보였다가 사라지는 짧은 배너 --------------------
 
 local feedbackFrame = Instance.new("Frame")

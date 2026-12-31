@@ -67,6 +67,18 @@ function luaFormatNumber(value) {
   return text;
 }
 
+// --- custom item hotbar and overflow inventory -----------------------
+{
+  check(clientLua.includes('hotbarFrame.Name = "Hotbar"'), "custom five-slot hotbar exists");
+  check(clientLua.includes("local HOTBAR_SLOT_COUNT = 5"), "hotbar has five slots");
+  check(clientLua.includes('inventoryPanel.Name = "ItemInventoryPanel"'), "overflow item inventory panel exists");
+  check(clientLua.includes("StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)"), "default Roblox backpack UI is disabled");
+  check(clientLua.includes("humanoid:EquipTool(tool)"), "hotbar equips existing Roblox tools");
+  check(clientLua.includes('UserInputService.InputBegan:Connect'), "numeric keyboard hotbar input is connected");
+  check(clientLua.includes("for index = HOTBAR_SLOT_COUNT + 1, #tools do"), "items beyond five slots appear in inventory");
+  check(clientLua.includes('Instance.new("ScrollingFrame")'), "overflow inventory can scroll");
+}
+
 // --- mobile HUD layout: tutorial avoids the button rows -------------
 {
   const mobileTutorial = Number((cssSource.match(/@media \(max-width: 939px\) \{[\s\S]*?\.tutorial \{ top: (\d+)px; \}/) || [])[1]);

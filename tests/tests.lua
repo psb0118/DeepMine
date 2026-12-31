@@ -2532,6 +2532,32 @@ local function testClient()
     local gui = playerGui:FindFirstChild("DeepMineHUD")
     local hud = gui and gui:FindFirstChild("HudRoot")
     check(gui ~= nil and hud ~= nil, "HUD created")
+    check(hud:FindFirstChild("Hotbar") ~= nil, "custom hotbar exists")
+    local hotbar = hud:FindFirstChild("Hotbar")
+    check(hotbar:FindFirstChild("Slot1") ~= nil and hotbar:FindFirstChild("Slot5") ~= nil, "five hotbar slots exist")
+    check(hotbar:FindFirstChild("InventoryButton") ~= nil, "item inventory button exists")
+    check(hud:FindFirstChild("ItemInventoryPanel") ~= nil, "separate item inventory panel exists")
+    eq(M.coreGuiEnabled.Backpack, false, "default Roblox backpack UI is disabled")
+    local starterTool = C.Character:FindFirstChild("StarterPickaxe") or C:FindFirstChild("Backpack"):FindFirstChild("StarterPickaxe")
+    check(starterTool ~= nil, "existing starter pickaxe is available to hotbar")
+    eq(hotbar:FindFirstChild("Slot1"):FindFirstChild("ItemName").Text, "곡괭이", "existing pickaxe appears in first hotbar slot")
+    M.userInputService.InputBegan:Fire({KeyCode = Enum.KeyCode.One}, false)
+    eq(starterTool.Parent, C.Character, "keyboard 1 equips the first hotbar tool")
+    local extraTools = {}
+    for index = 1, 5 do
+        local extra = M.newInstance("Tool")
+        extra.Name = "ExtraTool" .. tostring(index)
+        extra.Parent = C:FindFirstChild("Backpack")
+        extraTools[#extraTools + 1] = extra
+    end
+    local inventoryButton = hotbar:FindFirstChild("InventoryButton")
+    inventoryButton.Activated:Fire()
+    local itemInventory = hud:FindFirstChild("ItemInventoryPanel")
+    eq(itemInventory.Visible, true, "item inventory opens")
+    check(itemInventory:FindFirstChild("Items"):FindFirstChild("Item_6") ~= nil, "sixth tool is stored in item inventory instead of hotbar")
+    itemInventory:FindFirstChild("Close").Activated:Fire()
+    eq(itemInventory.Visible, false, "item inventory closes")
+    for _, extra in ipairs(extraTools) do extra:Destroy() end
     local uiScale = hud:FindFirstChild("HudScale")
     eq(uiScale.Scale, 1, "HUD scale 1 at 1280x720")
     -- 현재 카메라의 화면 크기 변경과 CurrentCamera 교체를 모두 따라간다.
