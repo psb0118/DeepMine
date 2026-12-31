@@ -989,3 +989,56 @@ Studio 빠른 확인 S1~S13는 2026-12-22 사용자 확인으로 모두 통과�
 | --- | --- |
 | Studio 확인 | `CHECKLIST.md`의 `2026-12-31 단축 슬롯·아이템 인벤토리 언어 전환 Studio 확인` 표로 슬롯 선택 상태의 언어 전환과 인벤토리 문구·레이아웃을 직접 플레이해 확인한다. |
 | 추가 작업 | 없음. 코드·place·문서는 이번 커밋까지 `main`과 동기화되어 있다. |
+
+## 29. 2026-12-31 게임플레이 회귀 QA: 슬롯 선택 취소·교환 뒤 안내 문구 고정
+
+아이템 인벤토리에서 슬롯을 교환하거나 선택을 취소해도 `선택한 슬롯: N번` 안내가 남던 문제를 찾아 고쳤다. 기능·밸런스·텍스처 ID는 바꾸지 않았다.
+
+### 발견한 문제와 수정
+
+| 문제 | 원인 | 수정 |
+| --- | --- | --- |
+| 슬롯 교환·선택 취소 뒤에도 선택 안내가 남음 | `refreshHotbar`가 슬롯을 선택한 동안에는 `inventoryHint.Text`를 직접 쓰고, 선택이 없을 때는 `setShownText`로 썼다. 직접 쓴 경로는 마지막으로 표시한 값을 기록하는 캐시(`shownProps`)를 갱신하지 않아, 선택을 풀고 기본 문구를 넣을 때 `setShownText`가 이미 같은 값이 있다고 판단해 쓰기를 건너뛰었다. | 선택 중인 안내도 `setShownText`로 쓰게 바꿔 캐시를 항상 최신으로 유지했다. 이제 기본 문구와 `선택한 슬롯: N번` 문구 사이를 오갈 때 매번 올바르게 반영된다. |
+
+### 수정한 파일
+
+| 파일 | 내용 |
+| --- | --- |
+| `src/Client.lua` | `refreshHotbar`의 선택 안내 쓰기를 `inventoryHint.Text = ...`에서 `setShownText(inventoryHint, ...)`로 바꿨다. |
+| `tests/tests.lua` | `testInventoryHintClearsAfterDeselect` 회귀 테스트(6개 검사)를 추가했다. 슬롯 선택→다른 슬롯과 교환→이동한 슬롯 선택→다시 눌러 취소 순서로 안내가 기본 문구와 선택 문구 사이를 올바르게 오가는지 확인한다. |
+| `DeepMine_PC_Mobile_Ore_Effects.rbxlx` | `Client.lua` 변경을 반영해 다시 빌드했다. |
+| `CHECKLIST.md` | 자동 테스트 수를 갱신하고 `2026-12-31 슬롯 선택 취소·교환 안내 Studio 확인` 표와 확인 순서 행을 추가했다. |
+| `QA_RECORD.md` | 이 장을 추가했다. |
+
+### 기존 기능 보존 여부
+
+광산 4개, 광물 12종, 첫 발견 보상, 숨은 보물상자·광산별 목표, 일일 목표·반복 퀘스트, 자동 채굴, 곡괭이 속도·행운, 환생, 가방·판매, 사용자 지정 단축 슬롯, PC·모바일 UI, 그래픽 자동 조절, 탐험 룬 퍼즐과 보상, 보스·보상, 패스·코인 상품, 저장 구조(`DATA_VERSION=4`)와 RemoteEvent 11개를 그대로 유지했다. 슬롯 선택·교환·해제·배치, 도구 장착, 페이지 이동과 언어 전환 때의 단축 슬롯·인벤토리 문구 갱신은 그대로 동작한다.
+
+### 테스트 결과
+
+- 수정 전 새 회귀 테스트에서 2개 검사가 실패했다: `FAIL: swapping two slots restores the default hint (expected 슬롯을 먼저 선택한 뒤 도구를 누르세요, got 선택한 슬롯: 1번 · 다른 슬롯을 누르면 교환됩니다)`, `FAIL: clicking the selected slot again restores the default hint (expected 슬롯을 먼저 선택한 뒤 도구를 누르세요, got 선택한 슬롯: 2번 · 다른 슬롯을 누르면 교환됩니다)`, 결과는 `PASSED: 5714  FAILED: 2`였다.
+- 수정 뒤 Luau 0.751 테스트 `PASSED: 5716  FAILED: 0`. 기존 단축 슬롯·인벤토리·언어 전환 테스트도 모두 통과했다.
+- 목 API 대조 통과(31개 클래스·15개 서비스·21개 enum·42개 클래스 속성표), 웹 1109, 비교 1019, HUD 1275, 3D 824, 저장 코드 65, 출시 자료 43, 첫 환생 시뮬레이션 9, 성장 시뮬레이션 19, 그래픽 런타임 98, 튜토리얼 레이아웃 통과.
+- `bash tests/run_web_tests.sh` 전체 통과(안에서 `mock_api_test.py` 포함).
+
+### 빌드·place 동기화와 텍스처 보존
+
+- `python3 build.py`를 두 번 실행해 같은 결과를 확인했다: 487051바이트, sha256 `5d5013d0b7102b4326cad0f6874c6b6c2d6169d40c0d85d1aa3b9674f29955f0`, 한글 18772자, BOM 없음, 스크립트 5개(ModuleScript 2·Script 1·LocalScript 2), RemoteEvent 11개. 빌드한 place의 5개 스크립트 원문이 `src/*.lua`와 모두 일치한다.
+- 직전 place와 비교: `MaterialVariant` 7개와 각 4개 맵 URL이 모두 같고 PBR URL ID 28개가 그대로다. `src/Client.lua`의 `GRAPHICS_ASSETS` 블록 기준선(28개 PBR ID + Skybox 6면 ID, sha256 `2a5ee852dc0cca3358fdb0ddf65f6f9a08c1b9e96e5d227639caedc1b820bdc3`)이 수정 전후 같다.
+
+### 커밋·푸시·자동 검사
+
+- 기능 커밋 `b42f1593efabd5915f023132d6320697b3303bf8`을 `main`에 푸시했다. 푸시 전 원격 `main`이 `b56eae078676c176d7956992df4e24999104c619`임을 확인하고 `--force-with-lease`로 충돌을 막았다.
+- GitHub Actions: `web-tests` completed/success, `pages build and deployment` completed/success.
+- 실제 Roblox Studio·휴대폰 화면은 이번 작업 환경에서 보지 않았다. 자동 테스트는 목 환경에서 로직만 검증했고, 실제 기기에서의 안내 문구 표시·테두리 변화는 직접 보지 않았다.
+
+### 실제 Roblox Studio에서 추가 확인할 사항
+
+`CHECKLIST.md`의 `2026-12-31 슬롯 선택 취소·교환 안내 Studio 확인` 표에 정리했다. 아이템 인벤토리에서 슬롯을 선택한 뒤 다른 슬롯과 교환하거나 같은 슬롯을 다시 눌러 취소했을 때 안내가 기본 문구로 돌아오고 선택 테두리가 사라지는지, 다시 슬롯을 고르면 `선택한 슬롯: N번` 안내가 나오는지 확인한다.
+
+### 사용자가 할 일
+
+| 항목 | 내용 |
+| --- | --- |
+| Studio 확인 | `CHECKLIST.md`의 `2026-12-31 슬롯 선택 취소·교환 안내 Studio 확인` 표로 슬롯 교환·선택 취소·배치 뒤 안내 문구를 직접 플레이해 확인한다. |
+| 추가 작업 | 없음. 코드·place·문서는 이번 커밋까지 `main`과 동기화되어 있다. |
