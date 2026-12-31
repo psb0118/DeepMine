@@ -444,6 +444,9 @@ local oreCache = {}
 local oreCached = {}
 local oreCacheReady = false
 local oreCacheStale = false
+-- 휘두를 때마다 새 RaycastParams와 제외 목록을 만들지 않고 재사용한다.
+local miningRaycastParams = RaycastParams.new()
+local miningRaycastIgnored = {}
 
 local function isOreBlock(inst)
     return inst:IsA("BasePart") and inst:GetAttribute("OreId") ~= nil
@@ -517,9 +520,10 @@ local function findSwingTarget()
     end
     if best then
         -- 벽이나 다른 구조물 뒤에 있는 광물은 서버가 거부하므로 클라이언트도 소리를 내지 않는다.
-        local params = RaycastParams.new()
+        local params = miningRaycastParams
+        table.clear(miningRaycastIgnored)
         params.FilterType = Enum.RaycastFilterType.Exclude
-        local ignored = {}
+        local ignored = miningRaycastIgnored
         if char then ignored[#ignored + 1] = char end
         -- 서버 시야 판정과 같게, 다른 플레이어 캐릭터는 광물을 가리지 않는다.
         for _, other in ipairs(Players:GetPlayers()) do
