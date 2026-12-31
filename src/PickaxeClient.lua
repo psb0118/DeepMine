@@ -44,7 +44,7 @@ local function isLocalEffectInRange(position)
     end
     if not origin then return true end
     local offset = position - origin
-    return offset:Dot(offset) <= MAX_LOCAL_EFFECT_DISTANCE * MAX_LOCAL_EFFECT_DISTANCE
+    return offset.Magnitude <= MAX_LOCAL_EFFECT_DISTANCE
 end
 
 local mouse
