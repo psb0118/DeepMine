@@ -1116,3 +1116,20 @@ check(clientLua.includes("local availableWidth = math.max(1, width - 24)")
   "HUD scaling keeps a viewport margin and handles compact window sizes safely");
 
 console.log("UI PARITY TESTS PASSED: " + passed);
+
+
+// --- persistent, user-assignable hotbar ---------------------------
+check(clientLua.includes('local savedSlotNames = {"StarterPickaxe", "", "", "", ""}') &&
+  clientLua.includes("Selected slot: %d") && clientLua.includes('FireServer("HotbarSlots", payload)'),
+  "hotbar exposes saved slot assignment state");
+check(clientLua.includes("savedSlotNames[selectedSlotIndex] = item.Name") &&
+  clientLua.includes("savedSlotNames[fromIndex], savedSlotNames[index]") &&
+  clientLua.includes('savedSlotNames[index] = ""'),
+  "hotbar supports assignment, swapping, and clearing");
+check(mainLua.includes("HotbarSlots = d.HotbarSlots") &&
+  mainLua.includes('action == "HotbarSlots"') &&
+  mainLua.includes("available[name]") && mainLua.includes("seen[name]"),
+  "server validates hotbar tools and replicates saved slots");
+check(dataLua.includes('HotbarSlots = {"StarterPickaxe", "", "", "", ""}') &&
+  dataLua.includes("raw.HotbarSlots[index]"),
+  "DataService defaults and sanitizes saved hotbar slots");

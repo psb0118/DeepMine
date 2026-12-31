@@ -3395,6 +3395,8 @@ guideBtn.Activated:Connect(function()
     updateTutorial(currentState)
 end)
 
+local applyHotbarState
+
 local function buildHotbar()
 -- 아이템 단축 슬롯 ------------------------------------------------
 -- 실제 Backpack/Character 안에 있는 Tool만 표시한다. 광물 가방 데이터와는 분리한다.
@@ -3419,6 +3421,8 @@ hotbarFrame.Parent = hudRoot
 
 local hotbarSlots = {}
 local slotTools = {}
+local savedSlotNames = {"StarterPickaxe", "", "", "", ""}
+local selectedSlotIndex = nil
 for index = 1, HOTBAR_SLOT_COUNT do
     local slot = Instance.new("TextButton")
     slot.Name = "Slot" .. index
@@ -3481,7 +3485,7 @@ local inventoryTitle = label(inventoryPanel, "Title", pick("아이템 인벤토�
 inventoryTitle.ZIndex = 31
 local inventoryClose = makeSmallButton(inventoryPanel, "Close", pick("닫기", "Close"), 276, 10, 50, 26)
 inventoryClose.ZIndex = 32
-local inventoryHint = label(inventoryPanel, "Hint", pick("단축 슬롯에 들어가지 않은 도구", "Tools not assigned to the hotbar"), UDim2.fromOffset(14, 42), UDim2.fromOffset(310, 22), 12, MUTED, Enum.Font.SourceSans)
+local inventoryHint = label(inventoryPanel, "Hint", pick("슬롯을 먼저 선택한 뒤 도구를 누르세요", "Select a slot, then choose a tool"), UDim2.fromOffset(14, 42), UDim2.fromOffset(310, 22), 12, MUTED, Enum.Font.SourceSans)
 inventoryHint.ZIndex = 31
 local inventoryList = Instance.new("Frame")
 inventoryList.Name = "Items"
@@ -3545,27 +3549,44 @@ local function equipHotbarTool(tool)
     humanoid:EquipTool(tool)
 end
 
+local function findToolByName(tools, name)
+    if type(name) ~= "string" or name == "" then return nil end
+    for _, tool in ipairs(tools) do if tool.Name == name then return tool end end
+    return nil
+end
+local function requestHotbarSave()
+    local payload = {}
+    for index = 1, HOTBAR_SLOT_COUNT do payload[index] = savedSlotNames[index] or "" end
+    remotes:WaitForChild("StateRequest"):FireServer("HotbarSlots", payload)
+end
 local function refreshHotbar()
     local tools = collectPlayerTools()
+    local assigned = {}
     for index = 1, HOTBAR_SLOT_COUNT do
-        local item = tools[index]
+        local item = findToolByName(tools, savedSlotNames[index])
         slotTools[index] = item
+        if item then assigned[item.Name] = true end
         local slot = hotbarSlots[index]
         local title, glyph = "", ""
         if item then title, glyph = toolDisplay(item) end
         setShownText(slot.Name, title)
         setShownText(slot.Icon, glyph)
-        slot.Button.Active = item ~= nil
-        slot.Button.AutoButtonColor = item ~= nil
-        slot.Outline.Color = item and (item.Parent == player.Character and ACCENT or STROKE_COLOR) or DIVIDER_COLOR
-        slot.Outline.Transparency = item and 0.02 or 0.65
+        slot.Button.Active = true
+        slot.Button.AutoButtonColor = true
+        local selected = selectedSlotIndex == index and inventoryPanel.Visible
+        slot.Outline.Color = selected and GOLD or (item and (item.Parent == player.Character and ACCENT or STROKE_COLOR) or DIVIDER_COLOR)
+        slot.Outline.Transparency = selected and 0 or (item and 0.02 or 0.65)
         slot.Button.BackgroundTransparency = item and 0.04 or 0.35
     end
-
-    for _, child in ipairs(inventoryList:GetChildren()) do
-        if child.Name ~= "Empty" then child:Destroy() end
+    if selectedSlotIndex then
+        inventoryHint.Text = pick("선택한 슬롯: %d번 · 다른 슬롯을 누르면 교환됩니다", "Selected slot: %d · tap another slot to swap"):format(selectedSlotIndex)
+    else
+        setShownText(inventoryHint, pick("슬롯을 먼저 선택한 뒤 도구를 누르세요", "Select a slot, then choose a tool"))
     end
-    local extraCount = math.max(0, #tools - HOTBAR_SLOT_COUNT)
+    local unassigned = {}
+    for _, tool in ipairs(tools) do if not assigned[tool.Name] then unassigned[#unassigned + 1] = tool end end
+    for _, child in ipairs(inventoryList:GetChildren()) do if child.Name ~= "Empty" then child:Destroy() end end
+    local extraCount = #unassigned
     local totalPages = math.max(1, math.ceil(extraCount / inventoryPageSize))
     inventoryPage = math.clamp(inventoryPage, 1, totalPages)
     inventoryPageLabel.Text = tostring(inventoryPage) .. " / " .. tostring(totalPages)
@@ -3576,18 +3597,18 @@ local function refreshHotbar()
     inventoryEmpty.Visible = extraCount == 0
     if extraCount > 0 then
         inventoryEmpty.Visible = false
-        local firstIndex = HOTBAR_SLOT_COUNT + 1 + (inventoryPage - 1) * inventoryPageSize
-        local lastIndex = math.min(#tools, firstIndex + inventoryPageSize - 1)
+        local firstIndex = 1 + (inventoryPage - 1) * inventoryPageSize
+        local lastIndex = math.min(#unassigned, firstIndex + inventoryPageSize - 1)
         for index = firstIndex, lastIndex do
-            local item = tools[index]
-            local display = toolDisplay(item)
+            local item = unassigned[index]
+            local title, glyph = toolDisplay(item)
             local row = Instance.new("TextButton")
             row.Name = "Item_" .. tostring(index)
             row.Position = UDim2.fromOffset(4, (index - firstIndex) * 38)
             row.Size = UDim2.fromOffset(306, 32)
             row.BackgroundColor3 = PANEL_ROW
             row.BorderSizePixel = 0
-            row.Text = display .. "  ·  " .. pick("장착", "Equip")
+            row.Text = glyph .. "  " .. title .. "  ·  " .. pick("배치", "Assign")
             row.TextSize = 13
             row.Font = Enum.Font.SourceSansBold
             Config.applyKoreanFont(row)
@@ -3595,13 +3616,51 @@ local function refreshHotbar()
             row.ZIndex = 32
             row.Parent = inventoryList
             corner(row, 7)
-            row.Activated:Connect(function() equipHotbarTool(item) end)
+            row.Activated:Connect(function()
+                if not selectedSlotIndex then
+                    setShownText(inventoryHint, pick("먼저 배치할 슬롯을 선택하세요", "Select a hotbar slot first"))
+                    return
+                end
+                savedSlotNames[selectedSlotIndex] = item.Name
+                selectedSlotIndex = nil
+                requestHotbarSave()
+                refreshHotbar()
+            end)
         end
     end
+end
+applyHotbarState = function(names)
+    if type(names) ~= "table" then return end
+    local nextNames, seen = {}, {}
+    for index = 1, HOTBAR_SLOT_COUNT do
+        local name = names[index]
+        if type(name) ~= "string" then name = "" end
+        if name ~= "" and (seen[name] or #name > 64) then name = "" end
+        if name ~= "" then seen[name] = true end
+        nextNames[index] = name
+    end
+    savedSlotNames = nextNames
+    refreshHotbar()
 end
 
 for index = 1, HOTBAR_SLOT_COUNT do
     hotbarSlots[index].Button.Activated:Connect(function()
+        if inventoryPanel.Visible then
+            if selectedSlotIndex == index then
+                savedSlotNames[index] = ""
+                selectedSlotIndex = nil
+                requestHotbarSave()
+            elseif selectedSlotIndex then
+                local fromIndex = selectedSlotIndex
+                savedSlotNames[fromIndex], savedSlotNames[index] = savedSlotNames[index] or "", savedSlotNames[fromIndex] or ""
+                selectedSlotIndex = nil
+                requestHotbarSave()
+            else
+                selectedSlotIndex = index
+            end
+            refreshHotbar()
+            return
+        end
         equipHotbarTool(slotTools[index])
         refreshHotbar()
     end)
@@ -3697,6 +3756,7 @@ end
 
 remotes:WaitForChild("StateUpdate").OnClientEvent:Connect(function(state)
     if type(state) ~= "table" then return end
+    if applyHotbarState then applyHotbarState(state.HotbarSlots) end
     -- LanguageReady 신호를 놓쳤더라도 첫 상태의 저장 언어로 화면과 월드를 확실히 보여 준다.
     if not languageReady then
         local settings = state.Settings

@@ -651,6 +651,7 @@ local function sendState(player)
         StarterPackGranted = d.StarterPackGranted == true,
         SkinPassOwned = pickaxeSkinPassOwned[player] == true,
         PickaxeSkin = effectivePickaxeSkin(player, d),
+        HotbarSlots = d.HotbarSlots or {"StarterPickaxe", "", "", "", ""},
         Quest = questInfo(d),
         Settings = {
             SoundMuted = d.SoundMuted == true,
@@ -3722,6 +3723,7 @@ Remotes.StateRequest.OnServerEvent:Connect(function(player, action, payload)
     local isTutorialComplete = action == "TutorialComplete" and (d.TutorialStep or 0) >= 0
     local isTutorialAdvance = action == "TutorialAdvance" and (d.TutorialStep or 0) >= 0
     local isSkinChange = action == "Skin" and type(payload) == "string"
+    local isHotbarSlots = action == "HotbarSlots" and type(payload) == "table"
     local travelStations = {
         Sell = Vector3.new(-27, 4, 15),
         Pickaxe = Vector3.new(27, 4, 15),
@@ -3730,12 +3732,35 @@ Remotes.StateRequest.OnServerEvent:Connect(function(player, action, payload)
     local isTravel = action == "Travel" and type(payload) == "string" and travelStations[payload] ~= nil
 
     if not (isSync or (isSettings and (setSound or setEffects or setLanguage))
-        or isTutorialSkip or isTutorialComplete or isTutorialAdvance or isTravel or isSkinChange) then
+        or isTutorialSkip or isTutorialComplete or isTutorialAdvance or isTravel or isSkinChange or isHotbarSlots) then
         return
     end
     if not allowStateRequest(player) then return end
 
-    if isSkinChange then
+    if isHotbarSlots then
+        -- 실제 Backpack/Character에 있는 Tool만 슬롯에 저장한다.
+        local available, nextSlots, seen = {}, {}, {}
+        local backpack = player:FindFirstChildOfClass("Backpack") or player:FindFirstChild("Backpack")
+        local character = player.Character
+        for _, container in ipairs({backpack, character}) do
+            if container then
+                for _, child in ipairs(container:GetChildren()) do
+                    if child.ClassName == "Tool" then available[child.Name] = true end
+                end
+            end
+        end
+        local valid = #payload == 5
+        for index = 1, 5 do
+            local name = payload[index]
+            if type(name) ~= "string" or #name > 64 then valid = false break end
+            if name ~= "" then
+                if not available[name] or seen[name] then valid = false break end
+                seen[name] = true
+            end
+            nextSlots[index] = name
+        end
+        if valid then d.HotbarSlots = nextSlots end
+    elseif isSkinChange then
         -- 외형 패스를 보유한 플레이어만 외형을 바꿀 수 있다. 모르는 외형 Id는 무시한다.
         if pickaxeSkinPassOwned[player] == true and Config.normalizePickaxeSkin(payload) == payload
             and d.PickaxeSkin ~= payload then

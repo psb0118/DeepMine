@@ -518,7 +518,8 @@ local function testDataService()
         DailyGoalDay = -7, DailyGoals = {DailyMine = 20, DailySell = 4, DailyUpgrade = "bad", DailyArea = 20, Fake = 1},
         MinerRank = 999,
         WeeklyGoalWeek = -3, WeeklyBonusWeek = -2, WeeklyGoals = {WeeklyMine = 999, WeeklyBoss = "bad", WeeklyRebirth = 1, Fake = 5},
-        PickaxeSkin = "Gold", CollectionRewards = {Mine = true, Deep = false, Fake = true},
+        PickaxeSkin = "Gold", HotbarSlots = {"StarterPickaxe", "StarterPickaxe", 7, string.rep("x", 65), "Unknown"},
+        CollectionRewards = {Mine = true, Deep = false, Fake = true},
     }
     local p46 = M.addPlayer("Disc", 46)
     eq(DS.Load(p46), false, "discovery save loads")
@@ -570,6 +571,11 @@ local function testDataService()
     eq(d46.WeeklyGoals.WeeklyRebirth, 1, "weekly goal progress kept")
     eq(d46.WeeklyGoals.Fake, nil, "unknown weekly goal dropped")
     eq(d46.PickaxeSkin, "Gold", "valid saved pickaxe skin kept")
+    eq(d46.HotbarSlots[1], "StarterPickaxe", "first valid hotbar slot kept")
+    eq(d46.HotbarSlots[2], "", "duplicate hotbar tool removed")
+    eq(d46.HotbarSlots[3], "", "non-string hotbar slot removed")
+    eq(d46.HotbarSlots[4], "", "oversized hotbar tool name removed")
+    eq(d46.HotbarSlots[5], "Unknown", "unknown saved tool name retained for server ownership validation")
 
     -- fresh player: main nil, backup nil
     local p47 = M.addPlayer("Fresh", 47)

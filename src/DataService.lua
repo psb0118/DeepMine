@@ -62,6 +62,7 @@ local function defaults()
         TutorialStep = 0, FoundTreasures = {}, MineGoals = {}, DailyGoalDay = 0, DailyGoals = {},
         WeeklyGoalWeek = 0, WeeklyGoals = {}, WeeklyBonusWeek = 0, MinerRank = 1,
         PickaxeSkin = Config.DEFAULT_PICKAXE_SKIN,
+        HotbarSlots = {"StarterPickaxe", "", "", "", ""},
         ProcessedReceipts = {}, ProcessedReceiptOrder = {}, StarterPackGranted = false,
     }
 end
@@ -211,6 +212,17 @@ local function sanitize(raw)
     d.EffectsReduced = raw.EffectsReduced == true
     d.Language = Config.normalizeLanguage(raw.Language)
     d.PickaxeSkin = Config.normalizePickaxeSkin(raw.PickaxeSkin)
+    -- 실제 보유 여부는 서버의 슬롯 변경 요청에서 다시 검증한다.
+    if type(raw.HotbarSlots) == "table" then
+        local seenSlots = {}
+        for index = 1, 5 do
+            local name = raw.HotbarSlots[index]
+            if type(name) == "string" and #name > 0 and #name <= 64 and not seenSlots[name] then
+                d.HotbarSlots[index] = name
+                seenSlots[name] = true
+            else d.HotbarSlots[index] = "" end
+        end
+    end
     if type(raw.VisitedMines) == "table" then
         for id in pairs(Config.MINE_FIRST_VISIT_REWARDS) do if raw.VisitedMines[id] then d.VisitedMines[id] = true end end
     end
