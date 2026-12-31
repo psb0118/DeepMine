@@ -6517,6 +6517,11 @@ local graphicsGoodWindows = 0
 local motionFovState = { Camera = nil, Base = 70, LastApplied = 70 }
 -- 월드 조명·램프 빛줄기·환경 입자는 이 표 하나에 모아 관리한다.
 local gfx = { Lights = {}, OreGlows = {}, Shafts = {}, ShaftLights = {}, Scanned = false, ShadowLights = {}, ShadowByKind = {}, Reflective = {} }
+-- 속성 변경 신호와 프로필 게시가 같은 갱신을 연달아 요청할 때 캐시 순회를 한 번만 수행한다.
+local lastOreGlowScale, lastOreGlowReduced
+local lastWorldLightScale, lastWorldLightReduced, lastWorldLightProfile
+local lastReflectanceScale, lastReflectanceReduced
+
 
 -- 희귀 광물 발광은 이 함수 하나만 Enabled·밝기·범위를 관리한다.
 local function applyOreGlowSetting(light)
@@ -6531,6 +6536,10 @@ local function applyOreGlowSetting(light)
 end
 
 local function updateOreGlowSettings()
+    local scale = math.clamp(tonumber(player:GetAttribute("GraphicsLightScale")) or 1, 0, 1)
+    local reduced = player:GetAttribute("EffectsReduced") == true
+    if lastOreGlowScale == scale and lastOreGlowReduced == reduced then return end
+    lastOreGlowScale, lastOreGlowReduced = scale, reduced
     for light in pairs(gfx.OreGlows) do
         if light:IsDescendantOf(workspace) then
             applyOreGlowSetting(light)
@@ -6564,6 +6573,11 @@ local function applyWorldLight(light)
 end
 
 local function updateWorldLights()
+    local scale = math.clamp(tonumber(player:GetAttribute("GraphicsLightScale")) or 1, 0, 1)
+    local reduced = player:GetAttribute("EffectsReduced") == true
+    if lastWorldLightScale == scale and lastWorldLightReduced == reduced
+        and lastWorldLightProfile == graphicsProfileIndex then return end
+    lastWorldLightScale, lastWorldLightReduced, lastWorldLightProfile = scale, reduced, graphicsProfileIndex
     for light in pairs(gfx.Lights) do
         if light:IsDescendantOf(workspace) then
             applyWorldLight(light)
@@ -6587,6 +6601,10 @@ local function applySurfaceReflection(worldPart)
 end
 
 local function updateSurfaceReflections()
+    local scale = math.clamp(tonumber(player:GetAttribute("GraphicsReflectanceScale")) or 1, 0, 1)
+    local reduced = player:GetAttribute("EffectsReduced") == true
+    if lastReflectanceScale == scale and lastReflectanceReduced == reduced then return end
+    lastReflectanceScale, lastReflectanceReduced = scale, reduced
     for worldPart in pairs(gfx.Reflective) do
         if worldPart:IsDescendantOf(workspace) then
             applySurfaceReflection(worldPart)
@@ -7055,6 +7073,11 @@ pcall(function()
     player:GetAttributeChangedSignal("EffectsReduced"):Connect(function()
         publishGraphicsProfile(graphicsProfileIndex)
     end)
+    player:GetAttributeChangedSignal("GraphicsLightScale"):Connect(function()
+        updateOreGlowSettings()
+        updateWorldLights()
+    end)
+    player:GetAttributeChangedSignal("GraphicsReflectanceScale"):Connect(updateSurfaceReflections)
     player:GetAttributeChangedSignal("GraphicsArea"):Connect(function()
         applyAmbientParticles()
         applyAreaColorGrade()
