@@ -5663,7 +5663,6 @@ end)</ProtectedString>
 local tool = script.Parent
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
-local Debris = game:GetService("Debris")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage:WaitForChild("Modules"):WaitForChild("GameConfig"))
 
@@ -5919,28 +5918,107 @@ mineResult.OnClientEvent:Connect(function(oreId, position)
     impactAt(oreId, position)
 end)
 
--- 광물을 캤을 때 위로 떠오르며 사라지는 "+1 돌" 글자
-local function floatText(parent, text, color)
+-- 광물 파괴 연출은 고정 크기의 슬롯 풀에서 재사용한다.
+-- 채굴 속도가 빨라도 동시에 보이는 효과를 유지하도록 8개 슬롯을 순환한다.
+local BREAK_EFFECT_POOL_SIZE = 8
+local BREAK_FLOAT_INFO = TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local BREAK_FADE_INFO = TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+local BREAK_EFFECT_POOL = {}
+local breakEffectCursor = 0
+
+local function createBreakEffectSlot()
+    local anchor = makeEffectHost("LocalOreBreakEffect")
+
     local gui = Instance.new("BillboardGui")
     gui.Name = "FloatText"
     gui.Size = UDim2.fromOffset(180, 36)
     gui.StudsOffset = Vector3.new(0, 3.4, 0)
     gui.LightInfluence = 0
-    gui.Parent = parent
+    gui.Parent = anchor
+
     local label = Instance.new("TextLabel")
     label.BackgroundTransparency = 1
     label.Size = UDim2.fromScale(1, 1)
     label.Font = Enum.Font.SourceSansBold
     Config.applyKoreanFont(label)
-    label.Text = text
     label.TextSize = 26
-    label.TextColor3 = color
     label.TextStrokeTransparency = 0.2
     label.TextStrokeColor3 = Color3.fromRGB(10, 15, 22)
     label.Parent = gui
-    TweenService:Create(gui, FLOAT_MOVE_INFO, {StudsOffset = Vector3.new(0, 8.4, 0)}):Play()
-    TweenService:Create(label, FLOAT_FADE_INFO, {TextTransparency = 1, TextStrokeTransparency = 1}):Play()
-    Debris:AddItem(gui, 1.0)
+
+    local sphere = Instance.new("Part")
+    sphere.Name = "LocalOreBreakFlash"
+    sphere.Shape = Enum.PartType.Ball
+    sphere.Size = Vector3.new(1, 1, 1)
+    sphere.Anchored = true
+    sphere.Material = Enum.Material.Neon
+    sphere.Transparency = 1
+    sphere.CanCollide = false
+    sphere.CanTouch = false
+    sphere.CanQuery = false
+    sphere.Parent = workspace
+
+    return {
+        Anchor = anchor,
+        Gui = gui,
+        Label = label,
+        Sphere = sphere,
+        FloatMoveTween = nil,
+        FloatFadeTween = nil,
+        FlashTween = nil,
+    }
+end
+
+local function acquireBreakEffectSlot(position)
+    breakEffectCursor = breakEffectCursor % BREAK_EFFECT_POOL_SIZE + 1
+    local slot = BREAK_EFFECT_POOL[breakEffectCursor]
+    if not slot then
+        slot = createBreakEffectSlot()
+        BREAK_EFFECT_POOL[breakEffectCursor] = slot
+    end
+
+    -- 슬롯이 재사용될 때 이전 트윈이 새 연출의 속성을 덮지 않게 먼저 취소한다.
+    if slot.FloatMoveTween then slot.FloatMoveTween:Cancel() end
+    if slot.FloatFadeTween then slot.FloatFadeTween:Cancel() end
+    if slot.FlashTween then slot.FlashTween:Cancel() end
+
+    slot.Anchor.CFrame = CFrame.new(position)
+    slot.Gui.StudsOffset = Vector3.new(0, 3.4, 0)
+    slot.Label.TextTransparency = 0
+    slot.Label.TextStrokeTransparency = 0.2
+    slot.Sphere.CFrame = CFrame.new(position)
+    slot.Sphere.Size = Vector3.new(1, 1, 1)
+    slot.Sphere.Transparency = 1
+    return slot
+end
+
+local function showFloatText(slot, text, color)
+    slot.Label.Text = text
+    slot.Label.TextColor3 = color
+    slot.FloatMoveTween = TweenService:Create(slot.Gui, BREAK_FLOAT_INFO, {
+        StudsOffset = Vector3.new(0, 8.4, 0)
+    })
+    slot.FloatFadeTween = TweenService:Create(slot.Label, BREAK_FADE_INFO, {
+        TextTransparency = 1,
+        TextStrokeTransparency = 1
+    })
+    slot.FloatMoveTween:Play()
+    slot.FloatFadeTween:Play()
+end
+
+local function showBreakFlash(slot, position, color, rare, comboBonus)
+    local sphere = slot.Sphere
+    sphere.CFrame = CFrame.new(position)
+    sphere.Color = color
+    sphere.Transparency = rare and 0.12 or 0.22
+
+    local flashSize = (rare and 10 or 7) + comboBonus * 3
+    slot.FlashTween = TweenService:Create(
+        sphere,
+        TweenInfo.new(rare and 0.35 or 0.24, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+        {Size = Vector3.new(flashSize, flashSize, flashSize), Transparency = 1}
+    )
+    slot.FlashTween:Play()
 end
 
 local function breakEffect(oreId, position, count, combo)
@@ -5948,26 +6026,16 @@ local function breakEffect(oreId, position, count, combo)
     count = math.max(1, math.floor(tonumber(count) or 1))
     combo = math.max(1, math.floor(tonumber(combo) or 1))
 
-    -- 각 클라이언트에서만 보이는 임시 효과 지점
-    local anchor = Instance.new("Part")
-    anchor.Name = "LocalOreBreakEffect"
-    anchor.Size = Vector3.new(0.2, 0.2, 0.2)
-    anchor.CFrame = CFrame.new(position)
-    anchor.Anchored = true
-    anchor.Transparency = 1
-    anchor.CanCollide = false
-    anchor.CanTouch = false
-    anchor.CanQuery = false
-    anchor.Parent = workspace
-
     local color = oreColor(oreId)
     local ore = Config.oreById(oreId)
     local rare = ore and (Config.isRareOre(ore) or ore.Id == Config.BOSS_ORE.Id)
-    -- 콤보 숫자가 커져도 시각 효과의 작업량은 일정한 상한을 유지한다.
     local comboBonus = math.clamp(combo - 1, 0, 4)
+    local slot = acquireBreakEffectSlot(position)
+
     playSound(position, "rbxasset://sounds/electronicpingshort.wav", rare and 0.7 or 0.55, oreId == "Crystal" and 0.7 or (rare and 0.6 or 0.9) + comboBonus * 0.05)
     local oreName = ore and Config.textFor(ore, "Name", Config.normalizeLanguage(player:GetAttribute("Language"))) or oreId
-    floatText(anchor, ("+%d %s"):format(count, oreName), color)
+    showFloatText(slot, ("+%d %s"):format(count, oreName), color)
+
     if not effectsReduced() then
         local burstCount = rare and 40 or (oreId == "Crystal" and 34 or 24)
         burstCount += comboBonus * 10
@@ -5975,31 +6043,8 @@ local function breakEffect(oreId, position, count, combo)
         burstCount = math.max(particleScale &lt; 0.5 and 3 or 6, math.floor(burstCount * particleScale + 0.5))
         burstCount = math.min(burstCount, MAX_BREAK_BURST_PARTICLES)
         makeBurst(position, color, burstCount, rare and 1.15 or 0.7, rare and 12 or 13, rare and 0.7 or 0.42, 0.03, rare)
-
-        local sphere = Instance.new("Part")
-        sphere.Name = "LocalOreBreakFlash"
-        sphere.Shape = Enum.PartType.Ball
-        sphere.Size = Vector3.new(1, 1, 1)
-        sphere.CFrame = CFrame.new(position)
-        sphere.Anchored = true
-        sphere.Material = Enum.Material.Neon
-        sphere.Color = color
-        sphere.Transparency = rare and 0.12 or 0.22
-        sphere.CanCollide = false
-        sphere.CanTouch = false
-        sphere.CanQuery = false
-        sphere.Parent = workspace
-
-        local flashSize = (rare and 10 or 7) + comboBonus * 3
-        local tween = TweenService:Create(
-            sphere,
-            TweenInfo.new(rare and 0.35 or 0.24, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-            {Size = Vector3.new(flashSize, flashSize, flashSize), Transparency = 1}
-        )
-        tween:Play()
-        Debris:AddItem(sphere, rare and 0.45 or 0.3)
+        showBreakFlash(slot, position, color, rare, comboBonus)
     end
-    Debris:AddItem(anchor, 1.1)
 end
 
 oreBroken.OnClientEvent:Connect(breakEffect)
