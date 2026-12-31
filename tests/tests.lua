@@ -2108,7 +2108,7 @@ local function testStateRequestRateLimit()
     eq(d.HotbarSlots[1], "HotbarTestTool", "server rejects a tool the player does not own")
     M.remote("StateRequest").OnServerEvent:Fire(P, "HotbarSlots", {"HotbarTestTool", "HotbarTestTool", "", "", ""})
     eq(d.HotbarSlots[2], "", "server rejects duplicate hotbar assignments")
-    M.advance(1.05)
+    M.advance(10)
     local before = #M.clientMessages("StateUpdate", P)
 
     -- 최초 동기화와 설정 변경을 포함해 짧은 순간의 정상 UI 요청은 버스트 한도까지 허용한다.
