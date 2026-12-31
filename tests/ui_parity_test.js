@@ -1120,6 +1120,20 @@ check(clientLua.includes("local availableWidth = math.max(1, width - 24)")
 console.log("UI PARITY TESTS PASSED: " + passed);
 
 
+// --- responsive graphics device cap --------------------------------
+check(clientLua.includes("local function refreshGraphicsDeviceCap()")
+  && clientLua.includes("local nextCap = touchLayout and (width < 700 and 1 or 2) or 3"),
+  "graphics device cap is recalculated from the current viewport width");
+check(clientLua.includes('camera:GetPropertyChangedSignal("ViewportSize"):Connect(refreshGraphicsDeviceCap)')
+  && clientLua.includes('workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()'),
+  "graphics device cap follows viewport resizing and camera replacement");
+check(clientLua.includes("if graphicsProfileIndex > graphicsDeviceCap then")
+  && clientLua.includes("publishGraphicsProfile(graphicsDeviceCap)"),
+  "graphics profile is immediately clamped when the viewport becomes more constrained");
+check(clientLua.includes("graphicsGoodWindows = 0")
+  && clientLua.includes("if averageFps >= 58 then"),
+  "graphics profile recovery waits for stable FPS windows after a viewport expansion");
+
 // --- persistent, user-assignable hotbar ---------------------------
 check(clientLua.includes('local savedSlotNames = {"StarterPickaxe", "", "", "", ""}') &&
   clientLua.includes("Selected slot: %d") && clientLua.includes('FireServer("HotbarSlots", payload)'),

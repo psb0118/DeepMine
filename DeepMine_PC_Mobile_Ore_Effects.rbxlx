@@ -6939,6 +6939,38 @@ end
 
 publishGraphicsProfile(graphicsProfileIndex)
 
+-- 화면 회전·창 크기 변경·카메라 교체 뒤에도 기기 성능 상한을 현재 뷰포트에 맞춘다.
+-- 상한이 낮아질 때만 즉시 제한하고, 넓어진 경우에는 FPS 안정 구간을 거쳐 단계적으로 복구한다.
+local graphicsViewportConnection
+local function refreshGraphicsDeviceCap()
+    local camera = workspace.CurrentCamera
+    local width = camera and camera.ViewportSize.X or 1280
+    local nextCap = touchLayout and (width &lt; 700 and 1 or 2) or 3
+    if nextCap == graphicsDeviceCap then return end
+
+    graphicsDeviceCap = nextCap
+    graphicsGoodWindows = 0
+    if graphicsProfileIndex &gt; graphicsDeviceCap then
+        publishGraphicsProfile(graphicsDeviceCap)
+    end
+end
+
+local function bindGraphicsViewport(camera)
+    if graphicsViewportConnection then
+        graphicsViewportConnection:Disconnect()
+        graphicsViewportConnection = nil
+    end
+    if camera then
+        graphicsViewportConnection = camera:GetPropertyChangedSignal("ViewportSize"):Connect(refreshGraphicsDeviceCap)
+    end
+    refreshGraphicsDeviceCap()
+end
+
+bindGraphicsViewport(workspace.CurrentCamera)
+workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
+    bindGraphicsViewport(workspace.CurrentCamera)
+end)
+
 -- 최초 광물과 이후 재생성되는 광물·조명 모두 현재 플레이어의 그래픽 설정을 적용한다.
 workspace.DescendantAdded:Connect(function(descendant)
     if descendant:IsA("PointLight") then
