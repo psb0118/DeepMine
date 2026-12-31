@@ -3682,7 +3682,7 @@ refreshHotbar = function()
         slot.Button.BackgroundTransparency = item and 0.04 or 0.35
     end
     if selectedSlotIndex then
-        inventoryHint.Text = pick("선택한 슬롯: %d번 · 다른 슬롯을 누르면 교환됩니다", "Selected slot: %d · tap another slot to swap"):format(selectedSlotIndex)
+        setShownText(inventoryHint, pick("선택한 슬롯: %d번 · 다른 슬롯을 누르면 교환됩니다", "Selected slot: %d · tap another slot to swap"):format(selectedSlotIndex))
     else
         setShownText(inventoryHint, pick("슬롯을 먼저 선택한 뒤 도구를 누르세요", "Select a slot, then choose a tool"))
     end

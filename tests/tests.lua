@@ -7719,6 +7719,40 @@ local function testHotbarInventoryLanguageSwitch()
     eq(hint.Text, "선택한 슬롯: 1번 · 다른 슬롯을 누르면 교환됩니다", "selected slot hint returns to Korean")
 end
 
+-- 슬롯을 교환하거나 선택을 취소하면 아이템 인벤토리 안내가 기본 문구로 돌아온다.
+local function testInventoryHintClearsAfterDeselect()
+    local Config, DS = freshMain()
+    local C = M.joinPlayer("HintReset", 889)
+    M.advance(1.05)
+    M.localPlayer = C
+    M.playersService.LocalPlayer = C
+    local camera = M.newInstance("Camera")
+    camera.ViewportSize = Vector2.new(1280, 720)
+    M.workspace.CurrentCamera = camera
+    M.loadClient()
+
+    local hud = C:FindFirstChild("PlayerGui"):FindFirstChild("DeepMineHUD"):FindFirstChild("HudRoot")
+    local hotbar = hud:FindFirstChild("Hotbar")
+    local inventoryButton = hotbar:FindFirstChild("InventoryButton")
+    local panel = hud:FindFirstChild("ItemInventoryPanel")
+    local hint = panel:FindFirstChild("Hint")
+    local slot1 = hotbar:FindFirstChild("Slot1")
+    local slot2 = hotbar:FindFirstChild("Slot2")
+    local defaultHint = "슬롯을 먼저 선택한 뒤 도구를 누르세요"
+    inventoryButton.Activated:Fire()
+    eq(panel.Visible, true, "item inventory opens for hint reset test")
+    eq(hint.Text, defaultHint, "inventory hint starts with the default text")
+
+    slot1.Activated:Fire()
+    eq(hint.Text, "선택한 슬롯: 1번 · 다른 슬롯을 누르면 교환됩니다", "selecting a slot shows its hint")
+    slot2.Activated:Fire()
+    eq(hint.Text, defaultHint, "swapping two slots restores the default hint")
+    slot2.Activated:Fire()
+    eq(hint.Text, "선택한 슬롯: 2번 · 다른 슬롯을 누르면 교환됩니다", "selecting the moved slot shows its hint")
+    slot2.Activated:Fire()
+    eq(hint.Text, defaultHint, "clicking the selected slot again restores the default hint")
+end
+
 -- 넓은 터치 화면은 Medium 프로필로 시작하고 조명·빛줄기·입자도 Medium을 따른다.
 local function testGraphicsMediumProfile()
     local Config, DS = freshMain()
@@ -10195,6 +10229,7 @@ testRepeatedStateRefreshStability()
 testDynamicWorldTextLanguageSwitch()
 testDynamicPromptTextLanguageSwitch()
 testHotbarInventoryLanguageSwitch()
+testInventoryHintClearsAfterDeselect()
 testGraphicsMediumProfile()
 testGraphicsLampShadows()
 testGraphicsSurfaceReflections()
