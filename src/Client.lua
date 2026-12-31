@@ -3620,8 +3620,8 @@ end)
 
 local function bindToolContainer(container)
     if not container then return end
-    container.ChildAdded:Connect(refreshHotbar)
-    container.ChildRemoved:Connect(refreshHotbar)
+    container.DescendantAdded:Connect(refreshHotbar)
+    container.DescendantRemoving:Connect(refreshHotbar)
 end
 local backpack = player:FindFirstChildOfClass("Backpack") or player:WaitForChild("Backpack")
 bindToolContainer(backpack)
