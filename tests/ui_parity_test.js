@@ -1130,7 +1130,8 @@ check(clientLua.includes("savedSlotNames[selectedSlotIndex] = item.Name") &&
   "hotbar supports assignment, swapping, and clearing");
 check(mainLua.includes("HotbarSlots = d.HotbarSlots") &&
   mainLua.includes('action == "HotbarSlots"') &&
-  mainLua.includes("available[name]") && mainLua.includes("seen[name]"),
+  mainLua.includes("available[name]") && mainLua.includes("seen[name]") &&
+  mainLua.includes("scanToolContainer(backpack)") && mainLua.includes("scanToolContainer(character)"),
   "server validates hotbar tools and replicates saved slots");
 check(dataLua.includes('HotbarSlots = {"StarterPickaxe", "", "", "", ""}') &&
   dataLua.includes("raw.HotbarSlots[index]"),

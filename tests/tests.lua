@@ -2093,6 +2093,22 @@ local function testStateRequestRateLimit()
     local P = M.joinPlayer("StateRate", 90)
     M.advance(1.05)
     local d = DS.Get(P)
+    local backpack = P:FindFirstChildOfClass("Backpack") or P:FindFirstChild("Backpack")
+    if not backpack then
+        backpack = M.newInstance("Backpack")
+        backpack.Parent = P
+    end
+    local hotbarTool = M.newInstance("Tool")
+    hotbarTool.Name = "HotbarTestTool"
+    hotbarTool.Parent = backpack
+    M.remote("StateRequest").OnServerEvent:Fire(P, "HotbarSlots", {"HotbarTestTool", "", "", "", ""})
+    eq(d.HotbarSlots[1], "HotbarTestTool", "server accepts a tool the player owns")
+    eq(M.lastState(P).HotbarSlots[1], "HotbarTestTool", "server sends the saved hotbar assignment")
+    M.remote("StateRequest").OnServerEvent:Fire(P, "HotbarSlots", {"NotOwned", "", "", "", ""})
+    eq(d.HotbarSlots[1], "HotbarTestTool", "server rejects a tool the player does not own")
+    M.remote("StateRequest").OnServerEvent:Fire(P, "HotbarSlots", {"HotbarTestTool", "HotbarTestTool", "", "", ""})
+    eq(d.HotbarSlots[2], "", "server rejects duplicate hotbar assignments")
+    M.advance(1.05)
     local before = #M.clientMessages("StateUpdate", P)
 
     -- 최초 동기화와 설정 변경을 포함해 짧은 순간의 정상 UI 요청은 버스트 한도까지 허용한다.

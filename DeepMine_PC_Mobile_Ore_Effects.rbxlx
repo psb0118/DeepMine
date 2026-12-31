@@ -5384,13 +5384,14 @@ Remotes.StateRequest.OnServerEvent:Connect(function(player, action, payload)
         local available, nextSlots, seen = {}, {}, {}
         local backpack = player:FindFirstChildOfClass("Backpack") or player:FindFirstChild("Backpack")
         local character = player.Character
-        for _, container in ipairs({backpack, character}) do
-            if container then
-                for _, child in ipairs(container:GetChildren()) do
-                    if child.ClassName == "Tool" then available[child.Name] = true end
-                end
+        local function scanToolContainer(container)
+            if not container then return end
+            for _, child in ipairs(container:GetChildren()) do
+                if child.ClassName == "Tool" then available[child.Name] = true end
             end
         end
+        scanToolContainer(backpack)
+        scanToolContainer(character)
         local valid = #payload == 5
         for index = 1, 5 do
             local name = payload[index]
