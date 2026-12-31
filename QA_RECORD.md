@@ -713,3 +713,59 @@ Studio 빠른 확인 S1~S13는 2026-12-22 사용자 확인으로 모두 통과�
 | --- | --- |
 | Studio 확인 | `CHECKLIST.md`의 `2026-12-31 반복 상태 갱신 최적화 Studio 확인` 표로 같은 구역 장시간 채굴, 미배치 도구 목록·단축 슬롯, 언어 전환 중 그래픽을 직접 플레이해 확인한다. |
 | 추가 작업 | 없음. 코드·place·문서는 이번 커밋까지 `main`과 동기화되어 있다. |
+
+## 24. 2026-12-31 장기 플레이 QA: 패스 소유 확인 중 퇴장 정리
+
+게임 패스 소유 확인은 `MarketplaceService:GetPassOwnershipAsync`로 서버 밖 응답을 기다린다. 그동안 플레이어가 나가면 `PlayerRemoving`이 먼저 저장 데이터와 런타임 상태를 정리하는데, 확인이 끝난 뒤 실행이 이어지면서 이미 정리한 플레이어를 다시 건드리는 문제를 찾아 고쳤다. 기능·밸런스·텍스처 ID는 바꾸지 않았다.
+
+### 발견한 문제와 수정
+
+| 문제 | 원인 | 수정 |
+| --- | --- | --- |
+| 패스 확인 중 나간 플레이어가 런타임 테이블에 남음 | `refreshDoubleCoins`·`refreshStarterPack`·`refreshSkinPass`가 `passOwnership`을 부른 뒤 플레이어가 아직 접속 중인지 보지 않고 `doubleCoinsActive`·`starterPackOwned`·`pickaxeSkinPassOwned`에 값을 다시 썼다. 퇴장 때 `clearPlayerRuntime`이 이미 지운 테이블에 종료된 Player 키가 다시 들어가 메모리가 샜다. | `passCheckPlayerActive(player)` 도우미로 `player.Parent`와 `DataService.Get(player)`를 확인한다. 세 함수 모두 시작할 때와 `passOwnership`이 끝난 직후 확인하고, 플레이어가 없으면 `false`를 돌려준다. |
+| 접속 초기화가 퇴장한 플레이어에게 계속 진행됨 | `onPlayer`가 `refreshPassState` 뒤에도 확인 없이 leaderstats 생성, 상태 전송, 지연 알림, `startAutoMine`, `CharacterAdded`·`DescendantAdded` 연결, 1초 뒤 `setupCharacter` 예약을 실행했다. 퇴장한 캐릭터에 곡괭이가 다시 장착되는 것을 재현했다. | `refreshPassState`를 leaderstats 생성 앞으로 옮기고, 확인 뒤 플레이어가 없으면 `playerInitializing`과 런타임을 정리하고 바로 돌아간다. |
+| 구매 확인 중 나간 구매자에게 활성화 알림을 보냄 | 구매 완료 처리에서 `refreshDoubleCoins`·`refreshSkinPass`가 퇴장 뒤에도 `true`를 돌려주어, 이미 나간 플레이어에게 2배 코인·외형 패스 활성화 알림을 보냈다. | 두 함수가 퇴장 시 `false`를 돌려주므로 구매 완료 처리의 알림과 외형 적용이 실행되지 않는다. |
+
+### 수정한 파일
+
+| 파일 | 내용 |
+| --- | --- |
+| `src/Main.lua` | `passCheckPlayerActive` 도우미를 추가하고 패스 새로고침 세 함수의 시작·소유 확인 뒤에 적용했다. `onPlayer`는 패스 확인 뒤 퇴장했으면 leaderstats와 남은 초기화를 만들지 않고 정리 후 돌아간다. |
+| `tests/mocks.lua` | `GetPassOwnershipAsync` 목이 실제 응답 대기를 흉내 낼 수 있도록 선택적 `passOwnershipHook`를 추가했다(기본 nil). |
+| `tests/tests.lua` | `testPassCheckLeaveCleanup` 회귀 테스트(23개 검사)를 추가했다. DoubleCoins·StarterPack·PickaxeSkin 접속 확인 중 퇴장, 퇴장 뒤 지연 캐릭터 세팅·리더보드 미생성, 구매 확인 중 퇴장 시 활성화 알림 미전송을 확인한다. |
+| `DeepMine_PC_Mobile_Ore_Effects.rbxlx` | `Main.lua` 변경을 반영해 다시 빌드했다. |
+| `CHECKLIST.md` | 자동 테스트 개수를 갱신하고 `2026-12-31 패스 확인 중 퇴장 정리 Studio 확인` 표와 확인 순서 행을 추가했다. |
+| `QA_RECORD.md` | 이 장을 추가했다. |
+
+### 기존 기능 보존 여부
+
+광산 4개, 광물 12종, 첫 발견 보상, 숨은 보물상자·광산별 목표, 일일 목표·반복 퀘스트, 자동 채굴, 곡괭이 속도·행운, 환생, 가방·판매, 단축 슬롯, PC·모바일 UI, 그래픽 자동 조절, 탐험 룬 퍼즐과 보상, 보스·보상, 스타터 팩·2배 코인·곡괭이 외형 패스, 코인 상품 영수증, 저장 구조(`DATA_VERSION=4`)와 RemoteEvent 11개를 그대로 유지했다. 접속 중인 플레이어의 패스 확인·재시도·구매 반영과 leaderstats 표시는 기존처럼 동작한다.
+
+### 테스트 결과
+
+- 수정 전 새 회귀 테스트에서 9개 검사가 실패했다: 퇴장 플레이어의 leaderstats 생성, 지연 `setupCharacter`로 퇴장 캐릭터에 곡괭이 장착(DoubleCoins·StarterPack·PickaxeSkin), 퇴장한 구매자에게 2배 코인·외형 패스 활성화 알림 전송. 결과는 `PASSED: 5649  FAILED: 9`였다.
+- 수정 뒤 Luau 0.751 테스트 `PASSED: 5658  FAILED: 0`.
+- 목 API 대조 통과(31개 클래스·15개 서비스·21개 enum·42개 클래스 속성표), 웹 1109, 비교 1019, HUD 1275, 3D 824, 저장 코드 65, 출시 자료 43, 첫 환생 시뮬레이션 9, 성장 시뮬레이션 19, 그래픽 런타임 98, 튜토리얼 레이아웃 통과.
+- `python3 tests/mock_api_test.py` 통과. `bash tests/run_web_tests.sh` 전체 통과.
+
+### 빌드·place 동기화와 텍스처 보존
+
+- `python3 build.py`를 두 번 실행해 같은 결과를 확인했다: 485154바이트, sha256 `0f434635e77637fb0bf23d3aa4bc118491f6890bac2866734e425e402c254643`, 한글 18621자, BOM 없음, 스크립트 5개(ModuleScript 2·Script 1·LocalScript 2), RemoteEvent 11개. 빌드한 place의 5개 스크립트 원문이 `src/*.lua`와 모두 일치한다.
+- 직전 place와 비교: `MaterialVariant` 7개와 각 4개 맵 URL이 모두 같고 PBR URL ID 28개가 그대로다. `src/Client.lua`의 `GRAPHICS_ASSETS` 블록 기준선(28개 PBR ID + Skybox 6면 ID, sha256 `2a5ee852dc0cca3358fdb0ddf65f6f9a08c1b9e96e5d227639caedc1b820bdc3`)이 수정 전후 같다.
+
+### 커밋·푸시·자동 검사
+
+- 기능 커밋 `819dba4b3d031f4cb93b31e17376f4b82881fef5`을 `main`에 푸시했다. 푸시 전 원격 `main`이 `acc98ae0eea3607b1dbe2f5588c3566ece14c7c8`임을 확인하고 `--force-with-lease`로 충돌을 막았다.
+- GitHub Actions: `web-tests` completed/success, `pages build and deployment` completed/success.
+- 실제 Roblox Studio·휴대폰 화면은 이번 작업 환경에서 보지 않았다. 자동 테스트는 목 환경에서 로직만 검증했고, 실제 `GetPassOwnershipAsync` 네트워크 지연 속 퇴장과 장시간 메모리 수치는 측정하지 않았다.
+
+### 실제 Roblox Studio에서 추가 확인할 사항
+
+`CHECKLIST.md`의 `2026-12-31 패스 확인 중 퇴장 정리 Studio 확인` 표에 정리했다. 패스 보유 계정으로 접속하자마자 나가기를 반복해 Server Output 오류와 서버 Memory 증가가 없는지, 정상 접속 시 leaderstats·알림·자동 채굴·곡괭이 장착이 그대로인지, 패스 구매 직후 나가도 재접속 때 혜택과 활성화 알림이 한 번만 적용되는지 확인한다.
+
+### 사용자가 할 일
+
+| 항목 | 내용 |
+| --- | --- |
+| Studio 확인 | `CHECKLIST.md`의 `2026-12-31 패스 확인 중 퇴장 정리 Studio 확인` 표로 패스 보유 계정 접속 직후 퇴장, 정상 접속, 구매 직후 퇴장을 직접 플레이해 확인한다. |
+| 추가 작업 | 없음. 코드·place·문서는 이번 커밋까지 `main`과 동기화되어 있다. |
