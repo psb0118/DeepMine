@@ -3707,6 +3707,25 @@ local function testClient()
     M.remote("StateUpdate"):FireClient(C, nextState)
     eq(status:FindFirstChild("Boss").Visible, false, "next boss HUD stays hidden in the lobby")
     eq(status:FindFirstChild("Boss").Text, "", "next boss HUD has no text in the lobby")
+    -- destroying PickaxeClient must release every workspace effect pool.
+    local function countEffectName(name)
+        local n = 0
+        for _, inst in ipairs(M.workspace:GetDescendants()) do
+            if inst.Name == name then n += 1 end
+        end
+        return n
+    end
+    check(countEffectName("LocalOreBreakEffect") > 0, "break effect pool exists before script cleanup")
+    check(countEffectName("LocalBurstHost") > 0, "burst host exists before script cleanup")
+    check(countEffectName("LocalImpactLight") > 0, "impact light host exists before script cleanup")
+    check(countEffectName("LocalSoundHost") > 0, "sound pool exists before script cleanup")
+    M.pickaxeScript:Destroy()
+    eq(countEffectName("LocalOreBreakEffect"), 0, "script cleanup destroys all break effect anchors")
+    eq(countEffectName("LocalOreBreakFlash"), 0, "script cleanup destroys all break flash parts")
+    eq(countEffectName("LocalBurstHost"), 0, "script cleanup destroys burst host")
+    eq(countEffectName("LocalImpactLight"), 0, "script cleanup destroys impact light host")
+    eq(countEffectName("LocalSoundHost"), 0, "script cleanup destroys sound hosts")
+
 end
 
 -- 숨은 보물상자 ----------------------------------------------------
