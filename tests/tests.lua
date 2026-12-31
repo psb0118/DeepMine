@@ -7515,6 +7515,74 @@ local function testGraphicsStageFive()
     if newShaft then approx(newShaft.Transparency, 0.93, "new shaft shows after restoring effects") end
 end
 
+-- 같은 상태가 반복돼도 그래픽·단축 슬롯 UI를 불필요하게 다시 만들지 않는다.
+local function testRepeatedStateRefreshStability()
+    local Config, DS = freshMain()
+    local C = M.joinPlayer("StateRefresh", 885)
+    M.advance(1.05)
+    M.localPlayer = C
+    M.playersService.LocalPlayer = C
+    local camera = M.newInstance("Camera")
+    camera.ViewportSize = Vector2.new(1280, 720)
+    M.workspace.CurrentCamera = camera
+    M.placeNear(C, Vector3.new(0, 4, -100))
+    M.loadClient()
+    M.remote("StateRequest").OnServerEvent:Fire(C)
+    M.advance(1.05)
+
+    local state = M.lastState(C)
+    eq(state.Area, "Mine", "state refresh test starts in main mine")
+    eq(C:GetAttribute("GraphicsArea"), "Mine", "state refresh test publishes mine area")
+
+    -- 같은 구역의 상태 갱신은 입자와 색 보정을 다시 쓰지 않는다.
+    local lighting = game:GetService("Lighting")
+    local grade = lighting:FindFirstChild("DeepMineColorGrade")
+    local host = M.workspace:FindFirstChild("DeepMineAmbientHost")
+    local emitter = host and host:FindFirstChild("AmbientParticles")
+    local smoke = host and host:FindFirstChild("AmbientSmoke")
+    check(grade ~= nil and emitter ~= nil and smoke ~= nil, "state refresh graphics instances exist")
+    local emitterWrites = M.writeCount(emitter)
+    local smokeWrites = M.writeCount(smoke)
+    local gradeWrites = M.writeCount(grade)
+    for _ = 1, 5 do
+        M.remote("StateUpdate"):FireClient(C, state)
+    end
+    eq(M.writeCount(emitter), emitterWrites, "same-area state updates do not rewrite ambient particles")
+    eq(M.writeCount(smoke), smokeWrites, "same-area state updates do not rewrite ambient smoke")
+    eq(M.writeCount(grade), gradeWrites, "same-area state updates do not rewrite area color grade")
+
+    -- 실제 구역 변경은 환경 입자와 색 보정을 갱신한다.
+    state.Area = "Lava"
+    M.remote("StateUpdate"):FireClient(C, state)
+    eq(C:GetAttribute("GraphicsArea"), "Lava", "area change still publishes graphics area")
+    approx(emitter.Rate, 18, "area change still updates ember rate")
+    check(M.writeCount(emitter) > emitterWrites, "area change still writes ambient particles")
+    check(M.writeCount(grade) > gradeWrites, "area change still writes area color grade")
+
+    -- 같은 단축 슬롯 상태가 반복되면 인벤토리 목록을 다시 만들지 않는다.
+    local hud = C:FindFirstChild("PlayerGui"):FindFirstChild("DeepMineHUD"):FindFirstChild("HudRoot")
+    local backpack = C:FindFirstChild("Backpack")
+    local extra = M.newInstance("Tool")
+    extra.Name = "ExtraToolSmall"
+    extra.Parent = backpack
+    local items = hud:FindFirstChild("ItemInventoryPanel"):FindFirstChild("Items")
+    local firstRow = items:FindFirstChild("Item_1")
+    check(firstRow ~= nil, "unassigned tool row exists before state refresh")
+    M.remote("StateUpdate"):FireClient(C, state)
+    eq(items:FindFirstChild("Item_1"), firstRow, "unchanged hotbar state keeps the existing tool row")
+    state.HotbarSlots = {"ExtraToolSmall", "", "", "", ""}
+    M.remote("StateUpdate"):FireClient(C, state)
+    eq(hud:FindFirstChild("Hotbar"):FindFirstChild("Slot1"):FindFirstChild("ItemName").Text, "ExtraToolSmall", "changed hotbar state updates slot label")
+    local rebuiltRow = items:FindFirstChild("Item_1")
+    check(rebuiltRow ~= nil and rebuiltRow ~= firstRow, "changed hotbar state rebuilds the tool list")
+    contains(rebuiltRow and rebuiltRow.Text or "", "곡괭이", "newly unassigned tool appears in the rebuilt list")
+
+    -- 언어만 바꿀 때는 효과 줄이기 값이 그대로라 그래픽 프로필을 다시 배포하지 않는다.
+    local lightingWrites = M.writeCount(lighting)
+    hud:FindFirstChild("SettingsPanel"):FindFirstChild("LanguageToggle").Activated:Fire()
+    eq(M.writeCount(lighting), lightingWrites, "language toggle does not republish unchanged graphics profile")
+end
+
 -- 넓은 터치 화면은 Medium 프로필로 시작하고 조명·빛줄기·입자도 Medium을 따른다.
 local function testGraphicsMediumProfile()
     local Config, DS = freshMain()
@@ -9847,6 +9915,7 @@ testClient()
 testGraphicsLighting()
 testGraphicsLowProfile()
 testGraphicsStageFive()
+testRepeatedStateRefreshStability()
 testGraphicsMediumProfile()
 testGraphicsLampShadows()
 testGraphicsSurfaceReflections()

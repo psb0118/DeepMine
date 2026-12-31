@@ -6358,6 +6358,13 @@ local function pick(ko, en)
     if language == "en" then return en end
     return ko
 end
+
+-- 같은 값을 다시 쓰지 않는다. Roblox는 값이 같아도 변경 신호를 보낼 수 있어 그래픽 재계산을 막는다.
+local function setPlayerAttributeIfChanged(name, value)
+    if player:GetAttribute(name) ~= value then
+        player:SetAttribute(name, value)
+    end
+end
 -- 정의 표에 있는 한국어/영어 문구 중 현재 언어의 것을 고른다.
 local function defText(def, field)
     if language == "en" then return def[field .. "En"] or def[field] end
@@ -7050,10 +7057,10 @@ local function publishGraphicsProfile(index)
     graphicsProfileIndex = math.clamp(index, 1, graphicsDeviceCap)
     local profile = GRAPHICS_PROFILES[graphicsProfileIndex]
     local reduced = player:GetAttribute("EffectsReduced") == true
-    player:SetAttribute("GraphicsProfile", profile.Name)
-    player:SetAttribute("GraphicsParticleScale", profile.ParticleScale)
-    player:SetAttribute("GraphicsLightScale", profile.LightScale)
-    player:SetAttribute("GraphicsReflectanceScale", profile.ReflectanceScale)
+    setPlayerAttributeIfChanged("GraphicsProfile", profile.Name)
+    setPlayerAttributeIfChanged("GraphicsParticleScale", profile.ParticleScale)
+    setPlayerAttributeIfChanged("GraphicsLightScale", profile.LightScale)
+    setPlayerAttributeIfChanged("GraphicsReflectanceScale", profile.ReflectanceScale)
 
     -- 조명·안개·후처리 효과를 현재 그래픽 예산과 효과 줄이기 설정에 맞춘다. 별도 최상위 변수를 늘리지 않는다.
     pcall(function()
@@ -8888,9 +8895,9 @@ local function applySettings()
         setShownText(effectsToggle, effectsReduced and "효과: 줄이기" or "효과: 보통")
         setShownText(languageToggle, "언어: 한국어 → English")
     end
-    player:SetAttribute("SoundMuted", soundMuted)
-    player:SetAttribute("EffectsReduced", effectsReduced)
-    if languageReady then player:SetAttribute("Language", language) end
+    setPlayerAttributeIfChanged("SoundMuted", soundMuted)
+    setPlayerAttributeIfChanged("EffectsReduced", effectsReduced)
+    if languageReady then setPlayerAttributeIfChanged("Language", language) end
     -- EffectsReduced 변경 신호가 그래픽 프로필을 다시 적용하고 캐시된 효과를 갱신한다.
 end
 
@@ -9341,8 +9348,8 @@ local function updateStatus(state)
     setShownBar(uiLayout.BagCapFill, math.clamp(used / capacity, 0, 1))
     setShownText(pickaxeLabel, pickaxeInfoText(state.Power or 1))
     local areaTexts = areaInfoTexts(state.Area or "Lobby", state.Rebirths or 0)
-    -- 구역이 바뀌면 클라이언트 환경 입자(눈·먼지·불씨)도 그 구역에 맞춘다.
-    player:SetAttribute("GraphicsArea", type(state.Area) == "string" and state.Area or "Lobby")
+    -- 구역이 바뀔 때만 클라이언트 환경 입자(눈·먼지·불씨)와 색 보정을 다시 맞춘다.
+    setPlayerAttributeIfChanged("GraphicsArea", type(state.Area) == "string" and state.Area or "Lobby")
     setShownText(areaLabel, areaTexts.area)
     setShownText(areaOresLabel, areaTexts.ores)
     setShownText(nextAreaLabel, areaTexts.nextArea)
@@ -9364,12 +9371,12 @@ local function updateStatus(state)
     refreshBossLabel(state)
     local shop = state.Shop or {}
     local reachLevel = math.max(0, math.floor(tonumber(shop.Reach) or 0))
-    player:SetAttribute("MiningReach", Config.MAX_MINE_DISTANCE + Config.SHOP_REACH_PER_LEVEL * reachLevel)
+    setPlayerAttributeIfChanged("MiningReach", Config.MAX_MINE_DISTANCE + Config.SHOP_REACH_PER_LEVEL * reachLevel)
     -- 곡괭이 속도 강화에 맞춘 서버 채굴 간격을 클라이언트 곡괭이에 알려 준다.
     local speedLevel = math.max(0, math.floor(tonumber(shop.MiningSpeed) or 0))
     local coop = type(state.Coop) == "table" and state.Coop or nil
     local coopOthers = coop and math.max(0, math.floor(tonumber(coop.Others) or 0)) or 0
-    player:SetAttribute("MiningCooldown", Config.coopMineCooldown(speedLevel, coopOthers))
+    setPlayerAttributeIfChanged("MiningCooldown", Config.coopMineCooldown(speedLevel, coopOthers))
     applySettingsFromState(state.Settings)
 end
 
@@ -9379,7 +9386,7 @@ local tutorialShownKey = nil
 local updateTutorial
 
 applyLanguageUI = function()
-    if languageReady then player:SetAttribute("Language", language) end
+    if languageReady then setPlayerAttributeIfChanged("Language", language) end
     setShownText(bagTitleLabel, pick("가방", "Bag"))
     setShownText(collectionBtn, pick("도감", "Book"))
     if syncMobileMenuLabel then syncMobileMenuLabel() end
@@ -10018,18 +10025,22 @@ local function refreshHotbar()
         end
     end
 end
+local hotbarStateApplied = false
 applyHotbarState = function(names)
     if type(names) ~= "table" then return end
     local nextNames, seen = {}, {}
+    local changed = not hotbarStateApplied
     for index = 1, HOTBAR_SLOT_COUNT do
         local name = names[index]
         if type(name) ~= "string" then name = "" end
         if name ~= "" and (seen[name] or #name &gt; 64) then name = "" end
         if name ~= "" then seen[name] = true end
         nextNames[index] = name
+        if savedSlotNames[index] ~= name then changed = true end
     end
+    hotbarStateApplied = true
     savedSlotNames = nextNames
-    refreshHotbar()
+    if changed then refreshHotbar() end
 end
 
 for index = 1, HOTBAR_SLOT_COUNT do
