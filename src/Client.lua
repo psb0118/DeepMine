@@ -3395,10 +3395,12 @@ guideBtn.Activated:Connect(function()
     updateTutorial(currentState)
 end)
 
+do
 -- 아이템 단축 슬롯 ------------------------------------------------
 -- 실제 Backpack/Character 안에 있는 Tool만 표시한다. 광물 가방 데이터와는 분리한다.
-local StarterGui = game:GetService("StarterGui")
+local StarterGui
 pcall(function()
+    StarterGui = game:GetService("StarterGui")
     StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
 end)
 
@@ -3479,18 +3481,25 @@ local inventoryClose = makeSmallButton(inventoryPanel, "Close", pick("닫기", "
 inventoryClose.ZIndex = 32
 local inventoryHint = label(inventoryPanel, "Hint", pick("단축 슬롯에 들어가지 않은 도구", "Tools not assigned to the hotbar"), UDim2.fromOffset(14, 42), UDim2.fromOffset(310, 22), 12, MUTED, Enum.Font.SourceSans)
 inventoryHint.ZIndex = 31
-local inventoryList = Instance.new("ScrollingFrame")
+local inventoryList = Instance.new("Frame")
 inventoryList.Name = "Items"
 inventoryList.Position = UDim2.fromOffset(12, 72)
 inventoryList.Size = UDim2.fromOffset(316, 184)
 inventoryList.BackgroundTransparency = 1
 inventoryList.BorderSizePixel = 0
-inventoryList.ScrollBarThickness = 4
-inventoryList.CanvasSize = UDim2.fromOffset(316, 0)
+inventoryList.ClipsDescendants = true
 inventoryList.ZIndex = 31
 inventoryList.Parent = inventoryPanel
 local inventoryEmpty = label(inventoryList, "Empty", pick("추가 아이템이 없습니다", "No extra items"), UDim2.fromOffset(8, 12), UDim2.fromOffset(300, 30), 14, MUTED, Enum.Font.SourceSans, Enum.TextXAlignment.Center)
 inventoryEmpty.ZIndex = 32
+local inventoryPage = 1
+local inventoryPageSize = 4
+local inventoryPageLabel = label(inventoryPanel, "Page", "1 / 1", UDim2.fromOffset(138, 226), UDim2.fromOffset(64, 24), 12, MUTED, Enum.Font.SourceSansBold, Enum.TextXAlignment.Center)
+inventoryPageLabel.ZIndex = 32
+local inventoryPrev = makeSmallButton(inventoryPanel, "Previous", pick("이전", "Prev"), 12, 224, 64, 26)
+local inventoryNext = makeSmallButton(inventoryPanel, "Next", pick("다음", "Next"), 264, 224, 64, 26)
+inventoryPrev.ZIndex = 32
+inventoryNext.ZIndex = 32
 
 local function toolDisplay(tool)
     if tool.Name == "StarterPickaxe" then
@@ -3555,16 +3564,24 @@ local function refreshHotbar()
         if child.Name ~= "Empty" then child:Destroy() end
     end
     local extraCount = math.max(0, #tools - HOTBAR_SLOT_COUNT)
-    inventoryList.CanvasSize = UDim2.fromOffset(316, math.max(184, extraCount * 38))
+    local totalPages = math.max(1, math.ceil(extraCount / inventoryPageSize))
+    inventoryPage = math.clamp(inventoryPage, 1, totalPages)
+    inventoryPageLabel.Text = tostring(inventoryPage) .. " / " .. tostring(totalPages)
+    inventoryPrev.Active = inventoryPage > 1
+    inventoryPrev.AutoButtonColor = inventoryPage > 1
+    inventoryNext.Active = inventoryPage < totalPages
+    inventoryNext.AutoButtonColor = inventoryPage < totalPages
     inventoryEmpty.Visible = extraCount == 0
     if extraCount > 0 then
         inventoryEmpty.Visible = false
-        for index = HOTBAR_SLOT_COUNT + 1, #tools do
+        local firstIndex = HOTBAR_SLOT_COUNT + 1 + (inventoryPage - 1) * inventoryPageSize
+        local lastIndex = math.min(#tools, firstIndex + inventoryPageSize - 1)
+        for index = firstIndex, lastIndex do
             local item = tools[index]
             local display = toolDisplay(item)
             local row = Instance.new("TextButton")
             row.Name = "Item_" .. tostring(index)
-            row.Position = UDim2.fromOffset(4, (index - HOTBAR_SLOT_COUNT - 1) * 38)
+            row.Position = UDim2.fromOffset(4, (index - firstIndex) * 38)
             row.Size = UDim2.fromOffset(306, 32)
             row.BackgroundColor3 = PANEL_ROW
             row.BorderSizePixel = 0
@@ -3592,6 +3609,14 @@ inventoryButton.Activated:Connect(function()
     refreshHotbar()
 end)
 inventoryClose.Activated:Connect(function() inventoryPanel.Visible = false end)
+inventoryPrev.Activated:Connect(function()
+    inventoryPage = math.max(1, inventoryPage - 1)
+    refreshHotbar()
+end)
+inventoryNext.Activated:Connect(function()
+    inventoryPage += 1
+    refreshHotbar()
+end)
 
 local function bindToolContainer(container)
     if not container then return end
@@ -3622,6 +3647,8 @@ pcall(function()
     end)
 end)
 refreshHotbar()
+
+end
 
 -- 첫 행동 피드백: 몇 초만 보였다가 사라지는 짧은 배너 --------------------
 

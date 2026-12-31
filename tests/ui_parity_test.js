@@ -76,7 +76,8 @@ function luaFormatNumber(value) {
   check(clientLua.includes("humanoid:EquipTool(tool)"), "hotbar equips existing Roblox tools");
   check(clientLua.includes('UserInputService.InputBegan:Connect'), "numeric keyboard hotbar input is connected");
   check(clientLua.includes("for index = HOTBAR_SLOT_COUNT + 1, #tools do"), "items beyond five slots appear in inventory");
-  check(clientLua.includes('Instance.new("ScrollingFrame")'), "overflow inventory can scroll");
+  check(clientLua.includes('inventoryPageSize = 4'), "overflow inventory is paginated");
+  check(clientLua.includes('inventoryNext.Activated:Connect'), "inventory next-page control is connected");
 }
 
 // --- mobile HUD layout: tutorial avoids the button rows -------------
