@@ -3428,6 +3428,8 @@ for index = 1, HOTBAR_SLOT_COUNT do
     slot.BackgroundTransparency = 0.04
     slot.BorderSizePixel = 0
     slot.Text = ""
+    slot.Font = Enum.Font.SourceSansBold
+    Config.applyKoreanFont(slot)
     slot.AutoButtonColor = true
     slot.ZIndex = 9
     slot.Parent = hotbarFrame
