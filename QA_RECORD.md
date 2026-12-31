@@ -656,3 +656,60 @@ Studio 빠른 확인 S1~S13는 2026-12-22 사용자 확인으로 모두 통과�
 ### 실제 Roblox Studio에서 추가 확인할 사항
 
 `CHECKLIST.md`의 `2026-12-31 그래픽 최적화 재검토 Studio 확인` 표에 정리했다. 작은 휴대폰(Low)에서 접속 직후 기존 희귀 광물 발광이 어둡고 좁게 보이는지, Medium은 그 중간인지, 프로필 변경·효과 줄이기 토글 뒤 같은 배율로 돌아오는지 확인한다. 탐험 룬을 활성화했을 때 룬 조명이 밝아지고, 활성 상태에서 프로필 변경·효과 줄이기 토글 뒤에도 활성 밝기가 유지되며, 초기화하면 어두워지는지 확인한다.
+
+## 23. 2026-12-31 장기 플레이 QA: 반복 상태 갱신 최적화
+
+장시간 자동 채굴처럼 같은 구역에서 상태 갱신이 반복되는 동안 클라이언트가 그래픽과 단축 슬롯 UI를 불필요하게 다시 계산하는 문제를 찾아 고쳤다. 기능·밸런스·저장 구조는 바꾸지 않았다.
+
+### 발견한 문제와 수정
+
+| 문제 | 원인 | 수정 |
+| --- | --- | --- |
+| 같은 구역 상태가 반복될 때마다 환경 입자·연기·색 보정을 다시 씀 | `updateStatus`가 매 `StateUpdate`마다 `player:SetAttribute("GraphicsArea", ...)`를 값이 같아도 호출했다. Roblox가 같은 값에도 변경 신호를 보낼 수 있어 `applyAmbientParticles`와 `applyAreaColorGrade`가 매 상태 갱신마다 실행됐다. 테스트에서 같은 구역 상태 5회 반복에 입자 쓰기 37→82회, 연기 16→26회, 색 보정 27→32회가 늘었다. | `setPlayerAttributeIfChanged`를 추가해 값이 다를 때만 플레이어 속성을 쓴다. `GraphicsArea`, `MiningReach`, `MiningCooldown`, 그래픽 프로필 네 속성, 설정 속성(`SoundMuted`, `EffectsReduced`, `Language`)에 적용했다. 구역이 실제로 바뀔 때는 기존처럼 입자와 색 보정이 갱신된다. |
+| 언어만 바꿀 때 그래픽 프로필을 다시 배포함 | 설정 언어를 바꾸면 `applySettings`와 `applyLanguageUI`가 `EffectsReduced`를 같은 값으로 다시 설정했다. 그 변경 신호가 `publishGraphicsProfile`을 불러 조명·안개·후처리·그래픽 캐시를 다시 계산했다. 테스트에서 언어 전환 한 번에 조명 서비스 쓰기가 16→24회 늘었다. | 위 속성 도우미로 같으면 신호가 발생하지 않게 했다. 언어 문구만 바뀌고 조명·입자는 그대로다. |
+| 단축 슬롯 상태가 그대로여도 아이템 목록을 다시 만듦 | `StateUpdate` 처리기가 매번 `applyHotbarState`를 부르고, `refreshHotbar`가 미배치 도구 행을 모두 `Destroy`한 뒤 새 `TextButton`으로 다시 만들었다. 테스트에서 같은 상태를 한 번 더 보내면 `Item_1` 행 인스턴스가 교체됐다. | 적용된 슬롯 이름을 기억하고 첫 적용이거나 이름이 실제로 바뀔 때만 `refreshHotbar`를 호출한다. 도구 추가·제거·장착 변경은 기존 `Backpack`/캐릭터 신호가 계속 갱신한다. |
+
+### 수정한 파일
+
+| 파일 | 내용 |
+| --- | --- |
+| `src/Client.lua` | 같을 때 쓰지 않는 플레이어 속성 도우미를 추가해 그래픽·설정·채굴 속성에 적용했다. 단축 슬롯은 정규화한 슬롯 이름이 바뀔 때만 다시 그린다. |
+| `tests/tests.lua` | 같은 구역 상태 5회 반복 시 입자·연기·색 보정 쓰기 횟수 유지, 실제 구역 변경 시 갱신, 같은 단축 슬롯 상태의 기존 행 유지와 변경 시 재생성, 언어 전환 시 조명 쓰기 없음 검사 16개를 추가했다. |
+| `tests/graphics_runtime_test.js` | 그래픽 속성 게시·구역·반사 배율 소스 검사를 새 도우미 호출에 맞췄다(98개 유지). |
+| `tests/ui_parity_test.js` | 함께 채굴 채굴 간격 소스 검사를 새 도우미 호출에 맞췄다(1275개 유지). |
+| `DeepMine_PC_Mobile_Ore_Effects.rbxlx` | `Client.lua` 변경을 반영해 다시 빌드했다. |
+| `CHECKLIST.md` | 자동 테스트 개수를 갱신하고 `2026-12-31 반복 상태 갱신 최적화 Studio 확인` 표와 확인 순서 행을 추가했다. |
+| `QA_RECORD.md` | 이 장을 추가했다. |
+
+### 기존 기능 보존 여부
+
+광산 4개, 광물 12종, 첫 발견 보상, 숨은 보물상자·광산별 목표, 일일 목표·반복 퀘스트, 자동 채굴, 곡괭이 속도·행운, 환생, 가방·판매, 단축 슬롯, PC·모바일 UI, 그래픽 자동 조절, 탐험 룬 퍼즐과 보상, 보스·보상, 설정 저장, 저장 구조(`DATA_VERSION=4`)와 RemoteEvent 11개를 그대로 유지했다. 구역 변경·슬롯 배치 변경·그래픽 프로필 변경·언어 전환은 기존처럼 즉시 화면에 반영된다.
+
+### 테스트 결과
+
+- 수정 전 새 회귀 검사에서 실패를 재현했다: 같은 구역 상태 5회 반복에 입자 쓰기 `expected 37, got 82`, 연기 `expected 16, got 26`, 색 보정 `expected 27, got 32`, 같은 슬롯 상태에서 `Item_1` 행 인스턴스 교체, 언어 전환에 조명 쓰기 `expected 16, got 24`. 처음 작성한 슬롯 변경 뒤 기대값 하나는 테스트 오류를 고쳐 다시 검증했다.
+- 수정 뒤 Luau 0.751 테스트 `PASSED: 5635  FAILED: 0`.
+- 목 API 대조 통과(31개 클래스·15개 서비스·21개 enum·42개 클래스 속성표), 웹 1109, 비교 1019, HUD 1275, 3D 824, 저장 코드 65, 출시 자료 43, 첫 환생 시뮬레이션 9, 성장 시뮬레이션 19, 그래픽 런타임 98, 튜토리얼 레이아웃 통과.
+- `python3 tests/mock_api_test.py` 통과. `bash tests/run_web_tests.sh` 전체 통과.
+
+### 빌드·place 동기화와 텍스처 보존
+
+- `python3 build.py`를 두 번 실행해 같은 결과를 확인했다: 484291바이트, sha256 `22bee7c365f7964363abcd901c03e23150f99401d8b988c11ae902be9e211d84`, 한글 18542자, BOM 없음, 스크립트 5개(ModuleScript 2·Script 1·LocalScript 2), RemoteEvent 11개. 빌드한 place의 5개 스크립트 원문이 `src/*.lua`와 모두 일치한다.
+- 직전 place와 비교: `MaterialVariant` 7개와 각 4개 맵 URL이 모두 같고 PBR URL ID 28개가 그대로다. `GRAPHICS_ASSETS` 블록 기준선(28개 PBR ID + Skybox 6면 ID, sha256 `2a5ee852dc0cca3358fdb0ddf65f6f9a08c1b9e96e5d227639caedc1b820bdc3`)이 수정 전후 같다.
+
+### 커밋·푸시·자동 검사
+
+- 기능 커밋 `30082a4c93c63f200c1a524a1b4c398328b5327d`을 `main`에 푸시했다. 푸시 전 원격 `main`이 `6feada83ec748fa95899f760154e6168d39aba9a`임을 확인하고 `--force-with-lease`로 충돌을 막았다.
+- GitHub Actions: `web-tests` completed/success, `pages build and deployment` completed/success.
+- 실제 Roblox Studio·휴대폰 화면은 이번 작업 환경에서 보지 않았다. 자동 테스트는 목 환경에서 로직만 검증했고, 장시간 실제 메모리·CPU 수치는 측정하지 않았다.
+
+### 실제 Roblox Studio에서 추가 확인할 사항
+
+`CHECKLIST.md`의 `2026-12-31 반복 상태 갱신 최적화 Studio 확인` 표에 정리했다. 한 광산에서 5분 이상 자동 채굴하며 환경 입자가 끊기지 않고 Performance Stats의 CPU·Memory가 계속 오르지 않는지, 미배치 도구 목록이 깜빡이지 않는지, 언어 전환 때 조명·입자가 꺼졌다 켜지지 않는지 확인한다.
+
+### 사용자가 할 일
+
+| 항목 | 내용 |
+| --- | --- |
+| Studio 확인 | `CHECKLIST.md`의 `2026-12-31 반복 상태 갱신 최적화 Studio 확인` 표로 같은 구역 장시간 채굴, 미배치 도구 목록·단축 슬롯, 언어 전환 중 그래픽을 직접 플레이해 확인한다. |
+| 추가 작업 | 없음. 코드·place·문서는 이번 커밋까지 `main`과 동기화되어 있다. |
