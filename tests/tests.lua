@@ -9512,6 +9512,43 @@ local function testPassCheckLeaveCleanup()
     M.passOwnershipHook = nil
 end
 
+-- 정상 접속·리스폰 뒤 예약된 캐릭터 세팅이 퇴장한 플레이어에게 실행되지 않는다.
+local function testDelayedCharacterSetupLeaveCleanup()
+    local Config, DS = setupMonetizedMain()
+
+    -- 접속 직후 1초 안에 퇴장: onPlayer가 예약한 setupCharacter가 퇴장한 캐릭터를 건드리지 않는다.
+    local P = M.joinPlayer("DelayedSetupLeave", 701)
+    check(P.Parent ~= nil, "player joined before delayed setup")
+    local bag = P:FindFirstChild("Backpack")
+    local tool = bag and bag:FindFirstChild("StarterPickaxe")
+    check(tool ~= nil, "joined player has starter pickaxe in backpack")
+    local char = P.Character
+    M.advance(0.4)
+    M.leavePlayer(P)
+    eq(P.Parent, nil, "player leaves before delayed setup runs")
+    eq(DS.Get(P), nil, "left player session is released before delayed setup")
+    M.advance(0.8)
+    eq(tool.Parent, bag, "delayed setup does not move a departed player's pickaxe")
+    eq(char:FindFirstChild("StarterPickaxe"), nil, "departed character gets no pickaxe from delayed setup")
+
+    -- 리스폰 뒤 0.6초 안에 퇴장: CharacterAdded가 예약한 setupCharacter도 실행되지 않는다.
+    local R = M.joinPlayer("RespawnSetupLeave", 702)
+    M.advance(1.05)
+    local rbag = R:FindFirstChild("Backpack")
+    local rchar = R.Character
+    local rtool = rchar:FindFirstChild("StarterPickaxe") or (rbag and rbag:FindFirstChild("StarterPickaxe"))
+    check(rtool ~= nil, "respawn test player has a pickaxe")
+    rtool.Parent = rbag
+    -- 실제 Roblox처럼 CharacterAdded 연결 안의 task.wait가 대기하도록 스케줄러 코루틴에서 신호를 보낸다.
+    M.Scheduler.spawn(function() R.CharacterAdded:Fire() end)
+    M.advance(0.3)
+    M.leavePlayer(R)
+    eq(R.Parent, nil, "player leaves during respawn setup delay")
+    M.advance(0.5)
+    eq(rtool.Parent, rbag, "respawn setup delay does not equip pickaxe after leaving")
+    eq(rchar:FindFirstChild("StarterPickaxe"), nil, "departed respawn character gets no pickaxe")
+end
+
 local function testCoinPackReceipts()
     local Config, DS = setupMonetizedMain()
     M.passOwned[330] = {[102] = true}
@@ -10036,6 +10073,7 @@ testStarterPackServer()
 testDoubleCoinsServer()
 testPassOwnershipRetry()
 testPassCheckLeaveCleanup()
+testDelayedCharacterSetupLeaveCleanup()
 testCoinPackReceipts()
 testSpecialShopHiddenWithoutIds()
 testSpecialShopClient()

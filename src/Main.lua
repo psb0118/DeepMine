@@ -1051,6 +1051,8 @@ end
 
 -- 캐릭터의 이동 속도, 곡괭이 정보, 장착을 한 번에 맞춘다.
 local function setupCharacter(player)
+    -- CharacterAdded·접속 지연 예약은 대기 중에 플레이어가 나갈 수 있으므로 실행 전에 확인한다.
+    if not player.Parent or not DataService.Get(player) then return end
     applyWalkSpeed(player)
     findStarterPickaxe(player)
     updateTool(player)
@@ -1059,7 +1061,7 @@ local function setupCharacter(player)
         task.spawn(function()
             for _ = 1, 4 do
                 task.wait(0.5)
-                if not player.Parent or not player.Character then return end
+                if not player.Parent or not DataService.Get(player) or not player.Character then return end
                 findStarterPickaxe(player)
                 updateTool(player)
                 if equipPickaxe(player) then return end
