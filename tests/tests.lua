@@ -7638,6 +7638,35 @@ local function testDynamicWorldTextLanguageSwitch()
     eq(healthText.Text, "1 / 999", "switching back keeps updated world health text")
 end
 
+-- 언어를 바꿔도 실행 중 다른 코드가 바꾼 월드 프롬프트 문구를 예전 문구로 되돌리지 않는다.
+local function testDynamicPromptTextLanguageSwitch()
+    local Config, DS = freshMain()
+    local C = M.joinPlayer("PromptTextLang", 887)
+    M.advance(1.05)
+    M.localPlayer = C
+    M.playersService.LocalPlayer = C
+    local camera = M.newInstance("Camera")
+    camera.ViewportSize = Vector2.new(1280, 720)
+    M.workspace.CurrentCamera = camera
+    M.loadClient()
+
+    local prompt = M.lobbyPart("SellPad"):FindFirstChild("StationPrompt", true)
+    check(prompt ~= nil, "world sell prompt exists")
+    eq(prompt.ActionText, "광물 판매", "world prompt test starts with Korean action")
+    prompt.ActionText = "한정 판매"
+    prompt.ObjectText = "보물 상자"
+    local hud = C:FindFirstChild("PlayerGui"):FindFirstChild("DeepMineHUD"):FindFirstChild("HudRoot")
+    local languageToggle = hud:FindFirstChild("SettingsPanel"):FindFirstChild("LanguageToggle")
+    languageToggle.Activated:Fire()
+    eq(C:GetAttribute("Language"), "en", "prompt text test switches to English")
+    eq(prompt.ActionText, "한정 판매", "language switch keeps updated prompt action")
+    eq(prompt.ObjectText, "보물 상자", "language switch keeps updated prompt object")
+    languageToggle.Activated:Fire()
+    eq(C:GetAttribute("Language"), "ko", "prompt text test switches back to Korean")
+    eq(prompt.ActionText, "한정 판매", "switching back keeps updated prompt action")
+    eq(prompt.ObjectText, "보물 상자", "switching back keeps updated prompt object")
+end
+
 -- 넓은 터치 화면은 Medium 프로필로 시작하고 조명·빛줄기·입자도 Medium을 따른다.
 local function testGraphicsMediumProfile()
     local Config, DS = freshMain()
@@ -10112,6 +10141,7 @@ testGraphicsLowProfile()
 testGraphicsStageFive()
 testRepeatedStateRefreshStability()
 testDynamicWorldTextLanguageSwitch()
+testDynamicPromptTextLanguageSwitch()
 testGraphicsMediumProfile()
 testGraphicsLampShadows()
 testGraphicsSurfaceReflections()

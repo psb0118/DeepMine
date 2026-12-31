@@ -9069,15 +9069,28 @@ local function localizeWorldInstance(inst)
         if inst.Text ~= mapped then inst.Text = mapped end
         entry.Applied = mapped
     elseif inst:IsA("ProximityPrompt") then
+        local actionText = inst.ActionText
+        local objectText = inst.ObjectText
         local entry = worldTextOriginals[inst]
-        if type(entry) ~= "table" or entry.ActionText == nil then
-            entry = {ActionText = inst.ActionText, ObjectText = inst.ObjectText}
+        if type(entry) ~= "table" or entry.ActionOriginal == nil then
+            entry = {
+                ActionOriginal = actionText,
+                ActionApplied = actionText,
+                ObjectOriginal = objectText,
+                ObjectApplied = objectText,
+            }
             worldTextOriginals[inst] = entry
+        else
+            -- 실행 중 다른 코드가 프롬프트 문구를 바꿨으면 바뀐 문구를 새 기준으로 삼는다.
+            if entry.ActionApplied ~= actionText then entry.ActionOriginal = actionText end
+            if entry.ObjectApplied ~= objectText then entry.ObjectOriginal = objectText end
         end
-        local action = translateWorldText(entry.ActionText or "")
-        local object = translateWorldText(entry.ObjectText or "")
+        local action = translateWorldText(entry.ActionOriginal or "")
+        local object = translateWorldText(entry.ObjectOriginal or "")
         if inst.ActionText ~= action then inst.ActionText = action end
         if inst.ObjectText ~= object then inst.ObjectText = object end
+        entry.ActionApplied = action
+        entry.ObjectApplied = object
     end
 
     local visibility = worldVisibilityOriginals[inst]
