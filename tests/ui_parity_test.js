@@ -9,6 +9,8 @@ const Ui = require("../web/ui.js");
 
 const ROOT = path.join(__dirname, "..");
 const clientLua = fs.readFileSync(path.join(ROOT, "src/Client.lua"), "utf8");
+const mainLua = fs.readFileSync(path.join(ROOT, "src/Main.lua"), "utf8");
+const dataLua = fs.readFileSync(path.join(ROOT, "src/DataService.lua"), "utf8");
 const uiSource = fs.readFileSync(path.join(ROOT, "web/ui.js"), "utf8");
 const cssSource = fs.readFileSync(path.join(ROOT, "web/style.css"), "utf8");
 const DEFAULTS = Config.defaultData();
