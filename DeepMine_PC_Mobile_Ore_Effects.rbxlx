@@ -5697,7 +5697,7 @@ local MAX_BREAK_BURST_PARTICLES = 72
 
 local function isLocalEffectInRange(position)
     local camera = workspace.CurrentCamera
-    local origin = camera and camera.CFrame.Position
+    local origin = camera and camera.CFrame and camera.CFrame.Position
     if not origin then
         local character = player.Character
         local root = character and character:FindFirstChild("HumanoidRootPart")

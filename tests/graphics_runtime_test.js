@@ -28,6 +28,7 @@ const checks = [
   [pickaxe.includes('EffectsReduced') && client.includes('EffectsReduced'), "manual reduced-effects setting remains present"],
   [pickaxe.includes('rare and 1.15 or 0.7') && pickaxe.includes('rare and 12 or 13'), "rare and common ore bursts have distinct lifetime and speed"],
   [pickaxe.includes('MAX_LOCAL_EFFECT_DISTANCE = 110') && pickaxe.includes('offset.Magnitude <= MAX_LOCAL_EFFECT_DISTANCE') && pickaxe.includes('not isLocalEffectInRange(position)'), "distant mining effects are culled before creating local instances"],
+  [pickaxe.includes('camera and camera.CFrame and camera.CFrame.Position') && pickaxe.includes('root and root.Position') && pickaxe.includes('if not origin then return true end'), "effect culling safely falls back when the camera is not ready"],
   [pickaxe.includes('MAX_BREAK_BURST_PARTICLES = 72') && pickaxe.includes('math.min(burstCount, MAX_BREAK_BURST_PARTICLES)') && pickaxe.includes('math.clamp(combo - 1, 0, 4)'), "ore break particle and combo visual work has a fixed upper bound"],
   [pickaxe.includes('NumberSequenceKeypoint.new(0.65, rare and 0.18 or 0.45)'), "rare ore particles remain visible longer during their fade"],
   [server.includes('local oreSurface = {') && server.includes('Stone = {Material = Enum.Material.Basalt'), "stone and mineral surfaces use ore-specific materials"],
