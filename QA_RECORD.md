@@ -553,3 +553,57 @@ Studio 빠른 확인 S1~S13는 2026-12-22 사용자 확인으로 모두 통과�
 | --- | --- |
 | Studio 확인 | `CHECKLIST.md`의 `2026-12-31 재방문 기능 Studio 확인` 표로 고대 핵 보상·누적 격파 보상, 광부 등급, 주간 목표(월요일 초기화 포함), 같은 광산 함께 채굴 보너스를 직접 플레이해 확인한다. |
 | 게임 패스 ID | 이번 네 기능에는 새 게임 패스가 필요 없다. 넘겨줄 ID도 없다. 나중에 5번 곡괭이 외형 패스를 열 때만 Creator Hub에서 게임 패스를 만든 뒤 `Config.MONETIZATION.PICKAXE_SKIN.PassId`에 숫자 ID를 넣고 다시 빌드한다. |
+
+## 21. 2026-12-31 성능·안정성 QA: 보스·광물 캐시와 이펙트 풀 정리
+
+광물 탐색 캐시, 이펙트 풀, 그래픽 최적화 코드를 다시 검토하고 장시간·재부모화·보스 출현 같은 경계 상황을 자동 테스트로 재현했다. 기능과 밸런스는 바꾸지 않았고, 아래 캐시·생성 순서·할당 문제만 고쳤다.
+
+### 발견한 문제와 수정
+
+| 문제 | 원인 | 수정 |
+| --- | --- | --- |
+| 클라이언트가 보스 광물을 놓칠 수 있음 | `Main.lua`의 `spawnBoss`가 `part(folder, ...)`로 보스를 폴더에 먼저 넣고 `OreId`를 나중에 설정했다. 클라이언트의 `DescendantAdded`가 그 시점에 `OreId`를 못 보면 보스가 광물 캐시와 레이캐스트 제외 목록에서 빠진다. 뒤의 중복 `block.Parent = folder`가 목에서 두 번째 추가 신호를 만들어 문제를 가렸지만, 같은 부모 재지정 신호에 의존할 수 없다. | `part(nil, ...)`로 만든 뒤 `OreId`·보스 속성을 모두 설정하고 마지막에 `block.Parent = folder`로 넣는다. 회귀 테스트에서 보스가 Workspace에 처음 추가되는 순간 `OreId`가 `BossCore`인지 확인한다. |
+| 재부모화 시 광물 캐시에 중복 항목이 남음 | 배열 `oreCache`와 불리언 `oreCached`만 써서, 광물이 빠졌다가 같은 휘두름 전에 다시 들어오면 이전 항목을 지우지 않고 새 항목을 덧붙였다. `refreshOreCache`도 `oreCached[inst]`만 확인해 중복을 모두 유지했다. | `oreIndex[inst]`에 배열 위치를 기록하고, `refreshOreCache`가 `oreIndex[inst] == index`인 항목만 남겨 중복과 사라진 항목을 한 번에 정리한다. |
+| 삭제 신호를 놓친 광물이 후보나 제외 목록에 남음 | `findSwingTarget`이 캐시 항목의 `Parent`와 `OreId`를 확인하지 않았다. `DescendantRemoving`을 놓치면 사라진 광물을 후보로 고르거나 제외 목록에 넣을 수 있었다. | 후보 탐색에서 `Parent == nil`인 항목을 건너뛰고, 후보가 된 광물은 `OreId`를 확인한다. 잘못된 항목은 `oreCacheStale`을 세워 다음 갱신 때 캐시에서 지우고, 레이캐스트 제외 목록에는 `Parent`가 있는 항목만 넣는다. |
+| 스크립트 제거 뒤 캐시·제외 목록 참조가 남음 | `destroyEffectPools`가 이펙트 호스트와 사운드·슬롯 풀은 정리했지만 `oreCache`·제외 목록은 비우지 않았다. | `table.clear(oreCache)`, `table.clear(oreIndex)`, `table.clear(miningRaycastIgnored)`를 실행하고 `oreCacheReady`·`oreCacheStale`을 초기화한다. |
+| 파괴 플래시마다 `TweenInfo`를 새로 만듦 | `showBreakFlash`가 호출마다 `TweenInfo.new(...)`를 생성했다. | 보통(0.24초)과 희귀(0.35초) `TweenInfo`를 파일 위쪽에 한 번만 만들어 재사용한다. |
+
+### 수정한 파일
+
+| 파일 | 내용 |
+| --- | --- |
+| `src/Main.lua` | 보스 광물을 속성 설정 뒤에 폴더에 넣도록 생성 순서를 바꿨다. |
+| `src/PickaxeClient.lua` | 광물 캐시를 색인 기반으로 바꿔 중복·스테일 항목을 정리하고, 후보 탐색과 레이캐스트 제외 목록에서 잘못된 항목을 건너뛰게 했다. 스크립트 제거 시 캐시·제외 목록을 비우고, 파괴 플래시 `TweenInfo`를 재사용한다. |
+| `tests/tests.lua` | 보스 출현 직후 첫 추가 신호의 `OreId`와 보스 타격, 재부모화 뒤 재타격·전체 재스캔 없음 검사를 추가했다. |
+| `tests/graphics_runtime_test.js` | 캐시 중복 방지, 스테일 건너뛰기, 제거 시 정리, `TweenInfo` 재사용, 보스 생성 순서 소스 검사 4개를 추가했다. |
+| `DeepMine_PC_Mobile_Ore_Effects.rbxlx` | 위 Lua 변경을 반영해 다시 빌드했다. |
+| `CHECKLIST.md` | 자동 테스트 개수를 갱신하고 2026-12-31 성능·안정성 QA Studio 확인 표를 추가했다. |
+| `QA_RECORD.md` | 이 장을 추가했다. |
+
+### 기존 기능 보존 여부
+
+광산 4개, 광물 12종, 첫 발견 보상, 숨은 보물상자·광산별 목표, 일일 목표·반복 퀘스트, 자동 채굴, 곡괭이 속도·행운, 환생, 가방·판매, 사용자 지정 단축 슬롯, PC·모바일 UI, 그래픽 자동 조절, 보스 광물과 보상, 저장 구조(`DeepMine_PlayerData_V2`, `DATA_VERSION=4`)와 RemoteEvent 11개를 그대로 유지했다. 이번 변경은 서버의 보스 생성 순서와 클라이언트 내부 캐시·이펙트 처리에 한정되며 Config·HUD 문구·밸런스는 바꾸지 않았다.
+
+### 테스트 결과
+
+- 수정 전 새 회귀 테스트가 실패했다: `FAIL: boss OreId is set before the boss enters the workspace (expected BossCore, got nil)`, `PASSED: 5601  FAILED: 1`.
+- 수정 뒤 Luau 0.751 테스트 `PASSED: 5604  FAILED: 0`.
+- 보스 출현 직후 클라이언트 캐시에서 보스를 찾아 체력을 1 깎고 전체 재스캔이 없음을 확인했다. 광물을 폴더 밖으로 옮겼다가 돌려놓은 뒤에도 같은 광물을 다시 치고 전체 재스캔이 없음을 확인했다.
+- 목 API 대조 통과(31개 클래스·15개 서비스·21개 enum·42개 클래스 속성표), 웹 1109, 비교 1019, HUD 1275, 3D 824, 저장 코드 65, 출시 자료 43, 첫 환생 시뮬레이션 9, 성장 시뮬레이션 19, 그래픽 런타임 95, 튜토리얼 레이아웃 통과.
+- `python3 tests/mock_api_test.py` 통과. `bash tests/run_web_tests.sh` 전체 통과.
+
+### 빌드·place 동기화와 텍스처 보존
+
+- `python3 build.py`를 두 번 실행해 같은 결과를 확인했다: 482446바이트, sha256 `7f11aeb103842b0d43e804fc0a1a36a4c694235502dad79155ddfc87e1dbcb7f`, 한글 18408자, BOM 없음, 스크립트 5개(ModuleScript 2·Script 1·LocalScript 2), RemoteEvent 11개.
+- 수정 전후 `.rbxlx` 비교: `MaterialVariant` 7개(DeepMine_Rock·Metal·Crystal·Ruby·Diamond·Sapphire·Gold)와 각 4개 맵(Color·Normal·Roughness·Metalness) URL이 모두 같다. PBR URL ID 28개가 같다.
+- `src/Client.lua`의 `GRAPHICS_ASSETS` 기준선(34개 ID, sha256 `2a5ee852dc0cca3358fdb0ddf65f6f9a08c1b9e96e5d227639caedc1b820bdc3`)의 34개 ID가 빌드된 place에 모두 남아 있고, 새로 빌드한 `Client` 소스의 `GRAPHICS_ASSETS` 블록은 `HEAD`와 글자까지 같다. `DeepMineSky`의 6면(`SkyboxUp`·`SkyboxDn`·`SkyboxLf`·`SkyboxRt`·`SkyboxFt`·`SkyboxBk`) 참조가 모두 존재한다.
+
+### 커밋·푸시·자동 검사
+
+- 기능 커밋 `d3866d234cd157cb146e8d3b87f7c139acd97d1a`을 `main`에 푸시했다. 푸시 전 원격 `main`이 `c81ae0488c78219426a9a08738a2bb656e2c3d95`임을 확인하고 `--force-with-lease`로 충돌을 막았다.
+- GitHub Actions: `web-tests` completed/success, `pages build and deployment` completed/success.
+- 실제 Roblox Studio·휴대폰 화면은 이번 작업 환경에서 보지 않았다. 자동 테스트는 목 환경에서 로직만 검증했다.
+
+### 실제 Roblox Studio에서 추가 확인할 사항
+
+`CHECKLIST.md`의 `2026-12-31 성능·안정성 QA Studio 확인` 표에 정리했다. 보스 출현 직후 바로 보스를 칠 수 있는지, 광물 재생성·재부모화 뒤에도 캐시 오류 없이 캐지는지, 5분 이상 자동 채굴 뒤 이펙트 호스트·파괴 플래시 개수와 메모리가 늘지 않는지, `PickaxeClient` 제거 시 Workspace 이펙트가 모두 사라지는지, 보통·희귀 파괴 플래시가 기존과 같게 보이는지, PBR 텍스처 28개와 Skybox 6면이 정상 렌더링되는지 확인한다.
