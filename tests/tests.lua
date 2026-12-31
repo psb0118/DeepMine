@@ -7603,6 +7603,41 @@ local function testRepeatedStateRefreshStability()
     eq(M.writeCount(lighting), lightingWrites, "language toggle does not republish unchanged graphics profile")
 end
 
+-- 언어를 바꿔도 다른 코드가 바꾼 월드 체력 표시를 예전 글자로 되돌리지 않는다.
+local function testDynamicWorldTextLanguageSwitch()
+    local Config, DS = freshMain()
+    local C = M.joinPlayer("WorldTextLang", 886)
+    M.advance(1.05)
+    M.localPlayer = C
+    M.playersService.LocalPlayer = C
+    local camera = M.newInstance("Camera")
+    camera.ViewportSize = Vector2.new(1280, 720)
+    M.workspace.CurrentCamera = camera
+    M.loadClient()
+
+    local healthText = nil
+    for _, block in ipairs(M.mineFolder():GetChildren()) do
+        local bar = block:FindFirstChild("HealthBar")
+        local bg = bar and bar:FindFirstChild("Background")
+        local text = bg and bg:FindFirstChild("Text")
+        if text then
+            healthText = text
+            break
+        end
+    end
+    check(healthText ~= nil, "world ore health text exists")
+    healthText.Text = "1 / 999"
+    local hud = C:FindFirstChild("PlayerGui"):FindFirstChild("DeepMineHUD"):FindFirstChild("HudRoot")
+    local languageToggle = hud:FindFirstChild("SettingsPanel"):FindFirstChild("LanguageToggle")
+    eq(C:GetAttribute("Language"), "ko", "world text language test starts in Korean")
+    languageToggle.Activated:Fire()
+    eq(C:GetAttribute("Language"), "en", "world text test switches to English")
+    eq(healthText.Text, "1 / 999", "language switch keeps updated world health text")
+    languageToggle.Activated:Fire()
+    eq(C:GetAttribute("Language"), "ko", "world text test switches back to Korean")
+    eq(healthText.Text, "1 / 999", "switching back keeps updated world health text")
+end
+
 -- 넓은 터치 화면은 Medium 프로필로 시작하고 조명·빛줄기·입자도 Medium을 따른다.
 local function testGraphicsMediumProfile()
     local Config, DS = freshMain()
@@ -10076,6 +10111,7 @@ testGraphicsLighting()
 testGraphicsLowProfile()
 testGraphicsStageFive()
 testRepeatedStateRefreshStability()
+testDynamicWorldTextLanguageSwitch()
 testGraphicsMediumProfile()
 testGraphicsLampShadows()
 testGraphicsSurfaceReflections()

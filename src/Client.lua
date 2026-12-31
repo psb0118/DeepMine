@@ -2718,21 +2718,26 @@ local function localizeWorldInstance(inst)
     end
 
     if inst:IsA("TextLabel") then
-        local original = worldTextOriginals[inst]
-        if not original then
-            original = inst.Text
-            worldTextOriginals[inst] = original
+        local current = inst.Text
+        local entry = worldTextOriginals[inst]
+        if type(entry) ~= "table" or entry.Original == nil then
+            entry = {Original = current, Applied = current}
+            worldTextOriginals[inst] = entry
+        elseif entry.Applied ~= current then
+            -- 체력 표시처럼 다른 코드가 글자를 바꿨으면 바뀐 글자를 새 기준으로 삼는다.
+            entry.Original = current
         end
-        local mapped = translateWorldText(original)
+        local mapped = translateWorldText(entry.Original)
         if inst.Text ~= mapped then inst.Text = mapped end
+        entry.Applied = mapped
     elseif inst:IsA("ProximityPrompt") then
-        local original = worldTextOriginals[inst]
-        if not original then
-            original = {ActionText = inst.ActionText, ObjectText = inst.ObjectText}
-            worldTextOriginals[inst] = original
+        local entry = worldTextOriginals[inst]
+        if type(entry) ~= "table" or entry.ActionText == nil then
+            entry = {ActionText = inst.ActionText, ObjectText = inst.ObjectText}
+            worldTextOriginals[inst] = entry
         end
-        local action = translateWorldText(original.ActionText or "")
-        local object = translateWorldText(original.ObjectText or "")
+        local action = translateWorldText(entry.ActionText or "")
+        local object = translateWorldText(entry.ObjectText or "")
         if inst.ActionText ~= action then inst.ActionText = action end
         if inst.ObjectText ~= object then inst.ObjectText = object end
     end
