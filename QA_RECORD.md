@@ -769,3 +769,58 @@ Studio 빠른 확인 S1~S13는 2026-12-22 사용자 확인으로 모두 통과�
 | --- | --- |
 | Studio 확인 | `CHECKLIST.md`의 `2026-12-31 패스 확인 중 퇴장 정리 Studio 확인` 표로 패스 보유 계정 접속 직후 퇴장, 정상 접속, 구매 직후 퇴장을 직접 플레이해 확인한다. |
 | 추가 작업 | 없음. 코드·place·문서는 이번 커밋까지 `main`과 동기화되어 있다. |
+
+## 25. 2026-12-31 장기 플레이 QA: 지연 캐릭터 세팅 중 퇴장 정리
+
+플레이어가 정상적으로 접속하거나 리스폰한 뒤 곡괭이를 장착해 주는 예약 작업이, 그 사이에 나간 플레이어의 캐릭터에까지 실행되는 문제를 찾아 고쳤다. 기능·밸런스·텍스처 ID는 바꾸지 않았다.
+
+### 발견한 문제와 수정
+
+| 문제 | 원인 | 수정 |
+| --- | --- | --- |
+| 접속 직후 1초 안에 나가면 퇴장 캐릭터에 곡괭이가 장착됨 | `onPlayer`가 `task.delay(1, setupCharacter, player)`를 예약한다. `setupCharacter`는 퇴장을 확인하지 않아 저장 데이터가 없어도 `findStarterPickaxe`와 `equipPickaxe`를 실행했다. 테스트에서 가방에 있던 곡괭이가 퇴장한 캐릭터로 이동했다. 가방에 곡괭이가 없으면 퇴장한 플레이어에게 새로 복제할 수도 있었다. | `setupCharacter` 시작에 `player.Parent`와 `DataService.Get(player)` 확인을 추가하고, 없으면 바로 돌아간다. |
+| 리스폰 뒤 0.6초 안에 나가면 퇴장 캐릭터에 곡괭이가 장착됨 | `CharacterAdded` 연결이 `task.wait(0.6)` 뒤 `setupCharacter(player)`를 부른다. 같은 이유로 퇴장한 캐릭터에 곡괭이가 장착됐다. | `setupCharacter`의 시작 확인이 두 경로를 모두 막는다. 장착 실패 시 재시도 루프의 확인에도 `DataService.Get(player)`를 넣었다. |
+
+### 수정한 파일
+
+| 파일 | 내용 |
+| --- | --- |
+| `src/Main.lua` | `setupCharacter` 시작에 접속 중 확인을 추가하고, 재시도 루프에도 저장 데이터 확인을 추가했다. |
+| `tests/tests.lua` | `testDelayedCharacterSetupLeaveCleanup` 회귀 테스트(10개 검사)를 추가했다. 정상 접속 뒤 1초 안 퇴장, 리스폰 뒤 0.6초 안 퇴장 시 퇴장 캐릭터에 곡괭이가 장착되지 않고 가방에 남는지 확인한다. |
+| `DeepMine_PC_Mobile_Ore_Effects.rbxlx` | `Main.lua` 변경을 반영해 다시 빌드했다. |
+| `CHECKLIST.md` | 자동 테스트 개수를 갱신하고 `2026-12-31 지연 캐릭터 세팅 퇴장 정리 Studio 확인` 표와 확인 순서 행을 추가했다. |
+| `QA_RECORD.md` | 이 장을 추가했다. |
+
+### 기존 기능 보존 여부
+
+광산 4개, 광물 12종, 첫 발견 보상, 숨은 보물상자·광산별 목표, 일일 목표·반복 퀘스트, 자동 채굴, 곡괭이 속도·행운, 환생, 가방·판매, 단축 슬롯, PC·모바일 UI, 그래픽 자동 조절, 탐험 룬 퍼즐과 보상, 보스·보상, 패스·코인 상품, 저장 구조(`DATA_VERSION=4`)와 RemoteEvent 11개를 그대로 유지했다. 접속 중인 플레이어의 곡괭이 자동 장착(접속 1초 뒤, 리스폰 0.6초 뒤)과 장착 실패 재시도, 이동 속도·곡괭이 정보 적용은 기존처럼 동작한다.
+
+### 테스트 결과
+
+- 수정 전 새 회귀 테스트에서 4개 검사가 실패했다: 접속 뒤 퇴장 시 가방의 곡괭이가 퇴장 캐릭터로 이동, 리스폰 뒤 퇴장 시 같은 이동. 결과는 `PASSED: 5664  FAILED: 4`였다.
+- 리스폰 시나리오는 처음에 테스트 본문에서 `CharacterAdded:Fire()`를 불러 목의 `task.wait`가 실제처럼 대기하지 않았다. 실제 Roblox처럼 스케줄러 코루틴 안에서 신호를 보내도록 테스트를 고친 뒤, 수정 전 코드에서 다시 4개 실패를 확인했다.
+- 수정 뒤 Luau 0.751 테스트 `PASSED: 5668  FAILED: 0`.
+- 목 API 대조 통과(31개 클래스·15개 서비스·21개 enum·42개 클래스 속성표), 웹 1109, 비교 1019, HUD 1275, 3D 824, 저장 코드 65, 출시 자료 43, 첫 환생 시뮬레이션 9, 성장 시뮬레이션 19, 그래픽 런타임 98, 튜토리얼 레이아웃 통과.
+- `python3 tests/mock_api_test.py` 통과. `bash tests/run_web_tests.sh` 전체 통과.
+
+### 빌드·place 동기화와 텍스처 보존
+
+- `python3 build.py`를 두 번 실행해 같은 결과를 확인했다: 485386바이트, sha256 `a20c9c264ccebc7d9481a81d06e4839d75fc7de8eb3039012226aa0a25fc6d0b`, 한글 18652자, BOM 없음, 스크립트 5개(ModuleScript 2·Script 1·LocalScript 2), RemoteEvent 11개. 빌드한 place의 5개 스크립트 원문이 `src/*.lua`와 모두 일치한다.
+- 직전 place와 비교: `MaterialVariant` 7개와 각 4개 맵 URL이 모두 같고 PBR URL ID 28개가 그대로다. `src/Client.lua`의 `GRAPHICS_ASSETS` 블록 기준선(28개 PBR ID + Skybox 6면 ID, sha256 `2a5ee852dc0cca3358fdb0ddf65f6f9a08c1b9e96e5d227639caedc1b820bdc3`)이 수정 전후 같다.
+
+### 커밋·푸시·자동 검사
+
+- 기능 커밋 `9c3d3b7b6d06555f3e157a19ce8abe8ddd469f0a`을 `main`에 푸시했다. 푸시 전 원격 `main`이 `c14a99442816630db50fb8464d2c2638ec6e9ee3`임을 확인하고 `--force-with-lease`로 충돌을 막았다.
+- GitHub Actions: `web-tests` completed/success, `pages build and deployment` completed/success.
+- 실제 Roblox Studio·휴대폰 화면은 이번 작업 환경에서 보지 않았다. 자동 테스트는 목 환경에서 로직만 검증했고, 실제 네트워크 지연·장시간 메모리 수치는 측정하지 않았다.
+
+### 실제 Roblox Studio에서 추가 확인할 사항
+
+`CHECKLIST.md`의 `2026-12-31 지연 캐릭터 세팅 퇴장 정리 Studio 확인` 표에 정리했다. 접속 직후 1초 안과 리스폰 직후 0.6초 안에 나가기를 반복해 Server Output 오류와 서버 Memory 증가가 없는지, 다시 접속했을 때 곡괭이 장착·이동 속도·자동 채굴이 정상인지 확인한다.
+
+### 사용자가 할 일
+
+| 항목 | 내용 |
+| --- | --- |
+| Studio 확인 | `CHECKLIST.md`의 `2026-12-31 지연 캐릭터 세팅 퇴장 정리 Studio 확인` 표로 접속 직후·리스폰 직후 빠른 퇴장을 직접 플레이해 확인한다. |
+| 추가 작업 | 없음. 코드·place·문서는 이번 커밋까지 `main`과 동기화되어 있다. |
