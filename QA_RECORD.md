@@ -607,3 +607,52 @@ Studio 빠른 확인 S1~S13는 2026-12-22 사용자 확인으로 모두 통과�
 ### 실제 Roblox Studio에서 추가 확인할 사항
 
 `CHECKLIST.md`의 `2026-12-31 성능·안정성 QA Studio 확인` 표에 정리했다. 보스 출현 직후 바로 보스를 칠 수 있는지, 광물 재생성·재부모화 뒤에도 캐시 오류 없이 캐지는지, 5분 이상 자동 채굴 뒤 이펙트 호스트·파괴 플래시 개수와 메모리가 늘지 않는지, `PickaxeClient` 제거 시 Workspace 이펙트가 모두 사라지는지, 보통·희귀 파괴 플래시가 기존과 같게 보이는지, PBR 텍스처 28개와 Skybox 6면이 정상 렌더링되는지 확인한다.
+
+## 22. 2026-12-31 그래픽 최적화 재검토: 시작 시 광물 발광·룬 조명 배율
+
+클라이언트 그래픽 코드를 처음부터 끝까지 다시 검토해, 그래픽 프로필 배율이 실제 조명에 적용되지 않거나 풀리는 상황 두 가지를 찾아 고쳤다. 기능·밸런스·텍스처 ID는 바꾸지 않았다.
+
+### 발견한 문제와 수정
+
+| 문제 | 원인 | 수정 |
+| --- | --- | --- |
+| 클라이언트 시작 전부터 있던 희귀 광물 발광이 Low/Medium에서 줄지 않음 | `publishGraphicsProfile`이 `updateOreGlowSettings()`를 먼저 실행한 뒤 `scanWorldGraphics()`로 기존 발광을 `gfx.OreGlows`에 추가했다. 첫 갱신 때는 목록이 비어 있어 배율이 적용되지 않았고, 캐시가 이미 채워져 다음 갱신에서도 건너뛰었다. | `scanWorldGraphics()`를 먼저 실행해 기존 발광을 목록에 넣은 뒤 `updateOreGlowSettings()`로 배율을 적용하게 순서를 바꿨다. |
+| 룬 조명이 그래픽 배율을 벗어나거나 활성 밝기가 풀림 | 서버 `updateRuneVisuals`가 `runeLight.Brightness`를 0.7↔2.4로 직접 바꿨다. 클라이언트는 첫 배율 적용 때 기준 밝기를 `GraphicsBaseBrightness`에 저장해 두므로, Low/Medium에서는 서버가 보낸 2.4가 그대로 보이고, 프로필 변경·효과 줄이기 토글 때는 낡은 기준 0.7로 되돌려 활성 룬이 어두워졌다. | 서버는 `LightBaseBrightness` 속성으로 기준 밝기(0.7/2.4)를 알리고 생성 뒤 `Brightness`를 직접 바꾸지 않는다. 클라이언트 `applyWorldLight`는 이 속성을 우선 읽고, `watchWorldLightBase`가 속성 변경 신호를 받아 현재 그래픽 배율을 다시 적용한다. 조명 제거·캐시 정리 때 감시 연결을 끊는다. |
+
+### 수정한 파일
+
+| 파일 | 내용 |
+| --- | --- |
+| `src/Client.lua` | 그래픽 게시 순서를 스캔→광물 발광 갱신으로 바꿨다. `applyWorldLight`가 `LightBaseBrightness`를 우선 읽고, `gfx.LightWatchers`로 동적 기준 밝기 변경을 감시하며 제거 시 정리한다. |
+| `src/Main.lua` | 룬 조명 생성 시 `LightBaseBrightness` 0.7을 설정하고, 룬 활성·초기화 때 `Brightness` 대신 이 속성만 갱신한다. |
+| `tests/tests.lua` | 시작 전 희귀 광물 발광 Low 배율, 시작 전 룬 조명 배율, 서버 기준 밝기 변경·효과 줄이기 복원·제거 후 감시 해제 회귀 테스트와 룬 서버 속성 검사를 추가했다. |
+| `tests/graphics_runtime_test.js` | 초기 스캔 순서, 동적 조명 기준 밝기 감시·해제, 룬 기준 밝기 속성 소스 검사 3개를 추가했다. |
+| `DeepMine_PC_Mobile_Ore_Effects.rbxlx` | Lua 변경을 반영해 다시 빌드했다. |
+| `CHECKLIST.md` | 자동 테스트 개수를 갱신하고 2026-12-31 그래픽 최적화 재검토 Studio 확인 표를 추가했다. |
+| `QA_RECORD.md` | 이 장을 추가했다. |
+
+### 기존 기능 보존 여부
+
+광산 4개, 광물 12종, 첫 발견 보상, 숨은 보물상자·광산별 목표, 일일 목표·반복 퀘스트, 자동 채굴, 곡괭이 속도·행운, 환생, 가방·판매, 단축 슬롯, PC·모바일 UI, 그래픽 자동 조절, 탐험 룬 퍼즐과 보상, 보스·보상, 저장 구조(`DATA_VERSION=4`)와 RemoteEvent 11개를 유지했다. 룬 조명은 서버에서 밝기를 직접 쓰지 않고 기준 밝기 속성으로 알리며, 클라이언트가 기존처럼 그래픽 배율을 곱해 표시한다.
+
+### 테스트 결과
+
+- 수정 전 새 테스트에서 6개 검사가 실패했다: 시작 전 발광 밝기 `expected 0.2275, got 0.65`, 룬 활성 밝기 `expected 0.84, got 0.245`, 효과 복원 뒤 활성 밝기 `expected 0.84, got 0.245` 등.
+- 수정 뒤 Luau 0.751 테스트 `PASSED: 5619  FAILED: 0`.
+- 목 API 대조 통과(31개 클래스·15개 서비스·21개 enum·42개 클래스 속성표), 웹 1109, 비교 1019, HUD 1275, 3D 824, 저장 코드 65, 출시 자료 43, 첫 환생 시뮬레이션 9, 성장 시뮬레이션 19, 그래픽 런타임 98, 튜토리얼 레이아웃 통과.
+- `python3 tests/mock_api_test.py` 통과. `bash tests/run_web_tests.sh` 전체 통과.
+
+### 빌드·place 동기화와 텍스처 보존
+
+- `python3 build.py`를 두 번 실행해 같은 결과를 확인했다: 483706바이트, sha256 `a075daf4f81686126f63f9eda25fd9a175de3ae5f9e1065485907ab17b5fb9c6`, 한글 18502자, BOM 없음, 스크립트 5개(ModuleScript 2·Script 1·LocalScript 2), RemoteEvent 11개.
+- 직전 커밋의 place와 비교: `MaterialVariant` 7개와 각 4개 맵 URL이 모두 같고 PBR URL ID 28개가 같다. `GRAPHICS_ASSETS` 기준선 34개 ID가 모두 남아 있으며 `DeepMineSky` 6면 참조가 모두 있다.
+
+### 커밋·푸시·자동 검사
+
+- 기능 커밋 `b4a60b21c15cd1e72af991c6dad85f0139dc4a9d`을 `main`에 푸시했다. 푸시 전 원격 `main`이 `a800c67dbfbd5f64cb664956edd7fc2285289f58`임을 확인하고 `--force-with-lease`로 충돌을 막았다.
+- GitHub Actions: `web-tests` completed/success, `pages build and deployment` completed/success.
+- 실제 Roblox Studio·휴대폰 화면은 이번 작업 환경에서 보지 않았다. 자동 테스트는 목 환경에서 로직만 검증했다.
+
+### 실제 Roblox Studio에서 추가 확인할 사항
+
+`CHECKLIST.md`의 `2026-12-31 그래픽 최적화 재검토 Studio 확인` 표에 정리했다. 작은 휴대폰(Low)에서 접속 직후 기존 희귀 광물 발광이 어둡고 좁게 보이는지, Medium은 그 중간인지, 프로필 변경·효과 줄이기 토글 뒤 같은 배율로 돌아오는지 확인한다. 탐험 룬을 활성화했을 때 룬 조명이 밝아지고, 활성 상태에서 프로필 변경·효과 줄이기 토글 뒤에도 활성 밝기가 유지되며, 초기화하면 어두워지는지 확인한다.
