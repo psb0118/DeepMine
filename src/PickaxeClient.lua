@@ -262,6 +262,8 @@ end)
 local BREAK_EFFECT_POOL_SIZE = 8
 local BREAK_FLOAT_INFO = TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local BREAK_FADE_INFO = TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+local BREAK_FLASH_COMMON_INFO = TweenInfo.new(0.24, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local BREAK_FLASH_RARE_INFO = TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local BREAK_EFFECT_POOL = {}
 local breakEffectCursor = 0
 
@@ -358,7 +360,7 @@ local function showBreakFlash(slot, position, color, rare, comboBonus)
     local flashSize = (rare and 10 or 7) + comboBonus * 3
     slot.FlashTween = TweenService:Create(
         sphere,
-        TweenInfo.new(rare and 0.35 or 0.24, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+        rare and BREAK_FLASH_RARE_INFO or BREAK_FLASH_COMMON_INFO,
         {Size = Vector3.new(flashSize, flashSize, flashSize), Transparency = 1}
     )
     slot.FlashTween:Play()
@@ -441,7 +443,7 @@ end)
 -- 광물 탐색 캐시: 매 휘두름마다 workspace 전체를 훑지 않는다.
 -- 처음 한 번만 훑어 캐시를 만들고, 그 뒤에는 서버가 광물을 만들고 없애면 오는 추가·삭제 신호로 목록을 갱신한다.
 local oreCache = {}
-local oreCached = {}
+local oreIndex = {}
 local oreCacheReady = false
 local oreCacheStale = false
 -- 휘두를 때마다 새 RaycastParams와 제외 목록을 만들지 않고 재사용한다.
@@ -453,14 +455,14 @@ local function isOreBlock(inst)
 end
 
 local function cacheOre(inst)
-    if oreCached[inst] or not isOreBlock(inst) then return end
-    oreCached[inst] = true
+    if oreIndex[inst] or not isOreBlock(inst) then return end
     oreCache[#oreCache + 1] = inst
+    oreIndex[inst] = #oreCache
 end
 
 local function dropOre(inst)
-    if oreCached[inst] then
-        oreCached[inst] = nil
+    if oreIndex[inst] then
+        oreIndex[inst] = nil
         oreCacheStale = true
     end
 end
@@ -474,9 +476,17 @@ local function refreshOreCache()
         return
     end
     if oreCacheStale then
+        -- 같은 광물이 잠깐 빠졌다가 다시 들어오면 이전 항목은 색인과 달라져 중복으로 남지 않는다.
         local kept = {}
-        for _, inst in ipairs(oreCache) do
-            if oreCached[inst] then kept[#kept + 1] = inst end
+        for index, inst in ipairs(oreCache) do
+            if oreIndex[inst] == index then
+                if inst.Parent ~= nil and isOreBlock(inst) then
+                    kept[#kept + 1] = inst
+                    oreIndex[inst] = #kept
+                else
+                    oreIndex[inst] = nil
+                end
+            end
         end
         oreCache = kept
         oreCacheStale = false
@@ -503,21 +513,34 @@ local function findSwingTarget()
     local maxReachSquared = maxReach * maxReach
     local best, bestScore = nil, nil
     refreshOreCache()
-    for _, inst in ipairs(oreCache) do
-        local offset = inst.Position - origin
-        local distSquared = offset.X * offset.X + offset.Y * offset.Y + offset.Z * offset.Z
-        if distSquared > 0 and distSquared <= maxReachSquared then
-            -- 사거리 밖 광물은 제곱근 계산을 생략하고, 후보만 기존 거리 점수를 계산한다.
-            local dist = math.sqrt(distSquared)
-            local dot = 1
-            if look then
-                dot = (offset.X * look.X + offset.Y * look.Y + offset.Z * look.Z) / dist
+    for index, inst in ipairs(oreCache) do
+        if inst.Parent == nil then
+            if oreIndex[inst] == index then
+                oreIndex[inst] = nil
+                oreCacheStale = true
             end
-            local inFront = dot >= 0.15 or dist <= 5
-            if inFront then
-                local score = dist - dot * 2
-                if not bestScore or score < bestScore then
-                    best, bestScore = inst, score
+        else
+            local offset = inst.Position - origin
+            local distSquared = offset.X * offset.X + offset.Y * offset.Y + offset.Z * offset.Z
+            if distSquared > 0 and distSquared <= maxReachSquared then
+                -- 사거리 밖 광물은 제곱근 계산을 생략하고, 후보만 기존 거리 점수를 계산한다.
+                local dist = math.sqrt(distSquared)
+                local dot = 1
+                if look then
+                    dot = (offset.X * look.X + offset.Y * look.Y + offset.Z * look.Z) / dist
+                end
+                local inFront = dot >= 0.15 or dist <= 5
+                if inFront then
+                    local score = dist - dot * 2
+                    if not bestScore or score < bestScore then
+                        -- 삭제 신호를 놓친 광물은 후보에서 건너뛰고 다음 휘두름 때 캐시에서도 지운다.
+                        if isOreBlock(inst) then
+                            best, bestScore = inst, score
+                        elseif oreIndex[inst] == index then
+                            oreIndex[inst] = nil
+                            oreCacheStale = true
+                        end
+                    end
                 end
             end
         end
@@ -536,7 +559,7 @@ local function findSwingTarget()
             end
         end
         for _, inst in ipairs(oreCache) do
-            if inst ~= best then
+            if inst ~= best and inst.Parent ~= nil then
                 ignored[#ignored + 1] = inst
             end
         end
@@ -597,6 +620,11 @@ local function destroyEffectPools()
         if slot.Sphere and slot.Sphere.Parent then slot.Sphere:Destroy() end
     end
     table.clear(BREAK_EFFECT_POOL)
+    table.clear(oreCache)
+    table.clear(oreIndex)
+    table.clear(miningRaycastIgnored)
+    oreCacheReady = false
+    oreCacheStale = false
 end
 
 script.Destroying:Connect(destroyEffectPools)

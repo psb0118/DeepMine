@@ -8798,6 +8798,68 @@ local function testOreSearchCacheTracksOreChanges()
     local hpBefore = respawned:GetAttribute("Health")
     pickTool.Activated:Fire()
     eq(respawned:GetAttribute("Health"), hpBefore - 1, "cached search finds the respawned ore")
+
+    -- 폴더 밖으로 옮겼다가 돌려놓아도(재부모화) 월드 전체를 다시 훑지 않고 같은 광물을 칠 수 있다.
+    local folder = M.mineFolder()
+    respawned.Parent = M.workspace
+    respawned.Parent = folder
+    M.placeNear(P, respawnPos + Vector3.new(0, 0, 4))
+    M.advance(Config.mineCooldown(0) + 0.05)
+    local hpBeforeReparent = respawned:GetAttribute("Health")
+    pickTool.Activated:Fire()
+    eq(respawned:GetAttribute("Health"), hpBeforeReparent - 1, "reparented ore stays targetable through the ore cache")
+    eq(M.workspaceScans, scansAfterWarmup, "reparenting an ore does not trigger a full workspace rescan")
+end
+
+-- 보스 광물은 서버가 속성을 다 붙인 뒤에 폴더에 넣어야 클라이언트 광물 캐시에 들어간다.
+local function testPickaxeCacheFindsSpawnedBoss()
+    local Config, DS = freshMain()
+    M.time = 1800000000
+    local P = M.joinPlayer("BossCache", 817)
+    M.advance(1.05)
+    local d = DS.Get(P)
+    isolateRewards(P, d, Config)
+    completeDailyGoals(d, Config)
+    M.localPlayer = P
+    M.playersService.LocalPlayer = P
+    M.loadClient()
+    local pickTool = P.Character:FindFirstChild("StarterPickaxe")
+    M.loadPickaxeClient(pickTool)
+    pickTool.Equipped:Fire({})
+    -- 첫 휘두름으로 광물 캐시를 만든다.
+    M.placeNear(P, Vector3.new(0, 4, 28))
+    pickTool.Activated:Fire()
+    M.advance(0.5)
+    local scansBefore = M.workspaceScans
+
+    -- 일반 광물 20개를 부수면 보스가 보스 캐시보다 뒤에 생긴다.
+    local firstBossAddOreId
+    local addConnection = M.workspace.DescendantAdded:Connect(function(inst)
+        if inst.Name == "BossCore" and firstBossAddOreId == nil then
+            firstBossAddOreId = inst:GetAttribute("OreId") or "nil"
+        end
+    end)
+    local blocks = M.oresIn(M.mineFolder())
+    check(#blocks >= 24, "main mine has enough ores for the boss cache test")
+    for i = 1, 20 do
+        local block = blocks[i]
+        block:SetAttribute("OreId", "Stone")
+        block:SetAttribute("Health", 1)
+        block:SetAttribute("MaxHealth", 1)
+        strike(P, block)
+    end
+    addConnection:Disconnect()
+    eq(firstBossAddOreId, "BossCore", "boss OreId is set before the boss enters the workspace")
+    local boss = M.mineFolder():FindFirstChild("BossCore")
+    check(boss ~= nil, "boss spawns for the client cache test")
+    if not boss then return end
+    eq(boss:GetAttribute("Health"), 120, "boss starts at full health")
+
+    M.placeNear(P, boss.Position + Vector3.new(0, 0, 4))
+    M.advance(Config.mineCooldown(0) + 0.35)
+    pickTool.Activated:Fire()
+    eq(boss:GetAttribute("Health"), 119, "client swing finds the boss spawned after cache warmup")
+    eq(M.workspaceScans, scansBefore, "boss spawn does not trigger a full workspace rescan")
 end
 
 -- 테스트 목이 실제 Roblox API와 다른 이름을 받아 주면 코드 오류를 자동 테스트가 놓친다.
@@ -9670,6 +9732,7 @@ testSwingIgnoresOtherPlayersInWay()
 testSwingSpeedFollowsUpgrade()
 testHitEffectsWaitForServerResult()
 testOreSearchCacheTracksOreChanges()
+testPickaxeCacheFindsSpawnedBoss()
 testMockRejectsUnknownRobloxNames()
 testSessionTokenFencing()
 testReceiptLedgerLimit()

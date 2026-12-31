@@ -1587,7 +1587,8 @@ local function spawnBoss(player, d, areaId, position, folder)
     if not folder or not folder.Parent then return nil end
     local def = Config.BOSS_ORE
     local maxHp = def.HealthBase + def.HealthPerRebirth * math.max(0, math.floor(d.Rebirths or 0))
-    local block = part(folder, def.Id, Vector3.new(8, 8, 8), CFrame.new(position), def.Color, def.Material)
+    -- OreId를 먼저 붙인 뒤 폴더에 넣어야 클라이언트의 추가 신호가 보스를 광물 캐시에 바로 담는다.
+    local block = part(nil, def.Id, Vector3.new(8, 8, 8), CFrame.new(position), def.Color, def.Material)
     block.CanTouch = false
     block:SetAttribute("OreId", def.Id)
     block:SetAttribute("Boss", true)
