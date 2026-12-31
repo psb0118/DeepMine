@@ -760,6 +760,11 @@ local function nextPassRefreshSeq(kind, player)
     return seq
 end
 
+-- 패스 소유 확인은 네트워크를 기다리므로, 확인이 끝난 뒤 플레이어가 아직 접속 중인지 다시 본다.
+local function passCheckPlayerActive(player)
+    return player.Parent ~= nil and DataService.Get(player) ~= nil
+end
+
 -- 구매 직후에는 게임 패스 소유가 바로 반영되지 않을 수 있고, 접속 때는 API가 잠깐 실패할 수 있다.
 -- 새로고침이 겹쳐도 최신 요청만 남기고 제한된 횟수만 다시 확인한다.
 local function schedulePassRetry(player, kind, context, attempt, seq)
@@ -794,12 +799,14 @@ end
 refreshDoubleCoins = function(player, context, attempt)
     context = context or "join"
     attempt = attempt or 0
+    if not passCheckPlayerActive(player) then return false end
     local seq = nextPassRefreshSeq("DoubleCoins", player)
     local config = Config.MONETIZATION and Config.MONETIZATION.DOUBLE_COINS
     local passId = tonumber(config and config.PassId) or 0
     doubleCoinsActive[player] = false
     if passId <= 0 then return false end
     local ownership = passOwnership(player, passId, "DoubleCoins", context)
+    if not passCheckPlayerActive(player) then return false end
     if not ownership then
         logGrantResult(player, "DoubleCoins", context, "failed", 0, "ownership_check_failed")
         schedulePassRetry(player, "DoubleCoins", context, attempt, seq)
@@ -860,14 +867,15 @@ end
 refreshStarterPack = function(player, context, attempt)
     context = context or "join"
     attempt = attempt or 0
+    if not passCheckPlayerActive(player) then return false end
     local d = DataService.Get(player)
-    if not d then return false end
     local seq = nextPassRefreshSeq("StarterPack", player)
     local config = Config.MONETIZATION and Config.MONETIZATION.STARTER_PACK
     local passId = tonumber(config and config.PassId) or 0
     starterPackOwned[player] = false
     if passId <= 0 then return false end
     local ownership = passOwnership(player, passId, "StarterPack", context)
+    if not passCheckPlayerActive(player) then return false end
     if not ownership then
         logGrantResult(player, "StarterPack", context, "failed", 0, "ownership_check_failed")
         schedulePassRetry(player, "StarterPack", context, attempt, seq)
@@ -892,8 +900,8 @@ end
 refreshSkinPass = function(player, context, attempt)
     context = context or "join"
     attempt = attempt or 0
+    if not passCheckPlayerActive(player) then return false end
     local d = DataService.Get(player)
-    if not d then return false end
     local seq = nextPassRefreshSeq("SkinPass", player)
     local config = Config.MONETIZATION and Config.MONETIZATION.PICKAXE_SKIN
     local passId = tonumber(config and config.PassId) or 0
@@ -904,6 +912,7 @@ refreshSkinPass = function(player, context, attempt)
         return false
     end
     local ownership = passOwnership(player, passId, "PickaxeSkin", context)
+    if not passCheckPlayerActive(player) then return false end
     if not ownership then
         logGrantResult(player, "PickaxeSkin", context, "failed", 0, "ownership_check_failed")
         schedulePassRetry(player, "SkinPass", context, attempt, seq)
@@ -3597,6 +3606,13 @@ local function onPlayer(player)
         offlineMsg = grantOfflineReward(player, d)
         streakMsg = dailyComebackMessage(d)
     end
+    -- 패스 확인이 네트워크를 기다리는 동안 플레이어가 나갈 수 있으므로 확인 뒤에 접속 마무리를 한다.
+    refreshPassState(player)
+    if not player.Parent or not DataService.Get(player) then
+        playerInitializing[player] = nil
+        clearPlayerRuntime(player)
+        return
+    end
     local ls = Instance.new("Folder")
     ls.Name = "leaderstats"
     ls.Parent = player
@@ -3607,7 +3623,6 @@ local function onPlayer(player)
     rebirths.Name = tr(d, "환생", "Rebirths")
     rebirths.Parent = ls
 
-    refreshPassState(player)
     sendState(player)
     if isSessionOnly then
         task.delay(1.5, function()

@@ -9410,6 +9410,108 @@ local function testPassOwnershipRetry()
     M.passOwnershipFail = false
 end
 
+-- 패스 소유 확인 중에 나간 플레이어는 남은 접속 초기화·지급·알림을 받지 않는다.
+local function testPassCheckLeaveCleanup()
+    local Config, DS = setupMonetizedMain()
+    Config.MONETIZATION.PICKAXE_SKIN.PassId = 103
+
+    -- DoubleCoins 확인 중 퇴장: 패스 확인이 끝난 뒤 접속 초기화가 이어지지 않는다.
+    M.passOwned[601] = {[101] = true, [102] = true, [103] = true}
+    local sawLeave = false
+    M.passOwnershipHook = function(p, passId)
+        if p.UserId == 601 and passId == 102 then
+            sawLeave = true
+            M.leavePlayer(p)
+        end
+    end
+    local A = M.joinPlayer("PassLeaveDouble", 601)
+    check(sawLeave, "double coins ownership check started before leave")
+    eq(A.Parent, nil, "player left during double coins ownership check")
+    eq(DS.Get(A), nil, "left player session is released")
+    eq(A:FindFirstChild("leaderstats"), nil, "left player gets no leaderboard folder")
+    local bagA = A:FindFirstChild("Backpack")
+    local toolA = bagA and bagA:FindFirstChild("StarterPickaxe")
+    check(toolA ~= nil, "departing player tool exists before delayed setup")
+    M.passOwnershipHook = nil
+    M.advance(1.1)
+    eq(toolA.Parent, bagA, "delayed character setup does not run after leaving during pass check")
+    eq(A.Character:FindFirstChild("StarterPickaxe"), nil, "departed character receives no pickaxe after delayed setup")
+
+    -- StarterPack 확인 중 퇴장.
+    M.passOwned[602] = {[101] = true}
+    sawLeave = false
+    M.passOwnershipHook = function(p, passId)
+        if p.UserId == 602 and passId == 101 then
+            sawLeave = true
+            M.leavePlayer(p)
+        end
+    end
+    local B = M.joinPlayer("PassLeaveStarter", 602)
+    check(sawLeave, "starter pack ownership check started before leave")
+    eq(B:FindFirstChild("leaderstats"), nil, "starter pack check leave skips leaderboard folder")
+    local bagB = B:FindFirstChild("Backpack")
+    local toolB = bagB and bagB:FindFirstChild("StarterPickaxe")
+    check(toolB ~= nil, "starter pack leave tool exists before delayed setup")
+    M.passOwnershipHook = nil
+    M.advance(1.1)
+    eq(toolB.Parent, bagB, "starter pack leave skips delayed character setup")
+
+    -- PickaxeSkin 확인 중 퇴장.
+    M.passOwned[603] = {[103] = true}
+    sawLeave = false
+    M.passOwnershipHook = function(p, passId)
+        if p.UserId == 603 and passId == 103 then
+            sawLeave = true
+            M.leavePlayer(p)
+        end
+    end
+    local C = M.joinPlayer("PassLeaveSkin", 603)
+    check(sawLeave, "skin pass ownership check started before leave")
+    eq(C:FindFirstChild("leaderstats"), nil, "skin pass check leave skips leaderboard folder")
+    local bagC = C:FindFirstChild("Backpack")
+    local toolC = bagC and bagC:FindFirstChild("StarterPickaxe")
+    check(toolC ~= nil, "skin pass leave tool exists before delayed setup")
+    M.passOwnershipHook = nil
+    M.advance(1.1)
+    eq(toolC.Parent, bagC, "skin pass leave skips delayed character setup")
+
+    -- 구매 확인 중 퇴장하면 퇴장한 플레이어에게 활성화 알림을 보내지 않는다.
+    local Config2, DS2 = setupMonetizedMain()
+    Config2.MONETIZATION.PICKAXE_SKIN.PassId = 103
+    local D = M.joinPlayer("PassBuyLeaveDouble", 604)
+    M.advance(1.05)
+    M.passOwned[604] = {[102] = true}
+    sawLeave = false
+    M.passOwnershipHook = function(p, passId)
+        if p == D and passId == 102 then
+            sawLeave = true
+            M.leavePlayer(p)
+        end
+    end
+    M.marketplaceService.PromptGamePassPurchaseFinished:Fire(D, 102, true)
+    check(sawLeave, "purchase double coins check started before leave")
+    eq(D.Parent, nil, "buyer left during double coins purchase check")
+    eq(DS2.Get(D), nil, "left buyer session is released")
+    eq(M.notifyContains(D, "2배 코인 패스 활성화"), false, "departed buyer gets no double coins activation toast")
+
+    local E = M.joinPlayer("PassBuyLeaveSkin", 605)
+    M.advance(1.05)
+    M.passOwned[605] = {[103] = true}
+    sawLeave = false
+    M.passOwnershipHook = function(p, passId)
+        if p == E and passId == 103 then
+            sawLeave = true
+            M.leavePlayer(p)
+        end
+    end
+    M.marketplaceService.PromptGamePassPurchaseFinished:Fire(E, 103, true)
+    check(sawLeave, "purchase skin pass check started before leave")
+    eq(E.Parent, nil, "buyer left during skin pass purchase check")
+    eq(DS2.Get(E), nil, "left skin buyer session is released")
+    eq(M.notifyContains(E, "곡괭이 외형 패스 활성화"), false, "departed buyer gets no skin pass activation toast")
+    M.passOwnershipHook = nil
+end
+
 local function testCoinPackReceipts()
     local Config, DS = setupMonetizedMain()
     M.passOwned[330] = {[102] = true}
@@ -9933,6 +10035,7 @@ testMonetizationDefaultOff()
 testStarterPackServer()
 testDoubleCoinsServer()
 testPassOwnershipRetry()
+testPassCheckLeaveCleanup()
 testCoinPackReceipts()
 testSpecialShopHiddenWithoutIds()
 testSpecialShopClient()

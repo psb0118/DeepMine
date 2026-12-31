@@ -806,6 +806,7 @@ function M.setup()
     M.passOwned = {}
     M.passOwnershipCalls = {}
     M.passOwnershipFail = false
+    M.passOwnershipHook = nil
     M.promptCalls = {}
     M.promptFail = false
 
@@ -926,6 +927,7 @@ function M.setup()
     M.marketplaceService = marketplace
     marketplace.GetPassOwnershipAsync = function(_, player, passId)
         table.insert(M.passOwnershipCalls, {Player = player, PassId = passId})
+        if M.passOwnershipHook then M.passOwnershipHook(player, passId) end
         if M.passOwnershipFail then error("mock GetPassOwnershipAsync failure") end
         local entry = M.passOwned[player]
         if entry == nil and player ~= nil then entry = M.passOwned[player.UserId] end
