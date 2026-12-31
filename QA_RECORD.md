@@ -824,3 +824,58 @@ Studio 빠른 확인 S1~S13는 2026-12-22 사용자 확인으로 모두 통과�
 | --- | --- |
 | Studio 확인 | `CHECKLIST.md`의 `2026-12-31 지연 캐릭터 세팅 퇴장 정리 Studio 확인` 표로 접속 직후·리스폰 직후 빠른 퇴장을 직접 플레이해 확인한다. |
 | 추가 작업 | 없음. 코드·place·문서는 이번 커밋까지 `main`과 동기화되어 있다. |
+
+## 26. 2026-12-31 장기 플레이 QA: 이동 감시 루프 퇴장 정리
+
+서버의 이동 이상 감시 루프가 0.25초 대기 중에 플레이어가 나가면, 깨어난 뒤 퇴장한 캐릭터를 한 번 더 검사하고 런타임 상태를 다시 넣는 문제를 찾아 고쳤다. 기능·밸런스·텍스처 ID는 바꾸지 않았다.
+
+### 발견한 문제와 수정
+
+| 문제 | 원인 | 수정 |
+| --- | --- | --- |
+| 퇴장한 캐릭터를 이동 감시가 한 번 더 검사함 | `onPlayer`가 시작한 이동 감시 루프는 `while player.Parent and DataService.Get(player)`로 접속 여부를 확인한 뒤 `task.wait(0.25)`를 기다린다. 대기 뒤에는 접속 여부를 다시 보지 않고 캐릭터·위치를 검사했다. 대기 중 나가면 `PlayerRemoving`이 정리를 마친 뒤에도 루프 몸체가 실행됐다. | `task.wait(0.25)` 직후 `player.Parent`와 `DataService.Get(player)`를 다시 확인하고, 없으면 `break`로 루프를 끝낸다. |
+| 퇴장 캐릭터 이동·런타임 키 재기록 | 퇴장 캐릭터가 맵 밖 위치에 있으면 루프가 `character:PivotTo`로 로비에 옮기고 경고를 남길 수 있었다. 정상 위치여도 `movementCheckpoints[player]`에 종료된 `Player` 키를 다시 넣어, `clearPlayerRuntime`이 지운 참조가 남았다. | 같은 재확인으로 루프 몸체를 실행하지 않는다. 체류 시간 1초 루프와 진행도 10초 루프는 이미 대기 뒤 재확인하고 있어 같게 맞췄다. |
+
+### 수정한 파일
+
+| 파일 | 내용 |
+| --- | --- |
+| `src/Main.lua` | 이동 감시 루프의 `task.wait(0.25)` 뒤에 접속 중 확인과 `break`를 추가했다. |
+| `tests/tests.lua` | `testMovementGuardLeaveDuringWait` 회귀 테스트(5개 검사)를 추가했다. 접속·대기 중 퇴장한 플레이어의 세션이 정리되고, 퇴장 캐릭터가 맵 밖에 있어도 이동 감시가 캐릭터를 옮기거나 경고를 남기지 않는지 확인한다. |
+| `DeepMine_PC_Mobile_Ore_Effects.rbxlx` | `Main.lua` 변경을 반영해 다시 빌드했다. |
+| `CHECKLIST.md` | 자동 테스트 수를 갱신하고 `2026-12-31 이동 감시 퇴장 정리 Studio 확인` 표와 확인 순서 행을 추가했다. |
+| `QA_RECORD.md` | 이 장을 추가했다. |
+
+### 기존 기능 보존 여부
+
+광산 4개, 광물 12종, 첫 발견 보상, 숨은 보물상자·광산별 목표, 일일 목표·반복 퀘스트, 자동 채굴, 곡괭이 속도·행운, 환생, 가방·판매, 단축 슬롯, PC·모바일 UI, 그래픽 자동 조절, 탐험 룬 퍼즐과 보상, 보스·보상, 패스·코인 상품, 저장 구조(`DATA_VERSION=4`)와 RemoteEvent 11개를 그대로 유지했다. 접속 중인 플레이어의 맵 이탈 보호와 비정상 이동 보정은 기존처럼 동작한다.
+
+### 테스트 결과
+
+- 수정 전 새 회귀 테스트에서 실패를 재현했다: `FAIL: departed character is not moved by the movement guard (expected 100, got 4)`, `PASSED: 5672  FAILED: 1`.
+- 수정 뒤 Luau 0.751 테스트 `PASSED: 5673  FAILED: 0`.
+- 기존 이동 검사 테스트(`testMovementSanity`)도 그대로 통과해 정상 점프·최고 이동 속도·연속 이상 이동 보정·서버 텔레포트 기준점 갱신이 유지됨을 확인했다.
+- 목 API 대조 통과(31개 클래스·15개 서비스·21개 enum·42개 클래스 속성표), 웹 1109, 비교 1019, HUD 1275, 3D 824, 저장 코드 65, 출시 자료 43, 첫 환생 시뮬레이션 9, 성장 시뮬레이션 19, 그래픽 런타임 98, 튜토리얼 레이아웃 통과.
+- `python3 tests/mock_api_test.py` 통과. `bash tests/run_web_tests.sh` 전체 통과.
+
+### 빌드·place 동기화와 텍스처 보존
+
+- `python3 build.py`를 두 번 실행해 같은 결과를 확인했다: 485589바이트, sha256 `d8c595d1f0cb04dee4f9372c1ecb3c03e9ac41d1a46c04b7826b1a9da5a7a24f`, 한글 18682자, BOM 없음, 스크립트 5개(ModuleScript 2·Script 1·LocalScript 2), RemoteEvent 11개. 빌드한 place의 5개 스크립트 원문이 `src/*.lua`와 모두 일치한다.
+- 직전 place와 비교: `MaterialVariant` 7개와 각 4개 맵 URL이 모두 같고 PBR URL ID 28개가 그대로다. `src/Client.lua`의 `GRAPHICS_ASSETS` 블록 기준선(28개 PBR ID + Skybox 6면 ID, sha256 `2a5ee852dc0cca3358fdb0ddf65f6f9a08c1b9e96e5d227639caedc1b820bdc3`)이 수정 전후 같다.
+
+### 커밋·푸시·자동 검사
+
+- 기능 커밋 `11c987b0dfd09ff0a14edd9bdf2494a1f246a2c3`을 `main`에 푸시했다. 푸시 전 원격 `main`이 `06e166ced0f75c5a6cad0f3c90c05ec4b7edf2dc`임을 확인하고 `--force-with-lease`로 충돌을 막았다.
+- GitHub Actions: `web-tests` completed/success, `pages build and deployment` completed/success.
+- 실제 Roblox Studio·휴대폰 화면은 이번 작업 환경에서 보지 않았다. 자동 테스트는 목 환경에서 로직만 검증했고, 실제 서버 장시간 메모리 수치는 측정하지 않았다.
+
+### 실제 Roblox Studio에서 추가 확인할 사항
+
+`CHECKLIST.md`의 `2026-12-31 이동 감시 퇴장 정리 Studio 확인` 표에 정리했다. 맵 경계 근처나 광산을 뛰어다니다가 바로 나가기를 반복해 Server Output에 퇴장 플레이어 이름의 이동 경고가 남지 않는지, 서버 Memory가 계속 늘지 않는지, 접속 중 맵 이탈·비정상 이동 보호가 그대로 동작하는지 확인한다.
+
+### 사용자가 할 일
+
+| 항목 | 내용 |
+| --- | --- |
+| Studio 확인 | `CHECKLIST.md`의 `2026-12-31 이동 감시 퇴장 정리 Studio 확인` 표로 경계 근처에서 뛰어다니다 바로 나가기 반복과 정상 이동·맵 이탈 보호를 직접 플레이해 확인한다. |
+| 추가 작업 | 없음. 코드·place·문서는 이번 커밋까지 `main`과 동기화되어 있다. |
