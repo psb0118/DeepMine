@@ -253,7 +253,7 @@ local VALID_SERVICES = {
     SoundService = true, StarterPack = true, TweenService = true, UserInputService = true, Workspace = true,
 }
 -- 모든 인스턴스에 있는 신호와 클래스별 신호
-local INSTANCE_SIGNALS = { Changed = true, DescendantAdded = true, DescendantRemoving = true }
+local INSTANCE_SIGNALS = { Changed = true, DescendantAdded = true, DescendantRemoving = true, Destroying = true }
 local CLASS_SIGNALS = {
     Tool = { Activated = true, Equipped = true, Unequipped = true },
     RemoteEvent = { OnServerEvent = true, OnClientEvent = true },
@@ -590,6 +590,7 @@ function InstanceMethods:WaitForChild(name)
 end
 function InstanceMethods:Destroy()
     if rawget(self, "_destroyed") then return end
+    self.Destroying:Fire()
     rawset(self, "_destroyed", true)
     local p = rawget(self, "_parent")
     if p then

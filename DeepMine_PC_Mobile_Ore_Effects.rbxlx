@@ -6222,6 +6222,38 @@ tool.Activated:Connect(function()
     end
 end)
 
+-- Tool/Script가 제거될 때 workspace에 남은 재사용 효과 파트도 함께 정리한다.
+local function destroyEffectPools()
+    if impactTween then impactTween:Cancel() end
+
+    if burstHost and burstHost.Parent then burstHost:Destroy() end
+    burstHost = nil
+    burstEmitter = nil
+
+    if impactHost and impactHost.Parent then impactHost:Destroy() end
+    impactHost = nil
+    impactLight = nil
+    impactTween = nil
+
+    for _, entry in ipairs(soundPool) do
+        if entry and entry.Host and entry.Host.Parent then
+            entry.Host:Destroy()
+        end
+    end
+    table.clear(soundPool)
+
+    for _, slot in ipairs(BREAK_EFFECT_POOL) do
+        if slot.FloatMoveTween then slot.FloatMoveTween:Cancel() end
+        if slot.FloatFadeTween then slot.FloatFadeTween:Cancel() end
+        if slot.FlashTween then slot.FlashTween:Cancel() end
+        if slot.Anchor and slot.Anchor.Parent then slot.Anchor:Destroy() end
+        if slot.Sphere and slot.Sphere.Parent then slot.Sphere:Destroy() end
+    end
+    table.clear(BREAK_EFFECT_POOL)
+end
+
+script.Destroying:Connect(destroyEffectPools)
+
 tool.Unequipped:Connect(function()
     mouse = nil
     cancelSwingTweens()
