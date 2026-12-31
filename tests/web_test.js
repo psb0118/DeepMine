@@ -1228,6 +1228,9 @@ for (const scenario of [
   check(Math.abs(Config.coopLuckChance(1, 2) - Math.min(1, Config.luckChance(1) + 0.10)) < 1e-9, "web coop luck stacks with shop luck");
   const { game } = newGame();
   eq(JSON.stringify(game.getState().Coop), JSON.stringify({ Others: 0, SpeedBonus: 0, LuckBonus: 0 }), "web single player state reports no coop bonus");
+  const { game: coopGame } = newGame({ coopOthers: 2 });
+  eq(JSON.stringify(coopGame.getState().Coop), JSON.stringify(Config.coopBonus(2)), "web simulation coop option reports two partners");
+  eq(JSON.stringify(newGame({ coopOthers: -4 }).game.getState().Coop), JSON.stringify(Config.coopBonus(0)), "web simulation coop option ignores negative partners");
 }
 
 // --- web lucky vein ----------------------------------------------------
