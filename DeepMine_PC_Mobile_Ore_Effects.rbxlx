@@ -6160,12 +6160,16 @@ local function findSwingTarget()
     local reach = tonumber(player:GetAttribute("MiningReach")) or Config.MAX_MINE_DISTANCE
     local origin = hrp.Position
     local look = hrp.CFrame and hrp.CFrame.LookVector
+    local maxReach = reach + 0.5
+    local maxReachSquared = maxReach * maxReach
     local best, bestScore = nil, nil
     refreshOreCache()
     for _, inst in ipairs(oreCache) do
         local offset = inst.Position - origin
-        local dist = offset.Magnitude
-        if dist &gt; 0 and dist &lt;= reach + 0.5 then
+        local distSquared = offset.X * offset.X + offset.Y * offset.Y + offset.Z * offset.Z
+        if distSquared &gt; 0 and distSquared &lt;= maxReachSquared then
+            -- 사거리 밖 광물은 제곱근 계산을 생략하고, 후보만 기존 거리 점수를 계산한다.
+            local dist = math.sqrt(distSquared)
             local dot = 1
             if look then
                 dot = (offset.X * look.X + offset.Y * look.Y + offset.Z * look.Z) / dist
