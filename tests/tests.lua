@@ -2300,6 +2300,26 @@ local function testMovementSanity()
     M.leavePlayer(P)
 end
 
+-- 이동 이상 감시 루프가 대기 중 플레이어가 나가면 퇴장 캐릭터를 다시 검사하지 않는다.
+local function testMovementGuardLeaveDuringWait()
+    local Config, DS = freshMain()
+    local P = M.joinPlayer("MovementLeave", 711)
+    M.advance(1.05)
+    local character = P.Character
+    local hrp = character:FindFirstChild("HumanoidRootPart")
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    humanoid.Health = 100
+    M.leavePlayer(P)
+    eq(P.Parent, nil, "movement guard player leaves during wait")
+    eq(DS.Get(P), nil, "movement guard player session is released")
+    hrp.Position = Vector3.new(0, 100, 28)
+    local warnsBefore = M.warnCount()
+    M.advance(0.3)
+    eq(hrp.Position.Y, 100, "departed character is not moved by the movement guard")
+    eq(M.warnCount(), warnsBefore, "departed player does not trigger a movement warning")
+    eq(#M.printsWith("Map boundary violation: MovementLeave"), 0, "no boundary warning log after leaving")
+end
+
 -- 튜토리얼 --------------------------------------------------------
 local function testTutorial()
     local Config, DS = freshMain()
@@ -10022,6 +10042,7 @@ testStateRequestRateLimit()
 testMineRequestRateLimit()
 testActionRequestRateLimit()
 testMovementSanity()
+testMovementGuardLeaveDuringWait()
 testTutorial()
 testTreasures()
 testExplorationEvent()

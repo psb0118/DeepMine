@@ -5146,6 +5146,8 @@ local function onPlayer(player)
             local lastWarning = 0
             while player.Parent and DataService.Get(player) do
                 task.wait(0.25)
+                -- 대기 중에 나간 플레이어를 다시 검사하거나 퇴장 캐릭터를 옮기지 않는다.
+                if not player.Parent or not DataService.Get(player) then break end
 
                 local character = player.Character
                 local hrp = character and character:FindFirstChild("HumanoidRootPart")
