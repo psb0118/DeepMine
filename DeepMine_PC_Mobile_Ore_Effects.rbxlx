@@ -5691,6 +5691,23 @@ local function graphicsLightScale()
     return math.clamp(scale or 1, 0.25, 1)
 end
 
+-- 멀리 있는 다른 플레이어의 채굴 효과는 각 클라이언트에서 만들지 않는다.
+local MAX_LOCAL_EFFECT_DISTANCE = 110
+local MAX_BREAK_BURST_PARTICLES = 72
+
+local function isLocalEffectInRange(position)
+    local camera = workspace.CurrentCamera
+    local origin = camera and camera.CFrame.Position
+    if not origin then
+        local character = player.Character
+        local root = character and character:FindFirstChild("HumanoidRootPart")
+        origin = root and root.Position
+    end
+    if not origin then return true end
+    local offset = position - origin
+    return offset:Dot(offset) &lt;= MAX_LOCAL_EFFECT_DISTANCE * MAX_LOCAL_EFFECT_DISTANCE
+end
+
 local mouse
 local busy = false
 -- Tool.Grip controls how the entire pickaxe sits in the hand; tilt it diagonally instead of laying the head across the shoulders.
@@ -5890,7 +5907,7 @@ end
 
 -- 타격 소리·파편·조명은 클라이언트가 먼저 내지 않고, 서버가 채굴을 확정했을 때(MineResult)만 그 위치에 재생한다.
 local function impactAt(oreId, position)
-    if typeof(position) ~= "Vector3" then return end
+    if typeof(position) ~= "Vector3" or not isLocalEffectInRange(position) then return end
     playSound(position, "rbxasset://sounds/snap.mp3", 0.4, 0.85 + math.random() * 0.25)
     if effectsReduced() then return end
     local color = oreColor(oreId)
@@ -5927,7 +5944,7 @@ local function floatText(parent, text, color)
 end
 
 local function breakEffect(oreId, position, count, combo)
-    if typeof(position) ~= "Vector3" then return end
+    if typeof(position) ~= "Vector3" or not isLocalEffectInRange(position) then return end
     count = math.max(1, math.floor(tonumber(count) or 1))
     combo = math.max(1, math.floor(tonumber(combo) or 1))
 
@@ -5946,7 +5963,8 @@ local function breakEffect(oreId, position, count, combo)
     local color = oreColor(oreId)
     local ore = Config.oreById(oreId)
     local rare = ore and (Config.isRareOre(ore) or ore.Id == Config.BOSS_ORE.Id)
-    local comboBonus = combo - 1
+    -- 콤보 숫자가 커져도 시각 효과의 작업량은 일정한 상한을 유지한다.
+    local comboBonus = math.clamp(combo - 1, 0, 4)
     playSound(position, "rbxasset://sounds/electronicpingshort.wav", rare and 0.7 or 0.55, oreId == "Crystal" and 0.7 or (rare and 0.6 or 0.9) + comboBonus * 0.05)
     local oreName = ore and Config.textFor(ore, "Name", Config.normalizeLanguage(player:GetAttribute("Language"))) or oreId
     floatText(anchor, ("+%d %s"):format(count, oreName), color)
@@ -5955,6 +5973,7 @@ local function breakEffect(oreId, position, count, combo)
         burstCount += comboBonus * 10
         local particleScale = graphicsParticleScale()
         burstCount = math.max(particleScale &lt; 0.5 and 3 or 6, math.floor(burstCount * particleScale + 0.5))
+        burstCount = math.min(burstCount, MAX_BREAK_BURST_PARTICLES)
         makeBurst(position, color, burstCount, rare and 1.15 or 0.7, rare and 12 or 13, rare and 0.7 or 0.42, 0.03, rare)
 
         local sphere = Instance.new("Part")
