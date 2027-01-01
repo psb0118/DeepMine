@@ -6486,8 +6486,15 @@ uiScale.Parent = hudRoot
 local uiLayout = {
     StatusWidth = touchLayout and 240 or 272,
     BagWidth = touchLayout and 200 or 228,
-    ButtonWidth = touchLayout and 74 or 86,
-    ButtonGap = touchLayout and 8 or 7,
+    ButtonWidth = touchLayout and 74 or 80,
+    ButtonHeight = 36,
+    ButtonGap = touchLayout and 6 or 6,
+    ButtonRowGap = 6,
+    StatusHeight = 190,
+    ObjectiveWidth = touchLayout and 360 or 420,
+    ObjectiveHeight = 78,
+    ObjectiveCompactY = 206,
+    CompactThreshold = 980,
     QuestStepWidth = touchLayout and 64 or 108,
     QuestTextWidth = touchLayout and 120 or 176,
     QuestRewardX = touchLayout and 142 or 178,
@@ -6495,12 +6502,25 @@ local uiLayout = {
 }
 uiLayout.StatusInnerWidth = uiLayout.StatusWidth - 28
 uiLayout.BagInnerWidth = uiLayout.BagWidth - 28
+uiLayout.BagNextWidth = touchLayout and 84 or 98
+uiLayout.BagCountWidth = uiLayout.BagInnerWidth - uiLayout.BagNextWidth - 4
+uiLayout.BagRowsTop = 62
+uiLayout.BagCollapsedHeight = 86
 uiLayout.ButtonX1 = 0
 uiLayout.ButtonX2 = uiLayout.ButtonWidth + uiLayout.ButtonGap
 uiLayout.ButtonX3 = uiLayout.ButtonX2 * 2
+uiLayout.ButtonY2 = uiLayout.ButtonHeight + uiLayout.ButtonRowGap
+uiLayout.ButtonY3 = uiLayout.ButtonY2 * 2
 uiLayout.ButtonRowWidth = uiLayout.ButtonX3 + uiLayout.ButtonWidth
 uiLayout.ButtonRowFits = uiLayout.ButtonRowWidth &lt;= uiLayout.StatusWidth
+uiLayout.ButtonGridWidth = uiLayout.ButtonX2 + uiLayout.ButtonWidth
+uiLayout.ButtonGridHeight = uiLayout.ButtonY3 + uiLayout.ButtonHeight
 uiLayout.RequiredWidth = uiLayout.StatusWidth + uiLayout.BagWidth + 24
+uiLayout.Compact = false
+uiLayout.VirtualWidth = 1280
+uiLayout.VirtualHeight = 720
+uiLayout.ToastBottom = 96
+uiLayout.HotbarHeight = 72
 uiLayout.ShopPanelHeight = 52 + #Config.REBIRTH_SHOP * 46 + 10
 uiLayout.AchievementsPanelHeight = 40 + 46 + 46 + #Config.ACHIEVEMENTS * 46 + 6
 uiLayout.CollectionColumns = 2
@@ -7366,6 +7386,15 @@ local function makePopupPanel(name, width, height)
         ColorSequenceKeypoint.new(1, Color3.fromRGB(16, 21, 32)),
     })
     gradient.Parent = p
+    -- 모든 팝업이 같은 제목 표시선을 써서 열린 창마다 같은 인상을 준다.
+    local accentBar = Instance.new("Frame")
+    accentBar.Name = "TitleAccent"
+    accentBar.Position = UDim2.fromOffset(7, 10)
+    accentBar.Size = UDim2.fromOffset(3, 16)
+    accentBar.BackgroundColor3 = ACCENT
+    accentBar.BorderSizePixel = 0
+    accentBar.Parent = p
+    corner(accentBar, 2)
     return p
 end
 
@@ -7419,12 +7448,12 @@ local function setShownBar(fill, scale)
     end
 end
 
--- 왼쪽 위 패널: 상태 + 안내 목표 --------------------------------
+-- 왼쪽 위 패널: 코인·현재 광산·환생·곡괭이 정보만 상시 표시한다. ----------------
 
 local panel = Instance.new("Frame")
 panel.Name = "Status"
 panel.Position = UDim2.fromOffset(12, 8)
-panel.Size = UDim2.fromOffset(uiLayout.StatusWidth, 250)
+panel.Size = UDim2.fromOffset(uiLayout.StatusWidth, uiLayout.StatusHeight)
 -- UIGradient 색은 바탕색과 곱해지므로 바탕을 흰색으로 두고 그라데이션 색을 그대로 쓴다.
 panel.BackgroundColor3 = Color3.new(1, 1, 1)
 panel.BackgroundTransparency = 0.06
@@ -7440,54 +7469,91 @@ panelShade.Color = ColorSequence.new({
 })
 panelShade.Parent = panel
 
-local titleAccent = Instance.new("Frame")
-titleAccent.Name = "TitleAccent"
-titleAccent.Position = UDim2.fromOffset(14, 5)
-titleAccent.Size = UDim2.fromOffset(3, 20)
-titleAccent.BackgroundColor3 = ACCENT
-titleAccent.BorderSizePixel = 0
-titleAccent.Parent = panel
-corner(titleAccent, 2)
+do
+    local titleAccent = Instance.new("Frame")
+    titleAccent.Name = "TitleAccent"
+    titleAccent.Position = UDim2.fromOffset(14, 7)
+    titleAccent.Size = UDim2.fromOffset(3, 18)
+    titleAccent.BackgroundColor3 = ACCENT
+    titleAccent.BorderSizePixel = 0
+    titleAccent.Parent = panel
+    corner(titleAccent, 2)
+end
 
-label(panel, "Title", "DEEP MINE", UDim2.fromOffset(22, 7), UDim2.fromOffset(132, 18), 14, ACCENT, Enum.Font.SourceSansBold)
+label(panel, "Title", "DEEP MINE", UDim2.fromOffset(22, 8), UDim2.fromOffset(140, 18), 14, ACCENT, Enum.Font.SourceSansBold)
 -- 첫 상태가 오기 전까지는 새 플레이어 기준 기본값을 보여 준다.
-local questStepLabel = label(panel, "QuestStep", ("목표 1 / %d"):format(#Config.QUESTS),
-    UDim2.fromOffset(uiLayout.StatusWidth - 14 - uiLayout.QuestStepWidth, 7), UDim2.fromOffset(uiLayout.QuestStepWidth, 18),
-    touchLayout and 10 or 12, Color3.fromRGB(190, 208, 226), Enum.Font.SourceSans, Enum.TextXAlignment.Right)
-local coinsLabel = label(panel, "Coins", "코인 " .. formatNumber(DEFAULTS.Coins), UDim2.fromOffset(14, 27), UDim2.fromOffset(uiLayout.StatusInnerWidth, 24), 20, GOLD, Enum.Font.SourceSansBold)
-local bagLabel = label(panel, "Bag", ("가방 0 / %d"):format(DEFAULTS.BagCapacity), UDim2.fromOffset(14, 52), UDim2.fromOffset(uiLayout.StatusInnerWidth, 18), 15, TEXT_COLOR)
--- 다음 가방 용량과 가격을 현재 용량과 같은 줄 오른쪽에 작게 보여 준다.
-uiLayout.BagNextLabel = label(panel, "BagNext",
-    pick(
-        ("다음 %d칸 · %s 코인"):format(Config.BAG_UPGRADES[1].Capacity, formatNumber(Config.BAG_UPGRADES[1].Cost)),
-        ("Next %d · %s coins"):format(Config.BAG_UPGRADES[1].Capacity, formatNumber(Config.BAG_UPGRADES[1].Cost))
-    ),
-    UDim2.fromOffset(uiLayout.StatusWidth - 14 - 112, 52), UDim2.fromOffset(112, 18), 10, MUTED, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
--- 가방 사용량 진행 막대. 가득 차면 빨간색으로 바뀐다.
-uiLayout.BagCapBg = Instance.new("Frame")
-uiLayout.BagCapBg.Name = "BagCapBg"
-uiLayout.BagCapBg.Position = UDim2.fromOffset(14, 70)
-uiLayout.BagCapBg.Size = UDim2.fromOffset(uiLayout.StatusInnerWidth, 5)
-uiLayout.BagCapBg.BackgroundColor3 = Color3.fromRGB(27, 35, 49)
-uiLayout.BagCapBg.BorderSizePixel = 0
-uiLayout.BagCapBg.Parent = panel
-corner(uiLayout.BagCapBg, 3)
-uiLayout.BagCapFill = Instance.new("Frame")
-uiLayout.BagCapFill.Name = "BagCapFill"
-uiLayout.BagCapFill.Size = UDim2.fromScale(0, 1)
-uiLayout.BagCapFill.BackgroundColor3 = ACCENT
-uiLayout.BagCapFill.BorderSizePixel = 0
-uiLayout.BagCapFill.Parent = uiLayout.BagCapBg
-corner(uiLayout.BagCapFill, 3)
-local powerLabel = label(panel, "Power", ("곡괭이 공격력 %d"):format(DEFAULTS.PickaxePower), UDim2.fromOffset(14, 77), UDim2.fromOffset(uiLayout.StatusInnerWidth, 18), 15, TEXT_COLOR)
-local rebirthLabel = label(panel, "Rebirth", "환생 0회 · 광물 가치 +0%", UDim2.fromOffset(14, 95), UDim2.fromOffset(uiLayout.StatusInnerWidth, 18), 14, VIOLET)
-local pickaxeLabel = label(panel, "PickaxeInfo", pickaxeInfoText(DEFAULTS.PickaxePower), UDim2.fromOffset(14, 114), UDim2.fromOffset(uiLayout.StatusInnerWidth, 15), 12, GOLD, Enum.Font.SourceSans)
+local coinsLabel = label(panel, "Coins", "코인 " .. formatNumber(DEFAULTS.Coins), UDim2.fromOffset(14, 27), UDim2.fromOffset(uiLayout.StatusInnerWidth, 26), 20, GOLD, Enum.Font.SourceSansBold)
 local initialArea = areaInfoTexts("Lobby", 0)
-local areaLabel = label(panel, "Area", initialArea.area, UDim2.fromOffset(14, 132), UDim2.fromOffset(uiLayout.StatusInnerWidth, 15), 12, Color3.fromRGB(190, 208, 226), Enum.Font.SourceSansBold)
-local areaOresLabel = label(panel, "AreaOres", initialArea.ores, UDim2.fromOffset(14, 148), UDim2.fromOffset(uiLayout.StatusInnerWidth, 14), 11, MUTED)
-local nextAreaLabel = label(panel, "NextArea", initialArea.nextArea, UDim2.fromOffset(14, 163), UDim2.fromOffset(uiLayout.StatusInnerWidth, 14), 11, Color3.fromRGB(190, 208, 226))
-local bossLabel = label(panel, "Boss", "", UDim2.fromOffset(14, 179), UDim2.fromOffset(uiLayout.StatusInnerWidth, 16), 13, VIOLET, Enum.Font.SourceSansBold)
+local areaLabel = label(panel, "Area", initialArea.area, UDim2.fromOffset(14, 57), UDim2.fromOffset(uiLayout.StatusInnerWidth, 16), 13, Color3.fromRGB(210, 226, 242), Enum.Font.SourceSansBold)
+local areaOresLabel = label(panel, "AreaOres", initialArea.ores, UDim2.fromOffset(14, 74), UDim2.fromOffset(uiLayout.StatusInnerWidth, 14), 11, MUTED)
+local nextAreaLabel = label(panel, "NextArea", initialArea.nextArea, UDim2.fromOffset(14, 89), UDim2.fromOffset(uiLayout.StatusInnerWidth, 14), 11, Color3.fromRGB(174, 196, 220))
+do
+    local statusDivider = Instance.new("Frame")
+    statusDivider.Name = "Divider"
+    statusDivider.Position = UDim2.fromOffset(14, 108)
+    statusDivider.Size = UDim2.fromOffset(uiLayout.StatusInnerWidth, 1)
+    statusDivider.BackgroundColor3 = DIVIDER_COLOR
+    statusDivider.BackgroundTransparency = 0.45
+    statusDivider.BorderSizePixel = 0
+    statusDivider.Parent = panel
+end
+local rebirthLabel = label(panel, "Rebirth", "환생 0회 · 광물 가치 +0%", UDim2.fromOffset(14, 115), UDim2.fromOffset(uiLayout.StatusInnerWidth, 17), 13, VIOLET, Enum.Font.SourceSansBold)
+local pickaxeLabel = label(panel, "PickaxeInfo", pickaxeInfoText(DEFAULTS.PickaxePower), UDim2.fromOffset(14, 134), UDim2.fromOffset(uiLayout.StatusInnerWidth, 15), 12, GOLD, Enum.Font.SourceSans)
+local powerLabel = label(panel, "Power", ("곡괭이 공격력 %d"):format(DEFAULTS.PickaxePower), UDim2.fromOffset(14, 150), UDim2.fromOffset(uiLayout.StatusInnerWidth, 15), 12, TEXT_COLOR)
+local bossLabel = label(panel, "Boss", "", UDim2.fromOffset(14, 168), UDim2.fromOffset(uiLayout.StatusInnerWidth, 16), 13, VIOLET, Enum.Font.SourceSansBold)
 bossLabel.Visible = false
+
+-- 화면 중앙 위쪽 목표 패널: 현재 목표만 간결하게 보여 준다. --------------------
+
+uiLayout.ObjectivePanel = Instance.new("Frame")
+uiLayout.ObjectivePanel.Name = "Objective"
+uiLayout.ObjectivePanel.AnchorPoint = Vector2.new(0.5, 0)
+uiLayout.ObjectivePanel.Position = UDim2.new(0.5, 0, 0, 8)
+uiLayout.ObjectivePanel.Size = UDim2.fromOffset(uiLayout.ObjectiveWidth, uiLayout.ObjectiveHeight)
+uiLayout.ObjectivePanel.BackgroundColor3 = Color3.new(1, 1, 1)
+uiLayout.ObjectivePanel.BackgroundTransparency = 0.06
+uiLayout.ObjectivePanel.Parent = hudRoot
+corner(uiLayout.ObjectivePanel, 16)
+stroke(uiLayout.ObjectivePanel)
+do
+    local objectiveShade = Instance.new("UIGradient")
+    objectiveShade.Name = "PanelShade"
+    objectiveShade.Rotation = 90
+    objectiveShade.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(44, 58, 80)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(16, 21, 32)),
+    })
+    objectiveShade.Parent = uiLayout.ObjectivePanel
+    local objectiveAccent = Instance.new("Frame")
+    objectiveAccent.Name = "TitleAccent"
+    objectiveAccent.Position = UDim2.fromOffset(14, 9)
+    objectiveAccent.Size = UDim2.fromOffset(3, 16)
+    objectiveAccent.BackgroundColor3 = ACCENT
+    objectiveAccent.BorderSizePixel = 0
+    objectiveAccent.Parent = uiLayout.ObjectivePanel
+    corner(objectiveAccent, 2)
+end
+local questStepLabel = label(uiLayout.ObjectivePanel, "QuestStep", ("목표 1 / %d"):format(#Config.QUESTS), UDim2.fromOffset(22, 8), UDim2.fromOffset(uiLayout.ObjectiveWidth - 130, 18), touchLayout and 10 or 11, Color3.fromRGB(190, 208, 226), Enum.Font.SourceSansBold)
+local questTextLabel = label(uiLayout.ObjectivePanel, "QuestText", FIRST_QUEST.Text, UDim2.fromOffset(14, 30), UDim2.fromOffset(uiLayout.ObjectiveWidth - 28 - 92, 20), touchLayout and 14 or 15, TEXT_COLOR, Enum.Font.SourceSansBold)
+local questRewardLabel = label(uiLayout.ObjectivePanel, "QuestReward", ("보상 %d 코인"):format(FIRST_QUEST.Reward), UDim2.fromOffset(uiLayout.ObjectiveWidth - 14 - 90, 31), UDim2.fromOffset(90, 18), 12, GOLD, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
+local questHintLabel = label(uiLayout.ObjectivePanel, "QuestHint", FIRST_QUEST.Hint, UDim2.fromOffset(14, 50), UDim2.fromOffset(uiLayout.ObjectiveWidth - 28, 15), 12, MUTED, Enum.Font.SourceSans)
+
+local barBg = Instance.new("Frame")
+barBg.Name = "BarBg"
+barBg.Position = UDim2.fromOffset(14, 68)
+barBg.Size = UDim2.fromOffset(uiLayout.ObjectiveWidth - 28, 6)
+barBg.BackgroundColor3 = Color3.fromRGB(27, 35, 49)
+barBg.BorderSizePixel = 0
+barBg.Parent = uiLayout.ObjectivePanel
+corner(barBg, 4)
+
+local barFill = Instance.new("Frame")
+barFill.Name = "BarFill"
+barFill.Size = UDim2.fromScale(0, 1)
+barFill.BackgroundColor3 = ACCENT
+barFill.BorderSizePixel = 0
+barFill.Parent = barBg
+corner(barFill, 4)
 
 -- 상태 갱신 때마다 클라이언트가 받은 최신 상태를 기억해 둔다.
 local currentState = nil
@@ -7583,35 +7649,7 @@ refreshBossLabel = function(state)
     end
 end
 
-local divider = Instance.new("Frame")
-divider.Name = "Divider"
-divider.Position = UDim2.fromOffset(14, 197)
-divider.Size = UDim2.fromOffset(uiLayout.StatusInnerWidth, 1)
-divider.BackgroundColor3 = DIVIDER_COLOR
-divider.BackgroundTransparency = 0.45
-divider.BorderSizePixel = 0
-divider.Parent = panel
 
-local questTextLabel = label(panel, "QuestText", FIRST_QUEST.Text, UDim2.fromOffset(14, 202), UDim2.fromOffset(uiLayout.QuestTextWidth, 20), 15, TEXT_COLOR, Enum.Font.SourceSansBold)
-local questRewardLabel = label(panel, "QuestReward", ("보상 %d 코인"):format(FIRST_QUEST.Reward), UDim2.fromOffset(uiLayout.QuestRewardX, 203), UDim2.fromOffset(uiLayout.QuestRewardWidth, 18), 12, GOLD, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
-local questHintLabel = label(panel, "QuestHint", FIRST_QUEST.Hint, UDim2.fromOffset(14, 222), UDim2.fromOffset(uiLayout.StatusInnerWidth, 15), 12, MUTED, Enum.Font.SourceSans)
-
-local barBg = Instance.new("Frame")
-barBg.Name = "BarBg"
-barBg.Position = UDim2.fromOffset(14, 241)
-barBg.Size = UDim2.fromOffset(uiLayout.StatusInnerWidth, 7)
-barBg.BackgroundColor3 = Color3.fromRGB(27, 35, 49)
-barBg.BorderSizePixel = 0
-barBg.Parent = panel
-corner(barBg, 4)
-
-local barFill = Instance.new("Frame")
-barFill.Name = "BarFill"
-barFill.Size = UDim2.fromScale(0, 1)
-barFill.BackgroundColor3 = ACCENT
-barFill.BorderSizePixel = 0
-barFill.Parent = barBg
-corner(barFill, 4)
 
 -- 버튼 ------------------------------------------------------
 
@@ -7635,8 +7673,9 @@ end
 local buttons = Instance.new("Frame")
 buttons.Name = "Buttons"
 buttons.BackgroundTransparency = 1
-buttons.Position = UDim2.fromOffset(12, touchLayout and 364 or 250)
-buttons.Size = UDim2.fromOffset(uiLayout.StatusWidth, 88)
+buttons.AnchorPoint = Vector2.new(0, 1)
+buttons.Position = UDim2.new(0, 12, 1, -12)
+buttons.Size = UDim2.fromOffset(uiLayout.ButtonGridWidth, uiLayout.ButtonGridHeight)
 buttons.Visible = not touchLayout
 buttons.Parent = hudRoot
 
@@ -7644,26 +7683,29 @@ local function makeButton(name, text, x, y, topColor, bottomColor)
     local b = Instance.new("TextButton")
     b.Name = name
     b.Position = UDim2.fromOffset(x, y)
-    b.Size = UDim2.fromOffset(uiLayout.ButtonWidth, 40)
+    b.Size = UDim2.fromOffset(uiLayout.ButtonWidth, uiLayout.ButtonHeight)
     b.BackgroundColor3 = bottomColor
     b.AutoButtonColor = true
     b.Text = text
-    b.TextSize = 14
+    b.TextSize = 12
     b.Font = Enum.Font.SourceSansBold
     Config.applyKoreanFont(b)
-    b.TextColor3 = Color3.new(1, 1, 1)
+    b.TextColor3 = Color3.fromRGB(236, 242, 250)
+    b.TextTruncate = Enum.TextTruncate.AtEnd
+    b.ZIndex = 18
     b.Parent = buttons
-    corner(b, 10)
+    corner(b, 8)
     styleButton(b, topColor, bottomColor)
     return b
 end
 
-local dailyBtn = makeButton("Daily", "일일 보상", uiLayout.ButtonX1, 0, Color3.fromRGB(220, 148, 52), Color3.fromRGB(148, 92, 28))
+-- 메뉴는 같은 색·같은 크기의 두 열 격자로 정리한다.
+local dailyBtn = makeButton("Daily", "일일 보상", uiLayout.ButtonX1, 0, Color3.fromRGB(58, 76, 100), Color3.fromRGB(30, 42, 60))
 -- 오늘 일일 보상을 아직 받지 않았을 때 버튼 위에 붙는 작은 표시.
 local dailyBadge = Instance.new("TextLabel")
 dailyBadge.Name = "Badge"
 dailyBadge.AnchorPoint = Vector2.new(0.5, 0.5)
-dailyBadge.Position = UDim2.new(1, -10, 0, 10)
+dailyBadge.Position = UDim2.new(1, -9, 0, 9)
 dailyBadge.Size = UDim2.fromOffset(15, 15)
 dailyBadge.BackgroundColor3 = GOLD
 dailyBadge.BorderSizePixel = 0
@@ -7675,43 +7717,48 @@ Config.applyKoreanFont(dailyBadge)
 dailyBadge.ZIndex = (dailyBtn.ZIndex or 1) + 1
 dailyBadge.Parent = dailyBtn
 corner(dailyBadge, 8)
-local shopBtn = makeButton("ShopBtn", "상점", uiLayout.ButtonX2, 0, Color3.fromRGB(152, 98, 208), Color3.fromRGB(92, 54, 146))
-local achievementsBtn = makeButton("AchievementsBtn", "업적", uiLayout.ButtonX3, 0, Color3.fromRGB(68, 154, 176), Color3.fromRGB(38, 100, 120))
-local mineGoalsBtn = makeButton("MineGoalsBtn", "광산 목표", uiLayout.ButtonX1, 48, Color3.fromRGB(226, 122, 80), Color3.fromRGB(150, 72, 44))
-local dailyGoalsBtn = makeButton("DailyGoalsBtn", "일일 목표", uiLayout.ButtonX2, 48, Color3.fromRGB(70, 168, 152), Color3.fromRGB(34, 104, 94))
-local guideBtn = makeButton("GuideBtn", "길잡이", uiLayout.ButtonX1, 0, Color3.fromRGB(72, 180, 204), Color3.fromRGB(34, 106, 128))
+local shopBtn = makeButton("ShopBtn", "상점", uiLayout.ButtonX2, 0, Color3.fromRGB(58, 76, 100), Color3.fromRGB(30, 42, 60))
+local achievementsBtn = makeButton("AchievementsBtn", "업적", uiLayout.ButtonX1, uiLayout.ButtonY2, Color3.fromRGB(58, 76, 100), Color3.fromRGB(30, 42, 60))
+local mineGoalsBtn = makeButton("MineGoalsBtn", "광산 목표", uiLayout.ButtonX2, uiLayout.ButtonY2, Color3.fromRGB(58, 76, 100), Color3.fromRGB(30, 42, 60))
+local dailyGoalsBtn = makeButton("DailyGoalsBtn", "일일 목표", uiLayout.ButtonX1, uiLayout.ButtonY3, Color3.fromRGB(58, 76, 100), Color3.fromRGB(30, 42, 60))
+local guideBtn = makeButton("GuideBtn", "길잡이", 0, 0, Color3.fromRGB(58, 76, 100), Color3.fromRGB(30, 42, 60))
 guideBtn.Parent = hudRoot
 guideBtn.AnchorPoint = Vector2.new(1, 0)
-guideBtn.Position = UDim2.new(1, -12, 0, 94)
-guideBtn.Size = UDim2.fromOffset(uiLayout.BagWidth, 32)
+guideBtn.Position = UDim2.new(0.5, 200, 0, 13)
+guideBtn.Size = UDim2.fromOffset(88, 24)
 guideBtn.ZIndex = 16
-guideBtn.TextSize = 13
+guideBtn.TextSize = 11
 guideBtn.Visible = false
 
--- 터치 기기에서는 이동 스틱과 점프 버튼을 가리지 않도록 기능 버튼 묶음을 기본 접어 둔다.
--- 메뉴를 열면 기존 버튼을 그대로 보여 주며, 기능 선택 직후 자동으로 다시 접는다.
-local mobileMenuOpen = false
-local mobileMenuButton
-local function closeMobileMenu()
-    if not touchLayout or not mobileMenuOpen then return end
-    mobileMenuOpen = false
+-- 터치 기기에서는 이동 스틱과 점프 버튼을 가리지 않도록 메뉴를 기본 접어 둔다.
+uiLayout.MobileMenu = {Open = false, Button = nil}
+function uiLayout.MobileMenu.LabelText()
+    return uiLayout.MobileMenu.Open and pick("메뉴 닫기", "Close Menu") or pick("메뉴 열기", "Open Menu")
+end
+function uiLayout.MobileMenu.Sync()
+    if uiLayout.MobileMenu.Button then setShownText(uiLayout.MobileMenu.Button, uiLayout.MobileMenu.LabelText()) end
+end
+function uiLayout.MobileMenu.Close()
+    if not touchLayout or not uiLayout.MobileMenu.Open then return end
+    uiLayout.MobileMenu.Open = false
     buttons.Visible = false
-    setShownText(mobileMenuButton, pick("메뉴 열기", "Open Menu"))
+    uiLayout.MobileMenu.Sync()
 end
 if touchLayout then
-    mobileMenuButton = makeSmallButton(hudRoot, "MobileMenuToggle", "메뉴 열기", 12, 320, 110, 34)
-    mobileMenuButton.Visible = true
-    mobileMenuButton.TextSize = 14
-    mobileMenuButton.Activated:Connect(function()
-        mobileMenuOpen = not mobileMenuOpen
-        buttons.Visible = mobileMenuOpen
-        setShownText(mobileMenuButton, mobileMenuOpen and pick("메뉴 닫기", "Close Menu") or pick("메뉴 열기", "Open Menu"))
+    uiLayout.MobileMenu.Button = makeSmallButton(hudRoot, "MobileMenuToggle", "메뉴 열기", 12, uiLayout.ObjectiveCompactY, 72, 34)
+    uiLayout.MobileMenu.Button.Visible = true
+    uiLayout.MobileMenu.Button.TextSize = 11
+    uiLayout.MobileMenu.Button.ZIndex = 18
+    uiLayout.MobileMenu.Button.Activated:Connect(function()
+        uiLayout.MobileMenu.Open = not uiLayout.MobileMenu.Open
+        buttons.Visible = uiLayout.MobileMenu.Open
+        uiLayout.MobileMenu.Sync()
         playClick()
     end)
     for _, actionButton in ipairs({
         dailyBtn, shopBtn, achievementsBtn, mineGoalsBtn, dailyGoalsBtn,
     }) do
-        actionButton.Activated:Connect(closeMobileMenu)
+        actionButton.Activated:Connect(function() uiLayout.MobileMenu.Close() end)
     end
 end
 
@@ -7926,13 +7973,13 @@ end
 
 updateActionButtons(nil)
 
--- 오른쪽 위 패널: 가방 목록 ----------------------------------
+-- 오른쪽 위 패널: 가방 용량·보관 광물·판매 예상 금액 --------------------------
 
 local bagPanel = Instance.new("Frame")
 bagPanel.Name = "BagPanel"
 bagPanel.AnchorPoint = Vector2.new(1, 0)
 bagPanel.Position = UDim2.new(1, -12, 0, 8)
-bagPanel.Size = UDim2.fromOffset(uiLayout.BagWidth, 78)
+bagPanel.Size = UDim2.fromOffset(uiLayout.BagWidth, 112)
 -- 가방 패널도 상태창·팝업과 같은 어두운 세로 그라데이션 표면을 사용한다.
 bagPanel.BackgroundColor3 = Color3.new(1, 1, 1)
 bagPanel.BackgroundTransparency = 0.06
@@ -7948,7 +7995,7 @@ panelShade.Color = ColorSequence.new({
 })
 panelShade.Parent = bagPanel
 
-local bagTitleLabel = label(bagPanel, "Title", "가방", UDim2.fromOffset(14, 6), UDim2.fromOffset(30, 18), 13, ACCENT, Enum.Font.SourceSansBold)
+uiLayout.BagTitleLabel = label(bagPanel, "Title", "가방", UDim2.fromOffset(14, 6), UDim2.fromOffset(30, 18), 13, ACCENT, Enum.Font.SourceSansBold)
 
 local collectionBtn = makeSmallButton(bagPanel, "CollectionBtn", "도감", 46, 5, touchLayout and 40 or 48, 22)
 local settingsBtn = makeSmallButton(bagPanel, "SettingsBtn", "설정", touchLayout and 90 or 98, 5, touchLayout and 40 or 48, 22)
@@ -7970,29 +8017,55 @@ settingsBtn.Activated:Connect(function()
     togglePanel(settingsPanel)
 end)
 
+-- 가방 용량과 다음 강화 가격. 접어 두어도 이 두 줄과 막대, 판매 합계는 보인다.
+local bagLabel = label(bagPanel, "Bag", ("가방 0 / %d"):format(DEFAULTS.BagCapacity), UDim2.fromOffset(14, 29), UDim2.fromOffset(uiLayout.BagCountWidth, 18), touchLayout and 12 or 13, TEXT_COLOR, Enum.Font.SourceSansBold)
+uiLayout.BagNextLabel = label(bagPanel, "BagNext",
+    pick(
+        ("다음 %d칸 · %s 코인"):format(Config.BAG_UPGRADES[1].Capacity, formatNumber(Config.BAG_UPGRADES[1].Cost)),
+        ("Next %d · %s coins"):format(Config.BAG_UPGRADES[1].Capacity, formatNumber(Config.BAG_UPGRADES[1].Cost))
+    ),
+    UDim2.fromOffset(uiLayout.BagWidth - 14 - uiLayout.BagNextWidth, 29), UDim2.fromOffset(uiLayout.BagNextWidth, 18), 10, MUTED, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
+uiLayout.BagCapBg = Instance.new("Frame")
+uiLayout.BagCapBg.Name = "BagCapBg"
+uiLayout.BagCapBg.Position = UDim2.fromOffset(14, 50)
+uiLayout.BagCapBg.Size = UDim2.fromOffset(uiLayout.BagInnerWidth, 5)
+uiLayout.BagCapBg.BackgroundColor3 = Color3.fromRGB(27, 35, 49)
+uiLayout.BagCapBg.BorderSizePixel = 0
+uiLayout.BagCapBg.Parent = bagPanel
+corner(uiLayout.BagCapBg, 3)
+uiLayout.BagCapFill = Instance.new("Frame")
+uiLayout.BagCapFill.Name = "BagCapFill"
+uiLayout.BagCapFill.Size = UDim2.fromScale(0, 1)
+uiLayout.BagCapFill.BackgroundColor3 = ACCENT
+uiLayout.BagCapFill.BorderSizePixel = 0
+uiLayout.BagCapFill.Parent = uiLayout.BagCapBg
+corner(uiLayout.BagCapFill, 3)
+
 local bagRows = Instance.new("Frame")
 bagRows.Name = "Rows"
 bagRows.BackgroundTransparency = 1
-bagRows.Position = UDim2.fromOffset(14, 28)
+bagRows.Position = UDim2.fromOffset(14, uiLayout.BagRowsTop)
 bagRows.Size = UDim2.fromOffset(uiLayout.BagInnerWidth, 20)
 bagRows.Parent = bagPanel
 
-local bagEmpty = label(bagPanel, "Empty", "비어 있음", UDim2.fromOffset(14, 28), UDim2.fromOffset(uiLayout.BagInnerWidth, 20), 14, MUTED)
+uiLayout.BagEmpty = label(bagPanel, "Empty", "비어 있음", UDim2.fromOffset(14, uiLayout.BagRowsTop), UDim2.fromOffset(uiLayout.BagInnerWidth, 20), 14, MUTED)
 
-local bagTotalLabel = label(bagPanel, "TotalLabel", "판매 합계", UDim2.fromOffset(14, 50), UDim2.fromOffset(touchLayout and 64 or 90, 20), touchLayout and 11 or 13, MUTED)
-local bagTotalValue = label(bagPanel, "TotalValue", "0 코인", UDim2.fromOffset(touchLayout and 82 or 112, 50), UDim2.fromOffset(touchLayout and 104 or 102, 20), 14, GOLD, Enum.Font.SourceSansBold, Enum.TextXAlignment.Right)
+local bagTotalLabel = label(bagPanel, "TotalLabel", "판매 합계", UDim2.fromOffset(14, 84), UDim2.fromOffset(touchLayout and 64 or 90, 20), touchLayout and 11 or 13, MUTED)
+local bagTotalValue = label(bagPanel, "TotalValue", "0 코인", UDim2.fromOffset(touchLayout and 82 or 112, 84), UDim2.fromOffset(touchLayout and 104 or 102, 20), 14, GOLD, Enum.Font.SourceSansBold, Enum.TextXAlignment.Right)
 
 local bagCollapsed = touchLayout
-local bagExpandedHeight = 78
+local bagExpandedHeight = 112
+uiLayout.BagTotalY = 84
 local bagEmptyShown = true
 
 local function applyBagLayout()
     bagRows.Visible = not bagCollapsed
-    bagTotalLabel.Visible = not bagCollapsed
-    bagTotalValue.Visible = not bagCollapsed
-    bagEmpty.Visible = (not bagCollapsed) and bagEmptyShown
+    uiLayout.BagEmpty.Visible = (not bagCollapsed) and bagEmptyShown
+    local totalY = bagCollapsed and 60 or uiLayout.BagTotalY
+    bagTotalLabel.Position = UDim2.fromOffset(14, totalY)
+    bagTotalValue.Position = UDim2.fromOffset(touchLayout and 82 or 112, totalY)
     bagToggle.Text = bagCollapsed and pick("펼치기", "Show") or pick("접기", "Hide")
-    bagPanel.Size = UDim2.fromOffset(uiLayout.BagWidth, bagCollapsed and 34 or bagExpandedHeight)
+    bagPanel.Size = UDim2.fromOffset(uiLayout.BagWidth, bagCollapsed and uiLayout.BagCollapsedHeight or bagExpandedHeight)
 end
 
 bagToggle.Activated:Connect(function()
@@ -8070,12 +8143,13 @@ local function updateBagPanel(state)
     if bagShownCount ~= shown then
         bagShownCount = shown
         local rowsHeight = math.max(shown, 1) * 20
-        local totalY = 28 + rowsHeight + 2
+        local totalY = uiLayout.BagRowsTop + rowsHeight + 2
         bagEmptyShown = shown == 0
         bagRows.Size = UDim2.fromOffset(uiLayout.BagInnerWidth, rowsHeight)
-        bagTotalLabel.Position = UDim2.fromOffset(14, totalY)
-        bagTotalValue.Position = UDim2.fromOffset(touchLayout and 82 or 112, totalY)
+        uiLayout.BagTotalY = totalY
         bagExpandedHeight = totalY + 28
+        applyBagLayout()
+    else
         applyBagLayout()
     end
 end
@@ -8084,7 +8158,7 @@ end
 
 shopPanel = makePopupPanel("ShopPanel", 320, uiLayout.ShopPanelHeight)
 
-local shopTitleLabel = label(shopPanel, "Title", "환생 상점", UDim2.fromOffset(14, 8), UDim2.fromOffset(140, 20), 15, VIOLET, Enum.Font.SourceSansBold)
+local shopTitleLabel = label(shopPanel, "Title", "환생 상점", UDim2.fromOffset(14, 8), UDim2.fromOffset(140, 20), 15, ACCENT, Enum.Font.SourceSansBold)
 local shopCoinLabel = label(shopPanel, "Coins", "환생 코인 0", UDim2.fromOffset(14, 29), UDim2.fromOffset(130, 18), 13, GOLD, Enum.Font.SourceSansBold)
 local shopHintLabel = label(shopPanel, "Hint", "다음 환생: 환생 코인 +1개", UDim2.fromOffset(146, 29), UDim2.fromOffset(160, 18), 11, MUTED, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
 
@@ -9425,11 +9499,11 @@ local refreshHotbar
 
 applyLanguageUI = function()
     if languageReady then setPlayerAttributeIfChanged("Language", language) end
-    setShownText(bagTitleLabel, pick("가방", "Bag"))
+    setShownText(uiLayout.BagTitleLabel, pick("가방", "Bag"))
     setShownText(collectionBtn, pick("도감", "Book"))
-    if syncMobileMenuLabel then syncMobileMenuLabel() end
+    if touchLayout then uiLayout.MobileMenu.Sync() end
     setShownText(settingsBtn, pick("설정", "Setup"))
-    setShownText(bagEmpty, pick("비어 있음", "Empty"))
+    setShownText(uiLayout.BagEmpty, pick("비어 있음", "Empty"))
     setShownText(bagTotalLabel, pick("판매 합계", "Total value"))
     setShownText(tutorialSkip, pick("건너뛰기", "Skip"))
     setShownText(guideBtn, pick("현재 목표", "Current Goal"))
@@ -9571,7 +9645,7 @@ local function makeToastLabel()
     local t = Instance.new("TextLabel")
     t.Name = "Toast"
     t.AnchorPoint = Vector2.new(0.5, 1)
-    t.Position = UDim2.new(0.5, 0, 1, -96)
+    t.Position = UDim2.new(0.5, 0, 1, -uiLayout.ToastBottom)
     t.AutomaticSize = Enum.AutomaticSize.Y
     t.Size = UDim2.new(1, -24, 0, 0)
     t.TextWrapped = true
@@ -9584,6 +9658,7 @@ local function makeToastLabel()
     t.Visible = true
     t.ZIndex = 20
     t.Parent = hudRoot
+    uiLayout.Toast = t
     corner(t, 12)
     stroke(t)
     -- 넓은 화면에서는 너무 길어지지 않게 막고, 좁은 화면에서는 줄바꿈해 화면 안에 넣는다.
@@ -9627,6 +9702,7 @@ showToast = function(msg)
         if toast == t and toastVersion == version then
             toast = nil
             toastFadeTween = nil
+            if uiLayout.Toast == t then uiLayout.Toast = nil end
             t:Destroy()
         end
     end)
@@ -9674,14 +9750,14 @@ end
 local tutorialFrame = Instance.new("Frame")
 tutorialFrame.Name = "Tutorial"
 tutorialFrame.AnchorPoint = Vector2.new(0.5, 0)
-tutorialFrame.Position = UDim2.new(0.5, 0, 0, 8)
+tutorialFrame.Position = UDim2.new(0.5, 0, 0, 96)
 tutorialFrame.Size = UDim2.fromOffset(420, 46)
 tutorialFrame.BackgroundColor3 = PANEL_BG
 tutorialFrame.BackgroundTransparency = 0.1
 tutorialFrame.Visible = false
 tutorialFrame.ZIndex = 15
 tutorialFrame.Parent = hudRoot
-corner(tutorialFrame, 10)
+corner(tutorialFrame, 12)
 stroke(tutorialFrame)
 
 local tutorialText = label(tutorialFrame, "Text", "", UDim2.fromOffset(12, 6), UDim2.fromOffset(300, 34), 14, TEXT_COLOR, Enum.Font.SourceSansBold)
@@ -9691,30 +9767,67 @@ tutorialText.TextYAlignment = Enum.TextYAlignment.Center
 
 tutorialSkip = makeSmallButton(tutorialFrame, "Skip", "건너뛰기", 318, 11, 90, 24)
 
--- 길잡이는 가방 패널 아래 오른쪽에 고정해 메뉴 버튼과 겹치지 않게 한다.
+-- HUD 배치: 넓은 화면은 가운데 위 목표, 좁은 화면은 위쪽 상태·가방 아래 목표 순서로 쌓는다.
 local function updateTutorialLayout()
-    local camera = workspace.CurrentCamera
-    local viewport = camera and camera.ViewportSize
-    local width = viewport and viewport.X or 1280
-    local frameWidth = math.max(uiLayout.BagWidth, math.min(360, width - uiLayout.StatusWidth - 48))
-    guideBtn.Position = UDim2.new(1, -12, 0, 94)
-    guideBtn.Size = UDim2.fromOffset(uiLayout.BagWidth, 32)
-    tutorialFrame.AnchorPoint = Vector2.new(1, 0)
-    tutorialFrame.Position = UDim2.new(1, -12, 0, 132)
+    local compact = uiLayout.Compact == true
+    local virtualWidth = uiLayout.VirtualWidth or 1280
+    local objectiveWidth = math.min(uiLayout.ObjectiveWidth, math.max(240, virtualWidth - 24))
+    local objectiveY = compact and uiLayout.ObjectiveCompactY or 8
+    uiLayout.ObjectivePanel.Position = UDim2.new(0.5, 0, 0, objectiveY)
+    uiLayout.ObjectivePanel.Size = UDim2.fromOffset(objectiveWidth, uiLayout.ObjectiveHeight)
+    questStepLabel.Position = UDim2.fromOffset(22, 8)
+    questStepLabel.Size = UDim2.fromOffset(math.max(80, objectiveWidth - 130), 18)
+    questTextLabel.Position = UDim2.fromOffset(14, 30)
+    questTextLabel.Size = UDim2.fromOffset(math.max(90, objectiveWidth - 28 - 92), 20)
+    questRewardLabel.Position = UDim2.fromOffset(objectiveWidth - 14 - 90, 31)
+    questRewardLabel.Size = UDim2.fromOffset(90, 18)
+    questHintLabel.Position = UDim2.fromOffset(14, 50)
+    questHintLabel.Size = UDim2.fromOffset(objectiveWidth - 28, 15)
+    barBg.Position = UDim2.fromOffset(14, 68)
+    barBg.Size = UDim2.fromOffset(objectiveWidth - 28, 6)
+    guideBtn.AnchorPoint = Vector2.new(1, 0)
+    guideBtn.Position = UDim2.new(0.5, math.floor(objectiveWidth / 2) - 10, 0, objectiveY + 5)
+    guideBtn.Size = UDim2.fromOffset(88, 24)
+
+    local frameWidth = math.min(420, math.max(240, virtualWidth - 24))
+    local tutorialTop = compact and 295 or 96
+    tutorialFrame.AnchorPoint = Vector2.new(0.5, 0)
+    tutorialFrame.Position = UDim2.new(0.5, 0, 0, tutorialTop)
     tutorialFrame.Size = UDim2.fromOffset(frameWidth, 46)
     tutorialText.Size = UDim2.fromOffset(math.max(96, frameWidth - 96), 34)
     tutorialText.TextSize = touchLayout and 12 or 14
     tutorialSkip.Position = UDim2.fromOffset(frameWidth - 78, 11)
     tutorialSkip.Size = UDim2.fromOffset(68, 24)
+
+    if uiLayout.FeedbackFrame then
+        uiLayout.FeedbackFrame.Position = UDim2.new(0.5, 0, 0, compact and 352 or 148)
+    end
+    local liftHotbar = compact and (uiLayout.VirtualHeight or 720) &gt;= 760
+    local hotbarBottom = 12
+    if liftHotbar then
+        -- 터치 조이스틱·점프 버튼 위로 단축 슬롯을 올린다.
+        hotbarBottom = math.ceil(152 / math.max(uiScale.Scale or 0.48, 0.48))
+    end
+    if uiLayout.HotbarFrame then
+        uiLayout.HotbarFrame.Position = UDim2.new(0.5, 0, 1, -hotbarBottom)
+    end
+    uiLayout.ToastBottom = liftHotbar and 350 or (compact and 197 or 96)
+    if uiLayout.Toast then
+        uiLayout.Toast.Position = UDim2.new(0.5, 0, 1, -uiLayout.ToastBottom)
+    end
     if touchLayout then
-        if mobileMenuButton then mobileMenuButton.Position = UDim2.fromOffset(12, 320) end
-        buttons.Position = UDim2.fromOffset(12, 364)
+        if uiLayout.MobileMenu.Button then uiLayout.MobileMenu.Button.Position = UDim2.fromOffset(12, 206) end
+        buttons.AnchorPoint = Vector2.new(0, 0)
+        buttons.Position = UDim2.fromOffset(12, 246)
+    else
+        buttons.AnchorPoint = Vector2.new(0, 1)
+        buttons.Position = UDim2.new(0, 12, 1, -12)
     end
 end
 
 updateTutorialLayout()
 
--- 배율 갱신은 길잡이 레이아웃도 함께 다시 계산한다.
+-- 배율 갱신은 길잡이·목표·단축 슬롯 배치도 함께 다시 계산한다.
 uiLayout.UpdateScale = function()
     local camera = workspace.CurrentCamera
     local viewport = camera and camera.ViewportSize
@@ -9727,6 +9840,9 @@ uiLayout.UpdateScale = function()
     -- 극단적으로 작은 창에서도 HUD가 화면 밖으로 밀려나지 않도록 축소 한계를 둔다.
     scale = math.clamp(scale, 0.48, 1)
     uiScale.Scale = scale
+    uiLayout.VirtualWidth = width / scale
+    uiLayout.VirtualHeight = height / scale
+    uiLayout.Compact = uiLayout.VirtualWidth &lt; uiLayout.CompactThreshold
     hudRoot.Size = UDim2.fromScale(1 / scale, 1 / scale)
     updateTutorialLayout()
 end
@@ -9850,9 +9966,21 @@ hotbarFrame.Name = "Hotbar"
 hotbarFrame.AnchorPoint = Vector2.new(0.5, 1)
 hotbarFrame.Position = UDim2.new(0.5, 0, 1, -12)
 hotbarFrame.Size = UDim2.fromOffset(HOTBAR_WIDTH + 80, 72)
-hotbarFrame.BackgroundTransparency = 1
+hotbarFrame.BackgroundColor3 = Color3.new(1, 1, 1)
+hotbarFrame.BackgroundTransparency = 0.06
 hotbarFrame.ZIndex = 8
 hotbarFrame.Parent = hudRoot
+corner(hotbarFrame, 16)
+stroke(hotbarFrame)
+local hotbarGradient = Instance.new("UIGradient")
+hotbarGradient.Name = "PanelShade"
+hotbarGradient.Rotation = 90
+hotbarGradient.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(44, 58, 80)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(16, 21, 32)),
+})
+hotbarGradient.Parent = hotbarFrame
+uiLayout.HotbarFrame = hotbarFrame
 
 local hotbarSlots = {}
 local slotTools = {}
@@ -9863,8 +9991,8 @@ for index = 1, HOTBAR_SLOT_COUNT do
     slot.Name = "Slot" .. index
     slot.Position = UDim2.fromOffset((index - 1) * (HOTBAR_SLOT_SIZE + HOTBAR_GAP), 4)
     slot.Size = UDim2.fromOffset(HOTBAR_SLOT_SIZE, HOTBAR_SLOT_SIZE)
-    slot.BackgroundColor3 = PANEL_BG
-    slot.BackgroundTransparency = 0.04
+    slot.BackgroundColor3 = Color3.fromRGB(26, 36, 52)
+    slot.BackgroundTransparency = 0.06
     slot.BorderSizePixel = 0
     slot.Text = ""
     slot.Font = Enum.Font.SourceSansBold
@@ -9876,11 +10004,22 @@ for index = 1, HOTBAR_SLOT_COUNT do
     local outline = stroke(slot)
     outline.Name = "Selection"
     outline.Thickness = 1.5
-    local keyLabel = label(slot, "Key", tostring(index), UDim2.fromOffset(5, 2), UDim2.fromOffset(14, 14), 10, MUTED, Enum.Font.SourceSansBold)
+    local keyBg = Instance.new("Frame")
+    keyBg.Name = "KeyBg"
+    keyBg.Position = UDim2.fromOffset(4, 3)
+    keyBg.Size = UDim2.fromOffset(16, 14)
+    keyBg.BackgroundColor3 = Color3.fromRGB(18, 26, 40)
+    keyBg.BackgroundTransparency = 0.1
+    keyBg.BorderSizePixel = 0
+    keyBg.ZIndex = 10
+    keyBg.Parent = slot
+    corner(keyBg, 4)
+    local keyLabel = label(slot, "Key", tostring(index), UDim2.fromOffset(4, 3), UDim2.fromOffset(16, 14), 10, Color3.fromRGB(176, 196, 220), Enum.Font.SourceSansBold, Enum.TextXAlignment.Center)
+    keyLabel.TextYAlignment = Enum.TextYAlignment.Center
     keyLabel.ZIndex = 11
-    local iconLabel = label(slot, "Icon", "", UDim2.fromOffset(5, 12), UDim2.fromOffset(HOTBAR_SLOT_SIZE - 10, 27), 21, TEXT_COLOR, Enum.Font.SourceSansBold, Enum.TextXAlignment.Center)
+    local iconLabel = label(slot, "Icon", "", UDim2.fromOffset(5, 11), UDim2.fromOffset(HOTBAR_SLOT_SIZE - 10, 28), 21, TEXT_COLOR, Enum.Font.SourceSansBold, Enum.TextXAlignment.Center)
     iconLabel.ZIndex = 11
-    local nameLabel = label(slot, "ItemName", "", UDim2.fromOffset(2, 40), UDim2.fromOffset(HOTBAR_SLOT_SIZE - 4, 14), 10, TEXT_COLOR, Enum.Font.SourceSansBold, Enum.TextXAlignment.Center)
+    local nameLabel = label(slot, "ItemName", "", UDim2.fromOffset(2, 39), UDim2.fromOffset(HOTBAR_SLOT_SIZE - 4, 14), 10, TEXT_COLOR, Enum.Font.SourceSansBold, Enum.TextXAlignment.Center)
     nameLabel.TextTruncate = Enum.TextTruncate.AtEnd
     nameLabel.ZIndex = 11
     hotbarSlots[index] = {Button = slot, Icon = iconLabel, Name = nameLabel, Outline = outline}
@@ -9890,11 +10029,11 @@ local inventoryButton = Instance.new("TextButton")
 inventoryButton.Name = "InventoryButton"
 inventoryButton.Position = UDim2.fromOffset(HOTBAR_WIDTH + 8, 4)
 inventoryButton.Size = UDim2.fromOffset(72, HOTBAR_SLOT_SIZE)
-inventoryButton.BackgroundColor3 = PANEL_BG
+inventoryButton.BackgroundColor3 = Color3.fromRGB(38, 54, 76)
 inventoryButton.BackgroundTransparency = 0.04
 inventoryButton.BorderSizePixel = 0
 inventoryButton.Text = pick("인벤토리", "Inventory")
-inventoryButton.TextSize = 12
+inventoryButton.TextSize = 11
 inventoryButton.TextWrapped = true
 inventoryButton.Font = Enum.Font.SourceSansBold
 Config.applyKoreanFont(inventoryButton)
@@ -9904,28 +10043,20 @@ inventoryButton.Parent = hotbarFrame
 corner(inventoryButton, 10)
 stroke(inventoryButton)
 
-local inventoryPanel = Instance.new("Frame")
+-- 아이템 인벤토리도 다른 팝업과 같은 테두리·그라데이션·닫기 버튼을 쓴다.
+local inventoryPanel = makePopupPanel("ItemInventoryPanel", 340, 270)
 inventoryPanel.Name = "ItemInventoryPanel"
-inventoryPanel.AnchorPoint = Vector2.new(0.5, 0.5)
-inventoryPanel.Position = UDim2.fromScale(0.5, 0.5)
-inventoryPanel.Size = UDim2.fromOffset(340, 270)
-inventoryPanel.BackgroundColor3 = PANEL_BG
-inventoryPanel.BackgroundTransparency = 0.03
-inventoryPanel.Visible = false
 inventoryPanel.ZIndex = 30
-inventoryPanel.Parent = hudRoot
-corner(inventoryPanel, 14)
-stroke(inventoryPanel)
-local inventoryTitle = label(inventoryPanel, "Title", pick("아이템 인벤토리", "Item Inventory"), UDim2.fromOffset(14, 10), UDim2.fromOffset(250, 28), 18, TEXT_COLOR, Enum.Font.SourceSansBold)
+local inventoryTitle = label(inventoryPanel, "Title", pick("아이템 인벤토리", "Item Inventory"), UDim2.fromOffset(14, 8), UDim2.fromOffset(250, 20), 15, ACCENT, Enum.Font.SourceSansBold)
 inventoryTitle.ZIndex = 31
-local inventoryClose = makeSmallButton(inventoryPanel, "Close", pick("닫기", "Close"), 276, 10, 50, 26)
+local inventoryClose = makeCloseButton(inventoryPanel, 276)
 inventoryClose.ZIndex = 32
-local inventoryHint = label(inventoryPanel, "Hint", pick("슬롯을 먼저 선택한 뒤 도구를 누르세요", "Select a slot, then choose a tool"), UDim2.fromOffset(14, 42), UDim2.fromOffset(310, 22), 12, MUTED, Enum.Font.SourceSans)
+local inventoryHint = label(inventoryPanel, "Hint", pick("슬롯을 먼저 선택한 뒤 도구를 누르세요", "Select a slot, then choose a tool"), UDim2.fromOffset(14, 36), UDim2.fromOffset(312, 22), 12, MUTED, Enum.Font.SourceSans)
 inventoryHint.ZIndex = 31
 local inventoryList = Instance.new("Frame")
 inventoryList.Name = "Items"
-inventoryList.Position = UDim2.fromOffset(12, 72)
-inventoryList.Size = UDim2.fromOffset(316, 184)
+inventoryList.Position = UDim2.fromOffset(12, 64)
+inventoryList.Size = UDim2.fromOffset(316, 152)
 inventoryList.BackgroundTransparency = 1
 inventoryList.BorderSizePixel = 0
 inventoryList.ClipsDescendants = true
@@ -9935,10 +10066,10 @@ local inventoryEmpty = label(inventoryList, "Empty", pick("추가 아이템이 �
 inventoryEmpty.ZIndex = 32
 local inventoryPage = 1
 local inventoryPageSize = 4
-local inventoryPageLabel = label(inventoryPanel, "Page", "1 / 1", UDim2.fromOffset(138, 226), UDim2.fromOffset(64, 24), 12, MUTED, Enum.Font.SourceSansBold, Enum.TextXAlignment.Center)
+local inventoryPageLabel = label(inventoryPanel, "Page", "1 / 1", UDim2.fromOffset(138, 224), UDim2.fromOffset(64, 24), 12, MUTED, Enum.Font.SourceSansBold, Enum.TextXAlignment.Center)
 inventoryPageLabel.ZIndex = 32
-local inventoryPrev = makeSmallButton(inventoryPanel, "Previous", pick("이전", "Prev"), 12, 224, 64, 26)
-local inventoryNext = makeSmallButton(inventoryPanel, "Next", pick("다음", "Next"), 264, 224, 64, 26)
+local inventoryPrev = makeSmallButton(inventoryPanel, "Previous", pick("이전", "Prev"), 12, 222, 64, 26)
+local inventoryNext = makeSmallButton(inventoryPanel, "Next", pick("다음", "Next"), 264, 222, 64, 26)
 inventoryPrev.ZIndex = 32
 inventoryNext.ZIndex = 32
 
@@ -10015,9 +10146,11 @@ refreshHotbar = function()
         slot.Button.Active = true
         slot.Button.AutoButtonColor = true
         local selected = selectedSlotIndex == index and inventoryPanel.Visible
-        slot.Outline.Color = selected and GOLD or (item and (item.Parent == player.Character and ACCENT or STROKE_COLOR) or DIVIDER_COLOR)
-        slot.Outline.Transparency = selected and 0 or (item and 0.02 or 0.65)
-        slot.Button.BackgroundTransparency = item and 0.04 or 0.35
+        local equipped = item ~= nil and item.Parent == player.Character
+        slot.Outline.Color = selected and GOLD or (item and (equipped and ACCENT or STROKE_COLOR) or DIVIDER_COLOR)
+        slot.Outline.Transparency = selected and 0 or (item and 0.04 or 0.7)
+        setShown(slot.Button, "BackgroundColor3", selected and Color3.fromRGB(52, 68, 92) or Color3.fromRGB(26, 36, 52))
+        setShown(slot.Button, "BackgroundTransparency", selected and 0 or (item and 0.06 or 0.42))
     end
     if selectedSlotIndex then
         setShownText(inventoryHint, pick("선택한 슬롯: %d번 · 다른 슬롯을 누르면 교환됩니다", "Selected slot: %d · tap another slot to swap"):format(selectedSlotIndex))
@@ -10153,6 +10286,7 @@ pcall(function()
     end)
 end)
 refreshHotbar()
+uiLayout.UpdateScale()
 
 end
 buildHotbar()
@@ -10162,14 +10296,16 @@ buildHotbar()
 local feedbackFrame = Instance.new("Frame")
 feedbackFrame.Name = "Feedback"
 feedbackFrame.AnchorPoint = Vector2.new(0.5, 0)
-feedbackFrame.Position = UDim2.new(0.5, 0, 0, 60)
+feedbackFrame.Position = UDim2.new(0.5, 0, 0, 148)
 feedbackFrame.Size = UDim2.fromOffset(320, 36)
 feedbackFrame.BackgroundColor3 = Color3.fromRGB(20, 48, 40)
 feedbackFrame.BackgroundTransparency = 0.08
 feedbackFrame.Visible = false
 feedbackFrame.ZIndex = 16
 feedbackFrame.Parent = hudRoot
-corner(feedbackFrame, 10)
+uiLayout.FeedbackFrame = feedbackFrame
+uiLayout.UpdateScale()
+corner(feedbackFrame, 12)
 local feedbackStroke = stroke(feedbackFrame)
 feedbackStroke.Color = GREEN
 feedbackStroke.Thickness = 1.5

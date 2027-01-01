@@ -22,6 +22,9 @@
     violet: "#bc92ff",
     green: "#5ce0a2",
   };
+  const MENU_TOP = "#3a4c64";
+  const MENU_BOTTOM = "#1e2a3c";
+  const COMPACT_THRESHOLD = 980;
 
   const SHOP_PANEL_HEIGHT = 52 + Config.REBIRTH_SHOP.length * 46 + 10;
   const ACHIEVEMENTS_RANK_ROW_HEIGHT = 46;
@@ -77,6 +80,12 @@
     expand: "펼치기",
     collectionButton: "도감",
     settingsButton: "설정",
+    inventoryButton: "인벤토리",
+    inventory: "아이템 인벤토리",
+    inventoryHint: "슬롯을 먼저 선택한 뒤 도구를 누르세요",
+    inventoryEmpty: "추가 아이템이 없습니다",
+    menuOpen: "메뉴 열기",
+    menuClose: "메뉴 닫기",
     menu: {
       daily: "일일 보상", shop: "상점", achievements: "업적",
       mineGoals: "광산 목표", dailyGoals: "일일 목표", guide: "길잡이",
@@ -101,6 +110,12 @@
     expand: "Show",
     collectionButton: "Book",
     settingsButton: "Setup",
+    inventoryButton: "Inventory",
+    inventory: "Item Inventory",
+    inventoryHint: "Select a slot, then choose a tool",
+    inventoryEmpty: "No extra items",
+    menuOpen: "Open Menu",
+    menuClose: "Close Menu",
     menu: {
       daily: "Daily", shop: "Shop", achievements: "Awards",
       mineGoals: "Mine Goals", dailyGoals: "Daily Goals", guide: "Guide",
@@ -310,13 +325,13 @@
       },
       layout: function (shown, collapsed) {
         const rowsHeight = Math.max(shown, 1) * 20;
-        const totalY = 28 + rowsHeight + 2;
+        const totalY = 62 + rowsHeight + 2;
         const expandedHeight = totalY + 28;
         return {
           rowsHeight: rowsHeight,
           totalY: totalY,
           expandedHeight: expandedHeight,
-          height: collapsed ? 34 : expandedHeight,
+          height: collapsed ? 86 : expandedHeight,
         };
       },
       progress: function (state, lang) {
@@ -635,6 +650,7 @@
   let core = null;
   let world = null;
   let guideOpen = false;
+  let mobileMenuOpen = false;
 
   function uiLang() {
     return core && core.getData().Language === "en" ? "en" : "ko";
@@ -729,36 +745,35 @@
       <div class="panel status-panel">
         <div class="status-top">
           <span class="logo">${L.title}</span>
-          <span id="quest-step" class="quest-step">${init.questStep}</span>
         </div>
         <div id="coins-label" class="coins-label">${init.coins}</div>
-        <div id="bag-label" class="stat-line">${init.bag}</div>
-        <div id="bag-next-label" class="bag-next-line">${init.bagNext}</div>
-        <div class="bar-bg bag-cap-bar"><div id="bag-cap-fill" class="bar-fill"></div></div>
-        <div id="power-label" class="stat-line">${init.power}</div>
-        <div id="rebirth-label" class="rebirth-line">${init.rebirth}</div>
-        <div id="pickaxe-label" class="info-line">${init.pickaxe}</div>
         <div id="area-label" class="area-line">${init.area}</div>
         <div id="area-ores-label" class="small-info-line">${init.areaOres}</div>
         <div id="next-area-label" class="small-info-line">${init.nextArea}</div>
-        <div id="boss-label" class="boss-line" hidden></div>
         <div class="divider"></div>
-        <div class="quest-row">
-          <span id="quest-text" class="quest-text">${init.questText}</span>
-          <span id="quest-reward" class="quest-reward">${init.questReward}</span>
-        </div>
-        <div id="quest-hint" class="quest-hint">${init.questHint}</div>
-        <div class="bar-bg quest-bar"><div id="quest-bar" class="bar-fill"></div></div>
+        <div id="rebirth-label" class="rebirth-line">${init.rebirth}</div>
+        <div id="pickaxe-label" class="info-line">${init.pickaxe}</div>
+        <div id="power-label" class="stat-line">${init.power}</div>
+        <div id="boss-label" class="boss-line" hidden></div>
       </div>
 
-      <div class="buttons">
-        ${hudButton("btn-daily", L.menu.daily, 0, 0, "#dc9434", "#945c1c")}
-        ${hudButton("btn-shop", L.menu.shop, 93, 0, "#9862d0", "#5c3692")}
-        ${hudButton("btn-achievements", L.menu.achievements, 186, 0, "#449ab0", "#266478")}
-        ${hudButton("btn-mine-goals", L.menu.mineGoals, 0, 48, "#e27a50", "#96482c")}
-        ${hudButton("btn-daily-goals", L.menu.dailyGoals, 93, 48, "#46a898", "#22685e")}
-        ${hudButton("btn-guide", L.menu.guide, 186, 48, "#48b4cc", "#226a80")}
+      <div class="panel objective-panel" id="objective-panel">
+        <span id="quest-step" class="quest-step">${init.questStep}</span>
+        <span id="quest-text" class="quest-text">${init.questText}</span>
+        <span id="quest-reward" class="quest-reward">${init.questReward}</span>
+        <span id="quest-hint" class="quest-hint">${init.questHint}</span>
+        <div class="bar-bg quest-bar"><div id="quest-bar" class="bar-fill"></div></div>
       </div>
+      <button class="hud-btn guide-btn" id="btn-guide">${L.menu.guide}</button>
+
+      <div class="buttons">
+        ${hudButton("btn-daily", L.menu.daily, 0, 0, MENU_TOP, MENU_BOTTOM)}
+        ${hudButton("btn-shop", L.menu.shop, 86, 0, MENU_TOP, MENU_BOTTOM)}
+        ${hudButton("btn-achievements", L.menu.achievements, 0, 42, MENU_TOP, MENU_BOTTOM)}
+        ${hudButton("btn-mine-goals", L.menu.mineGoals, 86, 42, MENU_TOP, MENU_BOTTOM)}
+        ${hudButton("btn-daily-goals", L.menu.dailyGoals, 0, 84, MENU_TOP, MENU_BOTTOM)}
+      </div>
+      <button class="mini-btn mobile-menu-toggle" id="btn-mobile-menu">${L.menuOpen}</button>
 
       <div class="panel bag-panel" id="bag-panel">
         <div class="bag-head">
@@ -767,10 +782,33 @@
           <button class="mini-btn" id="btn-settings" style="left:98px;width:48px">${L.settingsButton}</button>
           <button class="mini-btn" id="btn-bag-toggle" style="left:150px;width:62px">${L.collapse}</button>
         </div>
+        <div id="bag-label" class="bag-count-line">${init.bag}</div>
+        <div id="bag-next-label" class="bag-next-line">${init.bagNext}</div>
+        <div class="bar-bg bag-cap-bar"><div id="bag-cap-fill" class="bar-fill"></div></div>
         <div id="bag-empty" class="bag-empty">${L.emptyBag}</div>
         <div id="bag-rows"></div>
         <div id="bag-total-label" class="bag-total-label">${L.totalLabel}</div>
         <div id="bag-total-value" class="bag-total-value">${init.bagTotal}</div>
+      </div>
+
+      <div class="hotbar" id="hotbar">
+        ${[1, 2, 3, 4, 5].map(function (index) {
+          const first = index === 1;
+          return `<div class="hotbar-slot${first ? " is-equipped" : ""}" data-hotbar-slot="${index}">
+            <span class="hotbar-key">${index}</span>
+            <span class="hotbar-icon">${first ? "⛏" : ""}</span>
+            <span class="hotbar-name">${first ? pickLang(lang, "곡괭이", "Pickaxe") : ""}</span>
+          </div>`;
+        }).join("")}
+        <button class="hotbar-inventory" id="btn-inventory">${L.inventoryButton}</button>
+      </div>
+
+      <div class="popup panel" id="inventory-panel" style="width:340px;height:270px">
+        <div class="popup-title">${L.inventory}</div>
+        <button class="mini-btn popup-close" data-close="inventory-panel" style="left:276px">${L.close}</button>
+        <div class="inventory-hint" id="inventory-hint">${L.inventoryHint}</div>
+        <div class="inventory-empty" id="inventory-empty">${L.inventoryEmpty}</div>
+        <div class="inventory-pager">1 / 1</div>
       </div>
 
       <div id="tutorial" class="tutorial" hidden>
@@ -851,6 +889,7 @@
 
     el.hud = hud;
     el.status = $(".status-panel", hud);
+    el.objectivePanel = $("#objective-panel", hud);
     el.questStep = $("#quest-step", hud);
     el.coinsLabel = $("#coins-label", hud);
     el.bagLabel = $("#bag-label", hud);
@@ -873,6 +912,13 @@
     el.btnMineGoals = $("#btn-mine-goals", hud);
     el.btnDailyGoals = $("#btn-daily-goals", hud);
     el.btnGuide = $("#btn-guide", hud);
+    el.buttons = $(".buttons", hud);
+    el.btnMobileMenu = $("#btn-mobile-menu", hud);
+    el.btnInventory = $("#btn-inventory", hud);
+    el.inventoryPanel = $("#inventory-panel", hud);
+    el.inventoryHint = $("#inventory-hint", hud);
+    el.inventoryEmpty = $("#inventory-empty", hud);
+    el.hotbarNames = $all(".hotbar-name", hud);
     el.bagPanel = $("#bag-panel", hud);
     el.bagRows = $("#bag-rows", hud);
     el.bagEmpty = $("#bag-empty", hud);
@@ -915,6 +961,7 @@
       "settings-panel": $("#settings-panel", hud),
       "mine-goals-panel": $("#mine-goals-panel", hud),
       "daily-goals-panel": $("#daily-goals-panel", hud),
+      "inventory-panel": $("#inventory-panel", hud),
     };
     el.shopRows = {};
     $all("[data-shop]", hud).forEach(function (row) { el.shopRows[row.dataset.shop] = row; });
@@ -1094,7 +1141,8 @@
   let openPanel = null;
   let bagCollapsed = false;
   let bagShownCount = 0;
-  let bagExpandedHeight = 78;
+  let bagExpandedHeight = 112;
+  let bagTotalY = 84;
 
   function togglePanel(name) {
     if (openPanel === name) {
@@ -1112,13 +1160,28 @@
     el.panels[name].classList.remove("open");
   }
 
+  function syncMobileMenu() {
+    if (!el.btnMobileMenu) return;
+    const L = HudText.labelsFor(uiLang());
+    el.btnMobileMenu.textContent = mobileMenuOpen ? L.menuClose : L.menuOpen;
+    if (el.buttons) el.buttons.classList.toggle("open", mobileMenuOpen);
+  }
+  function closeMobileMenu() {
+    if (!mobileMenuOpen) return;
+    mobileMenuOpen = false;
+    syncMobileMenu();
+  }
+
   function applyBagLayout() {
     el.bagRows.style.display = bagCollapsed ? "none" : "block";
-    el.bagTotalLabel.style.display = bagCollapsed ? "none" : "block";
-    el.bagTotalValue.style.display = bagCollapsed ? "none" : "block";
+    el.bagTotalLabel.style.display = "block";
+    el.bagTotalValue.style.display = "block";
     el.bagEmpty.style.display = (!bagCollapsed && bagShownCount === 0) ? "block" : "none";
+    const totalY = bagCollapsed ? 60 : bagTotalY;
+    el.bagTotalLabel.style.top = totalY + "px";
+    el.bagTotalValue.style.top = totalY + "px";
     el.bagToggle.textContent = HudText.bag.toggle(bagCollapsed, uiLang());
-    el.bagPanel.style.height = (bagCollapsed ? 34 : bagExpandedHeight) + "px";
+    el.bagPanel.style.height = (bagCollapsed ? 86 : bagExpandedHeight) + "px";
   }
 
   // ------------------------------------------------------------------
@@ -1184,10 +1247,9 @@
     el.bagRows.innerHTML = rowsHtml.join("");
     const layout = HudText.bag.layout(shown, bagCollapsed);
     bagShownCount = shown;
-    el.bagRows.style.top = "28px";
+    el.bagRows.style.top = "62px";
     el.bagRows.style.height = layout.rowsHeight + "px";
-    el.bagTotalLabel.style.top = layout.totalY + "px";
-    el.bagTotalValue.style.top = layout.totalY + "px";
+    bagTotalY = layout.totalY;
     el.bagTotalValue.textContent = HudText.bag.total(state.SellTotal, lang);
     bagExpandedHeight = layout.expandedHeight;
     applyBagLayout();
@@ -1455,6 +1517,7 @@
     "daily-goals-panel": "dailyGoals",
     "collection-panel": "collection",
     "settings-panel": "settings",
+    "inventory-panel": "inventory",
   };
 
   // Update static labels, panel titles, buttons and world control hints.
@@ -1466,6 +1529,10 @@
     el.settingsBtn.textContent = L.settingsButton;
     el.bagEmpty.textContent = L.emptyBag;
     el.bagTotalLabel.textContent = L.totalLabel;
+    if (el.btnInventory) el.btnInventory.textContent = L.inventoryButton;
+    if (el.inventoryHint) el.inventoryHint.textContent = L.inventoryHint;
+    if (el.inventoryEmpty) el.inventoryEmpty.textContent = L.inventoryEmpty;
+    if (el.hotbarNames && el.hotbarNames[0]) el.hotbarNames[0].textContent = pickLang(lang, "곡괭이", "Pickaxe");
     el.tutorialSkip.textContent = L.skip;
     if (el.btnGuide) el.btnGuide.textContent = L.menu.guide;
     el.btnDaily.textContent = L.menu.daily;
@@ -1473,6 +1540,7 @@
     el.btnAchievements.textContent = L.menu.achievements;
     el.btnMineGoals.textContent = L.menu.mineGoals;
     el.btnDailyGoals.textContent = L.menu.dailyGoals;
+    syncMobileMenu();
     for (const name of Object.keys(el.panels)) {
       const panel = el.panels[name];
       const title = $(".popup-title", panel);
@@ -1540,10 +1608,18 @@
     const w = window.innerWidth;
     const h = window.innerHeight;
     const scale = hudScaleFor(w, h);
+    const virtualWidth = w / scale;
+    const virtualHeight = h / scale;
+    const compact = virtualWidth < COMPACT_THRESHOLD;
+    const lifted = compact && virtualHeight >= 760;
     const root = $("#hud-root");
-    root.style.width = (w / scale) + "px";
-    root.style.height = (h / scale) + "px";
+    root.style.width = virtualWidth + "px";
+    root.style.height = virtualHeight + "px";
     root.style.transform = "scale(" + scale + ")";
+    root.style.setProperty("--hotbar-bottom", Math.ceil(lifted ? 152 / scale : 12) + "px");
+    document.body.classList.toggle("hud-compact", compact);
+    document.body.classList.toggle("hud-lifted", lifted);
+    if (!compact) closeMobileMenu();
   }
 
   // ------------------------------------------------------------------
@@ -1723,11 +1799,16 @@
     }
 
     // HUD buttons
-    el.btnDaily.addEventListener("click", function () { playClick(); core.claimDaily(); renderAll(); });
-    el.btnShop.addEventListener("click", function () { playClick(); togglePanel("shop-panel"); });
-    el.btnAchievements.addEventListener("click", function () { playClick(); togglePanel("achievements-panel"); });
-    el.btnMineGoals.addEventListener("click", function () { playClick(); togglePanel("mine-goals-panel"); });
-    el.btnDailyGoals.addEventListener("click", function () { playClick(); togglePanel("daily-goals-panel"); });
+    el.btnMobileMenu.addEventListener("click", function () {
+      playClick();
+      mobileMenuOpen = !mobileMenuOpen;
+      syncMobileMenu();
+    });
+    el.btnDaily.addEventListener("click", function () { playClick(); closeMobileMenu(); core.claimDaily(); renderAll(); });
+    el.btnShop.addEventListener("click", function () { playClick(); closeMobileMenu(); togglePanel("shop-panel"); });
+    el.btnAchievements.addEventListener("click", function () { playClick(); closeMobileMenu(); togglePanel("achievements-panel"); });
+    el.btnMineGoals.addEventListener("click", function () { playClick(); closeMobileMenu(); togglePanel("mine-goals-panel"); });
+    el.btnDailyGoals.addEventListener("click", function () { playClick(); closeMobileMenu(); togglePanel("daily-goals-panel"); });
     el.btnGuide.addEventListener("click", function () {
       playClick();
       if (!HudText.guideAvailable(core.getState())) return;
@@ -1736,6 +1817,7 @@
     });
     $("#btn-collection").addEventListener("click", function () { playClick(); togglePanel("collection-panel"); });
     $("#btn-settings").addEventListener("click", function () { playClick(); togglePanel("settings-panel"); });
+    el.btnInventory.addEventListener("click", function () { playClick(); togglePanel("inventory-panel"); });
     el.bagToggle.addEventListener("click", function () {
       playClick();
       bagCollapsed = !bagCollapsed;

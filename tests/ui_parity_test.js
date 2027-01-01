@@ -84,103 +84,118 @@ function luaFormatNumber(value) {
 
 // --- mobile HUD layout: tutorial avoids the button rows -------------
 {
-  const mobileTutorial = Number((cssSource.match(/@media \(max-width: 939px\) \{[\s\S]*?\.tutorial \{ top: (\d+)px; \}/) || [])[1]);
-  const mobileFeedback = Number((cssSource.match(/@media \(max-width: 939px\) \{[\s\S]*?\.feedback \{ top: (\d+)px; \}/) || [])[1]);
-  const narrowFeedback = Number((cssSource.match(/@media \(max-width: 380px\) and \(min-height: 461px\) \{[\s\S]*?\.feedback \{ top: calc\((\d+)px \+ env\(safe-area-inset-top, 0px\)\); \}/) || [])[1]);
-  const mobileToastBottom = Number((cssSource.match(/@media \(max-width: 939px\) \{[\s\S]*?\.toast \{ bottom: (\d+)px; \}/) || [])[1]);
+  const baseTutorial = Number((cssSource.match(/\.tutorial \{\n  position: absolute;\n  left: 50%;\n  top: (\d+)px;/) || [])[1]);
+  const baseFeedback = Number((cssSource.match(/\.feedback \{\n  position: absolute;\n  left: 50%;\n  top: (\d+)px;/) || [])[1]);
+  const compactTutorial = Number((cssSource.match(/body\.hud-compact \.tutorial \{ top: (\d+)px; \}/) || [])[1]);
+  const compactFeedback = Number((cssSource.match(/body\.hud-compact \.feedback \{ top: (\d+)px; \}/) || [])[1]);
+  const compactObjectiveTop = Number((cssSource.match(/body\.hud-compact \.objective-panel \{\n  top: (\d+)px;/) || [])[1]);
+  const compactToggleTop = Number((cssSource.match(/\.mobile-menu-toggle \{[\s\S]*?\n  top: (\d+)px;/) || [])[1]);
+  const compactMenuTop = Number((cssSource.match(/body\.hud-compact \.buttons \{\n  display: none;\n  left: 12px;\n  top: (\d+)px;/) || [])[1]);
+  const compactToastBottom = Number((cssSource.match(/body\.hud-compact \.toast \{ bottom: (\d+)px; \}/) || [])[1]);
+  const liftedToastBottom = Number((cssSource.match(/body\.hud-lifted \.toast \{ bottom: (\d+)px; \}/) || [])[1]);
+  const liftedClearRule = cssSource.match(/body\.hud-lifted #world-prompt,\nbody\.hud-lifted #world-touch-hint \{\n  bottom: calc\(var\(--hotbar-bottom, (\d+)px\) \+ (\d+)px \+ env\(safe-area-inset-bottom, 0px\)\);\n\}/);
   const mobileHintBottom = Number((cssSource.match(/@media \(max-width: 939px\) \{[\s\S]*?#world-touch-hint \{ bottom: calc\((\d+)px \+ env\(safe-area-inset-bottom, 0px\)\); \}/) || [])[1]);
   const mobilePromptBottom = Number((cssSource.match(/@media \(max-width: 939px\) \{[\s\S]*?#world-prompt \{ bottom: (\d+)px; \}/) || [])[1]);
-  const safeTutorial = Number((cssSource.match(/\.tutorial \{ top: calc\((\d+)px \+ env\(safe-area-inset-top, 0px\)\); \}/) || [])[1]);
-  const safeFeedback = Number((cssSource.match(/\.feedback \{ top: calc\((\d+)px \+ env\(safe-area-inset-top, 0px\)\); \}/) || [])[1]);
-  const landscapeTutorial = Number((cssSource.match(/@media \(max-height: 460px\) and \(orientation: landscape\) \{[\s\S]*?\.tutorial \{ top: (\d+)px; \}/) || [])[1]);
-  const landscapeFeedback = Number((cssSource.match(/@media \(max-height: 460px\) and \(orientation: landscape\) \{[\s\S]*?\.feedback \{ top: (\d+)px; \}/) || [])[1]);
-  eq(mobileTutorial, 394, "mobile tutorial top moves below the button rows");
-  eq(mobileToastBottom, 300, "mobile toast bottom keeps its position");
-  eq(mobileHintBottom, 153, "mobile touch hint moves down to leave room for feedback");
+  const basePromptBottom = Number((cssSource.match(/\n#world-prompt \{\n  position: absolute;\n  left: 50%;\n  bottom: (\d+)px;/) || [])[1]);
+  const landscapePromptBottom = Number((cssSource.match(/@media \(max-height: 460px\) and \(orientation: landscape\) \{[\s\S]*?#world-prompt \{ bottom: calc\((\d+)px \+ env\(safe-area-inset-bottom, 0px\)\); \}/) || [])[1]);
+  eq(baseTutorial, 96, "desktop tutorial sits below the top-center objective");
+  eq(baseFeedback, 148, "desktop feedback sits below the tutorial");
+  eq(compactTutorial, 295, "compact tutorial moves below the objective and top panels");
+  eq(compactFeedback, 352, "compact feedback stays below the tutorial");
+  eq(compactObjectiveTop, 206, "compact objective drops below the status and bag panels");
+  eq(compactToggleTop, 206, "compact mobile menu toggle uses the objective row");
+  eq(compactMenuTop, 246, "compact menu opens below the toggle");
+  eq(compactToastBottom, 197, "compact toast fits between the feedback banner and world prompt");
+  eq(liftedToastBottom, 350, "lifted toast sits above the prompt and lifted hotbar");
+  check(liftedClearRule && Number(liftedClearRule[1]) === 196 && Number(liftedClearRule[2]) === 80, "lifted prompt and touch hint sit one fixed gap above the hotbar");
+  eq(mobileHintBottom, 153, "mobile touch hint keeps its fallback position");
   eq(mobilePromptBottom, 160, "mobile world prompt moves above the touch controls");
-  const promptCalcs = Array.from(cssSource.matchAll(/#world-prompt \{ bottom: calc\((\d+)px \+ env\(safe-area-inset-bottom, 0px\)\); \}/g)).map(function (m) { return Number(m[1]); });
-  check(promptCalcs.indexOf(160) !== -1, "safe-area world prompt bottom matches the mobile prompt bottom");
+  eq(basePromptBottom, 150, "desktop world prompt keeps its base position");
+  eq(landscapePromptBottom, 100, "short landscape prompt clears the compact touch controls");
+  check(compactTutorial >= compactObjectiveTop + 78, "compact tutorial starts below the objective card");
+  check(compactFeedback >= compactTutorial + 46, "compact feedback starts below the tutorial card");
   check(cssSource.includes("#world-prompt:not([hidden]) ~ #world-touch-hint { display: none !important; }"), "world prompt hides the first-touch hint while visible");
   check(cssSource.includes("#world-touch-hint {\n  display: none;") && cssSource.includes("width: max-content;\n  max-width: min(86vw, 360px);"), "first-touch hint sizes to its text instead of half the screen");
-  eq(mobileFeedback, 528, "mobile feedback top stays below the toast and prompt");
-  eq(narrowFeedback, 460, "narrow portrait feedback sits between the tutorial and the toast");
-  eq(safeTutorial, mobileTutorial, "safe-area tutorial top matches the mobile tutorial top");
-  eq(safeFeedback, mobileFeedback, "safe-area feedback top matches the mobile feedback top");
-  check(cssSource.includes("@media (max-width: 939px) and (min-height: 461px)"), "safe-area mobile rules do not override the short landscape layout");
-  eq(landscapeTutorial, 74, "short landscape keeps its tutorial top");
-  eq(landscapeFeedback, 126, "short landscape keeps its feedback top");
+  check(cssSource.includes("body.hud-compact .mobile-menu-toggle { display: block; }") && cssSource.includes("body.hud-compact .buttons.open { display: block; }"), "compact HUD hides the menu grid behind the toggle");
+  check(cssSource.includes("body.hud-lifted .hotbar { bottom: var(--hotbar-bottom, 196px); }"), "lifted hotbar follows the physical clearance variable");
+  check(cssSource.includes("#scene-header { display: none !important; }"), "web scene header no longer covers the objective card");
+  check(uiSource.includes('class="panel objective-panel" id="objective-panel"') && uiSource.includes('class="hotbar" id="hotbar"') && uiSource.includes('id="inventory-panel"') && uiSource.includes('id="btn-inventory"'), "web HUD renders the objective, five-slot hotbar, and unified inventory popup");
+  check(uiSource.includes('document.body.classList.toggle("hud-compact", compact)') && uiSource.includes('document.body.classList.toggle("hud-lifted", lifted)') && uiSource.includes('root.style.setProperty("--hotbar-bottom"'), "web HUD mirrors compact and lifted layout classes");
+  check(clientLua.includes("uiLayout.ToastBottom = liftHotbar and 350 or (compact and 197 or 96)"), "Client toast offsets mirror the web compact and lifted layouts");
   eq(Ui.hudScaleFor(432, 659), (432 - 8) / 524, "432x659 HUD scale uses width");
   eq(Ui.hudScaleFor(1280, 720), 1, "desktop HUD scale is 1");
   eq(Ui.hudScaleFor(200, 640), 0.58, "small HUD scale floors at 0.58");
   const BUTTON_X = 12;
-  const BUTTON_Y = 250;
-  const BUTTON_W = 86;
-  const BUTTON_H = 40;
-  const TUTORIAL_W = 420;
+  const BUTTON_W = 80;
+  const BUTTON_H = 36;
+  const GRID_W = 166;
+  const GRID_H = 120;
+  const TOGGLE = { left: 12, top: 206, width: 72, height: 34 };
   const TUTORIAL_H = 46;
   const FEEDBACK_W = 120;
   const FEEDBACK_H = 36;
   const TOAST_H = 70;
   const HINT_H = 44.4;
   const PROMPT_H = 33;
-  const buttonSlots = [
-    { id: "Daily", x: 0, y: 0 }, { id: "ShopBtn", x: 93, y: 0 }, { id: "AchievementsBtn", x: 186, y: 0 },
-    { id: "MineGoalsBtn", x: 0, y: 48 }, { id: "DailyGoalsBtn", x: 93, y: 48 }, { id: "GuideBtn", x: 186, y: 48 },
-  ];
+  const HOTBAR_W = 398;
+  const HOTBAR_H = 72;
+  const OBJECTIVE_H = 78;
   function overlaps(a, b) {
     return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
   }
-  for (const [w, h] of [[432, 659], [360, 640], [939, 659], [390, 844]]) {
+  for (const [w, h] of [[432, 659], [360, 640], [939, 659], [390, 844], [700, 1000], [844, 390], [1280, 720]]) {
     const scale = Ui.hudScaleFor(w, h);
-    const feedbackTop = (w <= 380 && h >= 461) ? narrowFeedback : mobileFeedback;
     const virtualWidth = w / scale;
-    const tutorialWidth = Math.min(TUTORIAL_W, virtualWidth - 16);
-    const tutorial = {
-      left: (w - tutorialWidth * scale) / 2, right: (w + tutorialWidth * scale) / 2,
-      top: mobileTutorial * scale, bottom: (mobileTutorial + TUTORIAL_H) * scale,
+    const virtualHeight = h / scale;
+    const compact = virtualWidth < 980;
+    const lifted = compact && virtualHeight >= 760;
+    const tutorialTop = compact ? compactTutorial : baseTutorial;
+    const feedbackTop = compact ? compactFeedback : baseFeedback;
+    const objectiveTop = compact ? compactObjectiveTop : 8;
+    const objectiveWidth = Math.min(compact ? 360 : 420, Math.max(240, virtualWidth - 24));
+    const tutorialWidth = Math.min(420, Math.max(240, virtualWidth - 16));
+    const hotbarBottom = lifted ? Math.ceil(152 / scale) : 12;
+    const toastBottom = lifted ? liftedToastBottom : (compact ? compactToastBottom : 96);
+    const promptBottom = lifted ? hotbarBottom + 80 : ((w <= 939) ? (h <= 460 ? landscapePromptBottom : mobilePromptBottom) : (h <= 460 ? landscapePromptBottom : basePromptBottom));
+    const rects = {
+      objective: { left: (virtualWidth - objectiveWidth) / 2, right: (virtualWidth + objectiveWidth) / 2, top: objectiveTop, bottom: objectiveTop + OBJECTIVE_H },
+      tutorial: { left: (virtualWidth - tutorialWidth) / 2, right: (virtualWidth + tutorialWidth) / 2, top: tutorialTop, bottom: tutorialTop + TUTORIAL_H },
+      feedback: { left: (virtualWidth - FEEDBACK_W) / 2, right: (virtualWidth + FEEDBACK_W) / 2, top: feedbackTop, bottom: feedbackTop + FEEDBACK_H },
+      toast: { left: 0, right: virtualWidth, top: virtualHeight - toastBottom - TOAST_H, bottom: virtualHeight - toastBottom },
+      hotbar: { left: (virtualWidth - HOTBAR_W) / 2, right: (virtualWidth + HOTBAR_W) / 2, top: virtualHeight - hotbarBottom - HOTBAR_H, bottom: virtualHeight - hotbarBottom },
+      prompt: { left: (virtualWidth - 100) / 2, right: (virtualWidth + 100) / 2, top: virtualHeight - promptBottom - PROMPT_H, bottom: virtualHeight - promptBottom },
+      hint: { left: (virtualWidth - 160) / 2, right: (virtualWidth + 160) / 2, top: virtualHeight - promptBottom - HINT_H, bottom: virtualHeight - promptBottom },
+      toggle: { left: TOGGLE.left, right: TOGGLE.left + TOGGLE.width, top: TOGGLE.top, bottom: TOGGLE.top + TOGGLE.height },
+      menu: { left: BUTTON_X, right: BUTTON_X + GRID_W, top: compactMenuTop, bottom: compactMenuTop + GRID_H },
+      skip: { left: (virtualWidth - tutorialWidth) / 2 + tutorialWidth - 78, right: (virtualWidth - tutorialWidth) / 2 + tutorialWidth - 10, top: tutorialTop + 11, bottom: tutorialTop + 35 },
     };
-    const feedback = {
-      left: (w - FEEDBACK_W * scale) / 2, right: (w + FEEDBACK_W * scale) / 2,
-      top: feedbackTop * scale, bottom: (feedbackTop + FEEDBACK_H) * scale,
-    };
-    const toast = {
-      left: 0, right: w,
-      top: (h / scale - mobileToastBottom - TOAST_H) * scale,
-      bottom: (h / scale - mobileToastBottom) * scale,
-    };
-    const hint = {
-      left: 0, right: w,
-      top: h - mobileHintBottom - HINT_H, bottom: h - mobileHintBottom,
-    };
-    const prompt = {
-      left: (w - 100 * scale) / 2, right: (w + 100 * scale) / 2,
-      top: h - mobilePromptBottom - PROMPT_H, bottom: h - mobilePromptBottom,
-    };
-    const joy = { left: 18, right: 146, top: h - 150, bottom: h - 22 };
-    check(tutorial.bottom <= feedback.top + 1e-6, "tutorial stays above feedback at " + w + "x" + h);
-    check(!overlaps(tutorial, toast), "tutorial does not cover the toast at " + w + "x" + h);
-    check(!overlaps(toast, hint), "toast does not cover the first-touch hint at " + w + "x" + h);
-    check(!overlaps(hint, joy), "first-touch hint stays above the joystick at " + w + "x" + h);
-    check(!overlaps(feedback, toast), "feedback does not cover the toast at " + w + "x" + h);
-    check(!overlaps(feedback, hint), "feedback does not cover the touch hint at " + w + "x" + h);
-    check(!overlaps(feedback, prompt), "feedback does not cover the world prompt at " + w + "x" + h);
-    check(!overlaps(toast, prompt), "toast does not cover the world prompt at " + w + "x" + h);
-    check(!overlaps(tutorial, prompt), "tutorial does not cover the world prompt at " + w + "x" + h);
-    for (const slot of buttonSlots) {
-      const button = {
-        left: (BUTTON_X + slot.x) * scale, right: (BUTTON_X + slot.x + BUTTON_W) * scale,
-        top: (BUTTON_Y + slot.y) * scale, bottom: (BUTTON_Y + slot.y + BUTTON_H) * scale,
-      };
-      check(!overlaps(tutorial, button), "tutorial does not cover " + slot.id + " at " + w + "x" + h);
+    check(rects.objective.bottom <= rects.tutorial.top, "objective stays above tutorial at " + w + "x" + h);
+    check(rects.tutorial.bottom <= rects.feedback.top, "tutorial stays above feedback at " + w + "x" + h);
+    check(rects.feedback.bottom <= rects.toast.top + 1e-6, "feedback sits above the toast at " + w + "x" + h + (compact ? " compact" : " desktop"));
+    if (compact) check(!overlaps(rects.toast, rects.prompt), "compact toast clears the world prompt at " + w + "x" + h);
+    check(rects.toast.bottom <= rects.hotbar.top + 1e-6, "toast stays above the hotbar at " + w + "x" + h + (lifted ? " lifted" : ""));
+    check(rects.prompt.bottom <= rects.hotbar.top + 1e-6, "world prompt stays above the hotbar at " + w + "x" + h + (lifted ? " lifted" : ""));
+    if (lifted) {
+      check(rects.hint.bottom <= rects.hotbar.top + 1e-6, "first-touch hint stays above the lifted hotbar at " + w + "x" + h);
+      check(rects.hotbar.bottom * scale <= h - 140, "lifted hotbar keeps touch controls clear at " + w + "x" + h);
+    }
+    check(!overlaps(rects.tutorial, rects.hotbar), "tutorial does not cover the hotbar at " + w + "x" + h);
+    check(!overlaps(rects.feedback, rects.hotbar), "feedback does not cover the hotbar at " + w + "x" + h);
+    check(!overlaps(rects.objective, rects.hotbar), "objective does not cover the hotbar at " + w + "x" + h);
+    check(!overlaps(rects.tutorial, rects.prompt), "tutorial does not cover the world prompt at " + w + "x" + h);
+    check(!overlaps(rects.feedback, rects.prompt), "feedback does not cover the world prompt at " + w + "x" + h);
+    if (compact) {
+      check(!overlaps(rects.objective, rects.toggle), "objective does not cover the mobile menu toggle at " + w + "x" + h);
+      check(!overlaps(rects.tutorial, rects.toggle), "tutorial does not cover the mobile menu toggle at " + w + "x" + h);
+      check(!overlaps(rects.skip, rects.menu), "open compact menu leaves the tutorial skip button reachable at " + w + "x" + h);
+      check(rects.hotbar.left >= 0 && rects.hotbar.right <= virtualWidth, "hotbar stays inside the viewport at " + w + "x" + h);
+    } else {
+      const desktopButtons = { left: BUTTON_X, right: BUTTON_X + GRID_W, top: virtualHeight - 12 - GRID_H, bottom: virtualHeight - 12 };
+      check(!overlaps(desktopButtons, rects.hotbar), "desktop menu grid clears the centered hotbar at " + w + "x" + h);
+      check(!overlaps(desktopButtons, rects.tutorial), "desktop menu grid clears the tutorial at " + w + "x" + h);
+      check(desktopButtons.top >= OBJECTIVE_H + 8, "desktop menu grid stays below the objective row at " + w + "x" + h);
     }
   }
-  const scale432 = Ui.hudScaleFor(432, 659);
-  const menuBottom = (BUTTON_Y + 48 + BUTTON_H) * scale432;
-  check(mobileTutorial * scale432 >= menuBottom, "432x659 tutorial starts below the menu button row");
-  check(mobileTutorial >= BUTTON_Y + 48 + BUTTON_H, "tutorial top keeps a vertical gap below the button grid");
-  const landscapeScale = Ui.hudScaleFor(844, 390);
-  check((landscapeTutorial + TUTORIAL_H) * landscapeScale <= BUTTON_Y * landscapeScale, "short landscape tutorial stays above the button grid");
-  check(landscapeFeedback >= landscapeTutorial + TUTORIAL_H, "short landscape feedback stays below the tutorial");
 }
 
 // --- number format ------------------------------------------------
@@ -257,7 +272,7 @@ luaRule(/bagNextText = pick\(\s*\n\s*\("다음 %d칸 · %s 코인"\):format\(nex
 luaRule(/setShownText\(uiLayout\.BagNextLabel, bagNextText\)/, "status next bag line");
 luaRule(/setShownBar\(uiLayout\.BagCapFill, math\.clamp\(used \/ capacity, 0, 1\)\)/, "status bag progress fill");
 check(clientLua.includes('Name = "BagCapBg"') && clientLua.includes('Name = "BagCapFill"'), "status panel has bag capacity progress widgets");
-check(clientLua.includes('uiLayout.BagNextLabel = label(panel, "BagNext"') && clientLua.includes('TextColor3", bagFull and Color3.fromRGB(255, 116, 104) or TEXT_COLOR'), "status panel marks a full bag in red");
+check(clientLua.includes('uiLayout.BagNextLabel = label(bagPanel, "BagNext"') && clientLua.includes('setShown(bagLabel, "TextColor3", bagFull and Color3.fromRGB(255, 116, 104) or TEXT_COLOR)') && clientLua.includes('bagNextColor = Color3.fromRGB(255, 116, 104)'), "bag panel marks a full bag in red");
 luaRule(/setShownText\(powerLabel, \("곡괭이 공격력 %d"\):format\(math\.floor\(state\.Power or 1\)\)\)/, "status power line");
 luaRule(/local mult = state\.Multiplier or \(1 \+ \(state\.Rebirths or 0\) \* Config\.REBIRTH_VALUE_BONUS\)/, "status multiplier fallback");
 luaRule(/local bonus = math\.floor\(\(mult - 1\) \* 100 \+ 0\.5\)/, "status value bonus rounding");
@@ -365,23 +380,28 @@ luaRule(/setShownBar\(barFill, math\.clamp\(quest\.Progress \/ quest\.Count, 0, 
 check(!clientLua.includes('makeButton("Sell"') && !clientLua.includes('makeButton("Upgrade"') && !clientLua.includes('makeButton("Bag"'), "Client HUD removes the redundant quick action buttons");
 check(!clientLua.includes("local quickButtons = {") && !clientLua.includes("handleQuickAction"), "Client HUD removes quick action handlers");
 check(!clientLua.includes("MoreBtn") && !clientLua.includes("SecondaryMenuExpanded"), "Client HUD removes the secondary menu toggle");
-luaRule(/buttons\.Size = UDim2\.fromOffset\(uiLayout\.StatusWidth, 88\)/, "Client menu frame fits two rows");
-luaRule(/local dailyBtn = makeButton\("Daily", "일일 보상", uiLayout\.ButtonX1, 0,/, "daily button starts the top row");
-luaRule(/local shopBtn = makeButton\("ShopBtn", "상점", uiLayout\.ButtonX2, 0,/, "shop button sits in the top row");
-luaRule(/local achievementsBtn = makeButton\("AchievementsBtn", "업적", uiLayout\.ButtonX3, 0,/, "achievements button ends the top row");
-luaRule(/local mineGoalsBtn = makeButton\("MineGoalsBtn", "광산 목표", uiLayout\.ButtonX1, 48,/, "mine goals button starts the second row");
-luaRule(/local dailyGoalsBtn = makeButton\("DailyGoalsBtn", "일일 목표", uiLayout\.ButtonX2, 48,/, "daily goals button sits in the second row");
+luaRule(/buttons\.Size = UDim2\.fromOffset\(uiLayout\.ButtonGridWidth, uiLayout\.ButtonGridHeight\)/, "Client menu frame fits the two-column button grid");
+luaRule(/local dailyBtn = makeButton\("Daily", "일일 보상", uiLayout\.ButtonX1, 0,/, "daily button starts the first row");
+luaRule(/local shopBtn = makeButton\("ShopBtn", "상점", uiLayout\.ButtonX2, 0,/, "shop button sits in the first row");
+luaRule(/local achievementsBtn = makeButton\("AchievementsBtn", "업적", uiLayout\.ButtonX1, uiLayout\.ButtonY2,/, "achievements button starts the second row");
+luaRule(/local mineGoalsBtn = makeButton\("MineGoalsBtn", "광산 목표", uiLayout\.ButtonX2, uiLayout\.ButtonY2,/, "mine goals button sits in the second row");
+luaRule(/local dailyGoalsBtn = makeButton\("DailyGoalsBtn", "일일 목표", uiLayout\.ButtonX1, uiLayout\.ButtonY3,/, "daily goals button starts the third row");
+check(clientLua.includes('Color3.fromRGB(58, 76, 100), Color3.fromRGB(30, 42, 60)'), "Client menu buttons share one neutral slate style");
 check(!uiSource.includes('hudButton("btn-sell"') && !uiSource.includes('hudButton("btn-pickaxe"') && !uiSource.includes('hudButton("btn-bag"'), "web HUD removes the quick action buttons");
-check(uiSource.includes('hudButton("btn-daily", L.menu.daily, 0, 0') && uiSource.includes('hudButton("btn-shop", L.menu.shop, 93, 0') && uiSource.includes('hudButton("btn-achievements", L.menu.achievements, 186, 0') && uiSource.includes('hudButton("btn-mine-goals", L.menu.mineGoals, 0, 48') && uiSource.includes('hudButton("btn-daily-goals", L.menu.dailyGoals, 93, 48') && uiSource.includes('hudButton("btn-guide", L.menu.guide, 186, 48'), "web menu uses the compact two-row grid");
-check(cssSource.includes(".buttons {\n  position: absolute;\n  left: 12px;\n  top: 250px;\n  width: 272px;\n  height: 88px;"), "web menu frame fits two rows");
+check(uiSource.includes('hudButton("btn-daily", L.menu.daily, 0, 0') && uiSource.includes('hudButton("btn-shop", L.menu.shop, 86, 0') && uiSource.includes('hudButton("btn-achievements", L.menu.achievements, 0, 42') && uiSource.includes('hudButton("btn-mine-goals", L.menu.mineGoals, 86, 42') && uiSource.includes('hudButton("btn-daily-goals", L.menu.dailyGoals, 0, 84') && uiSource.includes('<button class="hud-btn guide-btn" id="btn-guide">'), "web menu uses the neutral two-column grid and a separate guide button");
+check(uiSource.includes('const MENU_TOP = "#3a4c64"') && uiSource.includes('const MENU_BOTTOM = "#1e2a3c"'), "web menu buttons share one neutral slate style");
+check(cssSource.includes(".buttons {\n  position: absolute;\n  left: 12px;\n  bottom: 12px;\n  width: 166px;\n  height: 120px;"), "web menu frame fits the three-row grid at bottom left");
+check(cssSource.includes(".hud-btn {\n  position: absolute;\n  width: 80px;\n  height: 36px;"), "web menu buttons use the compact 80x36 size");
 
 // --- bag panel ----------------------------------------------------
 const bagStep = Number(luaRule(/local rowsHeight = math\.max\(shown, 1\) \* (\d+)/, "bag row height")[1]);
-const bagBaseRule = luaRule(/local totalY = (\d+) \+ rowsHeight \+ (\d+)/, "bag total row position");
+const bagRowsTop = Number(luaRule(/uiLayout\.BagRowsTop = (\d+)/, "bag rows top")[1]);
+const bagBaseRule = luaRule(/local totalY = uiLayout\.BagRowsTop \+ rowsHeight \+ (\d+)/, "bag total row position");
 luaRule(/bagTotalValue\.Position = UDim2\.fromOffset\(touchLayout and 82 or 112, totalY\)/, "mobile bag total stays inside compact inventory panel");
 const bagBottomPad = Number(luaRule(/bagExpandedHeight = totalY \+ (\d+)/, "bag expanded height")[1]);
 const bagInitialHeight = Number(luaRule(/local bagExpandedHeight = (\d+)/, "initial bag height")[1]);
-const bagCollapsedHeight = Number(luaRule(/bagCollapsed and (\d+) or bagExpandedHeight/, "collapsed bag height")[1]);
+const bagCollapsedHeight = Number(luaRule(/uiLayout\.BagCollapsedHeight = (\d+)/, "collapsed bag height")[1]);
+luaRule(/bagPanel\.Size = UDim2\.fromOffset\(uiLayout\.BagWidth, bagCollapsed and uiLayout\.BagCollapsedHeight or bagExpandedHeight\)/, "bag panel height follows the collapse state");
 eq(Ui.bag.count(1), lit("×") + 1, "bag row count matches Client.lua");
 eq(Ui.bag.count(42), lit("×") + 42, "bag row count 42 matches Client.lua");
 eq(Ui.bag.count(1234), lit("×") + 1234, "bag row count has no commas, like Client.lua");
@@ -418,12 +438,14 @@ eq(Ui.bag.toggle(true), lit("펼치기"), "collapsed bag toggle label matches Cl
   eq(Ui.bag.progress({ Used: 30, Capacity: 30 }, "en").nextText, "Full! Sell at pad", "English full bag warning");
   eq(Ui.bag.progress({ Used: 200, Capacity: 200 }, "ko").nextText, lit("가득 참! 판매소로"), "full warning wins over max capacity");
 }
-check(uiSource.includes('id="bag-next-label"') && uiSource.includes('id="bag-cap-fill"'), "web status has bag capacity progress widgets");
-check(cssSource.includes(".bag-next-line {") && cssSource.includes("left: 146px;") && cssSource.includes("width: 112px;") && cssSource.includes(".bag-cap-bar {") && cssSource.includes("top: 70px;\n  width: 244px;\n  height: 5px;"), "web bag progress widgets match Client.lua layout");
-check(cssSource.includes("#power-label { top: 77px; }") && cssSource.includes(".quest-bar {\n  position: absolute;\n  left: 14px;\n  top: 227px;"), "web status rows make room for the bag progress bar");
+check(uiSource.includes('id="bag-label"') && uiSource.includes('id="bag-next-label"') && uiSource.includes('id="bag-cap-fill"'), "web bag panel has capacity text, upgrade text, and progress widgets");
+check(cssSource.includes(".bag-panel {\n  position: absolute;\n  right: 12px;\n  top: 8px;\n  width: 228px;\n  height: 112px;"), "web bag panel uses the compact header-first layout");
+check(cssSource.includes(".bag-count-line {\n  position: absolute;\n  left: 14px;\n  top: 29px;") && cssSource.includes(".bag-next-line {\n  position: absolute;\n  left: 116px;\n  top: 29px;\n  width: 98px;") && cssSource.includes(".bag-cap-bar {\n  position: absolute;\n  left: 14px;\n  top: 50px;\n  width: 200px;\n  height: 5px;"), "web bag capacity widgets match Client.lua layout");
+check(cssSource.includes("#bag-rows {\n  position: absolute;\n  left: 14px;\n  top: 62px;\n  width: 200px;") && cssSource.includes("#power-label { top: 150px; }") && cssSource.includes(".quest-bar {\n  position: absolute;\n  left: 14px;\n  top: 68px;"), "web bag rows and status rows match the redesign spacing");
+check(cssSource.includes(".status-panel {\n  position: absolute;\n  left: 12px;\n  top: 8px;\n  width: 272px;\n  height: 190px;") && cssSource.includes(".objective-panel {\n  position: absolute;\n  left: 50%;\n  top: 8px;\n  transform: translateX(-50%);"), "web status and objective panels match the redesigned HUD bounds");
 for (const shown of [0, 1, 3, 12]) {
   const rowsHeight = Math.max(shown, 1) * bagStep;
-  const totalY = Number(bagBaseRule[1]) + rowsHeight + Number(bagBaseRule[2]);
+  const totalY = bagRowsTop + rowsHeight + Number(bagBaseRule[1]);
   const expandedHeight = totalY + bagBottomPad;
   eq(Ui.bag.layout(shown, false), {
     rowsHeight: rowsHeight, totalY: totalY, expandedHeight: expandedHeight, height: expandedHeight,
@@ -670,8 +692,8 @@ eq(Ui.tutorial({}), null, "missing tutorial step hides banner");
 eq(Ui.tutorial(null), null, "null state hides banner");
 // --- skipped-tutorial guide button -------------------------------
 luaRule(/guideBtn\.Parent = hudRoot/, "guide button sits outside the secondary menu");
-luaRule(/guideBtn\.Position = UDim2\.new\(1, -12, 0, 94\)/, "guide button sits below the right-side bag panel");
-luaRule(/tutorialFrame\.Position = UDim2\.new\(1, -12, 0, 132\)/, "guide card sits below the guide button");
+luaRule(/guideBtn\.Position = UDim2\.new\(0\.5, math\.floor\(objectiveWidth \/ 2\) - 10, 0, objectiveY \+ 5\)/, "guide button sits in the objective header's upper-right corner");
+luaRule(/tutorialFrame\.Position = UDim2\.new\(0\.5, 0, 0, tutorialTop\)/, "tutorial card sits below the objective on both layouts");
 luaRule(/setShownText\(guideBtn, pick\("현재 목표", "Current Goal"\)\)/, "guide button label follows the language");
 luaRule(/if DeepMineGuideOpen and type\(step\) == "number" and step < 0 then/, "local guide hide skips the server request");
 luaRule(/setShownText\(tutorialSkip, localGuide and pick\("숨기기", "Hide"\) or pick\("건너뛰기", "Skip"\)\)/, "local guide uses the hide label");
@@ -696,7 +718,7 @@ eq(Ui.tutorial({ TutorialStep: -1, Quest: { Text: "환생하기", Count: 1 } }, 
 eq(Ui.tutorial({ TutorialStep: -1 }, "ko", true), null, "local guide hides without a quest");
 check(/TextWrapped = false/.test(clientLua), "Client.lua keeps the task banner on one line");
 check(/TextTruncate = Enum\.TextTruncate\.AtEnd/.test(clientLua), "Client.lua truncates a long task line");
-check(uiSource.includes('hudButton("btn-guide"'), "web HUD has a guide button");
+check(uiSource.includes('<button class="hud-btn guide-btn" id="btn-guide">') && cssSource.includes(".guide-btn {\n  left: calc(50% + min(210px, 50% - 12px) - 98px);\n  top: 13px;"), "web HUD has a guide button anchored inside the objective header");
 check(uiSource.includes('classList.toggle("has-badge"'), "web daily button uses the availability badge");
 luaRule(/dailyBadge\.Visible = state\.DailyAvailable == true/, "daily badge follows the available state");
 
