@@ -1088,3 +1088,48 @@ Studio 빠른 확인 S1~S13는 2026-12-22 사용자 확인으로 모두 통과�
 ### 실제 Roblox Studio·기기에서 추가 확인할 사항
 
 이 작업 환경에는 Roblox Studio와 실제 휴대폰이 없어 실제 렌더링·R6/R15 손 위치·기기 터치·게시된 place 버전은 확인하지 않았다. `CHECKLIST.md`의 `2027-01-01 2단계 HUD·UI 개편 Studio 확인` 표에 따라 PC·터치 HUD 배치, 가방 접기, compact 메뉴, 단축 슬롯 lifted 배치, 인벤토리 팝업, 공통 팝업 테두리와 기존 동작 보존을 Studio에서 직접 확인해야 한다.
+
+## 2027-01-01 7단계 월드 폴리시와 QA
+
+`UI_WORLD_REDESIGN.md`의 7단계로 로비 상점 건물·간판·조명·보행로·광산 입구 포털을 다듬고, 웹 3D 미리보기를 같은 구조로 맞췄다. 기존 기능·저장 구조·게임 패스 ID·서버 거리 검증·ProximityPrompt·판매 확인·PBR 28개 ID·하늘 6면 ID는 그대로 두었다.
+
+### 로비·광산 변경
+
+- 상점 5곳(판매·곡괭이·가방·환생·특별 상점)에 `CounterSkirt`·`CounterTrim`·`AwningTrim`과 상점별 진열 소품(판매: 금고·금화·상자, 곡괭이: 거치대·곡괭이, 가방: 가방 전시·버클, 환생: 받침대·빛나는 구체, 특별 상점: 선물 상자·리본)을 추가했다. 처마에는 상점 색 등불(`LanternHanger`·`LanternCap`·`LanternGlow`+`PointLight`)과 제목만 있는 아치 간판(`StallSign`)을 달았다.
+- 심층·용암·빙하 게이트에 양쪽 기둥·발광선·윗들보·꼭대기 등불이 있는 아치(`DeepGateArch`·`LavaGateArch`·`FrostGateArch`)를 세웠다. 게이트 안내판은 심층·용암을 `(0, 4.2, -8.8)`·`Face.Back`, 빙하를 `(0, 4.2, -9.3)`·`Face.Front`로 옮겨 스폰 방향에서 정면으로 읽게 했다.
+- 로비에 중앙 줄기·상점 가지·게이트 길·광산 길로 이어지는 보행로 15개와 스폰 아치(`LobbyArchLeft`·`Right`·`Top`·`Glow`)·`로비 안내` 간판(`LobbyDirectory`)을 추가했다. 장식은 모두 `CanCollide`·`CanTouch`·`CanQuery`가 꺼져 있다. 첫 목표 `MineBeacon`은 `(0, 0.13, -19.8)` 광산 입구 앞으로 옮겼다.
+- 일반 광산과 심층·용암·빙하 광산 입구에 같은 구조의 포털(`…EntryPortalPillarLeft/Right`·`StripLeft/Right`·`Top`·`Glow`+`PointLight`)과 바닥 진입 안내선(`…EntryRunner`, 투명도 0.55)을 추가했다. 일반 광산은 `z=-24.5`, 안내선 길이 9.0이며 깊은 광산은 각 `ExitZ-6`에서 `OreStartZ+2`까지 이어진다.
+- `src/Client.lua`의 `WORLD_EN`에 `로비 안내`·`왼쪽 판매·환생 · 오른쪽 강화 · 앞쪽 광산`·`특별 상점`·`한정 상품 · 코인 팩` 영어 문구를 추가해 안내판·간판이 언어 전환을 따른다.
+- 웹 `web/world3d.js`에 `stalls`(4개)·`gates`(4개)·`paths`(11개)·`signs`(`DEEP MINE`)·올라간 `labelY`·상점/게이트 색 등불 조명을 추가하고, 광산에 벽기둥(`ribs` 6개)·벽 안내선(`pathEdges` 2개)·입구 안내선(`entryPath`)·보물상자 안내선(`chestPath`)을 그렸다. 상점 건물·아치·바닥 길·벽기둥·조명 기구는 기존 상자 그리기로 렌더링하며, 기존 발판·광석 좌표와 이동·충돌 규칙은 바꾸지 않았다.
+
+### 수정한 파일
+
+| 파일 | 내용 |
+| --- | --- |
+| `src/Main.lua` | 상점 건물·소품·등불·간판, 게이트 아치, 게이트 안내판 위치·면, 로비 보행로·아치·안내판, `MineBeacon` 위치, 네 광산 입구 포털·안내선을 추가했다. |
+| `src/Client.lua` | 새 월드 간판·안내판의 영어 문구 4개를 `WORLD_EN`에 추가했다. |
+| `web/world3d.js` | 로비 상점·게이트 아치·보행로·간판·색 등불과 광산 벽기둥·바닥 안내선을 렌더링하도록 맞췄다. |
+| `tests/tests.lua`, `tests/world3d_test.js`, `tests/mocks.lua` | 7단계 월드 구조·장식 비충돌·등불·간판·언어 전환·네 광산 포털 검사와 3D 레이아웃 검사를 추가하고 `NormalId.Front` 목을 보강했다. |
+| `DeepMine_PC_Mobile_Ore_Effects.rbxlx` | `src/Main.lua`·`src/Client.lua` 변경을 반영해 다시 빌드했다. |
+| `CHECKLIST.md`, `UI_WORLD_REDESIGN.md` | 7단계 확인 표와 구현 기록을 추가했다. |
+
+### 테스트 결과
+
+- Luau 0.751 테스트 `PASSED: 5987  FAILED: 0` (기존 5731개 + 7단계 월드 검사와 기존 월드 보강 검사). `testWorldPolish()`가 보행로 15개, 스폰 아치·안내판, `MineBeacon`, 상점 5곳의 건물·소품·등불·간판, 게이트 아치 3곳과 안내판 면·위치, 네 광산 입구 포털·안내선, 영어/한국어 전환을 확인한다. 기존 네 광산 입장·채굴·보물·저장/재접속·영수증/게임 패스/특별 상점 테스트도 모두 통과했다.
+- 전체 `bash tests/run_web_tests.sh` 통과. 목 API 대조(31개 클래스·15개 서비스·21개 enum·42개 클래스 속성표), 웹 1109, 비교 1019, HUD 1337, 3D 990, 저장 코드 65, 출시 자료 43, 첫 환생 시뮬레이션 9, 성장 시뮬레이션 19, 그래픽 런타임 98, 튜토리얼 레이아웃 통과.
+- 브라우저 미리보기 1280×720에서 로비와 일반·심층·용암·빙하 광산을 차례로 보며 상점 5곳·게이트 아치·보행로·`DEEP MINE` 간판·색 등불·광산 벽기둥·바닥 안내선을 확인했고 콘솔 오류가 없었다. 432×659에서는 문서 크기가 432×659로 가로 스크롤이 없고 새 상점·보행로·간판이 보였으며 콘솔 오류가 없었다. 다만 세로 화면에서는 좌우 상점 건물과 일부 라벨이 화면 가장자리와 상단 HUD에 걸쳐 보여 터치로 시점을 돌려 확인해야 한다.
+
+### 빌드·place 동기화
+
+- `python3 build.py`를 두 번 실행해 같은 결과를 확인했다: 508978바이트, sha256 `432eae14ee5d451c1d66e50ea416c41032de534b8f86a0f631a29ebf71b825cd`, UTF-8 BOM 없음, 한글 19117자, 스크립트 5개, RemoteEvent 11개(`MineRequest`, `SellRequest`, `UpgradeRequest`, `BagUpgradeRequest`, `ShopRequest`, `DailyRequest`, `StateUpdate`, `Notify`, `OreBroken`, `MineResult`, `StateRequest`).
+- 빌드한 `.rbxlx`에서 꺼낸 `GameConfig`·`DataService`·`Main`·`PickaxeClient`·`Client` 원문이 `src/*.lua`와 모두 일치했다. `node tests/release_test.js` 43개 검사가 통과해 PBR 28개 ID·하늘 6면 ID·출시 자료가 유지됨을 확인했다.
+
+### 커밋·푸시·자동 검사
+
+- 기능 커밋 `04a29696b76a45dda65080cf40ae1ade468ddf3b`을 `main`에 푸시했다. 푸시 전 원격 `main`이 `8631c5edec2eae3026e7317d70e919717dab54d7`임을 확인하고 `--force-with-lease`로 충돌을 막았다.
+- GitHub Actions: `web-tests` 실행 53106592776 completed/success, `pages build and deployment` 실행 53106591452 completed/success.
+- 배포 페이지 https://psb0118.github.io/DeepMine/ 와 `web/world3d.js`가 HTTP 200이며 새 `VENDOR_STALL_KEYS`·`addArchitectureBoxes` 코드가 반영된 것을 확인했다.
+
+### 실제 Roblox Studio·기기에서 추가 확인할 사항
+
+이 작업 환경에는 Roblox Studio와 실제 휴대폰이 없어 실제 조명 밝기·그림자·재질·R6/R15 상인 배치·기기 터치·게시된 place 버전은 확인하지 않았다. `CHECKLIST.md`의 `2027-01-01 7단계 월드 폴리시 Studio 확인` 표에 따라 상점 건물·소품·등불, 게이트 아치·간판 읽기 방향, 로비 보행로·안내판, 빛 기둥 위치, 네 광산 입구 포털, 특별 상점·언어 전환, 네 광산·저장·재접속, 모바일·PC 배치를 Studio에서 직접 확인해야 한다.
