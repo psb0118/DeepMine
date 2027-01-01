@@ -1253,8 +1253,8 @@ Studio 빠른 확인 S1~S13는 2026-12-22 사용자 확인으로 모두 통과�
 
 ### 커밋·푸시
 
-- 기능 커밋 `e62133af54e842b1d4ad09316b7674bef00bc86e`를 `main`에 푸시한다. 푸시 전 원격 `main`은 `b6fa5758d5a592979a4af6bca15afa053441aa64`였다.
-- GitHub Actions 결과는 푸시 뒤 확인해 이 문서 커밋에 남긴다.
+- 기능 커밋 `e62133af54e842b1d4ad09316b7674bef00bc86e`와 문서 커밋 `eac7e78`을 `main`에 푸시했다. 푸시 전 원격 `main`은 `b6fa5758d5a592979a4af6bca15afa053441aa64`였다.
+- GitHub Actions: `web-tests` 실행 53127940104 completed/success, `pages build and deployment` 실행 53127938312 completed/success. 이후 문서 수정 커밋의 CI도 푸시 뒤 확인한다.
 
 ### 실제 Roblox Studio·기기에서 추가 확인할 사항
 
