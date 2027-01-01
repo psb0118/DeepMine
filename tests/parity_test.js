@@ -400,7 +400,7 @@ const TABLE_KEYS = [
   "ORES", "TUTORIAL_STEPS", "QUESTS", "REPEAT_QUESTS", "REBIRTH_SHOP", "ACHIEVEMENTS",
   "DAILY_GOALS", "PICKAXE_UPGRADES", "PICKAXE_TIERS", "BAG_UPGRADES", "MINE_FIRST_VISIT_REWARDS",
   "MINE_TREASURES", "MINE_GOAL_AREAS", "MINE_GOALS", "MINE_AREAS", "DAILY_MINE_ROTATION", "BOSS_ORE", "BOSS_KILL_MILESTONES",
-  "MINER_RANKS", "WEEKLY_GOALS", "PICKAXE_SKINS", "LUCKY_VEIN", "COLLECTION_REWARDS", "MINING_COMBO",
+  "MINER_RANKS", "WEEKLY_GOALS", "PICKAXE_SKINS", "PETS", "PET_EGGS", "LUCKY_VEIN", "COLLECTION_REWARDS", "MINING_COMBO",
 ];
 const CONFIG_FUNCTIONS = [
   "defaultRebirthShop", "defaultStats", "oreById", "stackValue", "maxPickaxePower",
@@ -410,6 +410,7 @@ const CONFIG_FUNCTIONS = [
   "bossReward", "nextBossMilestone", "minerRankIndex", "weekNumber",
   "coopBonus", "coopMineCooldown", "coopLuckChance",
   "pickaxeSkinById", "normalizePickaxeSkin", "nextPickaxeSkin",
+  "petById", "petEggById", "petEffectText",
   "luckyVeinReward", "collectionReward", "mineOres", "mineCollectionDone", "miningComboReward", "nextBossRemaining",
   "mineUnlockedAtRebirth", "oreMineArea", "nextLockedMine",
 ];
@@ -689,7 +690,11 @@ eq(reachFormula, "Config.MAX_MINE_DISTANCE + Config.SHOP_REACH_PER_LEVEL * d.Reb
   const { game, data } = newGame({ data: { RebirthShop: { Reach: 2 } } });
   eq(game.miningReach(), Config.MAX_MINE_DISTANCE + Config.SHOP_REACH_PER_LEVEL * data.RebirthShop.Reach, "core miningReach follows Main.lua formula");
 }
-luaRule(mainLua, /total \+= Config\.stackValue\(ore, n, mult\)/, "sellTotal uses Config.stackValue");
+luaRule(mainLua, /local value = Config\.stackValue\(ore, n, mult\) \* coinMult/, "sellTotal uses Config.stackValue");
+luaRule(mainLua, /if petSell > 0 then value = math\.floor\(value \* \(1 \+ petSell\)\) end/, "sellTotal applies the equipped pet bonus");
+luaRule(mainLua, /local _, petLuck = petBonuses\(d\)/, "mining luck reads the equipped pet bonus");
+luaRule(dataServiceLua, /d\.Pets\[id\] = math\.clamp\(n, 1, Config\.PET_MAX_LEVEL\)/, "sanitize clamps saved pet levels");
+luaRule(dataServiceLua, /if type\(raw\.EquippedPet\) == "string" and d\.Pets\[raw\.EquippedPet\] then/, "sanitize keeps only owned equipped pets");
 const oreSummaryFmt = luaLiteral(mainLua, "%s %d");
 const oreSep = luaLiteral(mainLua, " · ");
 {
@@ -745,7 +750,7 @@ luaRule(mainLua, /if biasOres and biasOres\[ore\.Id\] then\s*\n\s*chance = chanc
     }
   }
 }
-luaRule(mainLua, /local luckChance = Config\.coopLuckChance\(d\.RebirthShop\.Luck or 0, coopOthers\(player\)\)\s*\n\s*if luckChance > 0 and rng:NextNumber\(0, 1\) < luckChance then\s*\n\s*gained = 2/, "luck extra ore rule");
+luaRule(mainLua, /local _, petLuck = petBonuses\(d\)\s*\n\s*local luckChance = math\.min\(1, Config\.coopLuckChance\(d\.RebirthShop\.Luck or 0, coopOthers\(player\)\) \+ petLuck\)\s*\n\s*if luckChance > 0 and rng:NextNumber\(0, 1\) < luckChance then\s*\n\s*gained = 2/, "luck extra ore rule");
 {
   function luckRun(ores, rngValue, luck) {
     const shop = { Luck: luck };
@@ -1340,7 +1345,9 @@ luaRule(mainLua, /for _, msg in ipairs\(checkAchievements\(d\)\) do\s*\n\s*lines
   luaRule(mainLua, /local coop = Config\.coopBonus\(coopOthers\(player\)\)/, "sendState builds the coop bonus");
   luaRule(mainLua, /Coop = coop,/, "state includes the coop bonus");
   luaRule(mainLua, /Config\.coopMineCooldown\(d\.RebirthShop and d\.RebirthShop\.MiningSpeed or 0, coopOthers\(player\)\)/, "mine cooldown uses the coop bonus");
-  luaRule(mainLua, /local luckChance = Config\.coopLuckChance\(d\.RebirthShop\.Luck or 0, coopOthers\(player\)\)/, "luck chance uses the coop bonus");
+  luaRule(mainLua, /Config\.coopLuckChance\(d\.RebirthShop\.Luck or 0, coopOthers\(player\)\) \+ petLuck/, "luck chance uses the coop bonus and pet bonus");
+  luaRule(mainLua, /Pets = d\.Pets or \{\},/, "state includes owned pets");
+  luaRule(mainLua, /PetSellBonus = petBonuses\(d\),/, "state includes the pet sell bonus");
   luaRule(mainLua, /local function refreshShownArea\(player\)/, "Main.lua refreshes the shown area");
   luaRule(mainLua, /shownCoop\[player\] or 0\) ~= coopOthers\(player\)/, "Main.lua resends state when coop partners change");
   luaRule(gameConfigLua, /return Config\.mineCooldown\(level\) \* \(1 - bonus\.SpeedBonus\)/, "coop cooldown formula");

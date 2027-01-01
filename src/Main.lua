@@ -276,15 +276,31 @@ local function coinMultiplierFor(player)
     return math.max(1, math.floor(tonumber(config and config.Multiplier) or 2))
 end
 
+-- 장착한 펫의 레벨에 따른 광물 판매 보너스와 추가 광물 확률 보너스.
+local function petBonuses(d)
+    if type(d) ~= "table" then return 0, 0 end
+    local pet = Config.petById(d.EquippedPet)
+    if not pet then return 0, 0 end
+    local owned = type(d.Pets) == "table" and d.Pets[pet.Id] or nil
+    local level = math.clamp(math.floor(tonumber(owned) or 0), 0, Config.PET_MAX_LEVEL)
+    if level <= 0 then return 0, 0 end
+    if pet.Effect == "Sell" then return pet.Bonus * level, 0 end
+    if pet.Effect == "Luck" then return 0, pet.Bonus * level end
+    return 0, 0
+end
+
 -- 광물 종류별로 반올림해서 더한다. 화면의 가방 목록 합계와 판매 금액이 항상 같도록.
 local function sellTotal(d, coinMultiplier)
     local mult = valueMultiplier(d)
     local coinMult = math.max(1, math.floor(tonumber(coinMultiplier) or 1))
+    local petSell = petBonuses(d)
     local total = 0
     for _, ore in ipairs(Config.ORES) do
         local n = d.Ores[ore.Id]
         if n and n > 0 then
-            total += Config.stackValue(ore, n, mult) * coinMult
+            local value = Config.stackValue(ore, n, mult) * coinMult
+            if petSell > 0 then value = math.floor(value * (1 + petSell)) end
+            total += value
         end
     end
     return total
@@ -652,6 +668,10 @@ local function sendState(player)
         SkinPassOwned = pickaxeSkinPassOwned[player] == true,
         PickaxeSkin = effectivePickaxeSkin(player, d),
         HotbarSlots = d.HotbarSlots or {"StarterPickaxe", "", "", "", ""},
+        Pets = d.Pets or {},
+        EquippedPet = d.EquippedPet or "",
+        PetSellBonus = petBonuses(d),
+        PetLuckBonus = select(2, petBonuses(d)),
         Quest = questInfo(d),
         Settings = {
             SoundMuted = d.SoundMuted == true,
@@ -1899,7 +1919,8 @@ local function breakNormalOre(player, d, block, ore, area, combo)
     -- 행운: 가방에 자리가 있으면 확률로 광물을 하나 더 받는다. 함께 채굴 중이면 확률이 올라간다.
     local gained = 1
     if countOres(d) + 1 < d.BagCapacity then
-        local luckChance = Config.coopLuckChance(d.RebirthShop.Luck or 0, coopOthers(player))
+        local _, petLuck = petBonuses(d)
+        local luckChance = math.min(1, Config.coopLuckChance(d.RebirthShop.Luck or 0, coopOthers(player)) + petLuck)
         if luckChance > 0 and rng:NextNumber(0, 1) < luckChance then
             gained = 2
         end
@@ -2330,6 +2351,7 @@ local STATION_POSITIONS = {
     Pickaxe = Vector3.new(27, 0, 12),
     Bag = Vector3.new(27, 0, -8),
     Special = Vector3.new(0, 0, -8),
+    Pet = Vector3.new(-39.5, 0, 12),
 }
 local function markStation(stationId)
     return function(player)
@@ -2352,7 +2374,8 @@ end
 
 local function makeStation(parent, cfg)
     -- 상점은 네온 발판 대신 낮은 석재 바닥과 카운터, 상인 캐릭터로 표현한다.
-    local pad = part(parent, cfg.name .. "Pad", Vector3.new(14, 0.6, 14),
+    local padSize = cfg.padSize or 14
+    local pad = part(parent, cfg.name .. "Pad", Vector3.new(padSize, 0.6, padSize),
         CFrame.new(cfg.pos + Vector3.new(0, 0.3, 0)),
         cfg.vendor and Color3.fromRGB(48, 55, 62) or cfg.padColor,
         cfg.vendor and Enum.Material.Slate or Enum.Material.Neon)
@@ -2489,6 +2512,18 @@ local function makeStation(parent, cfg)
             decor(stall, "GiftRibbon2", Vector3.new(0.18, 0.84, 0.74),
                 CFrame.new(cfg.pos + Vector3.new(1.3, 3.05, 2.9)),
                 gold, Enum.Material.Neon)
+        elseif cfg.name == "Pet" then
+            -- 계산대 위 펫 알 세 개와 작은 둥지.
+            local eggColors = {Color3.fromRGB(170, 170, 178), Color3.fromRGB(96, 142, 220), Color3.fromRGB(222, 128, 84)}
+            for index, eggColor in ipairs(eggColors) do
+                local egg = decor(stall, "PetEgg" .. tostring(index), Vector3.new(0.72, 0.95, 0.72),
+                    CFrame.new(cfg.pos + Vector3.new(-2.1 + (index - 1) * 1.05, 3.1, 2.85)),
+                    eggColor, Enum.Material.SmoothPlastic)
+                egg.Shape = Enum.PartType.Ball
+            end
+            decor(stall, "PetNest", Vector3.new(3.2, 0.35, 1.5),
+                CFrame.new(cfg.pos + Vector3.new(-1.05, 2.68, 2.85)),
+                Color3.fromRGB(126, 96, 62), Enum.Material.Wood)
         end
 
         -- 처마 끝 등불: 상점 색으로 계산대와 간판을 비춘다.
@@ -2607,6 +2642,68 @@ local function makeStation(parent, cfg)
         if not hrp or (hrp.Position - cfg.pos).Magnitude > STATION_MAX_DISTANCE then return end
         cfg.onTrigger(player)
     end)
+end
+
+-- 펫 알 부화: 로비 펫 상점에서만 열 수 있고, 코인과 환생 횟수를 서버에서 검증한다.
+-- 새 펫은 1레벨로 기록하고, 중복은 최대 5레벨까지 합성하며, 최고 레벨이면 대신 코인을 준다.
+local function hatchPet(player, eggId)
+    local d = DataService.Get(player)
+    if not d then return end
+    local egg = Config.petEggById(eggId)
+    if not egg then return end
+    local eggName = textOf(egg, "Name", d)
+    if (d.Rebirths or 0) < (egg.Rebirth or 0) then
+        notify(player, tr(d, "%s은(는) 환생 %d회 후에 부화할 수 있습니다.", "%s unlocks after Rebirth %d.", eggName, egg.Rebirth))
+        return
+    end
+    if (d.Coins or 0) < egg.Cost then
+        notify(player, tr(d, "코인이 부족합니다. %s 부화에 %d 코인이 필요합니다.", "Not enough coins. %s costs %d coins.", eggName, egg.Cost))
+        return
+    end
+    local totalWeight = 0
+    for _, entry in ipairs(egg.Pets) do totalWeight += entry.Weight end
+    local roll = rng:NextNumber(0, totalWeight)
+    local chosen = egg.Pets[#egg.Pets]
+    for _, entry in ipairs(egg.Pets) do
+        if roll < entry.Weight then chosen = entry break end
+        roll -= entry.Weight
+    end
+    local pet = Config.petById(chosen.Id)
+    if not pet then return end
+    d.Coins -= egg.Cost
+    if type(d.Pets) ~= "table" then d.Pets = {} end
+    local level = math.clamp(math.floor(tonumber(d.Pets[pet.Id]) or 0), 0, Config.PET_MAX_LEVEL)
+    local petName = textOf(pet, "Name", d)
+    local lang = Config.normalizeLanguage(d.Language)
+    if level <= 0 then
+        d.Pets[pet.Id] = 1
+        notify(player, tr(d, "새 펫 획득! %s (Lv.1) · %s", "New pet! %s (Lv.1) · %s", petName, Config.petEffectText(pet, 1, lang)))
+    elseif level < Config.PET_MAX_LEVEL then
+        d.Pets[pet.Id] = level + 1
+        notify(player, tr(d, "중복 펫 합성! %s Lv.%d · %s", "Duplicate pet upgraded! %s Lv.%d · %s", petName, level + 1, Config.petEffectText(pet, level + 1, lang)))
+    else
+        d.Coins += egg.DuplicateCoins
+        notify(player, tr(d, "%s은(는) 최대 레벨입니다. 대신 %d 코인을 받았습니다.", "%s is already max level. You received %d coins instead.", petName, egg.DuplicateCoins))
+    end
+end
+
+-- 펫 장착·해제: 보유한 펫만 장착할 수 있고, 빈 문자열이면 해제한다.
+local function equipPet(player, petId)
+    local d = DataService.Get(player)
+    if not d then return end
+    if petId == "" then
+        if d.EquippedPet == "" then return end
+        d.EquippedPet = ""
+        notify(player, tr(d, "펫 장착을 해제했습니다.", "Pet unequipped."))
+        return
+    end
+    local pet = Config.petById(petId)
+    if not pet then return end
+    local level = type(d.Pets) == "table" and math.clamp(math.floor(tonumber(d.Pets[pet.Id]) or 0), 0, Config.PET_MAX_LEVEL) or 0
+    if level <= 0 or d.EquippedPet == petId then return end
+    d.EquippedPet = petId
+    notify(player, tr(d, "펫 장착: %s Lv.%d · %s", "Pet equipped: %s Lv.%d · %s",
+        textOf(pet, "Name", d), level, Config.petEffectText(pet, level, Config.normalizeLanguage(d.Language))))
 end
 
 local function teleportTo(player, position)
@@ -3401,6 +3498,11 @@ local function createWorld()
         signColor = Color3.fromRGB(120, 195, 255), title = "가방 강화", subtitle = "최대 칸 수 확장",
         promptObject = "가방 강화", promptAction = "강화하기", hold = 0, onTrigger = markStation("Bag"),
     })
+    makeStation(lobby, {
+        name = "Pet", vendor = true, pos = Vector3.new(-39.5, 0, 12), padColor = Color3.fromRGB(196, 128, 90), padSize = 10,
+        signColor = Color3.fromRGB(255, 190, 130), title = "펫 상점", subtitle = "펫 알 부화 · 펫 장착",
+        promptObject = "펫 상점", promptAction = "펫 보기", hold = 0, onTrigger = markStation("Pet"),
+    })
     if Config.hasMonetization() then
         makeStation(lobby, {
             name = "Special", vendor = true, pos = Vector3.new(0, 0, -8), padColor = Color3.fromRGB(126, 88, 184),
@@ -3992,6 +4094,8 @@ Remotes.StateRequest.OnServerEvent:Connect(function(player, action, payload)
     local isTutorialComplete = action == "TutorialComplete" and (d.TutorialStep or 0) >= 0
     local isTutorialAdvance = action == "TutorialAdvance" and (d.TutorialStep or 0) >= 0
     local isSkinChange = action == "Skin" and type(payload) == "string"
+    local isPetHatch = action == "PetHatch" and type(payload) == "string"
+    local isPetEquip = action == "PetEquip" and type(payload) == "string"
     local isHotbarSlots = action == "HotbarSlots" and type(payload) == "table"
     local travelStations = {
         Sell = Vector3.new(-27, 4, 15),
@@ -4001,12 +4105,19 @@ Remotes.StateRequest.OnServerEvent:Connect(function(player, action, payload)
     local isTravel = action == "Travel" and type(payload) == "string" and travelStations[payload] ~= nil
 
     if not (isSync or (isSettings and (setSound or setEffects or setLanguage))
-        or isTutorialSkip or isTutorialComplete or isTutorialAdvance or isTravel or isSkinChange or isHotbarSlots) then
+        or isTutorialSkip or isTutorialComplete or isTutorialAdvance or isTravel or isSkinChange
+        or isPetHatch or isPetEquip or isHotbarSlots) then
         return
     end
     if not allowStateRequest(player) then return end
 
-    if isHotbarSlots then
+    if isPetHatch then
+        -- 펫 알 부화는 로비의 펫 상점 프롬프트를 최근에 열고 가까이 있을 때만 허용한다.
+        if currentAreaId(player) ~= "Lobby" or not canUseLobbyStation(player, "Pet") then return end
+        hatchPet(player, payload)
+    elseif isPetEquip then
+        equipPet(player, payload)
+    elseif isHotbarSlots then
         -- 실제 Backpack/Character에 있는 Tool만 슬롯에 저장한다.
         local available, nextSlots, seen = {}, {}, {}
         local backpack = player:FindFirstChildOfClass("Backpack") or player:FindFirstChild("Backpack")

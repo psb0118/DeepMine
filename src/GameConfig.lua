@@ -267,6 +267,57 @@ Config.PICKAXE_SKINS = {
     {Id = "Star",    Name = "별빛 곡괭이",   NameEn = "Starlight Pickaxe", Color = Color3.fromRGB(196, 160, 255)},
 }
 
+-- 펫: 펫 알을 부화해 얻고, 한 마리를 장착해 효과를 받는다. 중복 펫은 합성해 최대 5레벨까지 오른다.
+-- Effect가 Sell이면 광물 판매 코인, Luck이면 추가 광물 확률이 레벨마다 Bonus만큼 오른다.
+Config.PET_MAX_LEVEL = 5
+Config.PETS = {
+    {Id = "Pebble",      Name = "조약돌",     NameEn = "Pebble",      Effect = "Sell", Bonus = 0.02},
+    {Id = "Mole",        Name = "두더지",     NameEn = "Mole",        Effect = "Luck", Bonus = 0.01},
+    {Id = "GlowBat",     Name = "발광 박쥐",  NameEn = "Glow Bat",    Effect = "Sell", Bonus = 0.03},
+    {Id = "CrystalFox",  Name = "수정 여우",  NameEn = "Crystal Fox", Effect = "Luck", Bonus = 0.02},
+    {Id = "MagmaTurtle", Name = "용암 거북",  NameEn = "Magma Turtle", Effect = "Sell", Bonus = 0.05},
+    {Id = "FrostOwl",    Name = "빙하 부엉이", NameEn = "Frost Owl",   Effect = "Luck", Bonus = 0.03},
+}
+Config.PET_EGGS = {
+    {Id = "StoneEgg", Name = "돌 알",   NameEn = "Stone Egg", Cost = 150,   Rebirth = 0, DuplicateCoins = 40,
+        Pets = {{Id = "Pebble", Weight = 60}, {Id = "Mole", Weight = 40}}},
+    {Id = "DeepEgg",  Name = "심층 알", NameEn = "Deep Egg",  Cost = 1200,  Rebirth = 1, DuplicateCoins = 300,
+        Pets = {{Id = "Pebble", Weight = 20}, {Id = "Mole", Weight = 20}, {Id = "GlowBat", Weight = 35}, {Id = "CrystalFox", Weight = 25}}},
+    {Id = "LavaEgg",  Name = "용암 알", NameEn = "Lava Egg",  Cost = 5000,  Rebirth = 3, DuplicateCoins = 1250,
+        Pets = {{Id = "GlowBat", Weight = 25}, {Id = "CrystalFox", Weight = 25}, {Id = "MagmaTurtle", Weight = 50}}},
+    {Id = "FrostEgg", Name = "빙하 알", NameEn = "Frost Egg", Cost = 15000, Rebirth = 5, DuplicateCoins = 3750,
+        Pets = {{Id = "CrystalFox", Weight = 25}, {Id = "MagmaTurtle", Weight = 20}, {Id = "FrostOwl", Weight = 55}}},
+}
+
+function Config.petById(id)
+    for _, pet in ipairs(Config.PETS) do
+        if pet.Id == id then return pet end
+    end
+    return nil
+end
+
+function Config.petEggById(id)
+    for _, egg in ipairs(Config.PET_EGGS) do
+        if egg.Id == id then return egg end
+    end
+    return nil
+end
+
+-- 펫 레벨에 따른 효과 문구. 레벨이 0 이하면 빈 문자열이다.
+function Config.petEffectText(pet, level, lang)
+    if not pet then return "" end
+    local n = math.clamp(math.floor(tonumber(level) or 0), 0, Config.PET_MAX_LEVEL)
+    if n <= 0 then return "" end
+    local pct = math.floor(pet.Bonus * n * 1000 + 0.5) / 10
+    local amount = tostring(pct):gsub("%.0$", "")
+    if pet.Effect == "Sell" then
+        if lang == "en" then return ("Ore sale coins +%s%%"):format(amount) end
+        return ("광물 판매 코인 +%s%%"):format(amount)
+    end
+    if lang == "en" then return ("Luck +%s%%p (extra ore)"):format(amount) end
+    return ("행운 +%s%%p (추가 광물)"):format(amount)
+end
+
 function Config.defaultRebirthShop()
     local levels = {}
     for _, item in ipairs(Config.REBIRTH_SHOP) do
@@ -289,6 +340,7 @@ Config.DEFAULT_DATA = {
     FoundTreasures = {}, MineGoals = {}, DailyGoalDay = 0, DailyGoals = {},
     WeeklyGoalWeek = 0, WeeklyGoals = {}, WeeklyBonusWeek = 0, PickaxeSkin = Config.DEFAULT_PICKAXE_SKIN,
     ProcessedReceipts = {}, StarterPackGranted = false,
+    Pets = {}, EquippedPet = "",
 }
 
 Config.PICKAXE_UPGRADES = {

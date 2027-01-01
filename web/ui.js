@@ -803,6 +803,13 @@
         <button class="hotbar-inventory" id="btn-inventory">${L.inventoryButton}</button>
       </div>
 
+      <div class="popup panel" id="pet-panel" style="width:360px;height:452px">
+        <div class="popup-title">${pickLang(lang, "펫 상점", "Pet Shop")}</div>
+        <button class="mini-btn popup-close" data-close="pet-panel" style="left:302px">${L.close}</button>
+        <div class="pet-summary" id="pet-summary"></div>
+        <div id="pet-body"></div>
+      </div>
+
       <div class="popup panel" id="inventory-panel" style="width:340px;height:270px">
         <div class="popup-title">${L.inventory}</div>
         <button class="mini-btn popup-close" data-close="inventory-panel" style="left:276px">${L.close}</button>
@@ -915,6 +922,8 @@
     el.buttons = $(".buttons", hud);
     el.btnMobileMenu = $("#btn-mobile-menu", hud);
     el.btnInventory = $("#btn-inventory", hud);
+    el.petSummary = $("#pet-summary", hud);
+    el.petBody = $("#pet-body", hud);
     el.inventoryPanel = $("#inventory-panel", hud);
     el.inventoryHint = $("#inventory-hint", hud);
     el.inventoryEmpty = $("#inventory-empty", hud);
@@ -962,6 +971,7 @@
       "mine-goals-panel": $("#mine-goals-panel", hud),
       "daily-goals-panel": $("#daily-goals-panel", hud),
       "inventory-panel": $("#inventory-panel", hud),
+      "pet-panel": $("#pet-panel", hud),
     };
     el.shopRows = {};
     $all("[data-shop]", hud).forEach(function (row) { el.shopRows[row.dataset.shop] = row; });
@@ -1255,8 +1265,53 @@
     applyBagLayout();
   }
 
+  // Pet shop popup: egg hatching and equip/unequip follow the same rules as web/core.js.
+  function renderPetPanel(state) {
+    if (!el.petBody) return;
+    const lang = uiLang();
+    const coins = Math.max(0, Math.floor(Number(state.Coins) || 0));
+    const rebirths = Math.max(0, Math.floor(Number(state.Rebirths) || 0));
+    const pets = state.Pets && typeof state.Pets === "object" ? state.Pets : {};
+    const equippedId = state.EquippedPet || "";
+    const equippedPet = Config.petById(equippedId);
+    const equippedLevel = equippedPet ? Math.min(Config.PET_MAX_LEVEL, Math.max(0, Math.floor(Number(pets[equippedPet.Id]) || 0))) : 0;
+    if (equippedPet && equippedLevel > 0) {
+      const petName = entryText(equippedPet, "Name", lang);
+      el.petSummary.textContent = pickLang(lang,
+        "장착: " + petName + " Lv." + equippedLevel + " · " + Config.petEffectText(equippedPet, equippedLevel, lang),
+        "Equipped: " + petName + " Lv." + equippedLevel + " · " + Config.petEffectText(equippedPet, equippedLevel, lang));
+    } else {
+      el.petSummary.textContent = pickLang(lang, "장착한 펫 없음", "No pet equipped");
+    }
+    let html = '<div class="pet-head">' + pickLang(lang, "펫 알", "Pet Eggs") + '</div>';
+    for (const egg of Config.PET_EGGS) {
+      const enabled = rebirths >= (egg.Rebirth || 0) && coins >= egg.Cost;
+      let label = entryText(egg, "Name", lang) + " · " + egg.Cost + pickLang(lang, " 코인", " coins");
+      if ((egg.Rebirth || 0) > 0) {
+        label += pickLang(lang, " · 환생 " + egg.Rebirth + "회", " · Rebirth " + egg.Rebirth);
+      }
+      html += '<div class="pet-row"><span class="pet-name">' + label + '</span>'
+        + '<button class="pet-btn' + (enabled ? "" : " is-disabled") + '" data-pet-egg="' + egg.Id + '"'
+        + (enabled ? "" : " disabled") + '>' + pickLang(lang, "부화", "Hatch") + '</button></div>';
+    }
+    html += '<div class="pet-head">' + pickLang(lang, "보유 펫", "Your Pets") + '</div>';
+    for (const pet of Config.PETS) {
+      const level = Math.min(Config.PET_MAX_LEVEL, Math.max(0, Math.floor(Number(pets[pet.Id]) || 0)));
+      const owned = level > 0;
+      const petName = entryText(pet, "Name", lang);
+      const label = owned ? petName + " Lv." + level + " · " + Config.petEffectText(pet, level, lang) : petName;
+      const buttonText = owned ? (equippedId === pet.Id ? pickLang(lang, "해제", "Unequip") : pickLang(lang, "장착", "Equip"))
+        : pickLang(lang, "미보유", "Locked");
+      html += '<div class="pet-row"><span class="pet-name">' + label + '</span>'
+        + '<button class="pet-btn' + (owned ? "" : " is-disabled") + '" data-pet-equip="' + pet.Id + '"'
+        + (owned ? "" : " disabled") + '>' + buttonText + '</button></div>';
+    }
+    el.petBody.innerHTML = html;
+  }
+
   function renderPanels(state) {
     const lang = uiLang();
+    renderPetPanel(state);
     // shop
     el.shopCoins.textContent = HudText.shop.coins(state.RebirthCoins, lang);
     el.shopHint.textContent = HudText.shop.hint(state, lang);
@@ -1498,6 +1553,8 @@
         core.upgradeBag();
       } else if (target.key === "rebirth") {
         core.rebirth();
+      } else if (target.key === "pet") {
+        togglePanel("pet-panel");
       } else if (target.key === "exit") {
         core.exitMine();
       } else if (target.mineId) {
@@ -1545,6 +1602,7 @@
       const panel = el.panels[name];
       const title = $(".popup-title", panel);
       if (title && PANEL_TITLE_KEYS[name]) title.textContent = L[PANEL_TITLE_KEYS[name]];
+      if (title && name === "pet-panel") title.textContent = pickLang(lang, "펫 상점", "Pet Shop");
       const close = $(".popup-close", panel);
       if (close) close.textContent = L.close;
     }
@@ -1860,6 +1918,22 @@
         playClick();
         core.buyShop(buyBtn.dataset.buy);
         renderAll();
+        return;
+      }
+      const petEggBtn = e.target.closest("[data-pet-egg]");
+      if (petEggBtn) {
+        playClick();
+        core.hatchPet(petEggBtn.dataset.petEgg);
+        renderAll();
+        saveNow();
+        return;
+      }
+      const petEquipBtn = e.target.closest("[data-pet-equip]");
+      if (petEquipBtn) {
+        playClick();
+        core.equipPet(petEquipBtn.dataset.petEquip);
+        renderAll();
+        saveNow();
       }
     });
 

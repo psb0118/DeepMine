@@ -64,6 +64,7 @@ local function defaults()
         PickaxeSkin = Config.DEFAULT_PICKAXE_SKIN,
         HotbarSlots = {"StarterPickaxe", "", "", "", ""},
         ProcessedReceipts = {}, ProcessedReceiptOrder = {}, StarterPackGranted = false,
+        Pets = {}, EquippedPet = "",
     }
 end
 local function dataKey(p) return "u_" .. p.UserId end
@@ -212,6 +213,20 @@ local function sanitize(raw)
     d.EffectsReduced = raw.EffectsReduced == true
     d.Language = Config.normalizeLanguage(raw.Language)
     d.PickaxeSkin = Config.normalizePickaxeSkin(raw.PickaxeSkin)
+    -- 펫: 보유한 펫과 레벨만 남기고, 장착 펫은 실제로 보유한 펫일 때만 유지한다.
+    if type(raw.Pets) == "table" then
+        for id, level in pairs(raw.Pets) do
+            if type(id) == "string" and Config.petById(id) and type(level) == "number" then
+                local n = math.floor(level)
+                if n == n and n >= 1 then
+                    d.Pets[id] = math.clamp(n, 1, Config.PET_MAX_LEVEL)
+                end
+            end
+        end
+    end
+    if type(raw.EquippedPet) == "string" and d.Pets[raw.EquippedPet] then
+        d.EquippedPet = raw.EquippedPet
+    end
     -- 실제 보유 여부는 서버의 슬롯 변경 요청에서 다시 검증한다.
     if type(raw.HotbarSlots) == "table" then
         local seenSlots = {}

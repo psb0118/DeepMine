@@ -1318,6 +1318,8 @@ end
 local shopPanel, achievementsPanel, collectionPanel, settingsPanel, mineGoalsPanel, dailyGoalsPanel, specialShopPanel -- 아래에서 만든다. 버튼이 여닫는다.
 local showToast -- 아래에서 만든다. 버튼이 안내를 띄운다.
 local refreshSpecialShopPrices -- 아래 특별 상점 패널에서 만든다.
+local updatePetPanel -- 아래 펫 상점 패널에서 만든다.
+local openPetPanel -- 아래 펫 상점 패널에서 만든다.
 
 -- 한 번에 하나의 패널만 연다. 같은 버튼을 다시 누르면 닫힌다.
 local function togglePanel(target)
@@ -1329,6 +1331,8 @@ local function togglePanel(target)
     mineGoalsPanel.Visible = false
     dailyGoalsPanel.Visible = false
     specialShopPanel.Visible = false
+    local petPanelRef = hudRoot:FindFirstChild("PetPanel")
+    if petPanelRef then petPanelRef.Visible = false end
     target.Visible = show
 end
 
@@ -1593,6 +1597,8 @@ local function updateActionButtons(state)
                 showToast(pick("플레이어 정보를 불러오는 중입니다. 잠시 후 다시 시도해 주세요.", "Loading player data. Please try again."))
                 return
             end
+            local petPanelRef = hudRoot:FindFirstChild("PetPanel")
+            if petPanelRef then petPanelRef.Visible = false end
             for _, otherPanel in ipairs({shopPanel, achievementsPanel, collectionPanel, settingsPanel, mineGoalsPanel, dailyGoalsPanel, stationPanel}) do
                 if otherPanel then otherPanel.Visible = false end
             end
@@ -1608,6 +1614,12 @@ local function updateActionButtons(state)
             local station = pad and pad.Name:match("^(%a+)Pad$")
             if station == "Special" then
                 inst.Triggered:Connect(openSpecialShop)
+                return
+            end
+            if station == "Pet" then
+                inst.Triggered:Connect(function()
+                    if openPetPanel then openPetPanel() end
+                end)
                 return
             end
             if station ~= "Sell" and station ~= "Pickaxe" and station ~= "Bag" then return end
@@ -1631,6 +1643,142 @@ local function updateActionButtons(state)
             stationPanel.Confirm.TextTransparency = enabled and 0 or 0.25
         end
     end
+
+    -- 펫 상점 창: 펫 알 부화와 보유 펫 장착·해제를 한 창에서 한다.
+    local petPanel = hudRoot:FindFirstChild("PetPanel")
+    if not petPanel then
+        local petWidth = touchLayout and 340 or 400
+        local petEggTop = 82
+        local petRowTop = petEggTop + #Config.PET_EGGS * 38 + 24
+        local petHeight = petRowTop + #Config.PETS * 30 + 12
+        petPanel = makePopupPanel("PetPanel", petWidth, petHeight)
+        petPanel.ZIndex = 30
+        local petTitle = label(petPanel, "Title", "펫 상점", UDim2.fromOffset(20, 10), UDim2.new(1, -88, 0, 28), 18, ACCENT, Enum.Font.SourceSansBold)
+        petTitle.ZIndex = 31
+        local petClose = makeSmallButton(petPanel, "Close", "닫기", petWidth - 68, 10, 50, 26)
+        petClose.ZIndex = 32
+        petClose.Activated:Connect(function()
+            playClick()
+            petPanel.Visible = false
+        end)
+        local petSummary = label(petPanel, "Summary", "", UDim2.fromOffset(20, 42), UDim2.new(1, -40, 0, 20), 12, GOLD)
+        petSummary.ZIndex = 31
+        local eggHeader = label(petPanel, "EggHeader", "펫 알", UDim2.fromOffset(20, 64), UDim2.new(1, -40, 0, 16), 12, MUTED, Enum.Font.SourceSansBold)
+        eggHeader.ZIndex = 31
+        local eggRows = {}
+        local y = petEggTop
+        for _, egg in ipairs(Config.PET_EGGS) do
+            local row = Instance.new("Frame")
+            row.Name = egg.Id
+            row.BackgroundColor3 = PANEL_ROW
+            row.BackgroundTransparency = 0.35
+            row.Position = UDim2.fromOffset(14, y)
+            row.Size = UDim2.fromOffset(petWidth - 28, 34)
+            row.ZIndex = 31
+            row.Parent = petPanel
+            corner(row, 8)
+            local eggLabel = label(row, "Name", "", UDim2.fromOffset(10, 7), UDim2.fromOffset(petWidth - 134, 20), 12, TEXT_COLOR, Enum.Font.SourceSansBold)
+            eggLabel.ZIndex = 32
+            local hatch = makeSmallButton(row, "Hatch", "부화", petWidth - 28 - 84, 3, 76, 28)
+            hatch.ZIndex = 32
+            local eggDef = egg
+            hatch.Activated:Connect(function()
+                playClick()
+                remotes:WaitForChild("StateRequest"):FireServer("PetHatch", eggDef.Id)
+            end)
+            eggRows[egg.Id] = {Name = eggLabel, Button = hatch}
+            y += 38
+        end
+        local petHeader = label(petPanel, "PetHeader", "보유 펫", UDim2.fromOffset(20, petRowTop - 22), UDim2.new(1, -40, 0, 16), 12, MUTED, Enum.Font.SourceSansBold)
+        petHeader.ZIndex = 31
+        local petRows = {}
+        y = petRowTop
+        for _, pet in ipairs(Config.PETS) do
+            local row = Instance.new("Frame")
+            row.Name = pet.Id
+            row.BackgroundColor3 = PANEL_ROW
+            row.BackgroundTransparency = 0.35
+            row.Position = UDim2.fromOffset(14, y)
+            row.Size = UDim2.fromOffset(petWidth - 28, 28)
+            row.ZIndex = 31
+            row.Parent = petPanel
+            corner(row, 8)
+            local petName = label(row, "Name", "", UDim2.fromOffset(10, 5), UDim2.fromOffset(petWidth - 118, 18), 11, TEXT_COLOR, Enum.Font.SourceSansBold)
+            petName.ZIndex = 32
+            local equip = makeSmallButton(row, "Equip", "장착", petWidth - 28 - 84, 1, 76, 26)
+            equip.ZIndex = 32
+            local petDef = pet
+            equip.Activated:Connect(function()
+                playClick()
+                if not Config.petById(petDef.Id) then return end
+                local equipped = type(currentState) == "table" and currentState.EquippedPet or ""
+                remotes:WaitForChild("StateRequest"):FireServer("PetEquip", equipped == petDef.Id and "" or petDef.Id)
+            end)
+            petRows[pet.Id] = {Name = petName, Button = equip}
+            y += 30
+        end
+
+        updatePetPanel = function(state)
+            setShownText(petTitle, pick("펫 상점", "Pet Shop"))
+            setShownText(petClose, pick("닫기", "Close"))
+            setShownText(eggHeader, pick("펫 알", "Pet Eggs"))
+            setShownText(petHeader, pick("보유 펫", "Your Pets"))
+            local coins = math.max(0, math.floor(tonumber(type(state) == "table" and state.Coins) or 0))
+            local rebirths = math.max(0, math.floor(tonumber(type(state) == "table" and state.Rebirths) or 0))
+            local pets = type(state) == "table" and type(state.Pets) == "table" and state.Pets or {}
+            local equippedId = type(state) == "table" and state.EquippedPet or ""
+            local equippedPet = Config.petById(equippedId)
+            local equippedLevel = equippedPet and math.clamp(math.floor(tonumber(pets[equippedPet.Id]) or 0), 0, Config.PET_MAX_LEVEL) or 0
+            if equippedPet and equippedLevel > 0 then
+                setShownText(petSummary, pick("장착: %s Lv.%d · %s", "Equipped: %s Lv.%d · %s"):format(
+                    Config.textFor(equippedPet, "Name", language), equippedLevel, Config.petEffectText(equippedPet, equippedLevel, language)))
+            else
+                setShownText(petSummary, pick("장착한 펫 없음", "No pet equipped"))
+            end
+            for _, egg in ipairs(Config.PET_EGGS) do
+                local row = eggRows[egg.Id]
+                local text = pick("%s · %s 코인", "%s · %s coins"):format(Config.textFor(egg, "Name", language), formatNumber(egg.Cost))
+                if (egg.Rebirth or 0) > 0 then
+                    text ..= pick(" · 환생 %d회", " · Rebirth %d"):format(egg.Rebirth)
+                end
+                setShownText(row.Name, text)
+                local enabled = rebirths >= (egg.Rebirth or 0) and coins >= egg.Cost
+                setShownText(row.Button, pick("부화", "Hatch"))
+                showButtonEnabled(row.Button, enabled)
+                row.Button.BackgroundTransparency = enabled and 0 or 0.45
+                row.Button.TextTransparency = enabled and 0 or 0.25
+            end
+            for _, pet in ipairs(Config.PETS) do
+                local row = petRows[pet.Id]
+                local level = math.clamp(math.floor(tonumber(pets[pet.Id]) or 0), 0, Config.PET_MAX_LEVEL)
+                local owned = level > 0
+                if owned then
+                    setShownText(row.Name, ("%s Lv.%d · %s"):format(Config.textFor(pet, "Name", language), level, Config.petEffectText(pet, level, language)))
+                    setShownText(row.Button, equippedId == pet.Id and pick("해제", "Unequip") or pick("장착", "Equip"))
+                else
+                    setShownText(row.Name, Config.textFor(pet, "Name", language))
+                    setShownText(row.Button, pick("미보유", "Locked"))
+                end
+                showButtonEnabled(row.Button, owned)
+                row.Button.BackgroundTransparency = owned and 0 or 0.45
+                row.Button.TextTransparency = owned and 0 or 0.25
+            end
+        end
+
+        openPetPanel = function()
+            if type(currentState) ~= "table" then
+                showToast(pick("플레이어 정보를 불러오는 중입니다. 잠시 후 다시 시도해 주세요.", "Loading player data. Please try again."))
+                return
+            end
+            for _, otherPanel in ipairs({shopPanel, achievementsPanel, collectionPanel, settingsPanel, mineGoalsPanel, dailyGoalsPanel, stationPanel, specialShopPanel}) do
+                if otherPanel then otherPanel.Visible = false end
+            end
+            petPanel.Visible = true
+            playClick()
+            updatePetPanel(currentState)
+        end
+    end
+    if updatePetPanel then updatePetPanel(state) end
 end
 
 updateActionButtons(nil)
@@ -2755,6 +2903,9 @@ local WORLD_EN = {
     ["왼쪽 판매·환생 · 오른쪽 강화 · 앞쪽 광산"] = "Left: Sell & Rebirth · Right: Upgrades · Ahead: Mines",
     ["특별 상점"] = "Special Shop",
     ["한정 상품 · 코인 팩"] = "Limited offers · Coin packs",
+    ["펫 상점"] = "Pet Shop",
+    ["펫 알 부화 · 펫 장착"] = "Hatch pet eggs · Equip pets",
+    ["펫 보기"] = "View pets",
 }
 -- 광물 이름은 광물 표의 영문 이름을 그대로 쓴다. 채굴 프롬프트의 광물 이름과 동작 문구도 함께 바뀐다.
 for _, ore in ipairs(Config.ORES) do
@@ -3245,6 +3396,7 @@ applyLanguageUI = function()
         updateBagPanel(currentState)
         updateQuest(currentState.Quest, currentState)
         updateTutorial(currentState)
+        if updatePetPanel then updatePetPanel(currentState) end
     else
         local firstBagUpgrade = Config.BAG_UPGRADES[1]
         setShownText(uiLayout.BagNextLabel, pick(
@@ -3254,6 +3406,7 @@ applyLanguageUI = function()
         setShown(uiLayout.BagNextLabel, "TextColor3", MUTED)
         updateShop({RebirthCoins = DEFAULTS.RebirthCoins, Shop = DEFAULTS.RebirthShop})
         updateSpecialShop(nil)
+        if updatePetPanel then updatePetPanel(nil) end
     end
 end
 

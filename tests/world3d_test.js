@@ -113,8 +113,8 @@ eq(P.clipNear(frontSquare).length, 4, "polygon fully in front is unchanged");
 const lobby = P.buildLayout(Config, "Lobby");
 eq(lobby.key, "Lobby", "lobby layout key");
 eq(lobby.isMine, false, "lobby is not a mine");
-check(lobby.pads.length === 8, "lobby has 8 pads");
-eq(lobby.pads.map(function (p) { return p.key; }).join(","), "mine,sell,pickaxe,bag,rebirth,deep,lava,frost", "lobby pad keys");
+check(lobby.pads.length === 9, "lobby has 9 pads");
+eq(lobby.pads.map(function (p) { return p.key; }).join(","), "mine,sell,pickaxe,bag,rebirth,pet,deep,lava,frost", "lobby pad keys");
 const padByKey = {};
 for (const p of lobby.pads) padByKey[p.key] = p;
 eq(padByKey.mine.mineId, "Mine", "mine pad enters Mine");
@@ -499,7 +499,7 @@ check(worldSource.includes("initialRenderScale({") && worldSource.includes("navi
 check(uiSource.includes("dismissTouchHint") && uiSource.includes('classList.add("dismissed")'), "first touch dismisses the mobile hint");
 
 // --- stage 7 world polish -------------------------------------------
-eq(lobby.stalls.map(function (s) { return s.key; }).join(","), "sell,pickaxe,bag,rebirth", "lobby has four vendor stalls");
+eq(lobby.stalls.map(function (s) { return s.key; }).join(","), "sell,pickaxe,bag,rebirth,pet", "lobby has five vendor stalls");
 for (const stall of lobby.stalls) {
   const pad = padByKey[stall.key];
   check(pad != null, stall.key + " stall pad exists");
@@ -531,7 +531,7 @@ if (lobby.signs[0]) {
   check(lobby.signs[0].y > 6, "lobby sign hangs high on the back wall");
 }
 check(lobby.lamps.length > 8, "lobby lanterns add lamps beyond the wall lights");
-eq(P.buildLayout(Config, "Lobby", "en").stalls.length, 4, "English lobby still builds stalls");
+eq(P.buildLayout(Config, "Lobby", "en").stalls.length, 5, "English lobby still builds stalls");
 for (const id of Object.keys(expectedRooms)) {
   const room = P.buildLayout(Config, id);
   eq(room.ribs.length, 6, id + " room has three wall ribs per side");

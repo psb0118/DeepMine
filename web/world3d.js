@@ -46,17 +46,19 @@
     { key: "pickaxe", label: "곡괭이 강화", labelEn: "Pickaxe Upgrade", action: "강화", actionEn: "Upgrade", color: "#cc973a", x: 8.2, z: 4 },
     { key: "bag", label: "가방 강화", labelEn: "Bag Upgrade", action: "강화", actionEn: "Upgrade", color: "#3a84cc", x: 8.2, z: -4 },
     { key: "rebirth", label: "환생", labelEn: "Rebirth", action: "환생", actionEn: "Rebirth", color: "#9c54cc", x: -8.2, z: -4, holdMs: 1200 },
+    { key: "pet", label: "펫 상점", labelEn: "Pet Shop", action: "펫 보기", actionEn: "View pets", color: "#c4805a", x: 0, z: -4 },
     { key: "deep", mineId: "Deep", label: "심층 광산", labelEn: "Deep Mine", action: "들어가기", actionEn: "Enter", color: "#466ebe", x: -8.6, z: 17, required: 1 },
     { key: "lava", mineId: "Lava", label: "용암 광산", labelEn: "Lava Mine", action: "들어가기", actionEn: "Enter", color: "#c45634", x: 0, z: 19.2, required: 3 },
     { key: "frost", mineId: "Frost", label: "빙하 광산", labelEn: "Frost Mine", action: "들어가기", actionEn: "Enter", color: "#4896c8", x: 8.6, z: 17, required: 5 },
   ];
-  const VENDOR_STALL_KEYS = { sell: true, pickaxe: true, bag: true, rebirth: true };
+  const VENDOR_STALL_KEYS = { sell: true, pickaxe: true, bag: true, rebirth: true, pet: true };
   const GATE_ARCH_KEYS = { mine: true, deep: true, lava: true, frost: true };
   const STALL_STYLE = {
     sell: { wood: "#6b513e", top: "#a17b55" },
     pickaxe: { wood: "#6b513e", top: "#a17b55" },
     bag: { wood: "#5b4938", top: "#8d7254" },
     rebirth: { wood: "#4f4660", top: "#7d70a0" },
+    pet: { wood: "#6b4c3c", top: "#a97a5c" },
   };
 
   function resolveLang(lang) {

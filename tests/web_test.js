@@ -1584,4 +1584,78 @@ for (const scenario of [
   check(msg.split("\n").includes("New mine open: Deep Mine! Enter it from the lobby gate pad."), "web English first rebirth announces the deep mine");
 }
 
+// --- web pet system -------------------------------------------------
+{
+  eq(Config.PET_MAX_LEVEL, 5, "web pet max level");
+  eq(Config.PETS.length, 6, "web has six pets");
+  eq(Config.PET_EGGS.length, 4, "web has four pet eggs");
+  eq(Config.petById("Pebble").Id, "Pebble", "web pet lookup");
+  eq(Config.petById("Fake"), null, "web unknown pet lookup");
+  eq(Config.petEffectText(Config.petById("Pebble"), 1, "ko"), "광물 판매 코인 +2%", "web Korean sell pet text");
+  eq(Config.petEffectText(Config.petById("Mole"), 5, "en"), "Luck +5%p (extra ore)", "web English luck pet text");
+  eq(Config.petEffectText(Config.petById("Pebble"), 0, "ko"), "", "web level 0 pet text is blank");
+
+  const clean = Core.sanitize({
+    Version: 4, Pets: { Pebble: 9, Mole: 0, Fake: 3, GlowBat: "x" }, EquippedPet: "Pebble",
+  }, Config);
+  eq(clean.Pets.Pebble, 5, "web sanitize clamps pet level to max");
+  eq(clean.Pets.Mole, undefined, "web sanitize drops zero-level pets");
+  eq(clean.Pets.Fake, undefined, "web sanitize drops unknown pets");
+  eq(clean.Pets.GlowBat, undefined, "web sanitize drops non-number pet levels");
+  eq(clean.EquippedPet, "Pebble", "web sanitize keeps an owned equipped pet");
+  const cleanUnsynced = Core.sanitize({ Version: 4, Pets: { Mole: 2 }, EquippedPet: "Pebble" }, Config);
+  eq(cleanUnsynced.EquippedPet, "", "web sanitize clears an unowned equipped pet");
+  const cleanOld = Core.sanitize({ Version: 3 }, Config);
+  eq(Object.keys(cleanOld.Pets).length, 0, "web old saves start with no pets");
+  eq(cleanOld.EquippedPet, "", "web old saves start with no equipped pet");
+
+  let roll = 0.1;
+  const { game, data, messages, clock } = newGame({ rng: () => roll, skipOffline: true });
+  isolateWebGame(game, data, clock, false);
+  data.Coins = 1000;
+  roll = 0.1;
+  check(game.hatchPet("StoneEgg"), "web stone egg hatches");
+  eq(data.Coins, 850, "web stone egg costs 150 coins");
+  eq(data.Pets.Pebble, 1, "web new pet is stored at level 1");
+  eq(game.getState().EquippedPet, "", "web new pet is not auto-equipped");
+  eq(game.getState().PetSellBonus, 0, "web no pet bonus before equipping");
+  eq(game.equipPet("Pebble"), true, "web owned pet equips");
+  eq(game.getState().PetSellBonus, 0.02, "web equipped pet adds sell bonus");
+
+  data.Ores = { Gold: 10 };
+  const base = Config.stackValue(Config.oreById("Gold"), 10, 1);
+  eq(game.sellTotal(), Math.floor(base * 1.02), "web sell total includes pet bonus");
+
+  roll = 0.8;
+  data.Coins = 1000;
+  game.hatchPet("StoneEgg");
+  eq(data.Pets.Mole, 1, "web second egg grants another pet");
+  game.hatchPet("StoneEgg");
+  eq(data.Pets.Mole, 2, "web duplicate pet raises its level");
+  check(messages[messages.length - 1].includes("중복 펫 합성!"), "web duplicate pet notification");
+  eq(game.equipPet("Mole"), true, "web luck pet equips");
+  eq(game.getState().PetLuckBonus, 0.02, "web level 2 luck pet adds its bonus");
+  eq(game.equipPet(""), true, "web pet unequips");
+  eq(game.getState().PetSellBonus, 0, "web unequipped pet removes the bonus");
+  eq(game.equipPet("FrostOwl"), false, "web cannot equip an unowned pet");
+
+  data.Pets.Pebble = 5;
+  data.Coins = 1000;
+  roll = 0.1;
+  check(game.hatchPet("StoneEgg"), "web max-level hatch still consumes an egg");
+  eq(data.Pets.Pebble, 5, "web max-level pet stays at max level");
+  eq(data.Coins, 890, "web max-level duplicate refunds 40 coins");
+  check(messages[messages.length - 1].includes("최대 레벨입니다"), "web max-level duplicate notification");
+
+  data.Coins = 100000;
+  eq(game.hatchPet("DeepEgg"), false, "web rebirth-locked egg is rejected");
+  eq(data.Coins, 100000, "web locked egg spends no coins");
+  data.Rebirths = 1;
+  roll = 0.5;
+  check(game.hatchPet("DeepEgg"), "web deep egg hatches after rebirth");
+  eq(data.Coins, 98800, "web deep egg costs 1200 coins");
+  eq(data.Pets.GlowBat, 1, "web weighted roll grants the expected pet");
+  roll = 0.1;
+}
+
 console.log("WEB TESTS PASSED: " + passed);

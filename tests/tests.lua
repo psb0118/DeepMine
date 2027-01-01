@@ -10366,7 +10366,174 @@ local function testWorldPolish()
     eq(specialSign.Text, "특별 상점", "Korean special shop stall sign restored")
 end
 
+local function testPetSystem()
+    local Config, DS = freshMain()
+    M.time = 1800000000
+    M.randomQueue = {}
+
+    eq(Config.PET_MAX_LEVEL, 5, "pet max level is 5")
+    eq(#Config.PETS, 6, "six pets are configured")
+    eq(#Config.PET_EGGS, 4, "four pet eggs are configured")
+    eq(Config.petById("Pebble").NameEn, "Pebble", "pet lookup by id")
+    eq(Config.petById("Fake"), nil, "unknown pet lookup returns nil")
+    eq(Config.petEggById("StoneEgg").Cost, 150, "stone egg cost")
+    eq(Config.petEggById("Fake"), nil, "unknown egg lookup returns nil")
+    eq(Config.petEffectText(Config.petById("Pebble"), 1, "ko"), "광물 판매 코인 +2%", "pet sell effect Korean text")
+    eq(Config.petEffectText(Config.petById("Mole"), 5, "en"), "Luck +5%p (extra ore)", "pet luck effect English text")
+    eq(Config.petEffectText(Config.petById("Mole"), 1, "ko"), "행운 +1%p (추가 광물)", "pet luck effect Korean text")
+    eq(Config.petEffectText(Config.petById("Pebble"), 0, "ko"), "", "level 0 pet has no effect text")
+    eq(next(Config.DEFAULT_DATA.Pets), nil, "default data starts with no pets")
+    eq(Config.DEFAULT_DATA.EquippedPet, "", "default data has no equipped pet")
+
+    -- 저장 이행: 레벨을 1~5로 맞추고, 모르는 펫·잘못된 값은 버리며, 없는 펫 장착은 해제한다.
+    M.store.data["u_431"] = {Version = 4, Pets = {Pebble = 9, Mole = 0, Fake = 3, GlowBat = "x"}, EquippedPet = "Pebble"}
+    M.store.data["u_432"] = {Version = 4, Pets = {Mole = 2}, EquippedPet = "Pebble"}
+    M.store.data["u_433"] = {Version = 3}
+    local A = M.joinPlayer("PetSaved", 431)
+    local B = M.joinPlayer("PetUnsynced", 432)
+    local C = M.joinPlayer("PetOld", 433)
+    M.advance(1.05)
+    eq(DS.Get(A).Pets.Pebble, 5, "saved pet level clamps to max")
+    eq(DS.Get(A).Pets.Mole, nil, "zero-level saved pet is dropped")
+    eq(DS.Get(A).Pets.Fake, nil, "unknown saved pet is dropped")
+    eq(DS.Get(A).Pets.GlowBat, nil, "non-number saved pet is dropped")
+    eq(DS.Get(A).EquippedPet, "Pebble", "owned saved pet stays equipped")
+    eq(DS.Get(B).Pets.Mole, 2, "saved pet level is kept")
+    eq(DS.Get(B).EquippedPet, "", "unowned saved equipped pet is cleared")
+    eq(next(DS.Get(C).Pets), nil, "old save starts with no pets")
+    eq(DS.Get(C).EquippedPet, "", "old save starts with no equipped pet")
+
+    -- 로비 펫 상점 구조와 서버 프롬프트.
+    local petPad = M.lobbyPart("PetPad")
+    check(petPad ~= nil, "pet station pad exists in lobby")
+    eq(petPad and petPad.Position.X, -39.5, "pet station sits at the west side")
+    local petVendor = M.lobbyPart("PetVendor")
+    check(petVendor ~= nil, "pet vendor stall exists")
+    check(petVendor and petVendor:FindFirstChild("PetEgg1") ~= nil, "pet stall has egg props")
+    check(petVendor and petVendor:FindFirstChild("PetNest") ~= nil, "pet stall has nest prop")
+    local petBoard = petVendor and petVendor:FindFirstChild("StallSign")
+    local petBoardGui = petBoard and petBoard:FindFirstChild("BoardGui")
+    eq(petBoardGui and petBoardGui:FindFirstChild("Title").Text, "펫 상점", "pet stall sign title")
+    local petPrompt = petPad and petPad:FindFirstChild("StationPrompt", true)
+    check(petPrompt ~= nil, "pet station prompt exists")
+    eq(petPrompt and petPrompt.ObjectText, "펫 상점", "pet prompt names the shop")
+
+    -- 부화는 로비 펫 상점 프롬프트를 열고 가까이 있을 때만 허용한다.
+    local P = M.joinPlayer("PetUser", 430)
+    M.advance(1.05)
+    local d = DS.Get(P)
+    d.Coins = 0
+    M.placeNear(P, Vector3.new(-39.5, 3, 12))
+    M.remote("StateRequest").OnServerEvent:Fire(P, "PetHatch", "StoneEgg")
+    eq(d.Pets.Pebble, nil, "hatch is rejected before the shop prompt opens")
+    petPrompt.Triggered:Fire(P)
+    M.remote("StateRequest").OnServerEvent:Fire(P, "PetHatch", "StoneEgg")
+    eq(d.Coins, 0, "hatch with too few coins is rejected")
+    contains(M.lastNotify(P), "코인이 부족합니다", "hatch rejection explains the coin shortage")
+
+    d.Coins = 1000
+    M.randomQueue = {0}
+    M.remote("StateRequest").OnServerEvent:Fire(P, "PetHatch", "StoneEgg")
+    eq(d.Coins, 850, "stone egg costs 150 coins")
+    eq(d.Pets.Pebble, 1, "new pet is stored at level 1")
+    eq(d.EquippedPet, "", "new pet is not auto-equipped")
+    contains(M.lastNotify(P), "새 펫 획득!", "new pet notification")
+    eq(M.lastState(P).Pets.Pebble, 1, "state includes owned pets")
+    eq(M.lastState(P).EquippedPet, "", "state includes empty equipped pet")
+    approx(M.lastState(P).PetSellBonus, 0, "no sell bonus before equipping")
+
+    -- 중복 펫은 레벨을 올린다.
+    M.randomQueue = {0.8, 0.8}
+    M.remote("StateRequest").OnServerEvent:Fire(P, "PetHatch", "StoneEgg")
+    eq(d.Pets.Mole, 1, "second egg grants another pet")
+    M.remote("StateRequest").OnServerEvent:Fire(P, "PetHatch", "StoneEgg")
+    eq(d.Pets.Mole, 2, "duplicate pet raises its level")
+    contains(M.lastNotify(P), "중복 펫 합성!", "duplicate pet notification")
+
+    -- 장착·해제와 효과 반영.
+    M.remote("StateRequest").OnServerEvent:Fire(P, "PetEquip", "FrostOwl")
+    eq(d.EquippedPet, "", "cannot equip an unowned pet")
+    M.remote("StateRequest").OnServerEvent:Fire(P, "PetEquip", "Pebble")
+    eq(d.EquippedPet, "Pebble", "owned pet equips")
+    approx(M.lastState(P).PetSellBonus, 0.02, "equipped sell pet adds its bonus")
+    M.remote("StateRequest").OnServerEvent:Fire(P, "PetEquip", "Mole")
+    approx(M.lastState(P).PetLuckBonus, 0.02, "level 2 luck pet adds its bonus")
+
+    -- 판매 금액에 펫 판매 보너스가 붙는다.
+    local bestOre, bestValue = nil, -1
+    for _, ore in ipairs(Config.ORES) do
+        if ore.Value > bestValue then bestOre, bestValue = ore, ore.Value end
+    end
+    d.EquippedPet = "Pebble"
+    d.Ores = {}
+    d.Ores[bestOre.Id] = 10
+    -- 판매 보상으로 들어오는 목표·업적 코인을 꺼서 판매 금액만 비교한다.
+    for _, achievement in ipairs(Config.ACHIEVEMENTS) do d.Achievements[achievement.Id] = true end
+    d.DailyGoalDay = Config.dayNumber(M.time)
+    d.DailyGoals = {DailySell = 10}
+    d.QuestStep = #Config.QUESTS + 1
+    d.QuestProgress = 0
+    d.RepeatStep = 1
+    d.RepeatProgress = 0
+    local base = Config.stackValue(bestOre, 10, 1)
+    local expected = math.floor(base * 1.02)
+    M.placeNear(P, Vector3.new(-27, 3, 12))
+    local sellPrompt = M.lobbyPart("SellPad"):FindFirstChild("StationPrompt", true)
+    sellPrompt.Triggered:Fire(P)
+    eq(M.lastState(P).SellTotal, expected, "sell total includes the pet bonus")
+    check(expected > base, "pet bonus raises the sell total")
+    local beforeCoins = d.Coins
+    M.remote("SellRequest").OnServerEvent:Fire(P)
+    eq(d.Coins, beforeCoins + expected, "sold coins include the pet bonus")
+
+    -- 해제하면 효과가 사라진다.
+    M.remote("StateRequest").OnServerEvent:Fire(P, "PetEquip", "")
+    eq(d.EquippedPet, "", "pet unequips")
+    approx(M.lastState(P).PetSellBonus, 0, "unequipped pet grants no bonus")
+
+    -- 최고 레벨 중복은 대신 코인을 준다.
+    d.Pets.Pebble = 5
+    d.Coins = 1000
+    M.placeNear(P, Vector3.new(-39.5, 3, 12))
+    petPrompt.Triggered:Fire(P)
+    M.randomQueue = {0.1}
+    M.remote("StateRequest").OnServerEvent:Fire(P, "PetHatch", "StoneEgg")
+    eq(d.Pets.Pebble, 5, "max-level pet stays at max level")
+    eq(d.Coins, 890, "max-level duplicate refunds 40 coins instead")
+    contains(M.lastNotify(P), "최대 레벨입니다", "max-level duplicate notification")
+
+    -- 환생 조건이 있는 알.
+    local Q = M.joinPlayer("PetLocked", 434)
+    M.advance(1.05)
+    local q = DS.Get(Q)
+    q.Coins = 100000
+    M.placeNear(Q, Vector3.new(-39.5, 3, 12))
+    petPrompt.Triggered:Fire(Q)
+    M.remote("StateRequest").OnServerEvent:Fire(Q, "PetHatch", "DeepEgg")
+    eq(q.Pets.GlowBat, nil, "rebirth-locked egg is rejected")
+    eq(q.Coins, 100000, "locked egg does not spend coins")
+    contains(M.lastNotify(Q), "환생 1회 후에", "locked egg explains the rebirth requirement")
+    q.Rebirths = 1
+    M.randomQueue = {0.5}
+    M.remote("StateRequest").OnServerEvent:Fire(Q, "PetHatch", "DeepEgg")
+    eq(q.Coins, 98800, "deep egg costs 1200 coins")
+    eq(q.Pets.GlowBat, 1, "weighted roll grants the expected pet")
+
+    -- 상점에서 멀어지면 부화 요청은 버려진다.
+    M.placeNear(Q, Vector3.new(0, 3, 30))
+    M.remote("StateRequest").OnServerEvent:Fire(Q, "PetHatch", "StoneEgg")
+    eq(q.Coins, 98800, "hatch is rejected when far from the pet shop")
+
+    -- 저장과 재접속.
+    d.EquippedPet = "Pebble"
+    eq(DS.Save(P), true, "pet data saves")
+    eq(M.store.data["u_430"].Pets.Pebble, 5, "saved pet levels persist")
+    eq(M.store.data["u_430"].EquippedPet, "Pebble", "saved equipped pet persists")
+    M.randomQueue = {}
+end
+
 testWorldPolish()
+testPetSystem()
 testPickaxeGripUsesDiagonalCarry()
 testTouchHudStartsCompact()
 testSwingLockFollowsCooldown()

@@ -222,6 +222,26 @@
     { Id: "Star", NameEn: "Starlight Pickaxe", Name: "별빛 곡괭이", Color: "#c4a0ff" },
   ];
 
+  Config.PET_MAX_LEVEL = 5;
+  Config.PETS = [
+    { Id: "Pebble", Name: "조약돌", NameEn: "Pebble", Effect: "Sell", Bonus: 0.02 },
+    { Id: "Mole", Name: "두더지", NameEn: "Mole", Effect: "Luck", Bonus: 0.01 },
+    { Id: "GlowBat", Name: "발광 박쥐", NameEn: "Glow Bat", Effect: "Sell", Bonus: 0.03 },
+    { Id: "CrystalFox", Name: "수정 여우", NameEn: "Crystal Fox", Effect: "Luck", Bonus: 0.02 },
+    { Id: "MagmaTurtle", Name: "용암 거북", NameEn: "Magma Turtle", Effect: "Sell", Bonus: 0.05 },
+    { Id: "FrostOwl", Name: "빙하 부엉이", NameEn: "Frost Owl", Effect: "Luck", Bonus: 0.03 },
+  ];
+  Config.PET_EGGS = [
+    { Id: "StoneEgg", Name: "돌 알", NameEn: "Stone Egg", Cost: 150, Rebirth: 0, DuplicateCoins: 40,
+      Pets: [{ Id: "Pebble", Weight: 60 }, { Id: "Mole", Weight: 40 }] },
+    { Id: "DeepEgg", Name: "심층 알", NameEn: "Deep Egg", Cost: 1200, Rebirth: 1, DuplicateCoins: 300,
+      Pets: [{ Id: "Pebble", Weight: 20 }, { Id: "Mole", Weight: 20 }, { Id: "GlowBat", Weight: 35 }, { Id: "CrystalFox", Weight: 25 }] },
+    { Id: "LavaEgg", Name: "용암 알", NameEn: "Lava Egg", Cost: 5000, Rebirth: 3, DuplicateCoins: 1250,
+      Pets: [{ Id: "GlowBat", Weight: 25 }, { Id: "CrystalFox", Weight: 25 }, { Id: "MagmaTurtle", Weight: 50 }] },
+    { Id: "FrostEgg", Name: "빙하 알", NameEn: "Frost Egg", Cost: 15000, Rebirth: 5, DuplicateCoins: 3750,
+      Pets: [{ Id: "CrystalFox", Weight: 25 }, { Id: "MagmaTurtle", Weight: 20 }, { Id: "FrostOwl", Weight: 55 }] },
+  ];
+
   Config.PICKAXE_UPGRADES = [
     { Power: 2, Cost: 600 },
     { Power: 3, Cost: 1800 },
@@ -374,7 +394,31 @@
       WeeklyBonusWeek: 0,
       MinerRank: 1,
       PickaxeSkin: Config.DEFAULT_PICKAXE_SKIN,
+      Pets: {},
+      EquippedPet: "",
     };
+  };
+
+  Config.petById = function (id) {
+    for (const pet of Config.PETS) if (pet.Id === id) return pet;
+    return null;
+  };
+
+  Config.petEggById = function (id) {
+    for (const egg of Config.PET_EGGS) if (egg.Id === id) return egg;
+    return null;
+  };
+
+  Config.petEffectText = function (pet, level, lang) {
+    if (!pet) return "";
+    const n = Math.min(Config.PET_MAX_LEVEL, Math.max(0, Math.floor(Number(level) || 0)));
+    if (n <= 0) return "";
+    const pct = Math.floor(pet.Bonus * n * 1000 + 0.5) / 10;
+    const amount = String(pct).replace(/\.0$/, "");
+    if (pet.Effect === "Sell") {
+      return lang === "en" ? "Ore sale coins +" + amount + "%" : "광물 판매 코인 +" + amount + "%";
+    }
+    return lang === "en" ? "Luck +" + amount + "%p (extra ore)" : "행운 +" + amount + "%p (추가 광물)";
   };
 
   Config.bossReward = function (areaId) {

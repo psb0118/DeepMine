@@ -78,6 +78,15 @@
     d.EffectsReduced = raw.EffectsReduced === true;
     d.Language = raw.Language === "en" ? "en" : config.DEFAULT_LANGUAGE;
     d.PickaxeSkin = config.normalizePickaxeSkin(raw.PickaxeSkin);
+    // 펫: 보유한 펫과 레벨만 남기고, 장착 펫은 실제로 보유한 펫일 때만 유지한다.
+    if (raw.Pets && typeof raw.Pets === "object") {
+      for (const id of Object.keys(raw.Pets)) {
+        if (!config.petById(id) || typeof raw.Pets[id] !== "number") continue;
+        const n = Math.floor(raw.Pets[id]);
+        if (Number.isFinite(n) && n >= 1) d.Pets[id] = clamp(n, 1, config.PET_MAX_LEVEL);
+      }
+    }
+    if (typeof raw.EquippedPet === "string" && d.Pets[raw.EquippedPet]) d.EquippedPet = raw.EquippedPet;
     if (raw.VisitedMines && typeof raw.VisitedMines === "object") {
       for (const areaId of Object.keys(config.MINE_FIRST_VISIT_REWARDS)) {
         if (raw.VisitedMines[areaId]) d.VisitedMines[areaId] = true;
@@ -267,12 +276,29 @@
       return 1 + config.REBIRTH_VALUE_BONUS * data.Rebirths + config.SHOP_VALUE_PER_LEVEL * data.RebirthShop.Value;
     }
 
+    function petBonuses(source) {
+      const d = source && typeof source === "object" ? source : data;
+      const pet = config.petById(d.EquippedPet);
+      if (!pet) return { sell: 0, luck: 0 };
+      const owned = d.Pets && typeof d.Pets === "object" ? d.Pets[pet.Id] : null;
+      const level = clamp(Math.floor(num(owned, 0)), 0, config.PET_MAX_LEVEL);
+      if (level <= 0) return { sell: 0, luck: 0 };
+      if (pet.Effect === "Sell") return { sell: pet.Bonus * level, luck: 0 };
+      if (pet.Effect === "Luck") return { sell: 0, luck: pet.Bonus * level };
+      return { sell: 0, luck: 0 };
+    }
+
     function sellTotal() {
       const mult = valueMultiplier();
+      const petSell = petBonuses().sell;
       let total = 0;
       for (const ore of config.ORES) {
         const n = data.Ores[ore.Id];
-        if (n && n > 0) total += config.stackValue(ore, n, mult);
+        if (n && n > 0) {
+          let value = config.stackValue(ore, n, mult);
+          if (petSell > 0) value = Math.floor(value * (1 + petSell));
+          total += value;
+        }
       }
       return total;
     }
@@ -407,6 +433,10 @@
           };
         })(),
         PickaxeSkin: data.PickaxeSkin || config.DEFAULT_PICKAXE_SKIN,
+        Pets: data.Pets || {},
+        EquippedPet: data.EquippedPet || "",
+        PetSellBonus: petBonuses().sell,
+        PetLuckBonus: petBonuses().luck,
         Boss: runtime.boss ? {
           Active: true,
           Area: runtime.boss.mineId,
@@ -617,6 +647,70 @@
 
     function sell(auto) {
       return sellInternal(auto === true);
+    }
+
+    // 펫 알 부화: 코인과 환생 횟수를 확인하고, 새 펫은 1레벨, 중복은 합성, 최고 레벨이면 대신 코인을 준다.
+    function hatchPet(eggId) {
+      const egg = config.petEggById(eggId);
+      if (!egg) return false;
+      const eggName = textOf(egg, "Name");
+      if ((data.Rebirths || 0) < (egg.Rebirth || 0)) {
+        notify(pick(eggName + "은(는) 환생 " + egg.Rebirth + "회 후에 부화할 수 있습니다.", eggName + " unlocks after Rebirth " + egg.Rebirth + "."));
+        return false;
+      }
+      if ((data.Coins || 0) < egg.Cost) {
+        notify(pick("코인이 부족합니다. " + eggName + " 부화에 " + egg.Cost + " 코인이 필요합니다.", "Not enough coins. " + eggName + " costs " + egg.Cost + " coins."));
+        return false;
+      }
+      let totalWeight = 0;
+      for (const entry of egg.Pets) totalWeight += entry.Weight;
+      let roll = rng() * totalWeight;
+      let chosen = egg.Pets[egg.Pets.length - 1];
+      for (const entry of egg.Pets) {
+        if (roll < entry.Weight) { chosen = entry; break; }
+        roll -= entry.Weight;
+      }
+      const pet = config.petById(chosen.Id);
+      if (!pet) return false;
+      data.Coins -= egg.Cost;
+      if (!data.Pets || typeof data.Pets !== "object") data.Pets = {};
+      const level = clamp(Math.floor(num(data.Pets[pet.Id], 0)), 0, config.PET_MAX_LEVEL);
+      const petName = textOf(pet, "Name");
+      if (level <= 0) {
+        data.Pets[pet.Id] = 1;
+        notify(pick("새 펫 획득! " + petName + " (Lv.1) · " + config.petEffectText(pet, 1, language()),
+          "New pet! " + petName + " (Lv.1) · " + config.petEffectText(pet, 1, language())));
+      } else if (level < config.PET_MAX_LEVEL) {
+        data.Pets[pet.Id] = level + 1;
+        notify(pick("중복 펫 합성! " + petName + " Lv." + (level + 1) + " · " + config.petEffectText(pet, level + 1, language()),
+          "Duplicate pet upgraded! " + petName + " Lv." + (level + 1) + " · " + config.petEffectText(pet, level + 1, language())));
+      } else {
+        data.Coins += egg.DuplicateCoins;
+        notify(pick(petName + "은(는) 최대 레벨입니다. 대신 " + egg.DuplicateCoins + " 코인을 받았습니다.",
+          petName + " is already max level. You received " + egg.DuplicateCoins + " coins instead."));
+      }
+      sendState();
+      return true;
+    }
+
+    // 펫 장착·해제: 보유한 펫만 장착할 수 있고, 빈 문자열이면 해제한다.
+    function equipPet(petId) {
+      if (petId === "") {
+        if (!data.EquippedPet) return false;
+        data.EquippedPet = "";
+        notify(pick("펫 장착을 해제했습니다.", "Pet unequipped."));
+        sendState();
+        return true;
+      }
+      const pet = config.petById(petId);
+      if (!pet) return false;
+      const level = data.Pets ? clamp(Math.floor(num(data.Pets[pet.Id], 0)), 0, config.PET_MAX_LEVEL) : 0;
+      if (level <= 0 || data.EquippedPet === petId) return false;
+      data.EquippedPet = petId;
+      notify(pick("펫 장착: " + textOf(pet, "Name") + " Lv." + level + " · " + config.petEffectText(pet, level, language()),
+        "Pet equipped: " + textOf(pet, "Name") + " Lv." + level + " · " + config.petEffectText(pet, level, language())));
+      sendState();
+      return true;
     }
 
     function upgradePickaxe() {
@@ -835,7 +929,7 @@
       block.damaged = false;
       block.respawnAt = now + config.ORE_RESPAWN_SECONDS;
       let gained = 1;
-      const luckChance = config.coopLuckChance(data.RebirthShop.Luck || 0, runtime.coopOthers);
+      const luckChance = Math.min(1, config.coopLuckChance(data.RebirthShop.Luck || 0, runtime.coopOthers) + petBonuses().luck);
       if (luckChance > 0 &&
           countOres() + 1 < data.BagCapacity &&
           rng() < luckChance) {
@@ -1128,6 +1222,8 @@
         return data.Language;
       },
       sell,
+      hatchPet,
+      equipPet,
       upgradePickaxe,
       upgradeBag,
       rebirth,
