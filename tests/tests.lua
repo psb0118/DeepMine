@@ -10195,6 +10195,178 @@ local function testReceiptLogging()
     M.analyticsFail = false
 end
 
+-- 7단계 월드 폴리시: 상점 건물·간판·조명·보행로·광산 입구 포털과 언어 전환 --
+local function testWorldPolish()
+    local Config, DS = freshMain()
+    M.time = 1800000000
+    local P = M.joinPlayer("WorldPolish", 412)
+    M.advance(1.05)
+    local lobby = M.world():FindFirstChild("Lobby")
+    local function isDecor(inst)
+        return inst ~= nil and inst.ClassName == "Part"
+            and inst.CanCollide == false and inst.CanTouch == false and inst.CanQuery == false
+    end
+    local function checkLight(holder, label)
+        check(isDecor(holder), label .. " is decor only")
+        local light = holder and holder:FindFirstChildOfClass("PointLight")
+        check(light ~= nil and light.Shadows == false, label .. " has a shadowless PointLight")
+        return light
+    end
+    local function boardGui(board)
+        return board and board:FindFirstChild("BoardGui")
+    end
+    local function boardText(boardName, field)
+        local gui = boardGui(lobby:FindFirstChild(boardName))
+        local label = gui and gui:FindFirstChild(field)
+        return label and label.Text
+    end
+
+    -- 보행로 장식은 충돌·터치·레이캐스트를 막지 않는다.
+    local walkway = {
+        "LobbyWalkwayStem", "LobbyWalkwayStemEdgeLeft", "LobbyWalkwayStemEdgeRight",
+        "LobbyWalkwaySell", "LobbyWalkwayPickaxe", "LobbyPlazaTop", "LobbyPlazaBottom",
+        "LobbyPlazaSideLeft", "LobbyPlazaSideRight", "LobbyWalkwayRebirth", "LobbyWalkwayBag",
+        "LobbyWalkwayDeep", "LobbyWalkwayLava", "LobbyWalkwayFrost", "LobbyWalkwayMine",
+    }
+    for _, name in ipairs(walkway) do
+        local strip = lobby:FindFirstChild(name)
+        check(isDecor(strip), name .. " exists as decor")
+        check(strip ~= nil and strip.Size.Y <= 0.1, name .. " lies flat on the floor")
+    end
+
+    -- 스폰 아치와 로비 안내판.
+    for _, name in ipairs({"LobbyArchLeft", "LobbyArchRight", "LobbyArchTop"}) do
+        check(isDecor(lobby:FindFirstChild(name)), name .. " exists as decor")
+    end
+    checkLight(lobby:FindFirstChild("LobbyArchGlow"), "LobbyArchGlow")
+    local directoryBoard = lobby:FindFirstChild("LobbyDirectory")
+    local directoryGui = boardGui(directoryBoard)
+    check(directoryGui ~= nil, "lobby directory board exists")
+    eq(directoryGui and directoryGui:FindFirstChild("Title").Text, "로비 안내", "lobby directory Korean title")
+    eq(directoryGui and directoryGui:FindFirstChild("Subtitle").Text,
+        "왼쪽 판매·환생 · 오른쪽 강화 · 앞쪽 광산", "lobby directory Korean subtitle")
+    eq(directoryGui and directoryGui.Face, Enum.NormalId.Back, "lobby directory faces the spawn")
+    check(directoryBoard ~= nil and directoryBoard.CanCollide == false, "lobby directory is not collidable")
+
+    -- 첫 목표 빛 기둥은 광산 입구 앞으로 이동했다.
+    local beacon = lobby:FindFirstChild("MineBeacon")
+    check(beacon ~= nil, "mine beacon exists")
+    if beacon then
+        approx(beacon.Position.X, 0, "mine beacon centered at mine entrance")
+        approx(beacon.Position.Z, -19.8, "mine beacon moved to the mine entrance")
+    end
+
+    -- 상점별 건물·진열 소품·등불·간판.
+    local stalls = {
+        Sell = { title = "판매소", props = {"CashBox", "CoinStack1", "CoinStack2", "CoinStack3", "CoinStackTop", "SaleCrate"} },
+        Pickaxe = { title = "곡괭이 강화", props = {"RackStand", "RackPickaxeHandle", "RackPickaxeHead", "RackGoldHandle", "RackGoldHead"} },
+        Bag = { title = "가방 강화", props = {"BagDisplay1", "BagDisplay2", "BagFlap1", "BagBuckle1", "BagBuckle2"} },
+        Rebirth = { title = "환생", props = {"RebirthPedestal", "RebirthOrb"} },
+        Special = { title = "특별 상점", props = {"GiftBox1", "GiftRibbon1", "GiftBox2", "GiftRibbon2"} },
+    }
+    for name, info in pairs(stalls) do
+        local stall = lobby:FindFirstChild(name .. "Vendor")
+        check(stall ~= nil, name .. " vendor stall folder exists")
+        if stall then
+            for _, common in ipairs({"CounterFront", "CounterTop", "CounterSkirt", "CounterTrim", "Awning", "AwningTrim", "LanternHanger", "LanternCap"}) do
+                check(isDecor(stall:FindFirstChild(common)), name .. " stall has decor " .. common)
+            end
+            local lanternLight = checkLight(stall:FindFirstChild("LanternGlow"), name .. " stall lantern")
+            for _, prop in ipairs(info.props) do
+                check(isDecor(stall:FindFirstChild(prop)), name .. " stall has prop " .. prop)
+            end
+            local sign = stall:FindFirstChild("StallSign")
+            local signGui = boardGui(sign)
+            check(signGui ~= nil, name .. " stall has a sign board")
+            eq(signGui and signGui:FindFirstChild("Title").Text, info.title, name .. " stall sign title")
+            eq(signGui and signGui:FindFirstChild("Subtitle"), nil, name .. " stall sign shows title only")
+            eq(signGui and signGui.Face, Enum.NormalId.Back, name .. " stall sign faces shoppers")
+            local signTitle = signGui and signGui:FindFirstChild("Title")
+            if lanternLight and signTitle then
+                eq(lanternLight.Color, signTitle.TextColor3, name .. " stall lantern uses the sign color")
+            end
+        end
+    end
+    local orb = lobby:FindFirstChild("RebirthVendor") and lobby:FindFirstChild("RebirthVendor"):FindFirstChild("RebirthOrb")
+    local orbLight = orb and orb:FindFirstChildOfClass("PointLight")
+    check(orbLight ~= nil and orbLight.Shadows == false, "rebirth orb glows with a shadowless light")
+    local sellPrompt = M.lobbyPart("SellPad"):FindFirstChild("StationPrompt", true)
+    check(sellPrompt ~= nil and sellPrompt.Parent and sellPrompt.Parent.Name == "InteractionAnchor",
+        "vendor prompt stays on the elevated interaction anchor")
+
+    -- 게이트 아치와 읽기 방향이 고친 게이트 안내판.
+    local archNames = { DeepGate = "DeepGateArch", LavaGate = "LavaGateArch", FrostGate = "FrostGateArch" }
+    for gateName, archName in pairs(archNames) do
+        local arch = lobby:FindFirstChild(archName)
+        check(arch ~= nil, archName .. " folder exists")
+        if arch then
+            for _, partName in ipairs({"PillarLeft", "PillarRight", "PillarGlowLeft", "PillarGlowRight", "TopBeam", "GlowStrip"}) do
+                check(isDecor(arch:FindFirstChild(partName)), archName .. " has decor " .. partName)
+            end
+            checkLight(arch:FindFirstChild("CrestGlow"), archName .. " crest")
+        end
+        local board = lobby:FindFirstChild(gateName .. "Board")
+        local gui = boardGui(board)
+        check(gui ~= nil, gateName .. " board exists")
+        local expectedFace = gateName == "FrostGate" and Enum.NormalId.Front or Enum.NormalId.Back
+        eq(gui and gui.Face, expectedFace, gateName .. " board faces the lobby path")
+    end
+    approx(lobby:FindFirstChild("DeepGateBoard").Position.Z, 34 - 8.8, "deep gate board moved in front of the arch")
+    approx(lobby:FindFirstChild("LavaGateBoard").Position.Z, 34 - 8.8, "lava gate board moved in front of the arch")
+    approx(lobby:FindFirstChild("FrostGateBoard").Position.Z, 43 - 9.3, "frost gate board moved in front of the arch")
+
+    -- 네 광산 모두 입구 포털과 진입 안내선을 가진다.
+    local portals = {
+        { folder = M.mineFolder(), prefix = "Mine" },
+        { folder = M.areaFolder("DeepMine"), prefix = "Deep" },
+        { folder = M.areaFolder("LavaMine"), prefix = "Lava" },
+        { folder = M.areaFolder("FrostMine"), prefix = "Frost" },
+    }
+    for _, portal in ipairs(portals) do
+        local folder = portal.folder
+        local prefix = portal.prefix
+        check(folder ~= nil, prefix .. " mine folder exists")
+        if folder then
+            for _, suffix in ipairs({"EntryPortalPillarLeft", "EntryPortalPillarRight", "EntryPortalStripLeft", "EntryPortalStripRight", "EntryPortalTop"}) do
+                check(isDecor(folder:FindFirstChild(prefix .. suffix)), prefix .. " portal has decor " .. suffix)
+            end
+            local light = checkLight(folder:FindFirstChild(prefix .. "EntryPortalGlow"), prefix .. " entry portal")
+            check(light ~= nil and light.Range > 0, prefix .. " entry portal light is active")
+            local runner = folder:FindFirstChild(prefix .. "EntryRunner")
+            check(isDecor(runner), prefix .. " entry runner is decor only")
+            if runner then
+                approx(runner.Transparency, 0.55, prefix .. " entry runner is translucent")
+                check(runner.Position.Z < 0, prefix .. " entry runner leads into the mine")
+            end
+        end
+    end
+
+    -- 언어 전환: 새 로비 안내판과 특별 상점 간판이 함께 번역된다.
+    M.localPlayer = P
+    M.playersService.LocalPlayer = P
+    local camera = M.newInstance("Camera")
+    camera.ViewportSize = Vector2.new(1280, 720)
+    M.workspace.CurrentCamera = camera
+    M.loadClient()
+    local hud = P:FindFirstChild("PlayerGui"):FindFirstChild("DeepMineHUD"):FindFirstChild("HudRoot")
+    local languageToggle = hud:FindFirstChild("SettingsPanel"):FindFirstChild("LanguageToggle")
+    languageToggle.Activated:Fire()
+    eq(P:GetAttribute("Language"), "en", "world polish switches to English")
+    eq(boardText("LobbyDirectory", "Title"), "Lobby Guide", "English lobby directory title")
+    eq(boardText("LobbyDirectory", "Subtitle"), "Left: Sell & Rebirth · Right: Upgrades · Ahead: Mines", "English lobby directory subtitle")
+    eq(boardText("SpecialBoard", "Title"), "Special Shop", "English special shop board title")
+    eq(boardText("SpecialBoard", "Subtitle"), "Limited offers · Coin packs", "English special shop board subtitle")
+    local specialSign = lobby:FindFirstChild("SpecialVendor"):FindFirstChild("StallSign"):FindFirstChild("BoardGui"):FindFirstChild("Title")
+    eq(specialSign.Text, "Special Shop", "English special shop stall sign")
+    eq(boardText("SellBoard", "Title"), "Sales Pad", "existing board English translation still works")
+    languageToggle.Activated:Fire()
+    eq(P:GetAttribute("Language"), "ko", "world polish switches back to Korean")
+    eq(boardText("LobbyDirectory", "Title"), "로비 안내", "Korean lobby directory title restored")
+    eq(boardText("SpecialBoard", "Title"), "특별 상점", "Korean special shop board title restored")
+    eq(specialSign.Text, "특별 상점", "Korean special shop stall sign restored")
+end
+
+testWorldPolish()
 testPickaxeGripUsesDiagonalCarry()
 testTouchHudStartsCompact()
 testSwingLockFollowsCooldown()

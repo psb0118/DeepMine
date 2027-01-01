@@ -482,6 +482,70 @@ check(css.includes("#world-joy { width: 128px; height: 128px; }") && css.include
 check(worldSource.includes("initialRenderScale({") && worldSource.includes("navigator.deviceMemory"), "low-end devices start with a lower render scale");
 check(uiSource.includes("dismissTouchHint") && uiSource.includes('classList.add("dismissed")'), "first touch dismisses the mobile hint");
 
+// --- stage 7 world polish -------------------------------------------
+eq(lobby.stalls.map(function (s) { return s.key; }).join(","), "sell,pickaxe,bag,rebirth", "lobby has four vendor stalls");
+for (const stall of lobby.stalls) {
+  const pad = padByKey[stall.key];
+  check(pad != null, stall.key + " stall pad exists");
+  if (!pad) continue;
+  eq(stall.x, pad.x, stall.key + " stall sits on pad x");
+  eq(stall.z, pad.z, stall.key + " stall sits on pad z");
+  eq(stall.color, pad.color, stall.key + " stall uses pad color");
+  eq(pad.labelY, 4.75, stall.key + " label is raised above the stall roof");
+  check(lobby.lamps.some(function (l) { return l.color === pad.color && l.radius > 0; }), stall.key + " stall lantern adds a colored lamp");
+}
+eq(lobby.gates.map(function (g) { return g.key; }).join(","), "mine,deep,lava,frost", "lobby has four gate arches");
+for (const gate of lobby.gates) {
+  const pad = padByKey[gate.key];
+  check(pad != null, gate.key + " gate pad exists");
+  if (!pad) continue;
+  eq(gate.x, pad.x, gate.key + " gate arch sits on pad x");
+  eq(gate.z, pad.z, gate.key + " gate arch sits on pad z");
+  check(gate.span > 1 && gate.height > 2, gate.key + " gate arch has a usable size");
+  check(pad.labelY > gate.height, gate.key + " label sits above the gate arch");
+}
+eq(lobby.paths.length, 11, "lobby has walkway and shop branch paths");
+for (const path of lobby.paths) {
+  check(path.x - path.sx / 2 >= lobby.bounds.minX && path.x + path.sx / 2 <= lobby.bounds.maxX, "lobby path fits x bounds");
+  check(path.z - path.sz / 2 >= lobby.bounds.minZ && path.z + path.sz / 2 <= lobby.bounds.maxZ, "lobby path fits z bounds");
+}
+eq(lobby.signs.length, 1, "lobby has one mine sign");
+if (lobby.signs[0]) {
+  eq(lobby.signs[0].text, "DEEP MINE", "lobby sign names the mine");
+  check(lobby.signs[0].y > 6, "lobby sign hangs high on the back wall");
+}
+check(lobby.lamps.length > 8, "lobby lanterns add lamps beyond the wall lights");
+eq(P.buildLayout(Config, "Lobby", "en").stalls.length, 4, "English lobby still builds stalls");
+for (const id of Object.keys(expectedRooms)) {
+  const room = P.buildLayout(Config, id);
+  eq(room.ribs.length, 6, id + " room has three wall ribs per side");
+  eq(room.pathEdges.length, 2, id + " room has two wall path edges");
+  check(room.entryPath && room.entryPath.z0 > room.entryPath.z1, id + " room entry path runs from entrance to ore rows");
+  for (const rib of room.ribs) {
+    check(Math.abs(rib.x) < room.bounds.maxX, id + " wall rib fits x bounds");
+    check(rib.z > room.bounds.minZ && rib.z < room.bounds.maxZ, id + " wall rib fits z bounds");
+  }
+  for (const edge of room.pathEdges) {
+    check(Math.abs(edge.x) < room.bounds.maxX, id + " path edge fits x bounds");
+    check(edge.z0 > edge.z1, id + " path edge runs forward");
+  }
+  if (expectedRooms[id].chest) {
+    check(room.chestPath != null, id + " chest path exists when chest exists");
+    if (room.chestPath) {
+      eq(room.chestPath.x1, room.chest.x, id + " chest path ends at chest x");
+      eq(room.chestPath.z, room.chest.z, id + " chest path runs at chest z");
+    }
+  } else {
+    eq(room.chestPath, null, "Main Mine has no chest path");
+  }
+}
+check(worldSource.includes("function addVendorStall") && worldSource.includes("addLobbyStructures(faces)"), "world3d renders lobby stalls");
+check(worldSource.includes("function addGateArch") && worldSource.includes("function addPathBoxes"), "world3d renders gate arches and paths");
+check(worldSource.includes("function addArchitectureBoxes") && worldSource.includes("addArchitectureBoxes(faces)"), "world3d renders mine architecture");
+check(worldSource.includes("lamp.color || layout.lamp") && worldSource.includes("lamp.radius || 2.6"), "overlay glows use colored lantern lamps");
+check(worldSource.includes("pad.labelY || 1.7"), "pad labels use raised labelY");
+check(worldSource.includes("for (const sign of layout.signs || [])"), "lobby signs are drawn as pills");
+
 console.log("WORLD 3D TESTS PASSED: " + passed);
 
 // --- lobby vendor station visual contract ---------------------------

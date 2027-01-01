@@ -2751,6 +2751,10 @@ local WORLD_EN = {
     ["채굴"] = "Mine",
     ["봉인된 옛 갱도"] = "Sealed Old Tunnel",
     ["환생하면 로비에서 더 깊은 광산이 열립니다"] = "Rebirth opens the deeper mines in the lobby",
+    ["로비 안내"] = "Lobby Guide",
+    ["왼쪽 판매·환생 · 오른쪽 강화 · 앞쪽 광산"] = "Left: Sell & Rebirth · Right: Upgrades · Ahead: Mines",
+    ["특별 상점"] = "Special Shop",
+    ["한정 상품 · 코인 팩"] = "Limited offers · Coin packs",
 }
 -- 광물 이름은 광물 표의 영문 이름을 그대로 쓴다. 채굴 프롬프트의 광물 이름과 동작 문구도 함께 바뀐다.
 for _, ore in ipairs(Config.ORES) do

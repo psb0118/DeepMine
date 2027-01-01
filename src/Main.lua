@@ -2404,19 +2404,192 @@ local function makeStation(parent, cfg)
             CFrame.new(cfg.pos + Vector3.new(0, 6.05, -2.3)),
             cfg.signColor, Enum.Material.SmoothPlastic)
 
+        -- 계산대 앞면 장식과 상점별 진열 소품
+        decor(stall, "CounterSkirt", Vector3.new(7.6, 0.5, 0.18),
+            CFrame.new(cfg.pos + Vector3.new(0, 0.55, 4.02)),
+            Color3.fromRGB(58, 44, 34), Enum.Material.Wood)
+        decor(stall, "CounterTrim", Vector3.new(8.1, 0.16, 0.14),
+            CFrame.new(cfg.pos + Vector3.new(0, 2.3, 4.2)),
+            cfg.signColor, Enum.Material.Neon)
+        decor(stall, "AwningTrim", Vector3.new(9.0, 0.18, 0.2),
+            CFrame.new(cfg.pos + Vector3.new(0, 6.42, 0.72)),
+            cfg.signColor, Enum.Material.Neon)
+        local gold = Color3.fromRGB(255, 205, 100)
+        if cfg.name == "Sell" then
+            decor(stall, "CashBox", Vector3.new(1.2, 0.55, 0.8),
+                CFrame.new(cfg.pos + Vector3.new(-2.1, 2.88, 2.7)),
+                Color3.fromRGB(66, 74, 86), Enum.Material.Metal)
+            for index, offset in ipairs({{0.9, 2.65}, {1.32, 2.9}, {1.74, 2.55}}) do
+                decor(stall, "CoinStack" .. tostring(index), Vector3.new(0.36, 0.34, 0.36),
+                    CFrame.new(cfg.pos + Vector3.new(offset[1], 2.77, offset[2])),
+                    gold, Enum.Material.Metal)
+            end
+            decor(stall, "CoinStackTop", Vector3.new(0.3, 0.16, 0.3),
+                CFrame.new(cfg.pos + Vector3.new(0.9, 3.02, 2.65)),
+                Color3.fromRGB(255, 230, 150), Enum.Material.Neon)
+            decor(stall, "SaleCrate", Vector3.new(1.3, 1.0, 1.2),
+                CFrame.new(cfg.pos + Vector3.new(4.9, 1.12, 3.6)),
+                Color3.fromRGB(110, 80, 54), Enum.Material.Wood)
+        elseif cfg.name == "Pickaxe" then
+            decor(stall, "RackStand", Vector3.new(3.7, 0.25, 0.65),
+                CFrame.new(cfg.pos + Vector3.new(0, 2.78, 2.75)),
+                Color3.fromRGB(62, 48, 38), Enum.Material.Wood)
+            decor(stall, "RackPickaxeHandle", Vector3.new(0.26, 1.8, 0.26),
+                CFrame.new(cfg.pos + Vector3.new(-1.9, 3.55, 2.8)),
+                Color3.fromRGB(122, 82, 48), Enum.Material.Wood)
+            decor(stall, "RackPickaxeHead", Vector3.new(1.7, 0.36, 0.4),
+                CFrame.new(cfg.pos + Vector3.new(-1.9, 4.35, 2.8)),
+                Color3.fromRGB(190, 205, 220), Enum.Material.Metal)
+            decor(stall, "RackGoldHandle", Vector3.new(0.22, 1.2, 0.22),
+                CFrame.new(cfg.pos + Vector3.new(1.6, 3.25, 2.7)),
+                Color3.fromRGB(122, 82, 48), Enum.Material.Wood)
+            decor(stall, "RackGoldHead", Vector3.new(1.1, 0.3, 0.34),
+                CFrame.new(cfg.pos + Vector3.new(1.6, 3.85, 2.7)),
+                gold, Enum.Material.Metal)
+        elseif cfg.name == "Bag" then
+            decor(stall, "BagDisplay1", Vector3.new(1.3, 1.35, 0.9),
+                CFrame.new(cfg.pos + Vector3.new(-1.6, 3.3, 2.8)),
+                Color3.fromRGB(52, 86, 132), Enum.Material.SmoothPlastic)
+            decor(stall, "BagFlap1", Vector3.new(1.25, 0.5, 0.2),
+                CFrame.new(cfg.pos + Vector3.new(-1.6, 3.65, 2.32)),
+                Color3.fromRGB(82, 124, 180), Enum.Material.SmoothPlastic)
+            decor(stall, "BagBuckle1", Vector3.new(0.3, 0.3, 0.16),
+                CFrame.new(cfg.pos + Vector3.new(-1.6, 3.45, 2.2)),
+                cfg.signColor, Enum.Material.Neon)
+            decor(stall, "BagDisplay2", Vector3.new(0.95, 1.0, 0.75),
+                CFrame.new(cfg.pos + Vector3.new(1.4, 3.12, 2.95)),
+                Color3.fromRGB(92, 72, 52), Enum.Material.SmoothPlastic)
+            decor(stall, "BagBuckle2", Vector3.new(0.24, 0.24, 0.16),
+                CFrame.new(cfg.pos + Vector3.new(1.4, 3.25, 2.55)),
+                cfg.signColor, Enum.Material.Neon)
+        elseif cfg.name == "Rebirth" then
+            decor(stall, "RebirthPedestal", Vector3.new(1.5, 0.5, 1.1),
+                CFrame.new(cfg.pos + Vector3.new(0, 2.85, 2.85)),
+                Color3.fromRGB(56, 44, 76), Enum.Material.Slate)
+            local orb = decor(stall, "RebirthOrb", Vector3.new(1.15, 1.15, 1.15),
+                CFrame.new(cfg.pos + Vector3.new(0, 3.72, 2.85)),
+                cfg.signColor, Enum.Material.Neon)
+            orb.Shape = Enum.PartType.Ball
+            local orbLight = Instance.new("PointLight")
+            orbLight.Color = cfg.signColor
+            orbLight.Brightness = 1.1
+            orbLight.Range = 14
+            orbLight.Shadows = false
+            orbLight.Parent = orb
+        elseif cfg.name == "Special" then
+            decor(stall, "GiftBox1", Vector3.new(0.9, 1.0, 0.8),
+                CFrame.new(cfg.pos + Vector3.new(-1.4, 3.15, 2.8)),
+                Color3.fromRGB(126, 88, 184), Enum.Material.SmoothPlastic)
+            decor(stall, "GiftRibbon1", Vector3.new(0.22, 1.04, 0.84),
+                CFrame.new(cfg.pos + Vector3.new(-1.4, 3.15, 2.8)),
+                cfg.signColor, Enum.Material.Neon)
+            decor(stall, "GiftBox2", Vector3.new(0.7, 0.8, 0.7),
+                CFrame.new(cfg.pos + Vector3.new(1.3, 3.05, 2.9)),
+                Color3.fromRGB(64, 92, 150), Enum.Material.SmoothPlastic)
+            decor(stall, "GiftRibbon2", Vector3.new(0.18, 0.84, 0.74),
+                CFrame.new(cfg.pos + Vector3.new(1.3, 3.05, 2.9)),
+                gold, Enum.Material.Neon)
+        end
+
+        -- 처마 끝 등불: 상점 색으로 계산대와 간판을 비춘다.
+        decor(stall, "LanternHanger", Vector3.new(0.16, 1.2, 0.16),
+            CFrame.new(cfg.pos + Vector3.new(3.9, 6.05, 0.4)),
+            Color3.fromRGB(48, 42, 38), Enum.Material.Metal)
+        decor(stall, "LanternCap", Vector3.new(0.8, 0.16, 0.8),
+            CFrame.new(cfg.pos + Vector3.new(3.9, 5.48, 0.4)),
+            Color3.fromRGB(48, 42, 38), Enum.Material.Metal)
+        local lanternGlow = decor(stall, "LanternGlow", Vector3.new(0.58, 0.62, 0.58),
+            CFrame.new(cfg.pos + Vector3.new(3.9, 5.05, 0.4)),
+            cfg.signColor, Enum.Material.Neon)
+        local lanternLight = Instance.new("PointLight")
+        lanternLight.Color = cfg.signColor
+        lanternLight.Brightness = 1.1
+        lanternLight.Range = 18
+        lanternLight.Shadows = false
+        lanternLight.Parent = lanternGlow
+
+        -- 아치 위 상점 이름표. 큰 안내판과 같은 문구를 써서 언어 전환도 함께 따른다.
+        makeBoard(stall, "StallSign", Vector3.new(6.4, 1.15, 0.2),
+            CFrame.new(cfg.pos + Vector3.new(0, 7.55, 0.72)), Enum.NormalId.Back,
+            Color3.fromRGB(15, 22, 31), cfg.title, nil, cfg.signColor)
+
         -- 프롬프트는 상인 앞 카운터에 표시한다. 서버 거리 검사는 기존과 동일하다.
         -- 바닥 패드 아래에 Attachment를 두되, 상인 앞 허리 높이로 올려 프롬프트가 카운터 위에 뜨게 한다.
         promptAnchor = Instance.new("Attachment")
         promptAnchor.Name = "InteractionAnchor"
         promptAnchor.Position = Vector3.new(0, 2.6, 1.55)
         promptAnchor.Parent = pad
+    else
+        -- 광산 게이트: 입구를 감싸는 아치와 양쪽 기둥, 꼭대기 등불을 세운다.
+        local arch = Instance.new("Folder")
+        arch.Name = cfg.name .. "Arch"
+        arch.Parent = parent
+        local horizontal = cfg.name == "DeepGate" or cfg.name == "LavaGate"
+        local archZ = cfg.pos.Z - 3.1
+        local archX = cfg.pos.X
+        if cfg.name == "DeepGate" then
+            archX = cfg.pos.X - 3.1
+        elseif cfg.name == "LavaGate" then
+            archX = cfg.pos.X + 3.1
+        end
+        local approach = cfg.name == "LavaGate" and 1 or -1
+        local frameColor = Color3.fromRGB(56, 68, 84)
+        if horizontal then
+            for _, dz in ipairs({-4.9, 4.9}) do
+                local label = dz < 0 and "Left" or "Right"
+                decor(arch, "Pillar" .. label, Vector3.new(1.0, 8.4, 1.0),
+                    CFrame.new(archX, 4.2, cfg.pos.Z + dz), frameColor, Enum.Material.Slate)
+                decor(arch, "PillarGlow" .. label, Vector3.new(0.24, 5.8, 0.24),
+                    CFrame.new(archX + approach * 0.56, 4.1, cfg.pos.Z + dz),
+                    cfg.signColor, Enum.Material.Neon)
+            end
+            decor(arch, "TopBeam", Vector3.new(1.1, 0.95, 11.8),
+                CFrame.new(archX, 8.65, cfg.pos.Z), frameColor, Enum.Material.Slate)
+            decor(arch, "GlowStrip", Vector3.new(0.18, 0.25, 8.8),
+                CFrame.new(archX + approach * 0.62, 8.45, cfg.pos.Z),
+                cfg.signColor, Enum.Material.Neon)
+        else
+            for _, dx in ipairs({-4.9, 4.9}) do
+                local label = dx < 0 and "Left" or "Right"
+                decor(arch, "Pillar" .. label, Vector3.new(1.0, 8.4, 1.0),
+                    CFrame.new(cfg.pos.X + dx, 4.2, archZ), frameColor, Enum.Material.Slate)
+                decor(arch, "PillarGlow" .. label, Vector3.new(0.24, 5.8, 0.24),
+                    CFrame.new(cfg.pos.X + dx, 4.1, archZ - 0.56),
+                    cfg.signColor, Enum.Material.Neon)
+            end
+            decor(arch, "TopBeam", Vector3.new(11.8, 0.95, 1.1),
+                CFrame.new(cfg.pos.X, 8.65, archZ), frameColor, Enum.Material.Slate)
+            decor(arch, "GlowStrip", Vector3.new(8.8, 0.25, 0.18),
+                CFrame.new(cfg.pos.X, 8.45, archZ - 0.62),
+                cfg.signColor, Enum.Material.Neon)
+        end
+        local crestX = horizontal and archX or cfg.pos.X
+        local crestZ = horizontal and cfg.pos.Z or archZ
+        local crestGlow = decor(arch, "CrestGlow", Vector3.new(1.4, 0.6, 1.4),
+            CFrame.new(crestX, 9.45, crestZ), cfg.signColor, Enum.Material.Neon)
+        local crestLight = Instance.new("PointLight")
+        crestLight.Color = cfg.signColor
+        crestLight.Brightness = 1.2
+        crestLight.Range = 24
+        crestLight.Shadows = false
+        crestLight.Parent = crestGlow
     end
 
     -- 안내판은 작고 읽기 쉽게 유지한다. 게이트는 기존 크기를 보존한다.
     local boardSize = cfg.vendor and Vector3.new(10, 3.5, 0.6) or Vector3.new(14, 5, 0.6)
-    local boardOffset = cfg.vendor and Vector3.new(0, 4.6, -6.7) or Vector3.new(0, 2.8, -6.7)
+    local boardOffset = Vector3.new(0, 4.6, -6.7)
+    local boardFace = Enum.NormalId.Back
+    if not cfg.vendor then
+        if cfg.name == "FrostGate" then
+            -- 빙하 게이트는 스폰 남쪽에서 북쪽을 보므로 앞면(-Z)을 스폰 쪽으로 둔다.
+            boardOffset = Vector3.new(0, 4.2, -9.3)
+            boardFace = Enum.NormalId.Front
+        else
+            boardOffset = Vector3.new(0, 4.2, -8.8)
+        end
+    end
     makeBoard(parent, cfg.name .. "Board", boardSize,
-        CFrame.new(cfg.pos + boardOffset), Enum.NormalId.Back,
+        CFrame.new(cfg.pos + boardOffset), boardFace,
         Color3.fromRGB(15, 22, 31), cfg.title, cfg.subtitle, cfg.signColor)
 
     local prompt = Instance.new("ProximityPrompt")
@@ -3114,12 +3287,54 @@ local function createWorld()
         CFrame.new(0, 40, 50.5)
     )
 
-    -- 입구로 이어지는 바닥 표시등
-    for _, side in ipairs({-1, 1}) do
-        part(lobby, "PathLight", Vector3.new(0.5, 0.1, 38), CFrame.new(side * 4, 0.05, -1), Color3.fromRGB(80, 200, 240), Enum.Material.Neon)
+    -- 상점·게이트·광산 입구를 잇는 로비 보행로와 중앙 특별 상점 순환로.
+    local lobbyCyan = Color3.fromRGB(80, 200, 240)
+    local lobbyWalkway = Color3.fromRGB(52, 66, 82)
+    local function addPath(name, position, size, color, transparency, material)
+        local strip = decor(lobby, name, size, CFrame.new(position), color, material or Enum.Material.SmoothPlastic)
+        if transparency then strip.Transparency = transparency end
+        return strip
     end
-    -- 첫 목표(광물 캐기) 때 빛 기둥이 서는 자리
-    part(lobby, "MineBeacon", Vector3.new(7.5, 0.12, 2), CFrame.new(0, 0.06, -15), Color3.fromRGB(80, 200, 240), Enum.Material.Neon)
+    addPath("LobbyWalkwayStem", Vector3.new(0, 0.045, 11.4), Vector3.new(5.6, 0.06, 16.2), lobbyWalkway)
+    for _, side in ipairs({-1, 1}) do
+        addPath("LobbyWalkwayStemEdge" .. (side < 0 and "Left" or "Right"),
+            Vector3.new(side * 2.95, 0.08, 11.4), Vector3.new(0.2, 0.04, 16.2), lobbyCyan, 0.15, Enum.Material.Neon)
+    end
+    addPath("LobbyWalkwaySell", Vector3.new(-11.45, 0.06, 12), Vector3.new(16.9, 0.06, 2.2), Color3.fromRGB(47, 157, 115), 0.3, Enum.Material.Neon)
+    addPath("LobbyWalkwayPickaxe", Vector3.new(11.45, 0.06, 12), Vector3.new(16.9, 0.06, 2.2), Color3.fromRGB(204, 151, 58), 0.3, Enum.Material.Neon)
+    addPath("LobbyPlazaTop", Vector3.new(0, 0.05, 2.0), Vector3.new(21.2, 0.06, 2.6), lobbyWalkway)
+    addPath("LobbyPlazaBottom", Vector3.new(0, 0.05, -17.5), Vector3.new(21.2, 0.06, 2.6), lobbyWalkway)
+    for _, side in ipairs({-1, 1}) do
+        addPath("LobbyPlazaSide" .. (side < 0 and "Left" or "Right"),
+            Vector3.new(side * 9.3, 0.05, -8.4), Vector3.new(2.6, 0.06, 18.2), lobbyWalkway)
+    end
+    addPath("LobbyWalkwayRebirth", Vector3.new(-15.25, 0.06, -8), Vector3.new(9.3, 0.06, 2.2), Color3.fromRGB(156, 84, 204), 0.3, Enum.Material.Neon)
+    addPath("LobbyWalkwayBag", Vector3.new(15.25, 0.06, -8), Vector3.new(9.3, 0.06, 2.2), Color3.fromRGB(58, 132, 204), 0.3, Enum.Material.Neon)
+    addPath("LobbyWalkwayDeep", Vector3.new(15.55, 0.06, 34), Vector3.new(14.7, 0.06, 2.4), Color3.fromRGB(70, 110, 190), 0.3, Enum.Material.Neon)
+    addPath("LobbyWalkwayLava", Vector3.new(-15.55, 0.06, 34), Vector3.new(14.7, 0.06, 2.4), Color3.fromRGB(196, 86, 52), 0.3, Enum.Material.Neon)
+    addPath("LobbyWalkwayFrost", Vector3.new(0, 0.43, 35.75), Vector3.new(7.4, 0.06, 0.55), Color3.fromRGB(72, 150, 200), 0.25, Enum.Material.Neon)
+    addPath("LobbyWalkwayMine", Vector3.new(0, 0.05, -20.25), Vector3.new(5.6, 0.06, 2.9), lobbyWalkway)
+
+    -- 스폰 플랫폼 앞 아치와 로비 안내판. 게시판 뒤(+)에서 스폰 쪽을 본다.
+    for _, side in ipairs({-1, 1}) do
+        decor(lobby, side < 0 and "LobbyArchLeft" or "LobbyArchRight", Vector3.new(0.85, 9.0, 0.85),
+            CFrame.new(side * 9.2, 4.5, 20.4), Color3.fromRGB(56, 68, 84), Enum.Material.Slate)
+    end
+    decor(lobby, "LobbyArchTop", Vector3.new(19.0, 0.7, 0.9),
+        CFrame.new(0, 9.15, 20.4), Color3.fromRGB(56, 68, 84), Enum.Material.Slate)
+    local lobbyArchGlow = decor(lobby, "LobbyArchGlow", Vector3.new(11.5, 0.22, 0.28),
+        CFrame.new(0, 9.6, 20.4), lobbyCyan, Enum.Material.Neon)
+    local lobbyArchLight = Instance.new("PointLight")
+    lobbyArchLight.Color = Color3.fromRGB(130, 210, 255)
+    lobbyArchLight.Brightness = 1.4
+    lobbyArchLight.Range = 26
+    lobbyArchLight.Shadows = false
+    lobbyArchLight.Parent = lobbyArchGlow
+    makeBoard(lobby, "LobbyDirectory", Vector3.new(17, 2.3, 0.2), CFrame.new(0, 7.6, 20.98), Enum.NormalId.Back,
+        Color3.fromRGB(13, 20, 29), "로비 안내", "왼쪽 판매·환생 · 오른쪽 강화 · 앞쪽 광산", lobbyCyan)
+
+    -- 첫 목표(광물 캐기) 때 빛 기둥이 서는 자리. 특별 상점 뒤 광산 입구 앞으로 옮겼다.
+    part(lobby, "MineBeacon", Vector3.new(7.5, 0.12, 2), CFrame.new(0, 0.13, -19.8), lobbyCyan, Enum.Material.Neon)
 
     -- 로비 바닥 타일·벽기둥·천장등 장식: 덜 휑하고 길을 읽기 쉽게 한다.
     for i = 0, 3 do
@@ -3202,10 +3417,36 @@ local function createWorld()
         makeGateStation(lobby, area)
     end
 
+    -- 광산 입구 포털과 안내선. 모든 광산이 같은 구조를 쓰고 색만 달라진다.
+    local function buildMineEntryPortal(folder, prefix, entryZ, accentColor, lightColor, runnerZ, runnerLength)
+        local frameColor = Color3.fromRGB(56, 68, 84)
+        for _, side in ipairs({-1, 1}) do
+            local label = side < 0 and "Left" or "Right"
+            decor(folder, prefix .. "EntryPortalPillar" .. label, Vector3.new(1.1, 8.6, 1.0),
+                CFrame.new(side * 7.6, 4.3, entryZ), frameColor, Enum.Material.Slate)
+            decor(folder, prefix .. "EntryPortalStrip" .. label, Vector3.new(0.24, 5.6, 0.24),
+                CFrame.new(side * 6.98, 4.4, entryZ), accentColor, Enum.Material.Neon)
+        end
+        decor(folder, prefix .. "EntryPortalTop", Vector3.new(17.0, 1.0, 1.1),
+            CFrame.new(0, 8.85, entryZ), frameColor, Enum.Material.Slate)
+        local glow = decor(folder, prefix .. "EntryPortalGlow", Vector3.new(11.5, 0.26, 1.18),
+            CFrame.new(0, 9.02, entryZ), accentColor, Enum.Material.Neon)
+        local entryLight = Instance.new("PointLight")
+        entryLight.Color = lightColor
+        entryLight.Brightness = 1.3
+        entryLight.Range = 22
+        entryLight.Shadows = false
+        entryLight.Parent = glow
+        local runner = decor(folder, prefix .. "EntryRunner", Vector3.new(5.4, 0.06, runnerLength),
+            CFrame.new(0, 0.06, runnerZ), accentColor, Enum.Material.Neon)
+        runner.Transparency = 0.55
+    end
+
     -- 광산
     mineFolder = Instance.new("Folder")
     mineFolder.Name = "Mine"
     mineFolder.Parent = world
+    buildMineEntryPortal(mineFolder, "Mine", -24.5, Color3.fromRGB(80, 200, 240), Color3.fromRGB(130, 210, 255), -30.25, 9.0)
     part(mineFolder, "MineFloor", Vector3.new(90, 2, 180), CFrame.new(0, -1, -112), Color3.fromRGB(33, 37, 44), Enum.Material.Basalt)
     part(mineFolder, "MineWallWest", Vector3.new(2, 34, 180), CFrame.new(-46, 15.5, -112), Color3.fromRGB(48, 53, 62), Enum.Material.Rock)
     part(mineFolder, "MineWallEast", Vector3.new(2, 34, 180), CFrame.new(46, 15.5, -112), Color3.fromRGB(48, 53, 62), Enum.Material.Rock)
@@ -3316,6 +3557,12 @@ local function createWorld()
         part(folder, prefix .. "Ceiling", Vector3.new(74, 3, area.FloorLength), CFrame.new(0, 25.5, area.FloorZ), area.CeilingColor, Enum.Material.Rock)
         part(folder, prefix .. "BackWall", Vector3.new(74, 26, 2), CFrame.new(0, 12, backEdge - 1), area.WallColor, Enum.Material.Rock)
         part(folder, prefix .. "FrontWall", Vector3.new(74, 26, 2), CFrame.new(0, 12, frontEdge - 1), area.WallColor, Enum.Material.Rock)
+        do
+            local runnerStart = area.ExitZ - 6
+            local runnerEnd = area.OreStartZ + 2
+            buildMineEntryPortal(folder, prefix, frontEdge - 2.2, area.SignColor, area.LightColor,
+                (runnerStart + runnerEnd) / 2, runnerStart - runnerEnd)
+        end
 
         -- 보물방과 탐험방의 문 폭만 경계벽을 비운다.
         for _, side in ipairs({-1, 1}) do

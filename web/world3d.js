@@ -50,6 +50,14 @@
     { key: "lava", mineId: "Lava", label: "용암 광산", labelEn: "Lava Mine", action: "들어가기", actionEn: "Enter", color: "#c45634", x: 0, z: 19.2, required: 3 },
     { key: "frost", mineId: "Frost", label: "빙하 광산", labelEn: "Frost Mine", action: "들어가기", actionEn: "Enter", color: "#4896c8", x: 8.6, z: 17, required: 5 },
   ];
+  const VENDOR_STALL_KEYS = { sell: true, pickaxe: true, bag: true, rebirth: true };
+  const GATE_ARCH_KEYS = { mine: true, deep: true, lava: true, frost: true };
+  const STALL_STYLE = {
+    sell: { wood: "#6b513e", top: "#a17b55" },
+    pickaxe: { wood: "#6b513e", top: "#a17b55" },
+    bag: { wood: "#5b4938", top: "#8d7254" },
+    rebirth: { wood: "#4f4660", top: "#7d70a0" },
+  };
 
   function resolveLang(lang) {
     return lang === "en" ? "en" : "ko";
@@ -145,6 +153,41 @@
       for (const z of [-7, 1, 9, 17]) {
         lamps.push({ x: -13.55, y: 6.4, z: z }, { x: 13.55, y: 6.4, z: z });
       }
+      const stalls = [];
+      const gates = [];
+      const pads = LOBBY_PADS.map(function (p) {
+        const copy = Object.assign({}, p);
+        if (en) {
+          copy.label = p.labelEn || p.label;
+          copy.action = p.actionEn || p.action;
+        }
+        if (VENDOR_STALL_KEYS[p.key]) {
+          copy.labelY = 4.75;
+          stalls.push({ key: copy.key, x: copy.x, z: copy.z, color: copy.color, label: copy.label });
+          lamps.push({ x: copy.x + 1.55, y: 3.42, z: copy.z + 1.04, color: copy.color, radius: 2.0 });
+        } else if (GATE_ARCH_KEYS[p.key]) {
+          const span = p.key === "mine" ? 2.25 : 1.7;
+          const height = p.key === "mine" ? 4.4 : 3.6;
+          copy.labelY = height + 0.7;
+          gates.push({ key: copy.key, x: copy.x, z: copy.z, color: copy.color, label: copy.label, span: span, height: height });
+          lamps.push({ x: copy.x - span, y: height + 0.45, z: copy.z, color: copy.color, radius: 1.8 });
+        }
+        return copy;
+      });
+      // Floor paths: spawn -> central aisle -> shop branches -> gates -> mine.
+      const paths = [
+        { x: 0, z: 0.6, sx: 1.35, sz: 16.8, color: "#223644" },
+        { x: -0.85, z: 0.6, sx: 0.12, sz: 16.8, color: "#4cc6ea" },
+        { x: 0.85, z: 0.6, sx: 0.12, sz: 16.8, color: "#4cc6ea" },
+        { x: 0, z: 11.5, sx: 1.35, sz: 5.0, color: "#223644" },
+        { x: -4.1, z: 4, sx: 5.4, sz: 0.62, color: "#2f9d73" },
+        { x: 4.1, z: 4, sx: 5.4, sz: 0.62, color: "#cc973a" },
+        { x: -4.1, z: -4, sx: 5.4, sz: 0.62, color: "#9c54cc" },
+        { x: 4.1, z: -4, sx: 5.4, sz: 0.62, color: "#3a84cc" },
+        { x: -4.5, z: 15.4, sx: 6.0, sz: 0.55, color: "#466ebe" },
+        { x: 0, z: 17.0, sx: 0.55, sz: 4.0, color: "#c45634" },
+        { x: 4.5, z: 15.4, sx: 6.0, sz: 0.55, color: "#4896c8" },
+      ];
       return {
         key: "Lobby",
         lang: code,
@@ -157,14 +200,11 @@
         lamp: "#ffe2aa",
         bounds: { minX: -14, maxX: 14, minZ: -12, maxZ: 22, height: 8 },
         spawn: { x: 0, z: 14, yaw: 0 },
-        pads: LOBBY_PADS.map(function (p) {
-          const copy = Object.assign({}, p);
-          if (en) {
-            copy.label = p.labelEn || p.label;
-            copy.action = p.actionEn || p.action;
-          }
-          return copy;
-        }),
+        pads: pads,
+        stalls: stalls,
+        gates: gates,
+        paths: paths,
+        signs: [{ x: 0, y: 7.05, z: -11.72, text: "DEEP MINE", color: "#78deff", size: 16 }],
         rows: 0, cols: 0,
         col0X: 0, row0Z: 0,
         chest: null,
@@ -197,6 +237,19 @@
     for (const z of lampZ) {
       lamps.push({ x: -halfW + 0.35, y: ROOM_HEIGHT - 1.05, z: z }, { x: halfW - 0.35, y: ROOM_HEIGHT - 1.05, z: z });
     }
+    const ribs = [];
+    for (const side of [-1, 1]) {
+      for (const z of [maxZ - 1.6, (maxZ + minZ) / 2, minZ + 2.0]) {
+        ribs.push({ x: side * (halfW - 0.28), z: z });
+      }
+    }
+    const wallGuideX = halfW - 0.82;
+    const pathEdges = [
+      { x: -wallGuideX, z0: maxZ - 1.6, z1: minZ + 1.6 },
+      { x: wallGuideX, z0: maxZ - 1.6, z1: minZ + 1.6 },
+    ];
+    const entryPath = { x: 0, z0: maxZ - 1.2, z1: row0Z + 1.5 };
+    const chestPath = chest ? { x0: 0, x1: chest.x, z: chest.z } : null;
     return {
       key: key,
       lang: code,
@@ -216,6 +269,10 @@
       row0Z: row0Z,
       chest: chest,
       lamps: lamps,
+      ribs: ribs,
+      pathEdges: pathEdges,
+      entryPath: entryPath,
+      chestPath: chestPath,
     };
   }
 
@@ -1121,6 +1178,17 @@
       for (let z = Math.ceil(b.minZ / step) * step; z <= b.maxZ; z += step) {
         drawLine3D(basis, { x: b.minX, y: 0.01, z: z }, { x: b.maxX, y: 0.01, z: z }, gridColor, 1);
       }
+      if (layout.isMine) {
+        if (layout.entryPath) {
+          drawLine3D(basis, { x: layout.entryPath.x, y: 0.03, z: layout.entryPath.z0 }, { x: layout.entryPath.x, y: 0.03, z: layout.entryPath.z1 }, hexWithAlpha(accent, 0.5), 2);
+        }
+        for (const edge of layout.pathEdges || []) {
+          drawLine3D(basis, { x: edge.x, y: 0.03, z: edge.z0 }, { x: edge.x, y: 0.03, z: edge.z1 }, hexWithAlpha(accent, 0.32), 2);
+        }
+        if (layout.chestPath) {
+          drawLine3D(basis, { x: layout.chestPath.x0, y: 0.035, z: layout.chestPath.z }, { x: layout.chestPath.x1, y: 0.035, z: layout.chestPath.z }, hexWithAlpha(accent, 0.62), 3);
+        }
+      }
       // Floor light pool around player
       if (state && !(state.Settings && state.Settings.EffectsReduced)) {
         const pp = toCanvasPoint(basis, { x: player.x, y: 0.02, z: player.z }, lastSize.w, lastSize.h, lastFocal);
@@ -1192,6 +1260,93 @@
           opaque: boxOpts.opaque !== false,
           alpha: boxOpts.alpha != null ? boxOpts.alpha : 1,
         });
+      }
+    }
+
+    function addPathBoxes(faces) {
+      if (!layout.paths) return;
+      for (const path of layout.paths) {
+        addBox(faces, { x: path.x, y: 0.036, z: path.z, sx: path.sx, sy: 0.045, sz: path.sz }, path.color, {
+          boost: 1.0,
+          stroke: "rgba(8,10,14,0.18)",
+        });
+      }
+    }
+
+    function addVendorStall(faces, pad) {
+      const style = STALL_STYLE[pad.key] || STALL_STYLE.sell;
+      const bx = pad.x;
+      const bz = pad.z;
+      function b(dx, dy, dz, sx, sy, sz, color, extra) {
+        addBox(faces, { x: bx + dx, y: dy, z: bz + dz, sx: sx, sy: sy, sz: sz }, color, extra);
+      }
+      // Counter, back panel, posts and colored awning.
+      b(0, 0.75, 0.85, 3.6, 1.2, 0.9, style.wood);
+      b(0, 1.42, 0.85, 3.9, 0.22, 1.15, style.top);
+      b(0, 0.95, 1.31, 2.6, 0.14, 0.06, pad.color, { boost: 1.25 });
+      b(0, 2.3, -1.45, 3.4, 3.4, 0.18, style.wood, { boost: 0.8 });
+      b(-1.75, 2.7, -0.85, 0.22, 3.5, 0.22, style.wood, { boost: 0.85 });
+      b(1.75, 2.7, -0.85, 0.22, 3.5, 0.22, style.wood, { boost: 0.85 });
+      b(0, 4.08, -0.25, 4.1, 0.25, 2.5, pad.color, { boost: 1.05 });
+      b(0, 3.9, 0.98, 4.1, 0.28, 0.14, pad.color, { boost: 0.82 });
+      // Vendor silhouette behind the counter.
+      b(0, 1.82, -0.85, 0.86, 1.18, 0.56, "#35414d");
+      b(0, 2.78, -0.85, 0.68, 0.68, 0.62, "#e1b891");
+      b(0, 1.84, -0.55, 0.58, 0.78, 0.08, pad.color, { boost: 1.1 });
+      b(-0.56, 1.85, -0.8, 0.24, 0.95, 0.3, "#e1b891");
+      b(0.56, 1.85, -0.8, 0.24, 0.95, 0.3, "#e1b891");
+      b(0, 3.26, -0.85, 0.82, 0.18, 0.74, pad.color);
+      // Hanging lantern under the awning.
+      b(1.55, 3.42, 1.04, 0.22, 0.38, 0.22, pad.color, { boost: 1.5, stroke: "rgba(255,255,255,0.4)" });
+      // Station-specific display props on the counter.
+      if (pad.key === "sell") {
+        b(-0.85, 1.74, 0.85, 0.62, 0.42, 0.46, "#424a56", { boost: 1.05 });
+        b(0.45, 1.68, 0.82, 0.22, 0.28, 0.22, "#ffcd64");
+        b(0.76, 1.68, 0.86, 0.22, 0.28, 0.22, "#ffcd64");
+        b(1.05, 1.68, 0.78, 0.22, 0.28, 0.22, "#ffe699");
+        b(2.05, 0.62, 1.25, 0.8, 0.9, 0.8, "#6e5036", { boost: 0.9 });
+      } else if (pad.key === "pickaxe") {
+        b(-0.8, 1.92, 0.82, 0.12, 0.8, 0.12, "#7a522f");
+        b(-0.8, 2.3, 0.82, 0.72, 0.16, 0.2, "#c3cedb", { boost: 1.15 });
+        b(0.7, 1.84, 0.84, 0.1, 0.64, 0.1, "#7a522f");
+        b(0.7, 2.14, 0.84, 0.55, 0.14, 0.18, "#ffcd64", { boost: 1.2 });
+      } else if (pad.key === "bag") {
+        b(-0.8, 1.82, 0.85, 0.56, 0.62, 0.46, "#345684");
+        b(-0.8, 2.04, 0.6, 0.52, 0.22, 0.08, "#527cb4");
+        b(-0.8, 1.95, 0.55, 0.14, 0.14, 0.06, "#9cd2ff", { boost: 1.35 });
+        b(0.7, 1.74, 0.88, 0.42, 0.46, 0.4, "#5c4834");
+        b(0.7, 1.9, 0.66, 0.12, 0.12, 0.06, "#9cd2ff", { boost: 1.35 });
+      } else if (pad.key === "rebirth") {
+        b(0, 1.64, 0.85, 0.72, 0.24, 0.58, "#382c4c");
+        b(0, 2.02, 0.85, 0.5, 0.5, 0.5, pad.color, { boost: 1.4, stroke: "rgba(255,255,255,0.4)" });
+        b(0, 2.52, 0.85, 0.24, 0.24, 0.24, "#f0d4ff", { boost: 1.35 });
+      }
+    }
+
+    function addGateArch(faces, gate) {
+      const pillarColor = "#3b4758";
+      for (const sx of [-1, 1]) {
+        addBox(faces, { x: gate.x + sx * gate.span, y: gate.height / 2, z: gate.z, sx: 0.28, sy: gate.height, sz: 0.32 }, pillarColor, { boost: 1.18 });
+        addBox(faces, { x: gate.x + sx * gate.span, y: gate.height / 2 + 0.1, z: gate.z + 0.16, sx: 0.08, sy: gate.height - 0.5, sz: 0.06 }, gate.color, { boost: 1.35 });
+      }
+      addBox(faces, { x: gate.x, y: gate.height + 0.12, z: gate.z, sx: gate.span * 2 + 0.56, sy: 0.24, sz: 0.4 }, pillarColor, { boost: 1.1 });
+      addBox(faces, { x: gate.x, y: gate.height + 0.28, z: gate.z, sx: gate.span * 1.9, sy: 0.08, sz: 0.46 }, gate.color, { boost: 1.35 });
+      addBox(faces, { x: gate.x, y: gate.height + 0.52, z: gate.z, sx: 0.42, sy: 0.3, sz: 0.42 }, gate.color, { boost: 1.55, stroke: "rgba(255,255,255,0.4)" });
+    }
+
+    function addLobbyStructures(faces) {
+      if (layout.isMine) return;
+      for (const gate of layout.gates || []) addGateArch(faces, gate);
+      for (const stall of layout.stalls || []) addVendorStall(faces, stall);
+    }
+
+    function addArchitectureBoxes(faces) {
+      if (!layout.isMine) return;
+      for (const rib of layout.ribs || []) {
+        addBox(faces, { x: rib.x, y: layout.bounds.height / 2 - 0.1, z: rib.z, sx: 0.32, sy: layout.bounds.height - 0.2, sz: 0.55 }, layout.wall, { boost: 1.2 });
+      }
+      for (const lamp of layout.lamps || []) {
+        addBox(faces, { x: lamp.x + (lamp.x < 0 ? 0.12 : -0.12), y: lamp.y, z: lamp.z, sx: 0.24, sy: 0.14, sz: 1.15 }, layout.lamp, { boost: 1.35, stroke: "rgba(255,255,255,0.2)" });
       }
     }
 
@@ -1393,7 +1548,7 @@
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
       for (const lamp of layout.lamps) {
-        drawGlow(basis, lamp, layout.lamp, 2.6, reduced ? 0.22 : 0.42);
+        drawGlow(basis, lamp, lamp.color || layout.lamp, lamp.radius || 2.6, reduced ? 0.22 : 0.42);
       }
       if (layout.isMine && blocks && !reduced) {
         for (const b of blocks) {
@@ -1410,18 +1565,24 @@
       }
       ctx.restore();
 
-      // Pad labels.
+      // Lobby signs, then raised pad labels above stall roofs and gate arches.
+      for (const sign of layout.signs || []) {
+        drawPillLabel(basis, { x: sign.x, y: sign.y, z: sign.z }, sign.text, sign.color, {
+          size: sign.size || 15, dot: false, glow: !reduced, bg: "rgba(10,17,25,0.9)",
+        });
+      }
       const rebirths = Math.max(0, Math.floor(Number(state && state.Rebirths) || 0));
       for (const pad of layout.pads) {
+        const labelY = pad.labelY || 1.7;
         if (pad.key === "exit" && layout.isMine) {
-          drawPillLabel(basis, { x: pad.x, y: 1.7, z: pad.z }, pad.label, pad.color, { dot: true });
+          drawPillLabel(basis, { x: pad.x, y: labelY, z: pad.z }, pad.label, pad.color, { dot: true });
           continue;
         }
         const locked = !!(pad.required && rebirths < pad.required);
         const padLang = layout.lang === "en" ? "en" : "ko";
         const text = locked ? pad.label + (padLang === "en" ? " · Rebirth " + pad.required + "+" : " · 환생 " + pad.required + "회") : pad.label;
         const guide = anchor && anchor.guideKey === pad.key;
-        drawPillLabel(basis, { x: pad.x, y: 1.7, z: pad.z }, text, pad.color, {
+        drawPillLabel(basis, { x: pad.x, y: labelY, z: pad.z }, text, pad.color, {
           dim: locked, guide: guide, glow: guide,
           border: guide ? GUIDE_COLOR : undefined,
         });
@@ -1595,6 +1756,12 @@
       drawBeam(basis, anchor, now, reduced);
 
       const faces = [];
+      if (layout.isMine) {
+        addArchitectureBoxes(faces);
+      } else {
+        addPathBoxes(faces);
+        addLobbyStructures(faces);
+      }
       addPadBoxes(faces, state);
       addOreAndChestBoxes(faces, blocks, state, now);
       addPlayerBoxes(faces, now);
