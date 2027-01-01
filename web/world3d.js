@@ -75,8 +75,39 @@
   // ------------------------------------------------------------------
   // Camera and projection math (pure, used by tests)
   // ------------------------------------------------------------------
+  function isPortraitViewport(w, h) {
+    return h > w * 1.15;
+  }
+
   function focalFor(w, h) {
-    return Math.max(120, Math.min(h * 0.82, w * 1.0));
+    const base = Math.max(120, Math.min(h * 0.82, w * 1.0));
+    // Portrait phones need a wider view so both shop rows fit on screen.
+    if (isPortraitViewport(w, h)) return Math.max(120, Math.min(base, w * 0.625));
+    return base;
+  }
+
+  // Fit a pill label inside a portrait screen and stack it below earlier labels.
+  function fitPortraitLabel(px, py, boxW, boxH, screenW, safeTop, rects) {
+    const edge = 8;
+    let x = px;
+    if (boxW <= screenW - edge * 2) x = clamp(x, edge + boxW / 2, screenW - edge - boxW / 2);
+    else x = screenW / 2;
+    let y = py;
+    if (safeTop > 0) y = Math.max(y, safeTop + 8 + boxH / 2);
+    const list = rects || [];
+    for (let guard = 0; guard <= list.length + 2; guard++) {
+      let moved = false;
+      for (const rect of list) {
+        const overlapsX = x - boxW / 2 < rect.x2 + 4 && x + boxW / 2 > rect.x1 - 4;
+        const overlapsY = y - boxH / 2 < rect.y2 + 4 && y + boxH / 2 > rect.y1 - 4;
+        if (overlapsX && overlapsY) {
+          y = rect.y2 + 4 + boxH / 2;
+          moved = true;
+        }
+      }
+      if (!moved) break;
+    }
+    return { x: x, y: y, rect: { x1: x - boxW / 2, y1: y - boxH / 2, x2: x + boxW / 2, y2: y + boxH / 2 } };
   }
 
   function forward(yaw, pitch) {
@@ -599,6 +630,11 @@
     let camPitch = -0.17;
     let lastSize = { w: 1, h: 1, dpr: 1 };
     let lastFocal = 1;
+    let lastPortrait = false;
+    let labelSafeTop = 0;
+    let labelSafeKey = "";
+    let labelSafeAt = 0;
+    let portraitLabelRects = [];
     let lastBasis = null;
     let lastBlocks = [];
     let rafId = null;
@@ -653,6 +689,8 @@
       const dpr = renderDprFor(w, h, root.devicePixelRatio || 1, renderScale);
       lastSize = { w: w, h: h, dpr: dpr };
       lastFocal = focalFor(w, h);
+      lastPortrait = isPortraitViewport(w, h);
+      labelSafeKey = "";
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
     }
@@ -1052,11 +1090,37 @@
       ctx.closePath();
     }
 
+    function measureLabelSafeTop() {
+      if (!lastPortrait) return 0;
+      const doc = root.document;
+      if (!doc || !doc.querySelectorAll) return 0;
+      const key = lastSize.w + "x" + lastSize.h + ":" + (doc.body ? doc.body.className : "");
+      const now = root.performance && root.performance.now ? root.performance.now() : Date.now();
+      if (key === labelSafeKey && now - labelSafeAt < 300) return labelSafeTop;
+      labelSafeKey = key;
+      labelSafeAt = now;
+      let top = 0;
+      const nodes = doc.querySelectorAll(".status-panel, .objective-panel, .bag-panel");
+      for (let i = 0; i < nodes.length; i++) {
+        const node = nodes[i];
+        const rect = node && node.getBoundingClientRect ? node.getBoundingClientRect() : null;
+        if (rect && rect.width > 0 && rect.height > 0 && rect.top < lastSize.h * 0.45) {
+          top = Math.max(top, rect.bottom);
+        }
+      }
+      labelSafeTop = top;
+      return top;
+    }
+
     function drawPillLabel(basis, pos, text, color, opts) {
       opts = opts || {};
       const pp = toCanvasPoint(basis, pos, lastSize.w, lastSize.h, lastFocal);
       if (!pp) return;
-      if (pp.x < -140 || pp.x > lastSize.w + 140 || pp.y < -60 || pp.y > lastSize.h + 60) return;
+      if (lastPortrait) {
+        if (pp.x < 0 || pp.x > lastSize.w) return;
+      } else if (pp.x < -140 || pp.x > lastSize.w + 140 || pp.y < -60 || pp.y > lastSize.h + 60) {
+        return;
+      }
       const fontSize = opts.size || 13;
       ctx.font = "700 " + fontSize + "px " + FONT;
       const textW = ctx.measureText(text).width;
@@ -1064,8 +1128,17 @@
       const dot = opts.dot === false ? 0 : 14;
       const boxW = textW + padX * 2 + dot;
       const boxH = fontSize + 10;
-      const x = pp.x - boxW / 2;
-      const y = pp.y - boxH / 2;
+      let px = pp.x;
+      let py = pp.y;
+      if (lastPortrait) {
+        // Keep portrait labels inside the screen and below the top HUD cards.
+        const placed = fitPortraitLabel(px, py, boxW, boxH, lastSize.w, measureLabelSafeTop(), portraitLabelRects);
+        px = placed.x;
+        py = placed.y;
+        portraitLabelRects.push(placed.rect);
+      }
+      const x = px - boxW / 2;
+      const y = py - boxH / 2;
       const border = opts.border || hexWithAlpha(color, opts.dim ? 0.4 : 0.8);
       ctx.save();
       if (opts.glow) {
@@ -1082,7 +1155,7 @@
       ctx.restore();
       if (dot) {
         ctx.beginPath();
-        ctx.arc(x + padX + 1, pp.y, 4, 0, Math.PI * 2);
+        ctx.arc(x + padX + 1, py, 4, 0, Math.PI * 2);
         ctx.fillStyle = opts.dim ? hexWithAlpha(color, 0.45) : color;
         ctx.fill();
       }
@@ -1090,7 +1163,7 @@
       ctx.textBaseline = "middle";
       ctx.textAlign = "left";
       ctx.fillStyle = opts.textColor || (opts.dim ? "#b2a89a" : "#f4eee4");
-      ctx.fillText(text, x + padX + dot, pp.y + 0.5);
+      ctx.fillText(text, x + padX + dot, py + 0.5);
     }
 
     function drawGlow(basis, worldPos, color, radiusWorld, alpha) {
@@ -1534,6 +1607,7 @@
       const w = lastSize.w;
       const h = lastSize.h;
       const focal = lastFocal;
+      portraitLabelRects = [];
       const reduced = !!(state && state.Settings && state.Settings.EffectsReduced);
       const nowSec = Date.now() / 1000;
       const guideOreIdx = layout.isMine && anchor && anchor.oreIndex != null ? anchor.oreIndex : -1;
@@ -1922,7 +1996,7 @@
       PAD_HALF: PAD_HALF, PAD_REACH: PAD_REACH, CHEST_REACH: CHEST_REACH,
       BASE_ORE_REACH: BASE_ORE_REACH, THIRD_DIST: THIRD_DIST, THIRD_TARGET_Y: THIRD_TARGET_Y, EYE_HEIGHT: EYE_HEIGHT,
       ORE_STEP_X: ORE_STEP_X, ORE_STEP_Z: ORE_STEP_Z,
-      focalFor: focalFor, forward: forward, right: right, up: up,
+      focalFor: focalFor, isPortraitViewport: isPortraitViewport, fitPortraitLabel: fitPortraitLabel, forward: forward, right: right, up: up,
       toView: toView, makeBasis: makeBasis, clipNear: clipNear, projectView: projectView,
       projectPoint: projectPoint, buildLayout: buildLayout, orePos: orePos,
       stepPlayer: stepPlayer, resolveObstacles: resolveObstacles, cameraFor: cameraFor,

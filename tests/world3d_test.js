@@ -30,8 +30,24 @@ function approx(actual, expected, msg, eps) {
 // --- camera math ----------------------------------------------------
 check(P.focalFor(1280, 720) > 0, "focal is positive on desktop");
 approx(P.focalFor(1280, 720), 720 * 0.82, "focal uses height on wide screens");
-approx(P.focalFor(390, 844), 390, "focal uses width on portrait screens");
+approx(P.focalFor(390, 844), 390 * 0.625, "portrait focal widens the view to fit the shop rows");
 check(P.focalFor(320, 480) >= 120, "focal has a minimum");
+eq(P.isPortraitViewport(432, 659), true, "432x659 is a portrait viewport");
+eq(P.isPortraitViewport(390, 844), true, "390x844 is a portrait viewport");
+eq(P.isPortraitViewport(939, 659), false, "939x659 is not portrait");
+eq(P.isPortraitViewport(1280, 720), false, "1280x720 is not portrait");
+approx(P.focalFor(432, 659), 270, "432x659 uses the wider portrait focal");
+approx(P.focalFor(1280, 720), 720 * 0.82, "desktop focal is unchanged");
+const leftLabel = P.fitPortraitLabel(4, 180, 80, 24, 432, 230, []);
+check(leftLabel.rect.x1 >= 7.999, "portrait label stays inside the left edge");
+check(leftLabel.rect.y1 >= 237.999, "portrait label stays below the top HUD");
+const rightLabel = P.fitPortraitLabel(430, 180, 80, 24, 432, 230, []);
+check(rightLabel.rect.x2 <= 432 - 7.999, "portrait label stays inside the right edge");
+const stackedLabel = P.fitPortraitLabel(216, 180, 80, 24, 432, 230, [leftLabel.rect]);
+check(stackedLabel.rect.y1 >= leftLabel.rect.y1, "portrait labels share the HUD safe top");
+const sameSpot1 = P.fitPortraitLabel(216, 260, 80, 24, 432, 230, []);
+const sameSpot2 = P.fitPortraitLabel(216, 260, 80, 24, 432, 230, [sameSpot1.rect]);
+check(sameSpot2.rect.y1 >= sameSpot1.rect.y2 + 3.999, "overlapping portrait labels stack downward");
 approx(P.focalFor(100, 50), 120, "focal minimum on tiny screen");
 
 for (const yaw of [0, 0.7, -1.3, Math.PI]) {
@@ -545,6 +561,10 @@ check(worldSource.includes("function addArchitectureBoxes") && worldSource.inclu
 check(worldSource.includes("lamp.color || layout.lamp") && worldSource.includes("lamp.radius || 2.6"), "overlay glows use colored lantern lamps");
 check(worldSource.includes("pad.labelY || 1.7"), "pad labels use raised labelY");
 check(worldSource.includes("for (const sign of layout.signs || [])"), "lobby signs are drawn as pills");
+check(worldSource.includes("function isPortraitViewport") && worldSource.includes("w * 0.625"), "portrait viewport widens the camera lens");
+check(worldSource.includes("function fitPortraitLabel") && worldSource.includes("portraitLabelRects"), "portrait labels fit inside the screen and stack below the HUD");
+check(worldSource.includes("function measureLabelSafeTop") && worldSource.includes(".status-panel, .objective-panel, .bag-panel"), "portrait labels measure the top HUD cards");
+check(worldSource.includes("pp.x < 0 || pp.x > lastSize.w"), "portrait mode drops labels for off-screen targets");
 
 console.log("WORLD 3D TESTS PASSED: " + passed);
 
