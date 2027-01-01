@@ -1157,3 +1157,56 @@ Studio 빠른 확인 S1~S13는 2026-12-22 사용자 확인으로 모두 통과�
 - 웹 수정 커밋 `cb8bc04aa7b86fb1113ca117e92851e9c0e5d4bc`을 `main`에 푸시했다. 푸시 전 원격 `main`은 `6d81e5a5afe96de235f7a750adceeacfeebaadf0`였다.
 - GitHub Actions: `web-tests` 실행 53109055500 completed/success, `pages build and deployment` 실행 53109054210 completed/success.
 - 배포 페이지 `https://psb0118.github.io/DeepMine/web/world3d.js`가 HTTP 200이며 새 `fitPortraitLabel`·`isPortraitViewport`·`w * 0.625` 코드가 반영된 것을 확인했다.
+
+## 2027-01-01 10개 항목 재점검과 펫 수집·장착 시스템
+
+### 재점검 결과
+
+최신 `main`은 `36af2905f9f210b19dae7500364cb13a193ec30c`였고 빌드·Luau 5987·웹 테스트·CI가 모두 통과 상태였다. 소스·문서를 다시 확인한 결과는 다음과 같다.
+
+- 완료(구현과 자동 검증 확인): 기존 기능·안정성(세션 잠금, 저장 백업, 영수증 기록), HUD/UI 2단계 개편과 8단계 월드 폴리시, 판매·곡괭이·가방·환생·특별 상점 NPC/건물, 곡괭이 모델·손 위치·휘두름 애니메이션, 광산 4곳·탐험 룬/통로·보물·보스·행운 광맥, 통합 NPC 확인 패널과 특별 상점 UI, 성장·환생 밸런스 시뮬레이션, 게임 패스·개발자 상품·영수증·출시 자료.
+- 구현 완료(실제 Studio/기기 확인 필요): 위 월드·시설 연출, 곡괭이 휘두름 체감, 실제 구매와 영수증, 모바일 터치 배치. 사용자가 이전 단계 Studio·실기기 확인을 마쳤다고 알렸고 기록표는 열려 있다.
+- 미완료(이번에 구현): 펫 시스템. `src`·`web`·문서에 펫 관련 코드가 전혀 없었다. 이번 작업에서 획득·인벤토리·장착/해제·펫별 효과·중복 처리·저장/불러오기·서버 검증·UI와 웹 미리보기를 모두 추가했다.
+- 남은 것: 펫 시스템의 실제 Studio·휴대폰 확인, `PLAYTEST.md` 실측 기록, 수익화 실제 구매 확인.
+
+### 펫 시스템 변경
+
+- `Config.PETS` 6종(조약돌·두더지·발광 박쥐·수정 여우·용암 거북·빙하 부엉이)과 `Config.PET_EGGS` 4종(돌 알 150, 심층 알 1,200·환생 1, 용암 알 5,000·환생 3, 빙하 알 15,000·환생 5)을 추가했다. 판매 펫은 레벨당 광물 판매 코인 +2~5%, 행운 펫은 레벨당 추가 광물 확률 +1~3%p다. `Config.PET_MAX_LEVEL = 5`.
+- `DataService` 저장에 `Pets`(펫 Id→레벨)와 `EquippedPet`을 추가했다. `DATA_VERSION`은 4 그대로이고, 예전 저장은 빈 펫 목록으로 이행한다. 레벨은 1~5로 맞추고 모르는 펫·잘못된 값은 버리며, 보유하지 않은 펫 장착은 해제한다.
+- `Main.lua` 로비 서쪽에 `Pet` 상점 천막(알 3개·둥지·천막 장식)과 `StationPrompt`를 추가했다. 기존 `StateRequest`에 `PetHatch`·`PetEquip` 동작을 더해 새 RemoteEvent 없이 11개를 유지했다. 부화는 로비 펫 상점 프롬프트를 30초 안에 열고 16스터드 안에 있을 때만 허용하며, 코인·환생 횟수·알 Id를 서버에서 검증한다. 중복은 레벨 합성, 최고 레벨은 대신 코인 지급.
+- `Client.lua`에 펫 패널(알 4행·펫 6행·장착 요약)과 `펫 상점`/`펫 알 부화 · 펫 장착`/`펫 보기` 영어 문구를 추가했다. 패널은 다른 팝업과 같이 하나만 열리고 언어 전환 때 문구가 바뀐다.
+- `web/config.js`·`web/core.js`·`web/ui.js`·`web/world3d.js`·`web/style.css`에 같은 설정·정제·부화·장착·판매/행운 보너스를 옮기고, 로비 `pet` 발판과 펫 패널을 추가했다.
+- 기존 기능(광산 4곳, 광물 12종, 강화·환생·상점, 일일/주간/광산 목표, 보물·고대 핵·행운 광맥, 게임 패스 ID, PBR 28개 ID, 하늘 6면 ID)은 바꾸지 않았다.
+
+### 수정한 파일
+
+| 파일 | 내용 |
+| --- | --- |
+| `src/GameConfig.lua` | 펫·알 설정, 조회·효과 문구 함수, 기본 저장 필드를 추가했다. |
+| `src/DataService.lua` | `Pets`·`EquippedPet` 저장 이행과 정제를 추가했다. |
+| `src/Main.lua` | 펫 상점 NPC, `petBonuses`, 판매·행운 반영, `hatchPet`/`equipPet`, `StateRequest` 검증, 상태 필드를 추가했다. |
+| `src/Client.lua` | 펫 패널, 프롬프트 연결, 팝업 배타 처리, 영어 월드 문구를 추가했다. |
+| `web/config.js`, `web/core.js`, `web/ui.js`, `web/world3d.js`, `web/style.css` | 웹 미리보기 펫 규칙·로비 발판·팝업·스타일을 추가했다. |
+| `tests/tests.lua`, `tests/web_test.js`, `tests/parity_test.js`, `tests/world3d_test.js` | 펫 저장·부화·중복·장착·효과·거리 검증·영어 문구·웹 규칙·로비 발판 검사를 추가했다. |
+| `DeepMine_PC_Mobile_Ore_Effects.rbxlx` | `src` 변경을 반영해 다시 빌드했다. |
+| `CHECKLIST.md`, `QA_RECORD.md` | 재점검 결과, 펫 시스템 기록, Studio 확인 항목을 추가했다. |
+
+### 테스트 결과
+
+- Luau 0.751: `PASSED: 6152  FAILED: 0` (기존 5987개 + 펫 검사).
+- 전체 `bash tests/run_web_tests.sh` 통과: 웹 1150, 비교 1037, HUD 1337, 3D 1013, 저장 코드 65, 출시 자료 43, 첫 환생 9, 성장 19, 그래픽 런타임 98, 목 API·튜토리얼 레이아웃 통과.
+- 브라우저 미리보기: 기존 로컬 저장(코인 152)에서 `돌 알` 부화 후 코인 2·`Mole` Lv.1 생성, `두더지` 장착 후 요약 `장착: 두더지 Lv.1 · 행운 +1%p (추가 광물)` 표시와 저장 반영을 확인했다. 펫 패널 행은 10개(알 4·펫 6)였다. 로비 발판 클릭으로 패널을 여는 동작과 휴대폰 실기기 확인은 하지 않았다.
+
+### 빌드·place 동기화
+
+- `python3 build.py`를 두 번 실행해 같은 결과를 확인했다: 526985바이트, sha256 `44a0f79ae97d1ea58dcd00c54dc9050ce562c131859c1bb0bf67571905485f7b`, 한글 19669자, UTF-8 BOM 없음, 스크립트 5개, RemoteEvent 11개.
+- 빌드한 place에서 꺼낸 5개 스크립트가 `src/*.lua`와 모두 일치한다. 직전 place와 비교해 `Source`를 뺀 35개 항목의 모든 속성이 같아 PBR 28개 ID·하늘 6면 ID·RemoteEvent 11개가 그대로다.
+
+### 커밋·푸시
+
+- 기능 커밋 `3866e401be9320401f13d7afc24b03237033c371`을 `main`에 푸시했다. 푸시 전 원격 `main`이 `36af2905f9f210b19dae7500364cb13a193ec30c`임을 확인했다.
+- GitHub Actions: `web-tests` 실행 성공, `pages build and deployment`는 푸시 직후 진행 중이었다.
+
+### 실제 Roblox Studio·기기에서 추가 확인할 사항
+
+`CHECKLIST.md`의 `2027-01-01 펫 수집·장착 시스템 Studio 확인` 표에 따라 펫 상점 외형, 알 부화 비용·환생 조건, 중복 합성·최고 레벨 코인, 판매·행운 효과, 저장·재접속·예전 저장, PC·모바일 패널 배치, 웹 미리보기 펫 패널을 Studio와 휴대폰에서 직접 확인해야 한다.
