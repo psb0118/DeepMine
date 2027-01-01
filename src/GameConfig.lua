@@ -62,6 +62,20 @@ Config.MINE_TREASURES = {
     Frost = {Id = "Frost", Name = "빙하 보물상자", NameEn = "Frost Treasure Chest", Reward = 20000},
 }
 
+-- 탐험 퍼즐: 광산마다 푸는 방식이 다르다.
+-- Deep은 룬 순서, Lava는 8초 안에 밸브 3개를 모두 열기, Frost는 15초 안에 룬 3개를 모두 공명시키기다.
+Config.EXPLORATION_PUZZLES = {
+    Deep = {Type = "Sequence"},
+    Lava = {Type = "Valves", Window = 8},
+    Frost = {Type = "Simultaneous", Window = 15},
+}
+-- 광산별 탐험 퍼즐을 처음 풀었을 때 한 번만 주는 발견 보상.
+Config.EXPLORATION_FIRST_FINDS = {
+    Deep = 600,
+    Lava = 2500,
+    Frost = 10000,
+}
+
 -- 광산별 목표: 그 광산에서 지정한 광물을 정해진 수만큼 캐면 한 번만 보상을 준다.
 -- MINE_GOAL_AREAS는 화면에 보여 주는 순서다.
 Config.MINE_GOAL_AREAS = {
@@ -138,19 +152,25 @@ Config.MINE_AREAS = {
 }
 
 Config.ORES = {
-    {Id = "Stone",    Name = "돌",     NameEn = "Stone",     Value = 2,    Health = 3,  Chance = 62, Depth = 0, DiscoverReward = 10,   Color = Color3.fromRGB(105, 112, 122), Material = Enum.Material.Slate},
-    {Id = "Copper",   Name = "구리",   NameEn = "Copper",    Value = 8,    Health = 5,  Chance = 22, Depth = 0, DiscoverReward = 25,   Color = Color3.fromRGB(190, 112, 68),  Material = Enum.Material.Metal},
-    {Id = "Iron",     Name = "철",     NameEn = "Iron",      Value = 18,   Health = 8,  Chance = 11, Depth = 1, DiscoverReward = 60,   Color = Color3.fromRGB(155, 165, 177), Material = Enum.Material.Metal},
-    {Id = "Gold",     Name = "금",     NameEn = "Gold",      Value = 55,   Health = 12, Chance = 4,  Depth = 2, DiscoverReward = 150,  Color = Color3.fromRGB(255, 196, 54),  Material = Enum.Material.Metal},
-    {Id = "Crystal",  Name = "수정",   NameEn = "Crystal",   Value = 160,  Health = 18, Chance = 1,  Depth = 3, DiscoverReward = 400,  Color = Color3.fromRGB(93, 220, 255),  Material = Enum.Material.Neon},
-    {Id = "Obsidian", Name = "흑요석", NameEn = "Obsidian",  Value = 420,  Health = 24, Chance = 20, Depth = 4, DiscoverReward = 300,  Color = Color3.fromRGB(120, 85, 165),  Material = Enum.Material.Slate},
-    {Id = "Ruby",     Name = "루비",   NameEn = "Ruby",      Value = 900,  Health = 32, Chance = 12, Depth = 5, DiscoverReward = 600,  Color = Color3.fromRGB(225, 55, 85),   Material = Enum.Material.Neon},
-    {Id = "Diamond",  Name = "다이아", NameEn = "Diamond",   Value = 2000, Health = 46, Chance = 6,  Depth = 6, DiscoverReward = 1500, Color = Color3.fromRGB(150, 235, 255), Material = Enum.Material.Neon},
-    {Id = "Magma",    Name = "용암석", NameEn = "Magma",     Value = 3000, Health = 40, Chance = 30, Depth = 7, DiscoverReward = 1500, Color = Color3.fromRGB(255, 120, 70),  Material = Enum.Material.Neon},
-    {Id = "Prism",    Name = "프리즘", NameEn = "Prism",     Value = 7000, Health = 55, Chance = 10, Depth = 8, DiscoverReward = 3000, Color = Color3.fromRGB(190, 255, 240), Material = Enum.Material.Neon},
-    {Id = "Sapphire", Name = "사파이어", NameEn = "Sapphire", Value = 16000, Health = 70, Chance = 25, Depth = 9, DiscoverReward = 2500, Color = Color3.fromRGB(80, 140, 255),  Material = Enum.Material.Neon},
-    {Id = "StarStone", Name = "별빛석", NameEn = "StarStone", Value = 40000, Health = 90, Chance = 6,  Depth = 9, DiscoverReward = 4000, Color = Color3.fromRGB(255, 245, 190), Material = Enum.Material.Neon},
+    {Id = "Stone",    Name = "돌",     NameEn = "Stone",     Value = 2,    Health = 3,  Chance = 62, Depth = 0, DiscoverReward = 10,   Trait = "Plain", Color = Color3.fromRGB(105, 112, 122), Material = Enum.Material.Slate},
+    {Id = "Copper",   Name = "구리",   NameEn = "Copper",    Value = 8,    Health = 5,  Chance = 22, Depth = 0, DiscoverReward = 25,   Trait = "Plain", Color = Color3.fromRGB(190, 112, 68),  Material = Enum.Material.Metal},
+    {Id = "Iron",     Name = "철",     NameEn = "Iron",      Value = 18,   Health = 8,  Chance = 11, Depth = 1, DiscoverReward = 60,   Trait = "Plain", Color = Color3.fromRGB(155, 165, 177), Material = Enum.Material.Metal},
+    {Id = "Gold",     Name = "금",     NameEn = "Gold",      Value = 55,   Health = 12, Chance = 4,  Depth = 2, DiscoverReward = 150,  Trait = "Plain", Color = Color3.fromRGB(255, 196, 54),  Material = Enum.Material.Metal},
+    {Id = "Crystal",  Name = "수정",   NameEn = "Crystal",   Value = 160,  Health = 18, Chance = 1,  Depth = 3, DiscoverReward = 400,  Trait = "Gem", Color = Color3.fromRGB(93, 220, 255),  Material = Enum.Material.Neon},
+    {Id = "Obsidian", Name = "흑요석", NameEn = "Obsidian",  Value = 420,  Health = 24, Chance = 20, Depth = 4, DiscoverReward = 300,  Trait = "Plain", Color = Color3.fromRGB(120, 85, 165),  Material = Enum.Material.Slate},
+    {Id = "Ruby",     Name = "루비",   NameEn = "Ruby",      Value = 900,  Health = 32, Chance = 12, Depth = 5, DiscoverReward = 600,  Trait = "Gem", Color = Color3.fromRGB(225, 55, 85),   Material = Enum.Material.Neon},
+    {Id = "Diamond",  Name = "다이아", NameEn = "Diamond",   Value = 2000, Health = 46, Chance = 6,  Depth = 6, DiscoverReward = 1500, Trait = "Gem", Color = Color3.fromRGB(150, 235, 255), Material = Enum.Material.Neon},
+    {Id = "Magma",    Name = "용암석", NameEn = "Magma",     Value = 3000, Health = 40, Chance = 30, Depth = 7, DiscoverReward = 1500, Trait = "Volatile", Color = Color3.fromRGB(255, 120, 70),  Material = Enum.Material.Neon},
+    {Id = "Prism",    Name = "프리즘", NameEn = "Prism",     Value = 7000, Health = 55, Chance = 10, Depth = 8, DiscoverReward = 3000, Trait = "Gem", Color = Color3.fromRGB(190, 255, 240), Material = Enum.Material.Neon},
+    {Id = "Sapphire", Name = "사파이어", NameEn = "Sapphire", Value = 16000, Health = 70, Chance = 25, Depth = 9, DiscoverReward = 2500, Trait = "Gem", Color = Color3.fromRGB(80, 140, 255),  Material = Enum.Material.Neon},
+    {Id = "StarStone", Name = "별빛석", NameEn = "StarStone", Value = 40000, Health = 90, Chance = 6,  Depth = 9, DiscoverReward = 4000, Trait = "Gem", Color = Color3.fromRGB(255, 245, 190), Material = Enum.Material.Neon},
 }
+
+-- 광물 특성: Gem은 체력이 절반 이하로 내려가면 6초 동안 약점이 열려 피해가 2배다.
+-- Volatile(용암석)은 부술 때 가방에 자리가 있으면 한 개를 더 준다.
+Config.GEM_WEAK_POINT_RATIO = 0.5
+Config.GEM_WEAK_POINT_DURATION = 6
+Config.GEM_WEAK_POINT_MULTIPLIER = 2
 
 -- 광산별 도감 완성 보상: 그 광산에 나오는 광물을 모두 발견하면 한 번만 보너스 코인을 준다.
 Config.COLLECTION_REWARDS = {Mine = 200, Deep = 4000, Lava = 8000, Frost = 16000}
@@ -167,11 +187,11 @@ Config.TUTORIAL_STEPS = {
 -- 처음 하는 플레이어를 위한 안내 목표 (순서대로 하나씩 완료)
 -- Target: 빛 기둥을 세울 로비 파트 이름
 Config.QUESTS = {
-    {Id = "Mine",    Target = "MineBeacon", TextEn = "Mine 3 ores", Text = "광물 3개 캐기",       HintEn = "Follow the light beam and mine ores", Hint = "빛 기둥을 따라가 광물을 채굴하세요", Count = 3, Reward = 60},
-    {Id = "Sell",    Target = "SellPad",    TextEn = "Sell ores at the sales pad", Text = "판매소에서 광물 팔기", HintEn = "Use the green sales pad", Hint = "초록색 판매소 발판을 이용하세요",   Count = 1, Reward = 100},
-    {Id = "Pickaxe", Target = "PickaxePad", TextEn = "Upgrade your pickaxe", Text = "곡괭이 강화하기",      HintEn = "Use the yellow pickaxe pad", Hint = "노란색 곡괭이 강화 발판을 이용하세요",     Count = 1, Reward = 200},
-    {Id = "Bag",     Target = "BagPad",     TextEn = "Upgrade your bag", Text = "가방 강화하기",        HintEn = "Use the blue bag pad", Hint = "파란색 가방 발판을 이용하세요",     Count = 1, Reward = 300},
-    {Id = "Rebirth", Target = "RebirthPad", TextEn = "Rebirth", Text = "환생하기",             HintEn = "Hold the purple rebirth pad", Hint = "보라색 환생 발판에서 길게 누르세요",   Count = 1, Reward = 2000},
+    {Id = "Mine",    Target = "MineBeacon", TextEn = "Mine 3 ores", Text = "광물 3개 캐기",       HintEn = "Follow the light beam and mine ores", Hint = "빛 기둥을 따라가 광물을 채굴하세요", Count = 3, Reward = 100},
+    {Id = "Sell",    Target = "SellPad",    TextEn = "Sell ores at the sales pad", Text = "판매소에서 광물 팔기", HintEn = "Use the green sales pad", Hint = "초록색 판매소 발판을 이용하세요",   Count = 1, Reward = 150},
+    {Id = "Pickaxe", Target = "PickaxePad", TextEn = "Upgrade your pickaxe", Text = "곡괭이 강화하기",      HintEn = "Use the yellow pickaxe pad", Hint = "노란색 곡괭이 강화 발판을 이용하세요",     Count = 1, Reward = 300},
+    {Id = "Bag",     Target = "BagPad",     TextEn = "Upgrade your bag", Text = "가방 강화하기",        HintEn = "Use the blue bag pad", Hint = "파란색 가방 발판을 이용하세요",     Count = 1, Reward = 450},
+    {Id = "Rebirth", Target = "RebirthPad", TextEn = "Rebirth", Text = "환생하기",             HintEn = "Hold the purple rebirth pad", Hint = "보라색 환생 발판에서 길게 누르세요",   Count = 1, Reward = 2500},
 }
 
 -- 안내 목표를 모두 마친 뒤에는 이 목표들이 순서대로 계속 이어진다.
@@ -270,6 +290,9 @@ Config.PICKAXE_SKINS = {
 -- 펫: 펫 알을 부화해 얻고, 한 마리를 장착해 효과를 받는다. 중복 펫은 합성해 최대 5레벨까지 오른다.
 -- Effect가 Sell이면 광물 판매 코인, Luck이면 추가 광물 확률이 레벨마다 Bonus만큼 오른다.
 Config.PET_MAX_LEVEL = 5
+-- 펫 6종을 모두 보유하면 장착한 펫과 별개로 주는 도감 완성 보너스.
+Config.PET_SET_SELL_BONUS = 0.05
+Config.PET_SET_LUCK_BONUS = 0.05
 Config.PETS = {
     {Id = "Pebble",      Name = "조약돌",     NameEn = "Pebble",      Effect = "Sell", Bonus = 0.02},
     {Id = "Mole",        Name = "두더지",     NameEn = "Mole",        Effect = "Luck", Bonus = 0.01},
@@ -301,6 +324,33 @@ function Config.petEggById(id)
         if egg.Id == id then return egg end
     end
     return nil
+end
+
+-- 광물 특성. 모르는 값은 기본 특성 Plain으로 본다.
+function Config.oreTrait(ore)
+    if type(ore) ~= "table" then return "Plain" end
+    return ore.Trait or "Plain"
+end
+
+-- 펫을 한 마리 이상 보유했는지, 6종을 모두 보유했는지 본다.
+function Config.petSetComplete(pets)
+    if type(pets) ~= "table" then return false end
+    for _, pet in ipairs(Config.PETS) do
+        local level = math.floor(tonumber(pets[pet.Id]) or 0)
+        if level < 1 then return false end
+    end
+    return true
+end
+
+-- 광산별 탐험 퍼즐 설정과 첫 발견 보상.
+function Config.explorationPuzzle(areaId)
+    local id = areaId == "Main" and "Mine" or areaId
+    return Config.EXPLORATION_PUZZLES[id]
+end
+
+function Config.explorationFirstFind(areaId)
+    local id = areaId == "Main" and "Mine" or areaId
+    return Config.EXPLORATION_FIRST_FINDS[id] or 0
 end
 
 -- 펫 레벨에 따른 효과 문구. 레벨이 0 이하면 빈 문자열이다.
@@ -340,12 +390,12 @@ Config.DEFAULT_DATA = {
     FoundTreasures = {}, MineGoals = {}, DailyGoalDay = 0, DailyGoals = {},
     WeeklyGoalWeek = 0, WeeklyGoals = {}, WeeklyBonusWeek = 0, PickaxeSkin = Config.DEFAULT_PICKAXE_SKIN,
     ProcessedReceipts = {}, StarterPackGranted = false,
-    Pets = {}, EquippedPet = "",
+    Pets = {}, EquippedPet = "", ExplorationFinds = {},
 }
 
 Config.PICKAXE_UPGRADES = {
-    {Power = 2, Cost = 600},
-    {Power = 3, Cost = 1800},
+    {Power = 2, Cost = 450},
+    {Power = 3, Cost = 1350},
     {Power = 5, Cost = 4800},
     {Power = 8, Cost = 12000},
 }
@@ -360,8 +410,8 @@ Config.PICKAXE_TIERS = {
 }
 
 Config.BAG_UPGRADES = {
-    {Capacity = 50,  Cost = 100},
-    {Capacity = 80,  Cost = 300},
+    {Capacity = 50,  Cost = 80},
+    {Capacity = 80,  Cost = 240},
     {Capacity = 120, Cost = 700},
     {Capacity = 200, Cost = 2000},
 }
@@ -693,7 +743,9 @@ function Config.offlineReward(elapsedSeconds, rebirths, shopLevel)
     local sl = tonumber(shopLevel)
     if sl == nil or sl ~= sl then sl = 0 end
     local bonus = 1 + Config.SHOP_OFFLINE_PER_LEVEL * math.max(0, math.floor(sl))
-    local coins = math.floor(math.floor(seconds / 60) * perMinute * bonus + 0.5)
+    -- 환생할수록 광물 가치와 함께 오프라인 보상도 커진다.
+    local rebirthScale = 1 + Config.REBIRTH_VALUE_BONUS * math.max(0, math.floor(reb))
+    local coins = math.floor(math.floor(seconds / 60) * perMinute * bonus * rebirthScale + 0.5)
     if coins ~= coins then coins = 0 end
     return coins, seconds
 end

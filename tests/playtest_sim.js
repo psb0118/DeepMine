@@ -343,10 +343,11 @@ function main() {
   if (eagerRuns.length) {
     const eagerSummary = summarize(eagerRuns);
     checks.push(["seed 1 eager run is deterministic", JSON.stringify(repeat) === JSON.stringify(eagerRuns[0])]);
-    checks.push(["eager first-rebirth median is within 8-12 minutes",
-      eagerSummary.medianSeconds >= 8 * 60 && eagerSummary.medianSeconds <= 12 * 60]);
-    checks.push(["eager first-rebirth p10/p90 stay within 6-14 minutes",
-      eagerSummary.p10Seconds >= 6 * 60 && eagerSummary.p90Seconds <= 14 * 60]);
+    // 초반 성장 밸런스(2단계) 이후 기준: 첫 환생은 3~6분, p10/p90은 2.5~7분 안에 끝난다.
+    checks.push(["eager first-rebirth median is within 3-6 minutes",
+      eagerSummary.medianSeconds >= 3 * 60 && eagerSummary.medianSeconds <= 6 * 60]);
+    checks.push(["eager first-rebirth p10/p90 stay within 2.5-7 minutes",
+      eagerSummary.p10Seconds >= 2.5 * 60 && eagerSummary.p90Seconds <= 7 * 60]);
   }
   let failed = 0;
   for (const [name, ok] of checks) {

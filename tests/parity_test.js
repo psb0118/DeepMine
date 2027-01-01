@@ -401,6 +401,7 @@ const TABLE_KEYS = [
   "DAILY_GOALS", "PICKAXE_UPGRADES", "PICKAXE_TIERS", "BAG_UPGRADES", "MINE_FIRST_VISIT_REWARDS",
   "MINE_TREASURES", "MINE_GOAL_AREAS", "MINE_GOALS", "MINE_AREAS", "DAILY_MINE_ROTATION", "BOSS_ORE", "BOSS_KILL_MILESTONES",
   "MINER_RANKS", "WEEKLY_GOALS", "PICKAXE_SKINS", "PETS", "PET_EGGS", "LUCKY_VEIN", "COLLECTION_REWARDS", "MINING_COMBO",
+  "EXPLORATION_PUZZLES", "EXPLORATION_FIRST_FINDS",
 ];
 const CONFIG_FUNCTIONS = [
   "defaultRebirthShop", "defaultStats", "oreById", "stackValue", "maxPickaxePower",
@@ -410,8 +411,9 @@ const CONFIG_FUNCTIONS = [
   "bossReward", "nextBossMilestone", "minerRankIndex", "weekNumber",
   "coopBonus", "coopMineCooldown", "coopLuckChance",
   "pickaxeSkinById", "normalizePickaxeSkin", "nextPickaxeSkin",
-  "petById", "petEggById", "petEffectText",
+  "petById", "petEggById", "petEffectText", "petSetComplete",
   "luckyVeinReward", "collectionReward", "mineOres", "mineCollectionDone", "miningComboReward", "nextBossRemaining",
+  "oreTrait", "explorationPuzzle", "explorationFirstFind",
   "mineUnlockedAtRebirth", "oreMineArea", "nextLockedMine",
 ];
 
@@ -438,7 +440,7 @@ for (const fn of CONFIG_FUNCTIONS) {
 
 eq(norm(Config.ORES), luaConfig.ORES.map((o) => ({
   Id: o.Id, Name: o.Name, NameEn: o.NameEn, Value: o.Value, Health: o.Health, Chance: o.Chance, Depth: o.Depth,
-  DiscoverReward: o.DiscoverReward, Color: rgbHex(o.Color), Material: luaEnum(o.Material),
+  DiscoverReward: o.DiscoverReward, Trait: o.Trait, Color: rgbHex(o.Color), Material: luaEnum(o.Material),
 })), "ORES match GameConfig.lua");
 for (const key of TABLE_KEYS) {
   if (key === "ORES") continue;

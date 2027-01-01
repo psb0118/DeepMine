@@ -1722,7 +1722,8 @@ local function updateActionButtons(state)
             setShownText(petTitle, pick("펫 상점", "Pet Shop"))
             setShownText(petClose, pick("닫기", "Close"))
             setShownText(eggHeader, pick("펫 알", "Pet Eggs"))
-            setShownText(petHeader, pick("보유 펫", "Your Pets"))
+            local setComplete = type(state) == "table" and state.PetSetComplete == true
+            setShownText(petHeader, setComplete and pick("보유 펫 · 도감 완성 보너스", "Your Pets · collection bonus") or pick("보유 펫", "Your Pets"))
             local coins = math.max(0, math.floor(tonumber(type(state) == "table" and state.Coins) or 0))
             local rebirths = math.max(0, math.floor(tonumber(type(state) == "table" and state.Rebirths) or 0))
             local pets = type(state) == "table" and type(state.Pets) == "table" and state.Pets or {}

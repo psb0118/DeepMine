@@ -51,6 +51,20 @@
     Frost: { Id: "Frost", Name: "빙하 보물상자", NameEn: "Frost Treasure Chest", Reward: 20000 },
   };
 
+  // 탐험 퍼즐: 광산마다 푸는 방식이 다르다.
+  // Deep은 룬 순서, Lava는 8초 안에 밸브 3개를 모두 열기, Frost는 15초 안에 룬 3개를 모두 공명시키기다.
+  Config.EXPLORATION_PUZZLES = {
+    Deep: { Type: "Sequence" },
+    Lava: { Type: "Valves", Window: 8 },
+    Frost: { Type: "Simultaneous", Window: 15 },
+  };
+  // 광산별 탐험 퍼즐을 처음 풀었을 때 한 번만 주는 발견 보상.
+  Config.EXPLORATION_FIRST_FINDS = {
+    Deep: 600,
+    Lava: 2500,
+    Frost: 10000,
+  };
+
   Config.MINE_GOAL_AREAS = [
     { Id: "Deep", Title: "심층 광산", TitleEn: "Deep Mine", Required: 1 },
     { Id: "Lava", Title: "용암 광산", TitleEn: "Lava Mine", Required: 3 },
@@ -107,19 +121,25 @@
   ];
 
   Config.ORES = [
-    { Id: "Stone", NameEn: "Stone", Name: "돌", Value: 2, Health: 3, Chance: 62, Depth: 0, DiscoverReward: 10, Color: "#69707a", Material: "Slate" },
-    { Id: "Copper", NameEn: "Copper", Name: "구리", Value: 8, Health: 5, Chance: 22, Depth: 0, DiscoverReward: 25, Color: "#be7044", Material: "Metal" },
-    { Id: "Iron", NameEn: "Iron", Name: "철", Value: 18, Health: 8, Chance: 11, Depth: 1, DiscoverReward: 60, Color: "#9ba5b1", Material: "Metal" },
-    { Id: "Gold", NameEn: "Gold", Name: "금", Value: 55, Health: 12, Chance: 4, Depth: 2, DiscoverReward: 150, Color: "#ffc436", Material: "Metal" },
-    { Id: "Crystal", NameEn: "Crystal", Name: "수정", Value: 160, Health: 18, Chance: 1, Depth: 3, DiscoverReward: 400, Color: "#5ddcff", Material: "Neon" },
-    { Id: "Obsidian", NameEn: "Obsidian", Name: "흑요석", Value: 420, Health: 24, Chance: 20, Depth: 4, DiscoverReward: 300, Color: "#7855a5", Material: "Slate" },
-    { Id: "Ruby", NameEn: "Ruby", Name: "루비", Value: 900, Health: 32, Chance: 12, Depth: 5, DiscoverReward: 600, Color: "#e13755", Material: "Neon" },
-    { Id: "Diamond", NameEn: "Diamond", Name: "다이아", Value: 2000, Health: 46, Chance: 6, Depth: 6, DiscoverReward: 1500, Color: "#96ebff", Material: "Neon" },
-    { Id: "Magma", NameEn: "Magma", Name: "용암석", Value: 3000, Health: 40, Chance: 30, Depth: 7, DiscoverReward: 1500, Color: "#ff7846", Material: "Neon" },
-    { Id: "Prism", NameEn: "Prism", Name: "프리즘", Value: 7000, Health: 55, Chance: 10, Depth: 8, DiscoverReward: 3000, Color: "#befff0", Material: "Neon" },
-    { Id: "Sapphire", NameEn: "Sapphire", Name: "사파이어", Value: 16000, Health: 70, Chance: 25, Depth: 9, DiscoverReward: 2500, Color: "#508cff", Material: "Neon" },
-    { Id: "StarStone", NameEn: "StarStone", Name: "별빛석", Value: 40000, Health: 90, Chance: 6, Depth: 9, DiscoverReward: 4000, Color: "#fff5be", Material: "Neon" },
+    { Id: "Stone", NameEn: "Stone", Name: "돌", Value: 2, Health: 3, Chance: 62, Depth: 0, DiscoverReward: 10, Trait: "Plain", Color: "#69707a", Material: "Slate" },
+    { Id: "Copper", NameEn: "Copper", Name: "구리", Value: 8, Health: 5, Chance: 22, Depth: 0, DiscoverReward: 25, Trait: "Plain", Color: "#be7044", Material: "Metal" },
+    { Id: "Iron", NameEn: "Iron", Name: "철", Value: 18, Health: 8, Chance: 11, Depth: 1, DiscoverReward: 60, Trait: "Plain", Color: "#9ba5b1", Material: "Metal" },
+    { Id: "Gold", NameEn: "Gold", Name: "금", Value: 55, Health: 12, Chance: 4, Depth: 2, DiscoverReward: 150, Trait: "Plain", Color: "#ffc436", Material: "Metal" },
+    { Id: "Crystal", NameEn: "Crystal", Name: "수정", Value: 160, Health: 18, Chance: 1, Depth: 3, DiscoverReward: 400, Trait: "Gem", Color: "#5ddcff", Material: "Neon" },
+    { Id: "Obsidian", NameEn: "Obsidian", Name: "흑요석", Value: 420, Health: 24, Chance: 20, Depth: 4, DiscoverReward: 300, Trait: "Plain", Color: "#7855a5", Material: "Slate" },
+    { Id: "Ruby", NameEn: "Ruby", Name: "루비", Value: 900, Health: 32, Chance: 12, Depth: 5, DiscoverReward: 600, Trait: "Gem", Color: "#e13755", Material: "Neon" },
+    { Id: "Diamond", NameEn: "Diamond", Name: "다이아", Value: 2000, Health: 46, Chance: 6, Depth: 6, DiscoverReward: 1500, Trait: "Gem", Color: "#96ebff", Material: "Neon" },
+    { Id: "Magma", NameEn: "Magma", Name: "용암석", Value: 3000, Health: 40, Chance: 30, Depth: 7, DiscoverReward: 1500, Trait: "Volatile", Color: "#ff7846", Material: "Neon" },
+    { Id: "Prism", NameEn: "Prism", Name: "프리즘", Value: 7000, Health: 55, Chance: 10, Depth: 8, DiscoverReward: 3000, Trait: "Gem", Color: "#befff0", Material: "Neon" },
+    { Id: "Sapphire", NameEn: "Sapphire", Name: "사파이어", Value: 16000, Health: 70, Chance: 25, Depth: 9, DiscoverReward: 2500, Trait: "Gem", Color: "#508cff", Material: "Neon" },
+    { Id: "StarStone", NameEn: "StarStone", Name: "별빛석", Value: 40000, Health: 90, Chance: 6, Depth: 9, DiscoverReward: 4000, Trait: "Gem", Color: "#fff5be", Material: "Neon" },
   ];
+
+  // 광물 특성: Gem은 체력이 절반 이하로 내려가면 6초 동안 약점이 열려 피해가 2배다.
+  // Volatile(용암석)은 부술 때 가방에 자리가 있으면 한 개를 더 준다.
+  Config.GEM_WEAK_POINT_RATIO = 0.5;
+  Config.GEM_WEAK_POINT_DURATION = 6;
+  Config.GEM_WEAK_POINT_MULTIPLIER = 2;
 
   // 광산별 도감 완성 보상: 그 광산에 나오는 광물을 모두 발견하면 한 번만 보너스 코인을 준다.
   Config.COLLECTION_REWARDS = { Mine: 200, Deep: 4000, Lava: 8000, Frost: 16000 };
@@ -133,11 +153,11 @@
   ];
 
   Config.QUESTS = [
-    { Id: "Mine", Target: "MineBeacon", TextEn: "Mine 3 ores", Text: "광물 3개 캐기", HintEn: "Follow the light beam and mine ores", Hint: "빛 기둥을 따라가 광물을 채굴하세요", Count: 3, Reward: 60 },
-    { Id: "Sell", Target: "SellPad", TextEn: "Sell ores at the sales pad", Text: "판매소에서 광물 팔기", HintEn: "Use the green sales pad", Hint: "초록색 판매소 발판을 이용하세요", Count: 1, Reward: 100 },
-    { Id: "Pickaxe", Target: "PickaxePad", TextEn: "Upgrade your pickaxe", Text: "곡괭이 강화하기", HintEn: "Use the yellow pickaxe pad", Hint: "노란색 곡괭이 강화 발판을 이용하세요", Count: 1, Reward: 200 },
-    { Id: "Bag", Target: "BagPad", TextEn: "Upgrade your bag", Text: "가방 강화하기", HintEn: "Use the blue bag pad", Hint: "파란색 가방 발판을 이용하세요", Count: 1, Reward: 300 },
-    { Id: "Rebirth", Target: "RebirthPad", TextEn: "Rebirth", Text: "환생하기", HintEn: "Hold the purple rebirth pad", Hint: "보라색 환생 발판에서 길게 누르세요", Count: 1, Reward: 2000 },
+    { Id: "Mine", Target: "MineBeacon", TextEn: "Mine 3 ores", Text: "광물 3개 캐기", HintEn: "Follow the light beam and mine ores", Hint: "빛 기둥을 따라가 광물을 채굴하세요", Count: 3, Reward: 100 },
+    { Id: "Sell", Target: "SellPad", TextEn: "Sell ores at the sales pad", Text: "판매소에서 광물 팔기", HintEn: "Use the green sales pad", Hint: "초록색 판매소 발판을 이용하세요", Count: 1, Reward: 150 },
+    { Id: "Pickaxe", Target: "PickaxePad", TextEn: "Upgrade your pickaxe", Text: "곡괭이 강화하기", HintEn: "Use the yellow pickaxe pad", Hint: "노란색 곡괭이 강화 발판을 이용하세요", Count: 1, Reward: 300 },
+    { Id: "Bag", Target: "BagPad", TextEn: "Upgrade your bag", Text: "가방 강화하기", HintEn: "Use the blue bag pad", Hint: "파란색 가방 발판을 이용하세요", Count: 1, Reward: 450 },
+    { Id: "Rebirth", Target: "RebirthPad", TextEn: "Rebirth", Text: "환생하기", HintEn: "Hold the purple rebirth pad", Hint: "보라색 환생 발판에서 길게 누르세요", Count: 1, Reward: 2500 },
   ];
 
   Config.REPEAT_QUESTS = [
@@ -223,6 +243,9 @@
   ];
 
   Config.PET_MAX_LEVEL = 5;
+  // 펫 6종을 모두 보유하면 장착한 펫과 별개로 주는 도감 완성 보너스.
+  Config.PET_SET_SELL_BONUS = 0.05;
+  Config.PET_SET_LUCK_BONUS = 0.05;
   Config.PETS = [
     { Id: "Pebble", Name: "조약돌", NameEn: "Pebble", Effect: "Sell", Bonus: 0.02 },
     { Id: "Mole", Name: "두더지", NameEn: "Mole", Effect: "Luck", Bonus: 0.01 },
@@ -243,8 +266,8 @@
   ];
 
   Config.PICKAXE_UPGRADES = [
-    { Power: 2, Cost: 600 },
-    { Power: 3, Cost: 1800 },
+    { Power: 2, Cost: 450 },
+    { Power: 3, Cost: 1350 },
     { Power: 5, Cost: 4800 },
     { Power: 8, Cost: 12000 },
   ];
@@ -258,8 +281,8 @@
   ];
 
   Config.BAG_UPGRADES = [
-    { Capacity: 50, Cost: 100 },
-    { Capacity: 80, Cost: 300 },
+    { Capacity: 50, Cost: 80 },
+    { Capacity: 80, Cost: 240 },
     { Capacity: 120, Cost: 700 },
     { Capacity: 200, Cost: 2000 },
   ];
@@ -396,6 +419,7 @@
       PickaxeSkin: Config.DEFAULT_PICKAXE_SKIN,
       Pets: {},
       EquippedPet: "",
+      ExplorationFinds: {},
     };
   };
 
@@ -407,6 +431,30 @@
   Config.petEggById = function (id) {
     for (const egg of Config.PET_EGGS) if (egg.Id === id) return egg;
     return null;
+  };
+
+  Config.oreTrait = function (ore) {
+    if (!ore || typeof ore !== "object") return "Plain";
+    return ore.Trait || "Plain";
+  };
+
+  Config.petSetComplete = function (pets) {
+    if (!pets || typeof pets !== "object") return false;
+    for (const pet of Config.PETS) {
+      const level = Math.floor(Number(pets[pet.Id]) || 0);
+      if (level < 1) return false;
+    }
+    return true;
+  };
+
+  Config.explorationPuzzle = function (areaId) {
+    const id = areaId === "Main" ? "Mine" : areaId;
+    return Config.EXPLORATION_PUZZLES[id] || null;
+  };
+
+  Config.explorationFirstFind = function (areaId) {
+    const id = areaId === "Main" ? "Mine" : areaId;
+    return Config.EXPLORATION_FIRST_FINDS[id] || 0;
   };
 
   Config.petEffectText = function (pet, level, lang) {
@@ -644,7 +692,9 @@
     const perMinute = Config.OFFLINE_BASE_PER_MINUTE + Config.OFFLINE_PER_REBIRTH * reb;
     const sl = Math.max(0, Math.floor(Number(shopLevel) || 0));
     const bonus = 1 + Config.SHOP_OFFLINE_PER_LEVEL * sl;
-    const coins = Math.floor(Math.floor(seconds / 60) * perMinute * bonus + 0.5);
+    // 환생할수록 광물 가치와 함께 오프라인 보상도 커진다.
+    const rebirthScale = 1 + Config.REBIRTH_VALUE_BONUS * reb;
+    const coins = Math.floor(Math.floor(seconds / 60) * perMinute * bonus * rebirthScale + 0.5);
     return { coins: Number.isFinite(coins) ? coins : 0, seconds };
   };
 

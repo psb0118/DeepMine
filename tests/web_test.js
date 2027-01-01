@@ -49,6 +49,37 @@ eq(Config.shopEffectText("OfflineGain", 1), "오프라인 보상 +20%", "offline
 const off = Config.offlineReward(600, 0, 0);
 eq(off.coins, 20, "offline 10 min coins");
 eq(Config.offlineReward(100, 0, 0).coins, 0, "offline below 5 min gives nothing");
+eq(Config.PICKAXE_UPGRADES[0].Cost, 450, "web first pickaxe cost");
+eq(Config.PICKAXE_UPGRADES[1].Cost, 1350, "web second pickaxe cost");
+eq(Config.BAG_UPGRADES[0].Cost, 80, "web first bag cost");
+eq(Config.BAG_UPGRADES[1].Cost, 240, "web second bag cost");
+eq(Config.QUESTS.map((q) => q.Reward).join(","), "100,150,300,450,2500", "web guide quest rewards");
+eq(Config.oreTrait(Config.oreById("Stone")), "Plain", "web plain ore trait");
+eq(Config.oreTrait(Config.oreById("Crystal")), "Gem", "web gem ore trait");
+eq(Config.oreTrait(Config.oreById("Magma")), "Volatile", "web volatile ore trait");
+eq(Config.oreTrait(null), "Plain", "web missing ore defaults to plain");
+eq(Config.GEM_WEAK_POINT_RATIO, 0.5, "web gem weak point ratio");
+eq(Config.GEM_WEAK_POINT_DURATION, 6, "web gem weak point duration");
+eq(Config.GEM_WEAK_POINT_MULTIPLIER, 2, "web gem weak point multiplier");
+eq(Config.explorationPuzzle("Deep").Type, "Sequence", "web deep puzzle type");
+eq(Config.explorationPuzzle("Lava").Type, "Valves", "web lava puzzle type");
+eq(Config.explorationPuzzle("Lava").Window, 8, "web lava puzzle window");
+eq(Config.explorationPuzzle("Frost").Type, "Simultaneous", "web frost puzzle type");
+eq(Config.explorationPuzzle("Frost").Window, 15, "web frost puzzle window");
+eq(Config.explorationPuzzle("Main"), null, "web main has no exploration puzzle");
+eq(Config.explorationFirstFind("Deep"), 600, "web deep first find reward");
+eq(Config.explorationFirstFind("Lava"), 2500, "web lava first find reward");
+eq(Config.explorationFirstFind("Frost"), 10000, "web frost first find reward");
+eq(Config.explorationFirstFind("Main"), 0, "web main has no first find reward");
+eq(Config.offlineReward(3600, 1, 0).coins, 375, "web offline 1 hour scales with rebirth value");
+eq(Config.offlineReward(10 * 3600, 2, 0).coins, 2880, "web offline cap scales with rebirth value");
+const allPetSet = {};
+for (const pet of Config.PETS) allPetSet[pet.Id] = 1;
+eq(Config.petSetComplete(allPetSet), true, "web complete pet set");
+eq(Config.petSetComplete({}), false, "web empty pet set");
+allPetSet.Mole = 0;
+eq(Config.petSetComplete(allPetSet), false, "web zero-level pet breaks pet set");
+eq(Object.keys(Config.defaultData().ExplorationFinds).length, 0, "web default exploration finds empty");
 eq(Config.dayNumber(1800000000), Math.floor((1800000000 + 9 * 3600) / 86400), "day number offset");
 
 // --- seeded rng ------------------------------------------------------
@@ -186,7 +217,7 @@ function ore0(game) {
   }
   eq(data.QuestStep, 2, "quest step advances");
   eq(data.TutorialStep, 1, "tutorial follows quest step");
-  check(messages.some((m) => m.includes("목표 완료! 광물 3개 캐기 (+60 코인)")), "quest complete message");
+  check(messages.some((m) => m.includes("목표 완료! 광물 3개 캐기 (+100 코인)")), "quest complete message");
 
   // sell from quick button (station already marked used)
   clock.t += 0.31;
@@ -198,10 +229,10 @@ function ore0(game) {
   eq(data.DailyGoals.DailySell, 3, "daily sell progress");
 
   // upgrade pickaxe and bag
-  data.Coins = 600;
+  data.Coins = 450;
   check(game.upgradePickaxe(), "buy pickaxe upgrade");
   eq(data.PickaxePower, 2, "pickaxe power 2");
-  eq(data.Coins, 600 - 600 + 100 + 200, "pickaxe cost, daily upgrade reward, quest reward");
+  eq(data.Coins, 450 - 450 + 100 + 300, "pickaxe cost, daily upgrade reward, quest reward");
   eq(data.QuestStep, 4, "pickaxe quest complete");
   check(game.upgradeBag(), "buy bag upgrade");
   eq(data.BagCapacity, 50, "bag capacity 50");
@@ -236,7 +267,7 @@ function ore0(game) {
   eq(Object.keys(data.Ores).length, 0, "bag cleared on rebirth");
   eq(data.QuestStep, 6, "all guide quests done");
   eq(data.TutorialStep, -1, "tutorial ends after guide quests");
-  check(data.Coins >= 2000, "rebirth quest reward added");
+  check(data.Coins >= 2500, "rebirth quest reward added");
   check(messages.some((m) => m.includes("환생 완료! 1회차 · 광물 가치 +25% · 환생 코인 +1")), "rebirth message");
   check(messages.some((m) => m.includes("새 광산 열림: 심층 광산! 로비의 입장 발판에서 들어가 보세요.")), "first rebirth unlock message");
   check(messages.some((m) => m.includes("모든 목표 완료!")), "all quests done message");
@@ -485,7 +516,7 @@ function ore0(game) {
   }
   check(messages.some((m) => m.includes("Collection entry! Stone (+10 coins)")), "English collection message");
   check(messages.some((m) => m.includes("Achievement unlocked! First Mine (+20 coins)")), "English achievement message");
-  check(messages.some((m) => m.includes("Quest complete! Mine 3 ores (+60 coins)")), "English quest complete message");
+  check(messages.some((m) => m.includes("Quest complete! Mine 3 ores (+100 coins)")), "English quest complete message");
   eq(data.QuestStep, 2, "English run quest step advances");
   check(game.sell(false), "sell bag in English");
   check(messages[messages.length - 1].includes("Sold! Stone 3 → 6 coins"), "English sell message");
@@ -493,7 +524,7 @@ function ore0(game) {
   eq(messages[messages.length - 1], "No ores to sell.", "English empty bag message");
   data.Coins = 0;
   check(!game.upgradePickaxe(), "upgrade blocked without coins in English");
-  eq(messages[messages.length - 1], "Not enough coins. Need 600 / have 0", "English insufficient coins message");
+  eq(messages[messages.length - 1], "Not enough coins. Need 450 / have 0", "English insufficient coins message");
   data.RebirthCoins = 0;
   check(!game.buyShop("AutoMine"), "shop blocked without rebirth coins in English");
   eq(messages[messages.length - 1], "Not enough rebirth coins. Need 8 / have 0", "English insufficient rebirth coins message");
@@ -1656,6 +1687,79 @@ for (const scenario of [
   eq(data.Coins, 98800, "web deep egg costs 1200 coins");
   eq(data.Pets.GlowBat, 1, "web weighted roll grants the expected pet");
   roll = 0.1;
+
+  // 펫 6종 도감 완성 보너스
+  data.Pets = {};
+  for (const pet of Config.PETS) data.Pets[pet.Id] = 1;
+  data.EquippedPet = "Pebble";
+  let setState = game.getState();
+  eq(setState.PetSetComplete, true, "web state reports complete pet set");
+  check(Math.abs(setState.PetSellBonus - 0.07) < 0.0001, "web complete pet set adds sell bonus");
+  check(Math.abs(setState.PetLuckBonus - 0.05) < 0.0001, "web complete pet set adds luck bonus");
+  delete data.Pets.Mole;
+  setState = game.getState();
+  eq(setState.PetSetComplete, false, "web missing pet breaks pet set bonuse");
+  check(Math.abs(setState.PetSellBonus - 0.02) < 0.0001, "web incomplete pet set removes sell bonus");
+  check(Math.abs(setState.PetLuckBonus) < 0.0001, "web incomplete pet set removes luck bonus");
+  const findClean = Core.sanitize({ Version: 4, ExplorationFinds: { Deep: true, Lava: false, Frost: "x", Fake: true } }, Config);
+  eq(JSON.stringify(findClean.ExplorationFinds), JSON.stringify({ Deep: true }), "web sanitize keeps only true known exploration finds");
+}
+
+// --- web mining traits (Gem weak point, Volatile extra ore) ---------
+{
+  const { game, data, clock, messages } = newGame({ rng: () => 0.99, skipOffline: true });
+  isolateWebGame(game, data, clock, true);
+  data.PickaxePower = 2;
+  data.BagCapacity = 30;
+  data.Coins = 0;
+  check(game.enterMine("Mine"), "web enter mine for traits");
+  const blocks = game.getMineBlocks("Mine");
+  const gem = blocks[0];
+  gem.oreId = "Crystal";
+  gem.health = 10;
+  gem.maxHealth = 10;
+  clock.t += 1;
+  check(game.mineBlockAt("Mine", 0), "web gem hit 1");
+  eq(gem.health, 8, "web gem normal damage above half");
+  check(!gem.weakPointUsed, "web gem weak point unused above half");
+  clock.t += 1;
+  check(game.mineBlockAt("Mine", 0), "web gem hit 2");
+  eq(gem.health, 6, "web gem normal damage at 60 percent");
+  clock.t += 1;
+  check(game.mineBlockAt("Mine", 0), "web gem hit 3");
+  eq(gem.health, 4, "web gem crosses half health");
+  eq(gem.weakPointUsed, true, "web gem weak point opens");
+  check(gem.weakUntil > clock.t, "web gem weak point stores expiry");
+  check(messages[messages.length - 1].includes("약점 노출!"), "web gem weak point toast");
+  clock.t = gem.weakUntil + 0.1;
+  check(game.mineBlockAt("Mine", 0), "web gem hit 4 after expiry");
+  eq(gem.health, 2, "web expired gem weak point deals normal damage");
+  clock.t += 1;
+  check(game.mineBlockAt("Mine", 0), "web gem final hit");
+  eq(data.Ores.Crystal, 1, "web gem ore enters bag");
+
+  data.Ores = {};
+  const magma = blocks[1];
+  magma.alive = true;
+  magma.oreId = "Magma";
+  magma.health = 1;
+  magma.maxHealth = 1;
+  clock.t += 1;
+  check(game.mineBlockAt("Mine", 1), "web magma break with space");
+  eq(data.Ores.Magma, 2, "web volatile magma grants an extra ore");
+  check(messages[messages.length - 1].includes("용암석이 터져 2개를 얻었습니다!"), "web volatile magma toast");
+
+  data.Ores = { Stone: 29 };
+  const magmaFull = blocks[2];
+  magmaFull.alive = true;
+  magmaFull.oreId = "Magma";
+  magmaFull.health = 1;
+  magmaFull.maxHealth = 1;
+  clock.t += 1;
+  const beforeFull = messages.length;
+  check(game.mineBlockAt("Mine", 2), "web magma break with one slot");
+  eq(data.Ores.Magma, 1, "web volatile magma gives no extra ore without space");
+  eq(messages.length, beforeFull, "web no volatile toast without space");
 }
 
 console.log("WEB TESTS PASSED: " + passed);

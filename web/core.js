@@ -97,6 +97,11 @@
         if (raw.FoundTreasures[areaId]) d.FoundTreasures[areaId] = true;
       }
     }
+    if (raw.ExplorationFinds && typeof raw.ExplorationFinds === "object") {
+      for (const areaId of Object.keys(config.EXPLORATION_FIRST_FINDS)) {
+        if (raw.ExplorationFinds[areaId] === true) d.ExplorationFinds[areaId] = true;
+      }
+    }
     if (raw.MineGoals && typeof raw.MineGoals === "object") {
       for (const areaId of Object.keys(config.MINE_GOALS)) {
         let previousDone = true;
@@ -278,14 +283,19 @@
 
     function petBonuses(source) {
       const d = source && typeof source === "object" ? source : data;
+      let sell = 0, luck = 0;
       const pet = config.petById(d.EquippedPet);
-      if (!pet) return { sell: 0, luck: 0 };
-      const owned = d.Pets && typeof d.Pets === "object" ? d.Pets[pet.Id] : null;
+      const owned = pet && d.Pets && typeof d.Pets === "object" ? d.Pets[pet.Id] : null;
       const level = clamp(Math.floor(num(owned, 0)), 0, config.PET_MAX_LEVEL);
-      if (level <= 0) return { sell: 0, luck: 0 };
-      if (pet.Effect === "Sell") return { sell: pet.Bonus * level, luck: 0 };
-      if (pet.Effect === "Luck") return { sell: 0, luck: pet.Bonus * level };
-      return { sell: 0, luck: 0 };
+      if (pet && level > 0) {
+        if (pet.Effect === "Sell") sell = pet.Bonus * level;
+        else if (pet.Effect === "Luck") luck = pet.Bonus * level;
+      }
+      if (config.petSetComplete(d.Pets)) {
+        sell += config.PET_SET_SELL_BONUS;
+        luck += config.PET_SET_LUCK_BONUS;
+      }
+      return { sell: sell, luck: luck };
     }
 
     function sellTotal() {
@@ -437,6 +447,8 @@
         EquippedPet: data.EquippedPet || "",
         PetSellBonus: petBonuses().sell,
         PetLuckBonus: petBonuses().luck,
+        PetSetComplete: config.petSetComplete(data.Pets),
+        ExplorationFinds: data.ExplorationFinds || {},
         Boss: runtime.boss ? {
           Active: true,
           Area: runtime.boss.mineId,
@@ -935,6 +947,12 @@
           rng() < luckChance) {
         gained = 2;
       }
+      // 용암석(Volatile)은 부술 때 가방에 자리가 있으면 한 개를 더 준다.
+      let volatileMsg = null;
+      if (config.oreTrait(ore) === "Volatile" && countOres() + gained < data.BagCapacity) {
+        gained += 1;
+        volatileMsg = pick("용암석이 터져 2개를 얻었습니다!", "Magma burst! You got 2.");
+      }
       data.Ores[ore.Id] = (data.Ores[ore.Id] || 0) + gained;
       data.Stats.Mined += gained;
       let discoveryMsg = null;
@@ -962,8 +980,9 @@
         }
       }
       const goalMsg = advanceMineGoal(normalizeAreaId(mineId), ore.Id, gained);
-      let actionMsg = discoveryMsg;
-      if (goalMsg) actionMsg = discoveryMsg ? discoveryMsg + "\n" + goalMsg : goalMsg;
+      let actionMsg = volatileMsg;
+      if (discoveryMsg) actionMsg = actionMsg ? actionMsg + "\n" + discoveryMsg : discoveryMsg;
+      if (goalMsg) actionMsg = actionMsg ? actionMsg + "\n" + goalMsg : goalMsg;
       if (hooks.onHit) hooks.onHit({ mineId, index: block.index, block, ore, broke: true, gained, combo: combo || 1 });
       return { gained, actionMsg };
     }
@@ -1052,10 +1071,19 @@
       const ore = config.oreById(block.oreId);
       if (!ore) return false;
       runtime.lastMine = now;
-      const hp = block.health - data.PickaxePower;
+      let damage = data.PickaxePower;
+      if (config.oreTrait(ore) === "Gem" && block.weakUntil && now < block.weakUntil) {
+        damage *= config.GEM_WEAK_POINT_MULTIPLIER;
+      }
+      const hp = block.health - damage;
       if (hp > 0) {
         block.health = hp;
         block.damaged = true;
+        if (config.oreTrait(ore) === "Gem" && !block.weakPointUsed && hp <= block.maxHealth * config.GEM_WEAK_POINT_RATIO) {
+          block.weakPointUsed = true;
+          block.weakUntil = now + config.GEM_WEAK_POINT_DURATION;
+          notify(pick("약점 노출! " + textOf(ore, "Name") + "을(를) 지금 캐세요.", "Weak point exposed! Mine " + textOf(ore, "Name") + " now."));
+        }
         if (hooks.onHit) hooks.onHit({ mineId, index: block.index, block, ore, broke: false, gained: 0 });
         return true;
       }
@@ -1152,6 +1180,8 @@
             block.maxHealth = replacement.Health;
             block.alive = true;
             block.damaged = false;
+            block.weakPointUsed = false;
+            block.weakUntil = 0;
             block.respawnAt = 0;
             changed = true;
           }

@@ -59,7 +59,7 @@ local function defaults()
         RepeatStep = d.RepeatStep, RepeatProgress = d.RepeatProgress, LastSeen = 0,
         SoundMuted = d.SoundMuted == true, EffectsReduced = d.EffectsReduced == true,
         Language = Config.normalizeLanguage(d.Language), VisitedMines = {},
-        TutorialStep = 0, FoundTreasures = {}, MineGoals = {}, DailyGoalDay = 0, DailyGoals = {},
+        TutorialStep = 0, FoundTreasures = {}, ExplorationFinds = {}, MineGoals = {}, DailyGoalDay = 0, DailyGoals = {},
         WeeklyGoalWeek = 0, WeeklyGoals = {}, WeeklyBonusWeek = 0, MinerRank = 1,
         PickaxeSkin = Config.DEFAULT_PICKAXE_SKIN,
         HotbarSlots = {"StarterPickaxe", "", "", "", ""},
@@ -243,6 +243,9 @@ local function sanitize(raw)
     end
     if type(raw.FoundTreasures) == "table" then
         for id in pairs(Config.MINE_TREASURES) do if raw.FoundTreasures[id] then d.FoundTreasures[id] = true end end
+    end
+    if type(raw.ExplorationFinds) == "table" then
+        for id in pairs(Config.EXPLORATION_FIRST_FINDS) do if raw.ExplorationFinds[id] == true then d.ExplorationFinds[id] = true end end
     end
     if type(raw.MineGoals) == "table" then
         for _, goals in pairs(Config.MINE_GOALS) do

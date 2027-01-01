@@ -54,6 +54,16 @@ local function freshMain()
     return Config, DataService
 end
 
+local function freshMainWithRandom(value)
+    M.setup()
+    M.randomDefault = value
+    local Config = M.loadGameConfig()
+    local DataService = M.loadDataService()
+    M.loadMain()
+    M.resetRandom()
+    return Config, DataService
+end
+
 local function hit(player, block)
     M.advance(0.31)
     M.requestMine(player, block)
@@ -95,7 +105,7 @@ local function testConfig()
 
     eq(Config.DATA_VERSION, 4, "DATA_VERSION is 4")
     eq(Config.DATASTORE_NAME, "DeepMine_PlayerData_V2", "datastore name is kept")
-    local pickCosts = {600, 1800, 4800, 12000}
+    local pickCosts = {450, 1350, 4800, 12000}
     local pickPowers = {2, 3, 5, 8}
     for i, u in ipairs(Config.PICKAXE_UPGRADES) do
         eq(u.Cost, pickCosts[i], "pickaxe cost " .. i)
@@ -125,7 +135,7 @@ local function testConfig()
         end
         check(count > 0, "HUD area has ores " .. area.Id)
     end
-    local bagCosts = {100, 300, 700, 2000}
+    local bagCosts = {80, 240, 700, 2000}
     local bagCaps = {50, 80, 120, 200}
     for i, u in ipairs(Config.BAG_UPGRADES) do
         eq(u.Cost, bagCosts[i], "bag cost " .. i)
@@ -166,6 +176,35 @@ local function testConfig()
     eq(star.DiscoverReward, 4000, "starstone discovery reward")
     check(Config.oreById("Diamond").Depth < magma.Depth, "old ores stay below new ores")
     eq(Config.stackValue(magma, 2, 1.25), 7500, "stack value rounding")
+
+    local guideRewards = {100, 150, 300, 450, 2500}
+    for i, q in ipairs(Config.QUESTS) do
+        eq(q.Reward, guideRewards[i], "guide quest reward " .. i)
+    end
+    eq(Config.oreTrait(Config.oreById("Stone")), "Plain", "plain ore trait")
+    eq(Config.oreTrait(Config.oreById("Crystal")), "Gem", "gem ore trait")
+    eq(Config.oreTrait(Config.oreById("Magma")), "Volatile", "volatile ore trait")
+    eq(Config.oreTrait(nil), "Plain", "missing ore trait defaults to plain")
+    eq(Config.GEM_WEAK_POINT_RATIO, 0.5, "gem weak point ratio")
+    eq(Config.GEM_WEAK_POINT_DURATION, 6, "gem weak point duration")
+    eq(Config.GEM_WEAK_POINT_MULTIPLIER, 2, "gem weak point multiplier")
+    eq(Config.explorationPuzzle("Deep").Type, "Sequence", "deep exploration puzzle")
+    eq(Config.explorationPuzzle("Lava").Type, "Valves", "lava exploration puzzle")
+    eq(Config.explorationPuzzle("Lava").Window, 8, "lava exploration window")
+    eq(Config.explorationPuzzle("Frost").Type, "Simultaneous", "frost exploration puzzle")
+    eq(Config.explorationPuzzle("Frost").Window, 15, "frost exploration window")
+    eq(Config.explorationPuzzle("Main"), nil, "main has no exploration puzzle")
+    eq(Config.explorationFirstFind("Deep"), 600, "deep first find reward")
+    eq(Config.explorationFirstFind("Lava"), 2500, "lava first find reward")
+    eq(Config.explorationFirstFind("Frost"), 10000, "frost first find reward")
+    eq(Config.explorationFirstFind("Main"), 0, "main has no first find reward")
+    eq(Config.petSetComplete({}), false, "empty pets is not a complete set")
+    local allPets = {}
+    for _, pet in ipairs(Config.PETS) do allPets[pet.Id] = 1 end
+    eq(Config.petSetComplete(allPets), true, "all six pets complete the set")
+    allPets.Mole = 0
+    eq(Config.petSetComplete(allPets), false, "zero-level pet breaks the set")
+    check(type(Config.DEFAULT_DATA.ExplorationFinds) == "table" and next(Config.DEFAULT_DATA.ExplorationFinds) == nil, "default exploration finds empty")
 
     eq(#Config.REPEAT_QUESTS, 6, "6 repeat quests")
     local repeatCounts = {10, 10, 20, 20, 1, 1}
@@ -375,9 +414,9 @@ local function testConfig()
     coins, secs = Config.offlineReward(3600, 0)
     eq(coins, 120, "offline 1 hour gives 120 coins")
     coins, secs = Config.offlineReward(3600, 1)
-    eq(coins, 300, "offline 1 hour with 1 rebirth gives 300 coins")
+    eq(coins, 375, "offline 1 hour with 1 rebirth gives 375 coins")
     coins, secs = Config.offlineReward(10 * 3600, 2)
-    eq(coins, 1920, "offline reward caps at 4 hours")
+    eq(coins, 2880, "offline reward caps at 4 hours with rebirth scaling")
     eq(secs, 14400, "offline capped seconds")
     coins = Config.offlineReward(-50, 0)
     eq(coins, 0, "negative offline time gives nothing")
@@ -385,9 +424,9 @@ local function testConfig()
     eq(coins, 144, "offline gain level 1 adds 20 percent")
     eq(secs, 3600, "offline gain keeps capped seconds")
     coins = Config.offlineReward(3600, 1, 1)
-    eq(coins, 360, "offline gain level 1 with rebirth")
+    eq(coins, 450, "offline gain level 1 with rebirth")
     coins = Config.offlineReward(3600, 1, 5)
-    eq(coins, 600, "offline gain level 5 doubles reward")
+    eq(coins, 750, "offline gain level 5 doubles reward")
     coins = Config.offlineReward(299, 0, 5)
     eq(coins, 0, "offline gain does not lower minimum time")
 
@@ -1441,12 +1480,12 @@ local function testMain()
     eq(d.QuestProgress, 2, "guide mine progress 2")
     breakOre(A, M.oresIn(M.mineFolder())[3])
     eq(d.QuestStep, 2, "guide quest 1 complete")
-    eq(d.Coins, 90, "guide quest 1 reward")
-    contains(M.lastNotify(A), "목표 완료! 광물 3개 캐기 (+60 코인)", "guide quest complete toast")
+    eq(d.Coins, 130, "guide quest 1 reward")
+    contains(M.lastNotify(A), "목표 완료! 광물 3개 캐기 (+100 코인)", "guide quest complete toast")
     M.remote("SellRequest").OnServerEvent:Fire(A, true)
     contains(M.lastNotify(A), "판매 완료!", "client cannot spoof automatic sell message")
     eq(d.QuestStep, 3, "guide quest 2 complete")
-    eq(d.Coins, 196, "sell total + guide sell reward")
+    eq(d.Coins, 286, "sell total + guide sell reward")
     eq(d.Ores.Stone, nil, "bag cleared after sell")
 
     -- distance check fails before Reach
@@ -1476,7 +1515,7 @@ local function testMain()
     d.RepeatProgress = 9
     breakOre(A, M.oresIn(M.mineFolder())[5])
     eq(d.RepeatStep, 2, "repeat mine quest completed")
-    eq(d.Coins, 316, "repeat mine reward")
+    eq(d.Coins, 406, "repeat mine reward")
     eq(d.Ores.Stone, 1, "repeat mine stone in bag")
     contains(M.lastNotify(A), "반복 목표 완료! 광물 10개 캐기 (+120 코인)", "repeat mine toast")
 
@@ -1486,7 +1525,7 @@ local function testMain()
     d.Ores.Stone = 12
     M.remote("SellRequest").OnServerEvent:Fire(A)
     eq(d.RepeatStep, 3, "repeat sell quest completed")
-    eq(d.Coins, 780, "sell coins + repeat reward + achievement + daily sell goal")
+    eq(d.Coins, 870, "sell coins + repeat reward + achievement + daily sell goal")
     eq(d.Achievements.Sell10, true, "sell 10 achievement unlocked")
     eq(d.DailyGoals.DailySell, 10, "daily sell goal completes on repeat sell")
     local sellMsg = M.lastNotify(A)
@@ -1500,7 +1539,7 @@ local function testMain()
     d.Ores.Stone = 20
     M.remote("SellRequest").OnServerEvent:Fire(A)
     eq(d.RepeatStep, 5, "repeat quest 4 moves to 5")
-    eq(d.Coins, 1160, "repeat 4 sell + reward after daily sell goal")
+    eq(d.Coins, 1250, "repeat 4 sell + reward after daily sell goal")
     contains(M.lastNotify(A), "반복 목표 완료! 광물 20개 판매하기 (+340 코인)", "repeat wrap toast")
 
     -- repeat upgrade quest accepts bag upgrade as well as pickaxe
@@ -1510,7 +1549,7 @@ local function testMain()
     M.remote("BagUpgradeRequest").OnServerEvent:Fire(A)
     eq(d.BagCapacity, 50, "bag upgraded")
     eq(d.RepeatStep, 6, "repeat upgrade quest completed by bag upgrade")
-    eq(d.Coins, 1410, "bag cost 100 + upgrade quest reward 450 + daily upgrade goal 100")
+    eq(d.Coins, 1430, "bag cost 80 + upgrade quest reward 450 + daily upgrade goal 100")
     eq(d.DailyGoals.DailyUpgrade, 1, "daily upgrade goal completes on bag upgrade")
     contains(M.lastNotify(A), "반복 목표 완료! 곡괭이 또는 가방 강화하기 (+450 코인)", "repeat upgrade toast")
     contains(M.lastNotify(A), "일일 목표 완료! 곡괭이 또는 가방 1회 강화 (+100 코인)", "daily upgrade goal toast")
@@ -1816,14 +1855,14 @@ local function testMain()
     hit(D, starBlock)
     eq(dD.Ores.StarStone, 1, "starstone goes to bag")
     eq(dD.Discoveries.StarStone, true, "starstone discovered")
-    eq(dD.Coins, 11720, "magma 1500 + first mine 20 + rebirth 1 200 + rebirth 3 1000 + lava 3000 + frost 2000 + starstone 4000")
+    eq(dD.Coins, 11820, "magma 1500 + guide quest 100 + first mine 20 + rebirth 1 200 + rebirth 3 1000 + lava 3000 + frost 2000 + starstone 4000")
     eq(dD.Achievements.Rebirth3, true, "rebirth 3 achievement unlocked")
     contains(lavaMsg, "도감 등록! 용암석 (+1500 코인)", "magma discovery toast")
     contains(lavaMsg, "업적 달성! 첫 환생 (+200 코인)", "rebirth 1 achievement toast")
     contains(lavaMsg, "업적 달성! 환생 베테랑 (+1000 코인)", "rebirth 3 achievement toast")
     local starMsg = M.lastNotify(D)
     contains(starMsg, "도감 등록! 별빛석 (+4000 코인)", "starstone discovery toast")
-    eq(starMsg, "도감 등록! 별빛석 (+4000 코인)\n희귀 광물 첫 발견! 별빛석 — 빙하 광산 도감에 기록", "starstone toast has no duplicate achievements")
+    eq(starMsg, "도감 등록! 별빛석 (+4000 코인)\n희귀 광물 첫 발견! 별빛석 — 빙하 광산 도감에 기록\n목표 완료! 광물 3개 캐기 (+100 코인)", "starstone toast has no duplicate achievements")
     local frostExit = frost:FindFirstChild("FrostExitPad")
     check(frostExit ~= nil, "frost exit pad exists")
     frostExit:FindFirstChild("FrostExitPrompt").Triggered:Fire(D)
@@ -1873,10 +1912,10 @@ local function testMain()
     M.advance(1.05)
     local dJ = DS.Get(J)
     eq(dJ.RebirthShop.OfflineGain, 1, "save keeps offline gain level")
-    eq(dJ.Coins, 360, "offline gain level 1 adds 20 percent on join")
-    eq(M.lastState(J).Coins, 360, "offline gain coins in join state")
+    eq(dJ.Coins, 450, "offline gain level 1 adds 20 percent on join")
+    eq(M.lastState(J).Coins, 450, "offline gain coins in join state")
     M.advance(3.0)
-    check(M.notifyContains(J, "오프라인 보상! 1시간 동안 +360 코인"), "offline gain toast amount")
+    check(M.notifyContains(J, "오프라인 보상! 1시간 동안 +450 코인"), "offline gain toast amount")
     M.remote("ShopRequest").OnServerEvent:Fire(J, "MiningSpeed")
     eq(dJ.RebirthShop.MiningSpeed, 1, "mining speed bought level 1")
     eq(dJ.RebirthCoins, 18, "mining speed cost 2")
@@ -3171,7 +3210,7 @@ local function testClient()
             M.remote("StateUpdate"):FireClient(C, bagState)
         end
         eq(statusBag.Text, "가방 3 / 30", "bag status shows used and capacity")
-        eq(statusBagNext.Text, "다음 50칸 · 100 코인", "bag next upgrade shows capacity and price")
+        eq(statusBagNext.Text, "다음 50칸 · 80 코인", "bag next upgrade shows capacity and price")
         approx(bagCapFill.Size.X.Scale, 0.1, "bag capacity bar follows used fraction")
         pushBagHud({Stone = 30}, 30, 30)
         eq(statusBag.Text, "가방 30 / 30", "full bag status shows full capacity")
@@ -3183,14 +3222,14 @@ local function testClient()
         approx(bagCapFill.BackgroundColor3.G, 116 / 255, "full bag bar turns warning red")
         pushBagHud({Stone = 1}, 1, 50)
         eq(statusBag.Text, "가방 1 / 50", "bag status follows upgraded capacity")
-        eq(statusBagNext.Text, "다음 80칸 · 300 코인", "bag next upgrade advances after upgrade")
+        eq(statusBagNext.Text, "다음 80칸 · 240 코인", "bag next upgrade advances after upgrade")
         pushBagHud({Stone = 1}, 1, 120)
         eq(statusBagNext.Text, "다음 200칸 · 2,000 코인", "bag next price uses thousands separator")
         pushBagHud({Stone = 1}, 1, Config.maxBagCapacity())
         eq(statusBagNext.Text, "최대 용량", "max bag shows max capacity label")
         pushBagHud(savedOres, savedUsed, savedCapacity)
         eq(statusBag.Text, "가방 3 / 30", "bag status restored after progression checks")
-        eq(statusBagNext.Text, "다음 50칸 · 100 코인", "bag next info restored after progression checks")
+        eq(statusBagNext.Text, "다음 50칸 · 80 코인", "bag next info restored after progression checks")
         approx(statusBag.TextColor3.G, 243 / 255, "bag status color returns after space opens")
         approx(bagCapFill.BackgroundColor3.G, 198 / 255, "bag bar returns to accent color")
     end
@@ -3965,7 +4004,10 @@ local function testExplorationEvent()
     runePrompts[sequence[1]].Triggered:Fire(P)
     eq(clue:GetAttribute("PuzzleProgress"), 0, "distant rune activation is rejected")
 
-    local firstRune = sequence[1]
+    local puzzleType = clue:GetAttribute("PuzzleType")
+    check(puzzleType == "Sequence" or puzzleType == "Valves" or puzzleType == "Simultaneous",
+        "clue exposes the exploration puzzle type")
+    local firstRune = puzzleType == "Sequence" and sequence[1] or 1
     local firstPart = eventFolder:FindFirstChild(eventArea .. "ExplorationRune" .. tostring(firstRune))
     local firstGlow = eventFolder:FindFirstChild(eventArea .. "ExplorationRuneGlow" .. tostring(firstRune))
     local firstRuneLight = firstGlow and firstGlow:FindFirstChildOfClass("PointLight")
@@ -3981,22 +4023,47 @@ local function testExplorationEvent()
     local clueText = clueGui and clueGui:FindFirstChild("ExplorationRuneClueText")
     contains(clueText and clueText.Text or "", "1/3", "clue board displays live puzzle progress")
 
-    M.placeNear(P, firstPart.Position + Vector3.new(0, 0, 2))
-    runePrompts[firstRune].Triggered:Fire(P)
-    eq(clue:GetAttribute("PuzzleProgress"), 0, "wrong rune resets puzzle progress")
-    eq(firstPart:GetAttribute("PuzzleActivated"), false, "wrong order clears activated rune state")
-    eq(firstPart.Material, Enum.Material.Metal, "wrong order restores inactive rune material")
-    eq(firstRuneLight and firstRuneLight:GetAttribute("LightBaseBrightness"), 0.7, "reset rune restores its dim client-scaled light base")
-    contains(clueText and clueText.Text or "", "0/3", "clue board resets its progress display")
-
-    for step = 1, 3 do
-        local runeIndex = sequence[step]
+    local function triggerRune(runeIndex)
         local runePart = eventFolder:FindFirstChild(eventArea .. "ExplorationRune" .. tostring(runeIndex))
         M.placeNear(P, runePart.Position + Vector3.new(0, 0, 2))
         runePrompts[runeIndex].Triggered:Fire(P)
-        eq(runePart:GetAttribute("PuzzleActivated"), true, "each correctly entered rune lights up")
+        return runePart
     end
-    eq(clue:GetAttribute("PuzzleSolved"), true, "correct rune order solves the environmental puzzle")
+
+    if puzzleType == "Sequence" then
+        M.placeNear(P, firstPart.Position + Vector3.new(0, 0, 2))
+        runePrompts[firstRune].Triggered:Fire(P)
+        eq(clue:GetAttribute("PuzzleProgress"), 0, "wrong rune resets puzzle progress")
+        eq(firstPart:GetAttribute("PuzzleActivated"), false, "wrong order clears activated rune state")
+        eq(firstPart.Material, Enum.Material.Metal, "wrong order restores inactive rune material")
+        eq(firstRuneLight and firstRuneLight:GetAttribute("LightBaseBrightness"), 0.7, "reset rune restores its dim client-scaled light base")
+        contains(clueText and clueText.Text or "", "0/3", "clue board resets its progress display")
+        for step = 1, 3 do
+            local runePart = triggerRune(sequence[step])
+            eq(runePart:GetAttribute("PuzzleActivated"), true, "each correctly entered rune lights up")
+        end
+    elseif puzzleType == "Valves" then
+        contains(clueText and clueText.Text or "", "냉각 밸브", "valve clue text")
+        contains(clueText and clueText.Text or "", "8초", "valve clue shows its window")
+        triggerRune(firstRune)
+        eq(clue:GetAttribute("PuzzleProgress"), 1, "already open valve keeps progress")
+        contains(M.lastNotify(P), "이미 열린 밸브", "duplicate valve toast")
+        triggerRune(2)
+        eq(clue:GetAttribute("PuzzleProgress"), 2, "second valve opens")
+        triggerRune(3)
+        eq(clue:GetAttribute("PuzzleProgress"), 3, "third valve opens in any order")
+    else
+        contains(clueText and clueText.Text or "", "별빛 룬", "star rune clue text")
+        contains(clueText and clueText.Text or "", "15초", "star rune clue shows its window")
+        triggerRune(firstRune)
+        eq(clue:GetAttribute("PuzzleProgress"), 1, "already aligned rune keeps progress")
+        contains(M.lastNotify(P), "이미 공명한 룬", "duplicate star rune toast")
+        triggerRune(2)
+        eq(clue:GetAttribute("PuzzleProgress"), 2, "second star rune aligns")
+        triggerRune(3)
+        eq(clue:GetAttribute("PuzzleProgress"), 3, "third star rune aligns in any order")
+    end
+    eq(clue:GetAttribute("PuzzleSolved"), true, "exploration puzzle solves")
     eq(branchGate.CanCollide, false, "solving the puzzle opens the reward branch")
     eq(decoyGate.CanCollide, true, "solving the puzzle does not open the decoy branch")
 
@@ -4010,6 +4077,11 @@ local function testExplorationEvent()
     M.placeNear(P, reward.Position + Vector3.new(0, 0, (reward.Position.Z - clue.Position.Z) > 0 and 2 or -2))
     claim.Triggered:Fire(P)
     check(d.Coins >= coinsBefore + expectedReward, "exploration chest grants at least its configured reward")
+    eq(d.ExplorationFinds[eventArea], true, "exploration first find recorded")
+    check(d.Coins >= coinsBefore + expectedReward + Config.explorationFirstFind(eventArea),
+        "exploration chest includes the first find bonus")
+    check(M.notifyContains(P, "새 탐험 발견!"), "exploration first find toast")
+    eq(M.lastState(P).ExplorationFinds[eventArea], true, "state includes exploration finds")
     local coinsAfterClaim = d.Coins
     claim.Triggered:Fire(P)
     eq(d.Coins, coinsAfterClaim, "one player cannot claim the same server event twice")
@@ -4029,10 +4101,14 @@ local function testExplorationEvent()
     M.advance(1.05)
     local qd = DS.Get(Q)
     qd.Rebirths = 5
+    qd.Achievements.Rebirth1 = true
+    qd.Achievements.Rebirth3 = true
+    qd.ExplorationFinds = {[eventArea] = true}
     local secondCoinsBefore = qd.Coins
     M.placeNear(Q, reward.Position + Vector3.new(0, 0, (reward.Position.Z - clue.Position.Z) > 0 and 2 or -2))
     claim.Triggered:Fire(Q)
-    check(qd.Coins >= secondCoinsBefore + expectedReward, "another player can claim the shared event reward once")
+    eq(qd.Coins, secondCoinsBefore + expectedReward, "another player can claim the shared event reward once")
+    check(not M.notifyContains(Q, "새 탐험 발견!"), "already found exploration area pays no first find bonus again")
     local secondCoinsAfterClaim = qd.Coins
     claim.Triggered:Fire(Q)
     eq(qd.Coins, secondCoinsAfterClaim, "second player also has a one-claim limit")
@@ -6026,7 +6102,7 @@ local function testDailyGoals()
     M.remote("UpgradeRequest").OnServerEvent:Fire(P)
     eq(d.PickaxePower, 2, "pickaxe upgraded for daily goal")
     eq(d.DailyGoals.DailyUpgrade, 1, "daily upgrade goal complete")
-    eq(d.Coins, 100, "pickaxe cost 600 then daily upgrade pays 100")
+    eq(d.Coins, 100, "pickaxe cost 450 then daily upgrade pays 100")
     contains(M.lastNotify(P), "일일 목표 완료! 곡괭이 또는 가방 1회 강화 (+100 코인)", "daily upgrade goal toast")
 
     -- bag upgrade also counts for the daily upgrade goal
@@ -6039,7 +6115,7 @@ local function testDailyGoals()
     M.remote("BagUpgradeRequest").OnServerEvent:Fire(Q)
     eq(dQ.BagCapacity, 50, "bag upgraded for daily goal")
     eq(dQ.DailyGoals.DailyUpgrade, 1, "bag upgrade counts for daily upgrade goal")
-    eq(dQ.Coins, 100, "bag cost 100 then daily upgrade pays 100")
+    eq(dQ.Coins, 120, "bag cost 80 then daily upgrade pays 100")
     contains(M.lastNotify(Q), "일일 목표 완료! 곡괭이 또는 가방 1회 강화 (+100 코인)", "bag daily upgrade toast")
 
     -- progress and day are saved, same day rejoin keeps them
@@ -6494,9 +6570,9 @@ local function testLanguage()
     M.remote("SellRequest").OnServerEvent:Fire(P)
     lastIs("No ores to sell.", "English empty sell notification")
     M.remote("UpgradeRequest").OnServerEvent:Fire(P)
-    lastIs("Not enough coins. Need 600 / have 0", "English pickaxe coin shortage")
+    lastIs("Not enough coins. Need 450 / have 0", "English pickaxe coin shortage")
     M.remote("BagUpgradeRequest").OnServerEvent:Fire(P)
-    lastIs("Not enough coins. Need 100 / have 0", "English bag coin shortage")
+    lastIs("Not enough coins. Need 80 / have 0", "English bag coin shortage")
     d.Coins = Config.PICKAXE_UPGRADES[1].Cost
     M.remote("UpgradeRequest").OnServerEvent:Fire(P)
     check(string.find(M.lastNotify(P), "Pickaxe upgraded! Power 2", 1, true) ~= nil, "English pickaxe upgrade notification")
@@ -6590,7 +6666,7 @@ local function testLanguage()
     d.Achievements = {FirstMine = true, PickaxeMax = true, Rebirth1 = true, Rebirth3 = true, Shop1 = true}
     d.TutorialStep = -1
     M.triggerPad("RebirthPad", P)
-    check(string.find(M.lastNotify(P), "Quest complete! Rebirth (+2000 coins) All quests complete!", 1, true) ~= nil,
+    check(string.find(M.lastNotify(P), "Quest complete! Rebirth (+2500 coins) All quests complete!", 1, true) ~= nil,
         "English all quests complete notification")
     eq(d.Rebirths, 2, "rebirth happened with English quest completion")
     eq(d.QuestStep, #Config.QUESTS + 1, "guide quests finished in English")
@@ -6641,7 +6717,7 @@ local function testLanguage()
     eq(hud:FindFirstChild("Toast").Text, "Welcome to DEEP MINE! Follow the light beam and mine some ores.", "English welcome toast")
     eq(status:FindFirstChild("Coins").Text, "Coins 0", "English coins status")
     eq(status.Parent:FindFirstChild("BagPanel"):FindFirstChild("Bag").Text, "Bag 0 / 30", "English bag status")
-    eq(status.Parent:FindFirstChild("BagPanel"):FindFirstChild("BagNext").Text, "Next 50 · 100 coins", "English next bag upgrade")
+    eq(status.Parent:FindFirstChild("BagPanel"):FindFirstChild("BagNext").Text, "Next 50 · 80 coins", "English next bag upgrade")
     eq(status:FindFirstChild("Power").Text, "Pickaxe power 1", "English power status")
     eq(status:FindFirstChild("PickaxeInfo").Text, "Wooden Pickaxe · Lv 1/5", "English pickaxe info")
     eq(status:FindFirstChild("Area").Text, "Location: Lobby", "English area label")
@@ -6650,7 +6726,7 @@ local function testLanguage()
     eq(status:FindFirstChild("Rebirth").Text, "Rebirth 0 · Ore value +0%", "English rebirth status")
     eq(status.Parent:FindFirstChild("Objective"):FindFirstChild("QuestStep").Text, "Quest 1 / 5", "English quest step label")
     eq(status.Parent:FindFirstChild("Objective"):FindFirstChild("QuestText").Text, "Mine 3 ores", "English quest text label")
-    eq(status.Parent:FindFirstChild("Objective"):FindFirstChild("QuestReward").Text, "+60 coins", "English quest reward label")
+    eq(status.Parent:FindFirstChild("Objective"):FindFirstChild("QuestReward").Text, "+100 coins", "English quest reward label")
     eq(status.Parent:FindFirstChild("Objective"):FindFirstChild("QuestHint").Text, "Follow the light beam and mine ores", "English quest hint label")
     eq(tutorial:FindFirstChild("Text").Text, "To do: Mine 3 ores (0/3)", "English pinned task text")
     eq(tutorial:FindFirstChild("Skip").Text, "Skip", "English tutorial skip button")
@@ -6840,7 +6916,7 @@ local function testLanguage()
     eq(rows:FindFirstChild("Gold"):FindFirstChild("Name").Text, "Gold", "English gold bag row")
     eq(rows:FindFirstChild("Gold"):FindFirstChild("Value").Text, "55 coins", "English gold bag value")
     eq(bagPanel:FindFirstChild("TotalValue").Text, "59 coins", "English bag total after state")
-    eq(status.Parent:FindFirstChild("BagPanel"):FindFirstChild("BagNext").Text, "Next 50 · 100 coins", "English next bag upgrade after state")
+    eq(status.Parent:FindFirstChild("BagPanel"):FindFirstChild("BagNext").Text, "Next 50 · 80 coins", "English next bag upgrade after state")
     local savedEnOres, savedEnCapacity = dc.Ores, dc.BagCapacity
     dc.Ores = {Stone = dc.BagCapacity}
     sendState()
@@ -6848,7 +6924,7 @@ local function testLanguage()
     eq(status.Parent:FindFirstChild("BagPanel"):FindFirstChild("BagNext").Text, "Full! Sell at pad", "English full bag warning")
     dc.Ores, dc.BagCapacity = savedEnOres, savedEnCapacity
     sendState()
-    eq(status.Parent:FindFirstChild("BagPanel"):FindFirstChild("BagNext").Text, "Next 50 · 100 coins", "English next bag upgrade restored")
+    eq(status.Parent:FindFirstChild("BagPanel"):FindFirstChild("BagNext").Text, "Next 50 · 80 coins", "English next bag upgrade restored")
 
     -- 영어 환생 목표 힌트도 부족한 조건을 보여 준다.
     local enHintCoins, enHintPower = dc.Coins, dc.PickaxePower
@@ -6895,7 +6971,7 @@ local function testLanguage()
     check(stoneRow ~= nil, "Korean bag stone row recreated after toggle")
     eq(status:FindFirstChild("Coins").Text, "코인 0", "Korean coins status after toggle")
     eq(status.Parent:FindFirstChild("BagPanel"):FindFirstChild("Bag").Text, "가방 3 / 30", "Korean bag status after toggle")
-    eq(status.Parent:FindFirstChild("BagPanel"):FindFirstChild("BagNext").Text, "다음 50칸 · 100 코인", "Korean next bag upgrade after toggle")
+    eq(status.Parent:FindFirstChild("BagPanel"):FindFirstChild("BagNext").Text, "다음 50칸 · 80 코인", "Korean next bag upgrade after toggle")
     eq(status:FindFirstChild("Power").Text, "곡괭이 공격력 1", "Korean power status after toggle")
     eq(status:FindFirstChild("PickaxeInfo").Text, "나무 곡괭이 · 1/5단계", "Korean pickaxe info after toggle")
     eq(status:FindFirstChild("Area").Text, "위치: 로비", "Korean area label after toggle")
@@ -6904,7 +6980,7 @@ local function testLanguage()
     eq(status:FindFirstChild("Rebirth").Text, "환생 0회 · 광물 가치 +0%", "Korean rebirth status after toggle")
     eq(status.Parent:FindFirstChild("Objective"):FindFirstChild("QuestStep").Text, "목표 1 / 5", "Korean quest step after toggle")
     eq(status.Parent:FindFirstChild("Objective"):FindFirstChild("QuestText").Text, "광물 3개 캐기", "Korean quest text after toggle")
-    eq(status.Parent:FindFirstChild("Objective"):FindFirstChild("QuestReward").Text, "보상 60 코인", "Korean quest reward after toggle")
+    eq(status.Parent:FindFirstChild("Objective"):FindFirstChild("QuestReward").Text, "보상 100 코인", "Korean quest reward after toggle")
     eq(status.Parent:FindFirstChild("Objective"):FindFirstChild("QuestHint").Text, "빛 기둥을 따라가 광물을 채굴하세요", "Korean quest hint after toggle")
     eq(tutorial:FindFirstChild("Text").Text, "지금 할 일: 광물 3개 캐기 (0/3)", "Korean pinned task after toggle")
     eq(buttons:FindFirstChild("Daily").Text, "일일 보상", "Korean daily button after toggle")
@@ -10532,8 +10608,195 @@ local function testPetSystem()
     M.randomQueue = {}
 end
 
+local function testMiningTraits()
+    local Config, DS = freshMain()
+    M.time = 1800000000
+    M.resetRandom()
+    local P = M.joinPlayer("TraitUser", 700)
+    M.advance(1.05)
+    local d = DS.Get(P)
+    isolateRewards(P, d, Config)
+    completeDailyGoals(d, Config)
+    d.BagCapacity = 30
+    d.PickaxePower = 2
+    local blocks = M.oresIn(M.mineFolder())
+
+    -- Gem: 체력이 절반 이하가 되면 한 번 약점이 열리고 그동안 피해가 2배다.
+    local gem = blocks[1]
+    gem:SetAttribute("OreId", "Crystal")
+    gem:SetAttribute("Health", 10)
+    gem:SetAttribute("MaxHealth", 10)
+    M.placeNear(P, gem.Position + Vector3.new(0, 0, 4))
+    hit(P, gem)
+    eq(gem:GetAttribute("Health"), 8, "gem takes normal damage above half health")
+    eq(gem:GetAttribute("WeakPointUsed"), nil, "gem weak point stays unused above half health")
+    hit(P, gem)
+    eq(gem:GetAttribute("Health"), 6, "gem takes normal damage at 60 percent health")
+    hit(P, gem)
+    eq(gem:GetAttribute("Health"), 4, "gem crosses half health")
+    eq(gem:GetAttribute("WeakPointUsed"), true, "gem opens a one-time weak point")
+    check(type(gem:GetAttribute("WeakPointUntil")) == "number", "gem weak point stores expiry time")
+    contains(M.lastNotify(P), "약점 노출!", "gem weak point toast")
+    M.advance(Config.GEM_WEAK_POINT_DURATION + 0.1)
+    hit(P, gem)
+    eq(gem:GetAttribute("Health"), 2, "expired gem weak point deals normal damage")
+    hit(P, gem)
+    eq(#M.oresIn(M.mineFolder()), #blocks - 1, "gem ore breaks after the weak point test")
+    eq(d.Ores.Crystal, 1, "gem ore enters the bag")
+
+    -- Volatile: 용암석은 가방에 자리가 있으면 한 개를 더 준다.
+    d.Ores = {}
+    local magmaBlock = M.oresIn(M.mineFolder())[1]
+    magmaBlock:SetAttribute("OreId", "Magma")
+    magmaBlock:SetAttribute("Health", 1)
+    magmaBlock:SetAttribute("MaxHealth", 1)
+    M.placeNear(P, magmaBlock.Position + Vector3.new(0, 0, 4))
+    hit(P, magmaBlock)
+    eq(d.Ores.Magma, 2, "volatile magma grants an extra ore with bag space")
+    contains(M.lastNotify(P), "용암석이 터져 2개를 얻었습니다!", "volatile magma toast")
+
+    -- 가방에 한 칸만 남았으면 추가 지급이 없다.
+    d.Ores = {Stone = 29}
+    local magmaFull = M.oresIn(M.mineFolder())[1]
+    magmaFull:SetAttribute("OreId", "Magma")
+    magmaFull:SetAttribute("Health", 1)
+    magmaFull:SetAttribute("MaxHealth", 1)
+    M.placeNear(P, magmaFull.Position + Vector3.new(0, 0, 4))
+    local notesBeforeFull = #M.notifications(P)
+    hit(P, magmaFull)
+    eq(d.Ores.Magma, 1, "volatile magma gives no extra ore without bag space")
+    eq(d.Ores.Stone, 29, "other bag ores stay unchanged")
+    eq(#M.notifications(P), notesBeforeFull, "no volatile toast without bag space")
+end
+
+local function testExplorationPuzzleTypes()
+    local cases = {
+        {Area = "Deep", Random = 0, Type = "Sequence"},
+        {Area = "Lava", Random = 0.5, Type = "Valves"},
+        {Area = "Frost", Random = 0.9, Type = "Simultaneous"},
+    }
+    for index, case in ipairs(cases) do
+        local Config, DS = freshMainWithRandom(case.Random)
+        M.time = 1800000000
+        M.resetRandom()
+        local folder
+        if case.Area == "Deep" then folder = M.deepFolder()
+        elseif case.Area == "Lava" then folder = M.lavaFolder()
+        else folder = M.frostFolder() end
+        local clue = folder:FindFirstChild(case.Area .. "ExplorationRuneClue")
+        check(clue ~= nil, case.Area .. " exploration event selected")
+        if clue then
+            eq(clue:GetAttribute("PuzzleType"), case.Type, case.Area .. " puzzle type")
+            local console = folder:FindFirstChild(case.Area .. "ExplorationConsole")
+            local activate = console and console:FindFirstChild("ExplorationPrompt")
+            check(activate ~= nil, case.Area .. " exploration console prompt exists")
+            local P = M.joinPlayer("Find" .. index, 810 + index)
+            M.advance(1.05)
+            local d = DS.Get(P)
+            d.Rebirths = 5
+            d.Achievements.Rebirth1 = true
+            d.Achievements.Rebirth3 = true
+            d.VisitedMines[case.Area] = true
+            M.placeNear(P, console.Position + Vector3.new(0, 0, 3))
+            activate.Triggered:Fire(P)
+            local runePrompts, runeParts = {}, {}
+            for runeIndex = 1, 3 do
+                local rune = folder:FindFirstChild(case.Area .. "ExplorationRune" .. tostring(runeIndex))
+                runeParts[runeIndex] = rune
+                runePrompts[runeIndex] = rune:FindFirstChild("ExplorationRunePrompt" .. tostring(runeIndex))
+            end
+            local function fireRune(runeIndex)
+                M.placeNear(P, runeParts[runeIndex].Position + Vector3.new(0, 0, 2))
+                runePrompts[runeIndex].Triggered:Fire(P)
+            end
+            if case.Type == "Sequence" then
+                local seq = {clue:GetAttribute("PuzzleOrder1"), clue:GetAttribute("PuzzleOrder2"), clue:GetAttribute("PuzzleOrder3")}
+                fireRune(seq[1])
+                eq(clue:GetAttribute("PuzzleProgress"), 1, "deep sequence first rune advances")
+                fireRune(seq[1])
+                eq(clue:GetAttribute("PuzzleProgress"), 0, "deep sequence wrong rune resets")
+                for step = 1, 3 do fireRune(seq[step]) end
+                eq(clue:GetAttribute("PuzzleSolved"), true, "deep sequence puzzle solves")
+            elseif case.Type == "Valves" then
+                fireRune(1)
+                eq(clue:GetAttribute("PuzzleProgress"), 1, "lava valve opens")
+                M.advance(8.1)
+                fireRune(2)
+                eq(clue:GetAttribute("PuzzleProgress"), 1, "expired valve closes after 8 seconds")
+                eq(runeParts[1]:GetAttribute("PuzzleActivated"), false, "expired valve turns off")
+                eq(runeParts[2]:GetAttribute("PuzzleActivated"), true, "second valve stays open")
+                fireRune(1)
+                fireRune(3)
+                eq(clue:GetAttribute("PuzzleSolved"), true, "lava valves solve within the window")
+            else
+                fireRune(2)
+                eq(clue:GetAttribute("PuzzleProgress"), 1, "frost star rune aligns")
+                M.advance(15.1)
+                fireRune(1)
+                eq(clue:GetAttribute("PuzzleProgress"), 1, "frost window resets after 15 seconds")
+                eq(runeParts[2]:GetAttribute("PuzzleActivated"), false, "old star rune turns off after timeout")
+                fireRune(2)
+                fireRune(3)
+                eq(clue:GetAttribute("PuzzleSolved"), true, "frost star runes solve within the window")
+            end
+            local reward = folder:FindFirstChild(case.Area .. "ExplorationReward")
+            local claim = reward:FindFirstChild("ExplorationRewardPrompt")
+            local expectedReward = math.max(100, math.floor(Config.MINE_TREASURES[case.Area].Reward * 0.25))
+            local coinsBefore = d.Coins
+            M.placeNear(P, reward.Position + Vector3.new(0, 0, (reward.Position.Z - clue.Position.Z) > 0 and 2 or -2))
+            claim.Triggered:Fire(P)
+            eq(d.ExplorationFinds[case.Area], true, case.Area .. " first find recorded")
+            eq(d.Coins, coinsBefore + expectedReward + Config.explorationFirstFind(case.Area),
+                case.Area .. " first claim pays reward and first find bonus")
+            check(M.notifyContains(P, "새 탐험 발견!"), case.Area .. " first find toast")
+            M.leavePlayer(P)
+        end
+    end
+end
+
+local function testGrowthFeatures()
+    local Config, DS = freshMain()
+    M.time = 1800000000
+    M.resetRandom()
+    M.store.data["u_801"] = {Version = 4, ExplorationFinds = {Deep = true, Lava = false, Frost = "x", Fake = true}}
+    local S = M.joinPlayer("FindSanitize", 801)
+    M.advance(1.05)
+    local ds = DS.Get(S)
+    eq(ds.ExplorationFinds.Deep, true, "saved exploration find is kept")
+    eq(ds.ExplorationFinds.Lava, nil, "false exploration find is dropped")
+    eq(ds.ExplorationFinds.Frost, nil, "non-true exploration find is dropped")
+    eq(ds.ExplorationFinds.Fake, nil, "unknown exploration find is dropped")
+
+    local P = M.joinPlayer("SetPet", 802)
+    M.advance(1.05)
+    local d = DS.Get(P)
+    d.Pets = {}
+    for _, pet in ipairs(Config.PETS) do d.Pets[pet.Id] = 1 end
+    d.EquippedPet = "Pebble"
+    M.remote("StateRequest").OnServerEvent:Fire(P)
+    local st = M.lastState(P)
+    eq(st.PetSetComplete, true, "state reports complete pet set")
+    approx(st.PetSellBonus, 0.02 + Config.PET_SET_SELL_BONUS, "complete pet set adds sell bonus")
+    approx(st.PetLuckBonus, Config.PET_SET_LUCK_BONUS, "complete pet set adds luck bonus")
+    d.Pets.Mole = 0
+    M.remote("StateRequest").OnServerEvent:Fire(P)
+    st = M.lastState(P)
+    eq(st.PetSetComplete, false, "missing pet breaks the set bonus")
+    approx(st.PetSellBonus, 0.02, "incomplete set gives no set sell bonus")
+    approx(st.PetLuckBonus, 0, "incomplete set gives no set luck bonus")
+
+    M.store.data["u_803"] = {Version = 3, Coins = 5}
+    local O = M.joinPlayer("FindOld", 803)
+    M.advance(1.05)
+    local od = DS.Get(O)
+    check(type(od.ExplorationFinds) == "table" and next(od.ExplorationFinds) == nil, "old save gets empty exploration finds")
+end
+
 testWorldPolish()
 testPetSystem()
+testMiningTraits()
+testExplorationPuzzleTypes()
+testGrowthFeatures()
 testPickaxeGripUsesDiagonalCarry()
 testTouchHudStartsCompact()
 testSwingLockFollowsCooldown()

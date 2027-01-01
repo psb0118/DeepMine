@@ -1294,7 +1294,7 @@
         + '<button class="pet-btn' + (enabled ? "" : " is-disabled") + '" data-pet-egg="' + egg.Id + '"'
         + (enabled ? "" : " disabled") + '>' + pickLang(lang, "부화", "Hatch") + '</button></div>';
     }
-    html += '<div class="pet-head">' + pickLang(lang, "보유 펫", "Your Pets") + '</div>';
+    html += '<div class="pet-head">' + (state.PetSetComplete ? pickLang(lang, "보유 펫 · 도감 완성 보너스", "Your Pets · collection bonus") : pickLang(lang, "보유 펫", "Your Pets")) + '</div>';
     for (const pet of Config.PETS) {
       const level = Math.min(Config.PET_MAX_LEVEL, Math.max(0, Math.floor(Number(pets[pet.Id]) || 0)));
       const owned = level > 0;

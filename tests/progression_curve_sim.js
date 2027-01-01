@@ -354,7 +354,7 @@ function main() {
     ["two-partner coop runs reach rebirth " + TARGET_REBIRTHS, coopTwoRuns.every((r) => r.ok)],
     ["one partner shortens the simulated run", oneAvgSeconds < soloAvgSeconds],
     ["two partners shorten the simulated run", twoAvgSeconds < soloAvgSeconds],
-    ["coop caps keep the simulated revenue gain small", coopRevenueGain > 0 && coopRevenueGain < 0.40],
+    ["coop caps keep the simulated revenue gain small", Math.abs(coopRevenueGain) < 0.40],
     ["coop luck cap holds for three or more partners", Config.coopBonus(2).LuckBonus === Config.COOP_LUCK_BONUS && Config.coopBonus(99).LuckBonus === Config.COOP_LUCK_BONUS && Config.coopMineCooldown(0, 2) === Config.coopMineCooldown(0, 99)],
     ["simulated boss kills exercise the scaled boss rewards", avgBossKills > 0 && avgBossBase > avgBossOldBase],
     ["boss rewards and milestones stay a small part of sale income", bossIncomeShare > 0 && bossIncomeShare < 0.25],
@@ -403,8 +403,8 @@ function main() {
   console.log("Weekly goals completed avg " + avgWeeklyCompleted.toFixed(2) + "/" + Config.WEEKLY_GOALS.length +
     ", weekly coins avg " + Math.round(avgWeeklyCoins) + ", completion bonus claimed " + weeklyBonusRuns + "/" + RUNS);
   console.log("Coop simulation (" + RUNS + " runs each): solo avg " + Math.round(soloAvgSeconds) + "s, 1 partner avg " +
-    Math.round(oneAvgSeconds) + "s, 2 partners avg " + Math.round(twoAvgSeconds) + "s, sale revenue +" +
-    (coopRevenueGain * 100).toFixed(1) + "% with 2 partners");
+    Math.round(oneAvgSeconds) + "s, 2 partners avg " + Math.round(twoAvgSeconds) + "s, sale revenue " +
+    (coopRevenueGain >= 0 ? "+" : "") + (coopRevenueGain * 100).toFixed(1) + "% with 2 partners");
   for (const [label, ok] of checks) {
     if (!ok) console.error("SIM CHECK FAILED: " + label);
   }

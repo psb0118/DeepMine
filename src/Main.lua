@@ -277,16 +277,22 @@ local function coinMultiplierFor(player)
 end
 
 -- 장착한 펫의 레벨에 따른 광물 판매 보너스와 추가 광물 확률 보너스.
+-- 펫 6종을 모두 보유하면 장착한 펫과 별개로 도감 완성 보너스가 더해진다.
 local function petBonuses(d)
+    local sell, luck = 0, 0
     if type(d) ~= "table" then return 0, 0 end
     local pet = Config.petById(d.EquippedPet)
-    if not pet then return 0, 0 end
-    local owned = type(d.Pets) == "table" and d.Pets[pet.Id] or nil
+    local owned = pet and type(d.Pets) == "table" and d.Pets[pet.Id] or nil
     local level = math.clamp(math.floor(tonumber(owned) or 0), 0, Config.PET_MAX_LEVEL)
-    if level <= 0 then return 0, 0 end
-    if pet.Effect == "Sell" then return pet.Bonus * level, 0 end
-    if pet.Effect == "Luck" then return 0, pet.Bonus * level end
-    return 0, 0
+    if pet and level > 0 then
+        if pet.Effect == "Sell" then sell = pet.Bonus * level
+        elseif pet.Effect == "Luck" then luck = pet.Bonus * level end
+    end
+    if Config.petSetComplete(d.Pets) then
+        sell += Config.PET_SET_SELL_BONUS
+        luck += Config.PET_SET_LUCK_BONUS
+    end
+    return sell, luck
 end
 
 -- 광물 종류별로 반올림해서 더한다. 화면의 가방 목록 합계와 판매 금액이 항상 같도록.
@@ -672,6 +678,8 @@ local function sendState(player)
         EquippedPet = d.EquippedPet or "",
         PetSellBonus = petBonuses(d),
         PetLuckBonus = select(2, petBonuses(d)),
+        PetSetComplete = Config.petSetComplete(d.Pets),
+        ExplorationFinds = d.ExplorationFinds or {},
         Quest = questInfo(d),
         Settings = {
             SoundMuted = d.SoundMuted == true,
@@ -1925,6 +1933,12 @@ local function breakNormalOre(player, d, block, ore, area, combo)
             gained = 2
         end
     end
+    -- 용암석(Volatile)은 부술 때 가방에 자리가 있으면 한 개를 더 준다.
+    local volatileMsg = nil
+    if Config.oreTrait(ore) == "Volatile" and countOres(d) + gained < d.BagCapacity then
+        gained += 1
+        volatileMsg = tr(d, "용암석이 터져 2개를 얻었습니다!", "Magma burst! You got 2.")
+    end
     local firstMine = d.Stats.Mined == 0
     d.Ores[ore.Id] = (d.Ores[ore.Id] or 0) + gained
     d.Stats.Mined += gained
@@ -1953,9 +1967,12 @@ local function breakNormalOre(player, d, block, ore, area, combo)
         end
     end
     local goalMsg = advanceMineGoal(player, areaId, ore.Id, gained)
-    local actionMsg = discoveryMsg
+    local actionMsg = volatileMsg
+    if discoveryMsg then
+        actionMsg = actionMsg and (actionMsg .. "\n" .. discoveryMsg) or discoveryMsg
+    end
     if goalMsg then
-        actionMsg = discoveryMsg and (discoveryMsg .. "\n" .. goalMsg) or goalMsg
+        actionMsg = actionMsg and (actionMsg .. "\n" .. goalMsg) or goalMsg
     end
     -- 서버가 파괴를 확정한 뒤에만 모든 클라이언트에 연출을 보낸다.
     Remotes.OreBroken:FireAllClients(ore.Id, pos, gained, combo or 1)
@@ -2002,8 +2019,22 @@ local function mineBlock(player, block, ore, swingResult)
     if ore.Id == Config.BOSS_ORE.Id and bossState and bossState.Block == block and bossState.WeakPointActive then
         damage *= Config.BOSS_ORE.WeakPointDamageMultiplier
     end
+    -- Gem 광물: 약점이 열린 동안 피해가 2배다.
+    if Config.oreTrait(ore) == "Gem" then
+        local weakUntil = block:GetAttribute("WeakPointUntil")
+        if type(weakUntil) == "number" and now < weakUntil then
+            damage *= Config.GEM_WEAK_POINT_MULTIPLIER
+        end
+    end
     hp -= damage
     block:SetAttribute("Health", hp)
+    -- Gem 광물은 체력이 절반 이하로 내려가는 순간 한 번 약점이 열린다.
+    if hp > 0 and Config.oreTrait(ore) == "Gem" and block:GetAttribute("WeakPointUsed") ~= true
+        and hp <= maxHp * Config.GEM_WEAK_POINT_RATIO then
+        block:SetAttribute("WeakPointUsed", true)
+        block:SetAttribute("WeakPointUntil", now + Config.GEM_WEAK_POINT_DURATION)
+        notify(player, tr(d, "약점 노출! %s을(를) 지금 캐세요.", "Weak point exposed! Mine %s now.", textOf(ore, "Name", d)))
+    end
     if swingResult then
         -- 서버가 타격을 확정한 뒤에만 공격자 클라이언트에 결과를 보낸다. 거절된 휘두름에는 효과가 나지 않는다.
         Remotes.MineResult:FireClient(player, ore.Id, block.Position)
@@ -2193,6 +2224,7 @@ createOre = function(ore, position, folder, maxDepth)
     -- 광물 캐시 속성과 함께 슬롯의 최대 깊이를 저장한다. 저장 데이터에는 추가되지 않는다.
     block.CanTouch = false
     block:SetAttribute("OreId", ore.Id)
+    block:SetAttribute("Trait", Config.oreTrait(ore))
     block:SetAttribute("RespawnMaxDepth", tonumber(maxDepth) or ore.Depth)
     block:SetAttribute("Health", ore.Health)
     block:SetAttribute("MaxHealth", ore.Health)
@@ -2999,6 +3031,9 @@ local function makeExplorationRoom(folder, area, prefix, side, z0, event)
         CFrame.new(side * 43, 5.2, z0), area.WallColor, Enum.Material.Metal)
     local roman = {"I", "II", "III"}
     local sequence = event.PuzzleSequence or {1, 2, 3}
+    local puzzleType = event.PuzzleType or "Sequence"
+    local puzzleWindow = event.PuzzleWindow or 0
+    clueBoard:SetAttribute("PuzzleType", puzzleType)
     clueBoard:SetAttribute("PuzzleOrder1", sequence[1])
     clueBoard:SetAttribute("PuzzleOrder2", sequence[2])
     clueBoard:SetAttribute("PuzzleOrder3", sequence[3])
@@ -3017,23 +3052,52 @@ local function makeExplorationRoom(folder, area, prefix, side, z0, event)
     clueText.TextScaled = true
     clueText.TextWrapped = true
     local clueOrderText = "룬 순서 / RUNE ORDER\n" .. roman[sequence[1]] .. "  →  " .. roman[sequence[2]] .. "  →  " .. roman[sequence[3]]
-    clueText.Text = clueOrderText .. "\n공명 / ALIGNED: 0/3"
+    if puzzleType == "Valves" then
+        clueOrderText = "냉각 밸브 / COOLANT VALVES\n" .. tostring(puzzleWindow) .. "초 안에 3개 모두 열기 / OPEN ALL IN " .. tostring(puzzleWindow) .. "s"
+    elseif puzzleType == "Simultaneous" then
+        clueOrderText = "별빛 룬 / STAR RUNES\n" .. tostring(puzzleWindow) .. "초 안에 3개 모두 공명 / ALIGN ALL IN " .. tostring(puzzleWindow) .. "s"
+    end
+    clueText.Text = clueOrderText .. "\n" .. (puzzleType == "Valves" and "열림 / OPEN: 0/3" or "공명 / ALIGNED: 0/3")
     clueText.Parent = clueGui
 
     local runePrompts = {}
     local runeParts = {}
     local runeGlows = {}
     local runeLights = {}
-    local function updateRuneVisuals(progress, solved)
-        local activeColor = Color3.fromRGB(78, 224, 151)
-        for runeIndex = 1, 3 do
-            local active = false
-            for step = 1, progress do
-                if sequence[step] == runeIndex then
-                    active = true
-                    break
+    local function activeRuneSet()
+        local active = {}
+        local now = os.clock()
+        if puzzleType == "Sequence" then
+            for step = 1, event.PuzzleProgress do
+                if sequence[step] then active[sequence[step]] = true end
+            end
+        elseif puzzleType == "Valves" then
+            for runeIndex = 1, 3 do
+                if event.RuneActive and event.RuneActive[runeIndex] then
+                    if now < ((event.RuneActiveUntil and event.RuneActiveUntil[runeIndex]) or 0) then
+                        active[runeIndex] = true
+                    else
+                        event.RuneActive[runeIndex] = nil
+                    end
                 end
             end
+        else
+            for runeIndex = 1, 3 do
+                if event.RuneActive and event.RuneActive[runeIndex] then active[runeIndex] = true end
+            end
+        end
+        return active
+    end
+    local function activeRuneCount()
+        local count = 0
+        for _ in pairs(activeRuneSet()) do count += 1 end
+        return count
+    end
+    local function updateRuneVisuals(progress, solved)
+        local activeColor = Color3.fromRGB(78, 224, 151)
+        local activeSet = activeRuneSet()
+        for runeIndex = 1, 3 do
+            local active = activeSet[runeIndex] == true
             local rune = runeParts[runeIndex]
             local glow = runeGlows[runeIndex]
             local runeLight = runeLights[runeIndex]
@@ -3045,8 +3109,15 @@ local function makeExplorationRoom(folder, area, prefix, side, z0, event)
             -- 클라이언트가 그래픽 배율을 곱할 수 있게 기준 밝기만 서버 상태로 알린다.
             runeLight:SetAttribute("LightBaseBrightness", active and 2.4 or 0.7)
         end
-        local status = solved and "완료 / COMPLETE" or ("공명 / ALIGNED: " .. tostring(progress) .. "/3")
+        local status = solved and "완료 / COMPLETE"
+            or ((puzzleType == "Valves" and "열림 / OPEN: " or "공명 / ALIGNED: ") .. tostring(progress) .. "/3")
         clueText.Text = clueOrderText .. "\n" .. status
+    end
+    local function refreshRuneState()
+        local count = activeRuneCount()
+        clueBoard:SetAttribute("PuzzleProgress", count)
+        updateRuneVisuals(count, false)
+        return count
     end
     for runeIndex, zOffset in ipairs({-5, 0, 5}) do
         local rune = part(folder, prefix .. "ExplorationRune" .. tostring(runeIndex), Vector3.new(2, 1.6, 2),
@@ -3095,35 +3166,61 @@ local function makeExplorationRoom(folder, area, prefix, side, z0, event)
                 or math.abs(hrp.Position.Z - z0) > 8.5 then return end
             if (hrp.Position - rune.Position).Magnitude > 12 then return end
 
-            local expectedRune = sequence[event.PuzzleProgress + 1]
-            if runeIndex ~= expectedRune then
-                event.PuzzleProgress = 0
-                clueBoard:SetAttribute("PuzzleProgress", 0)
-                updateRuneVisuals(0, false)
-                notify(player, tr(d, "순서가 틀렸습니다. 단서를 다시 확인하세요.", "Wrong order. Check the clue and try again."))
-                return
+            if puzzleType == "Sequence" then
+                local expectedRune = sequence[event.PuzzleProgress + 1]
+                if runeIndex ~= expectedRune then
+                    event.PuzzleProgress = 0
+                    clueBoard:SetAttribute("PuzzleProgress", 0)
+                    updateRuneVisuals(0, false)
+                    notify(player, tr(d, "순서가 틀렸습니다. 단서를 다시 확인하세요.", "Wrong order. Check the clue and try again."))
+                    return
+                end
+                event.PuzzleProgress += 1
+            elseif puzzleType == "Valves" then
+                local now = os.clock()
+                if event.RuneActive[runeIndex] and now < (event.RuneActiveUntil[runeIndex] or 0) then
+                    notify(player, tr(d, "이미 열린 밸브입니다.", "This valve is already open."))
+                    return
+                end
+                event.RuneActive[runeIndex] = true
+                event.RuneActiveUntil[runeIndex] = now + puzzleWindow
+            else
+                local now = os.clock()
+                if event.FirstRuneAt == 0 or now - event.FirstRuneAt > puzzleWindow then
+                    event.RuneActive = {}
+                    event.FirstRuneAt = now
+                end
+                if event.RuneActive[runeIndex] then
+                    notify(player, tr(d, "이미 공명한 룬입니다.", "This rune is already aligned."))
+                    return
+                end
+                event.RuneActive[runeIndex] = true
             end
-
-            event.PuzzleProgress += 1
-            clueBoard:SetAttribute("PuzzleProgress", event.PuzzleProgress)
-            if event.PuzzleProgress >= #sequence then
+            local progress = refreshRuneState()
+            if progress >= 3 then
                 event.PuzzleSolved = true
                 clueBoard:SetAttribute("PuzzleSolved", true)
-                updateRuneVisuals(event.PuzzleProgress, true)
+                updateRuneVisuals(3, true)
                 rewardBranchGate.CanCollide = false
                 rewardBranchGate.Transparency = 1
                 for _, other in ipairs(Players:GetPlayers()) do
                     local otherData = DataService.Get(other)
                     if otherData then
                         notify(other, tr(otherData,
-                            "룬 퍼즐 해결! 보상 분기 통로가 열렸습니다.",
-                            "Rune puzzle solved! The reward branch is open."))
+                            "탐험 장치 해결! 보상 분기 통로가 열렸습니다.",
+                            "Exploration device solved! The reward branch is open."))
                     end
                 end
-            else
-                updateRuneVisuals(event.PuzzleProgress, false)
+            elseif puzzleType == "Sequence" then
                 notify(player, tr(d, "룬 공명 %d/3. 다음 룬을 찾으세요.",
-                    "Rune aligned %d/3. Find the next rune.", event.PuzzleProgress))
+                    "Rune aligned %d/3. Find the next rune.", progress))
+            elseif puzzleType == "Valves" then
+                notify(player, tr(d, "밸브 %d/3 열림. %d초 안에 나머지도 여세요.",
+                    "Valve %d/3 open. Open the rest within %ds.", progress, puzzleWindow))
+            else
+                local remaining = math.max(0, math.ceil(puzzleWindow - (os.clock() - (event.FirstRuneAt or os.clock()))))
+                notify(player, tr(d, "별빛 룬 %d/3 공명. 남은 시간 %d초.",
+                    "Star rune %d/3 aligned. %ds left.", progress, remaining))
             end
         end)
     end
@@ -3173,8 +3270,8 @@ local function makeExplorationRoom(folder, area, prefix, side, z0, event)
             local otherData = DataService.Get(other)
             if otherData then
                 notify(other, tr(otherData,
-                    "비밀 통로가 열렸습니다! 룬 순서를 맞혀 보상 분기 길을 여세요.",
-                    "The secret passage is open! Solve the rune order to unlock the reward branch."))
+                    "비밀 통로가 열렸습니다! 탐험방의 장치를 풀어 보상 분기 길을 여세요.",
+                    "The secret passage is open! Solve the puzzle inside to unlock the reward branch."))
             end
         end
     end)
@@ -3207,7 +3304,7 @@ local function makeExplorationRoom(folder, area, prefix, side, z0, event)
             return
         end
         if not event.PuzzleSolved then
-            notify(player, tr(d, "먼저 룬 퍼즐을 해결해 보상 길을 여세요.", "Solve the rune puzzle to open the reward path first."))
+            notify(player, tr(d, "먼저 탐험 장치를 풀어 보상 길을 여세요.", "Solve the exploration puzzle to open the reward path first."))
             return
         end
         if d.Rebirths < area.Required then return end
@@ -3225,7 +3322,17 @@ local function makeExplorationRoom(folder, area, prefix, side, z0, event)
         end
         explorationClaims[claimKey] = true
         d.Coins += event.Reward
-        notifyAction(player, tr(d, "탐험 보상 획득! +%d 코인", "Exploration reward claimed! +%d coins", event.Reward))
+        local claimMsg = tr(d, "탐험 보상 획득! +%d 코인", "Exploration reward claimed! +%d coins", event.Reward)
+        if type(d.ExplorationFinds) ~= "table" then d.ExplorationFinds = {} end
+        if not d.ExplorationFinds[area.Id] then
+            d.ExplorationFinds[area.Id] = true
+            local firstFind = Config.explorationFirstFind(area.Id)
+            if firstFind > 0 then
+                d.Coins += firstFind
+                claimMsg ..= "\n" .. tr(d, "새 탐험 발견! %s (+%d 코인)", "New exploration find! %s (+%d coins)", mineAreaTitle(d, area.Id), firstFind)
+            end
+        end
+        notifyAction(player, claimMsg)
         sendState(player)
     end)
 end
@@ -3339,6 +3446,7 @@ local function createWorld()
     table.clear(oreBlocks)
     table.clear(explorationClaims)
     local selectedArea = AREA_DEFS[math.floor(rng:NextNumber(1, #AREA_DEFS + 1))]
+    local selectedPuzzle = Config.explorationPuzzle(selectedArea.Id) or {Type = "Sequence"}
     explorationEvent = {
         Area = selectedArea.Id,
         Side = -(selectedArea.Treasure and selectedArea.Treasure.Side or 1),
@@ -3352,6 +3460,11 @@ local function createWorld()
         })[selectedArea.Id],
         PuzzleProgress = 0,
         PuzzleSolved = false,
+        PuzzleType = selectedPuzzle.Type,
+        PuzzleWindow = selectedPuzzle.Window or 0,
+        RuneActive = {},
+        RuneActiveUntil = {},
+        FirstRuneAt = 0,
         BranchSide = (selectedArea.Id == "Lava") and -1 or 1,
     }
     local world = Instance.new("Folder")

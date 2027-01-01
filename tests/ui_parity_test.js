@@ -240,7 +240,7 @@ eq(L.noneQuest.hint, lit("이제 자유롭게 플레이하세요."), "no-quest h
   eq(init.questStep, fmt(lit("목표 1 / %d"), [Config.QUESTS.length]), "initial quest step matches Client.lua");
   eq(init.coins, lit("코인 ") + luaFormatNumber(DEFAULTS.Coins), "initial coins label matches Client.lua");
   eq(init.bag, fmt(lit("가방 0 / %d"), [DEFAULTS.BagCapacity]), "initial bag label matches Client.lua");
-  eq(init.bagNext, fmt(lit("다음 %d칸 · %s 코인"), [50, "100"]), "initial bag next upgrade matches Client.lua");
+  eq(init.bagNext, fmt(lit("다음 %d칸 · %s 코인"), [50, "80"]), "initial bag next upgrade matches Client.lua");
   eq(init.power, fmt(lit("곡괭이 공격력 %d"), [DEFAULTS.PickaxePower]), "initial power label matches Client.lua");
   eq(init.rebirth, lit("환생 0회 · 광물 가치 +0%"), "initial rebirth label matches Client.lua");
   eq(init.pickaxe, "나무 곡괭이 · 1/5단계", "initial pickaxe info matches Client.lua");
@@ -365,7 +365,7 @@ luaRule(/setShownBar\(barFill, math\.clamp\(quest\.Progress \/ quest\.Count, 0, 
   luaRule(/if quest\.Id ~= "Rebirth" then return quest\.Hint or "" end/, "rebirth hint keeps other quest hints");
   luaRule(/return pick\(\("환생까지 %s 코인 남음"\):format\(formatNumber\(remaining\)\), \("%s coins to rebirth"\):format\(formatNumber\(remaining\)\)\)/, "rebirth remaining coin hint line");
   luaRule(/return pick\("곡괭이를 최고 단계까지 강화하세요", "Upgrade your pickaxe to max"\)/, "rebirth max pickaxe hint line");
-  const rebirthQuest = { Id: "Rebirth", Step: 5, Total: Config.QUESTS.length, Text: "환생하기", Hint: "보라색 환생 발판에서 길게 누르세요", Progress: 0, Count: 1, Reward: 2000 };
+  const rebirthQuest = { Id: "Rebirth", Step: 5, Total: Config.QUESTS.length, Text: "환생하기", Hint: "보라색 환생 발판에서 길게 누르세요", Progress: 0, Count: 1, Reward: 2500 };
   eq(Ui.quest(rebirthQuest, { Coins: 0, Power: 1, Rebirths: 0 }).hint, fmt(lit("환생까지 %s 코인 남음"), [luaFormatNumber(Config.rebirthCost(0))]), "rebirth hint shows remaining coins");
   eq(Ui.quest(rebirthQuest, { Coins: Config.rebirthCost(0) - 250, Power: 1, Rebirths: 0 }).hint, fmt(lit("환생까지 %s 코인 남음"), [luaFormatNumber(250)]), "rebirth hint updates remaining coins");
   eq(Ui.quest(rebirthQuest, { Coins: Config.rebirthCost(0), Power: 1, Rebirths: 0 }).hint, lit("곡괭이를 최고 단계까지 강화하세요"), "rebirth hint asks for max pickaxe");
@@ -415,14 +415,14 @@ eq(Ui.bag.toggle(true), lit("펼치기"), "collapsed bag toggle label matches Cl
 {
   const fresh = Ui.bag.progress({ Used: 0, Capacity: 30 }, "ko");
   eq(fresh.text, "가방 0 / 30", "bag progress text");
-  eq(fresh.nextText, "다음 50칸 · 100 코인", "bag progress next upgrade");
+  eq(fresh.nextText, "다음 50칸 · 80 코인", "bag progress next upgrade");
   eq(fresh.fill, 0, "empty bag progress fill");
   eq(fresh.full, false, "empty bag is not full");
   eq(fresh.maxed, false, "fresh bag is not maxed");
   eq(fresh.nextCapacity, 50, "bag progress next capacity value");
-  eq(fresh.nextCost, 100, "bag progress next price value");
+  eq(fresh.nextCost, 80, "bag progress next price value");
   const partial = Ui.bag.progress({ Used: 15, Capacity: 50 }, "ko");
-  eq(partial.nextText, "다음 80칸 · 300 코인", "mid bag progress next upgrade");
+  eq(partial.nextText, "다음 80칸 · 240 코인", "mid bag progress next upgrade");
   eq(partial.fill, 0.3, "mid bag progress fill");
   eq(Ui.bag.progress({ Used: 10, Capacity: 120 }, "ko").nextText, "다음 200칸 · 2,000 코인", "bag progress formats price with comma");
   eq(Ui.bag.progress({ Used: 10, Capacity: 120 }, "en").nextText, "Next 200 · 2,000 coins", "English bag progress next upgrade");
@@ -820,7 +820,7 @@ for (const call of ["HudText.initialHud(", "HudText.status(", "HudText.quest(", 
   eq(init.questStep, "Quest 1 / " + Config.QUESTS.length, "English initial quest step");
   eq(init.coins, "Coins 0", "English initial coins");
   eq(init.bag, "Bag 0 / " + DEFAULTS.BagCapacity, "English initial bag");
-  eq(init.bagNext, "Next 50 · 100 coins", "English initial next bag upgrade");
+  eq(init.bagNext, "Next 50 · 80 coins", "English initial next bag upgrade");
   eq(init.power, "Pickaxe power 1", "English initial power");
   eq(init.rebirth, "Rebirth 0 · Ore value +0%", "English initial rebirth");
   eq(init.pickaxe, "Wooden Pickaxe · Lv 1/5", "English initial pickaxe info");
