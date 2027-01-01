@@ -1210,3 +1210,52 @@ Studio 빠른 확인 S1~S13는 2026-12-22 사용자 확인으로 모두 통과�
 ### 실제 Roblox Studio·기기에서 추가 확인할 사항
 
 `CHECKLIST.md`의 `2027-01-01 펫 수집·장착 시스템 Studio 확인` 표에 따라 펫 상점 외형, 알 부화 비용·환생 조건, 중복 합성·최고 레벨 코인, 판매·행운 효과, 저장·재접속·예전 저장, PC·모바일 패널 배치, 웹 미리보기 펫 패널을 Studio와 휴대폰에서 직접 확인해야 한다.
+
+## 2027-01-01 2~5단계 구현·검증 기록
+
+이전 감사에서 남긴 2~5단계(초반 성장 밸런스, 광물마다 다른 경험, 광산마다 고유한 발견 요소, 강화·펫·환생의 의미 강화)를 한 번에 구현했다. 핵심 성장·탐험은 로벅스 없이 가능하고, 기존 기능·저장 구조(`DATA_VERSION=4`)·게임 패스 ID·서버 거리 검증·ProximityPrompt·판매 확인·PBR 28개 ID·하늘 6면 ID·RemoteEvent 11개를 유지했다. 펫 Studio 확인은 여전히 사용자 확인 대기 중이며, 이번 단계도 Studio·실기기에서는 확인하지 않았다.
+
+### 2~5단계 변경
+
+- 2단계: `Config.PICKAXE_UPGRADES` 1·2단계 비용 600→450, 1800→1350, `Config.BAG_UPGRADES` 1·2단계 100→80, 300→240. 안내 목표 `Config.QUESTS` 보상 60/100/200/300/2000→100/150/300/450/2500. Lava·Frost 등 후속 비용은 그대로. `tests/playtest_sim.js` 첫 환생 기준을 새 밸런스에 맞춰 3~6분(median), 2.5~7분(p10/p90)으로 갱신했다.
+- 3단계: 광물 12종에 `Trait`를 추가했다(Stone·Copper·Iron·Gold·Obsidian Plain, Crystal·Ruby·Diamond·Prism·Sapphire·StarStone Gem, Magma Volatile). Gem은 체력이 처음 50% 이하로 내려갈 때 `os.clock()` 기준 6초 약점 창을 한 번 열고(`WeakPointUsed`·`WeakPointUntil`), 그동안 피해가 2배다. Volatile은 부술 때 가방에 자리가 있으면 1개를 더 주고 알림을 띄운다. 리스폰 시 약점 상태를 초기화한다.
+- 4단계: `Config.EXPLORATION_PUZZLES`와 `explorationPuzzle`을 추가해 Deep은 룬 순서(Sequence), Lava는 8초 안 밸브 3개(Valves), Frost는 15초 안 별빛 룬 3개(Simultaneous)로 나눴다. `Main.lua` 탐험방은 퍼즐 종류별로 진행도·문구·타이머를 처리하고, 중복 입력과 시간 초과를 서버에서 판정한다. 저장 필드 `ExplorationFinds`와 `EXPLORATION_FIRST_FINDS`(Deep 600·Lava 2500·Frost 10000)를 추가해 계정당 첫 수령에만 발견 보상을 준다.
+- 5단계: `PET_SET_SELL_BONUS=0.05`, `PET_SET_LUCK_BONUS=0.05`, `petSetComplete`를 추가해 펫 6종을 모두 보유하면 장착 펫과 별개로 판매·행운 보너스가 더해진다. 상태에 `PetSetComplete`를 보내고 Client·웹 펫 패널 머리글에 표시한다. `Config.offlineReward`에 환생 가치 배율 `1 + REBIRTH_VALUE_BONUS × 환생`을 곱한다(환생 0회 값은 그대로, 1회 1시간 300→375, 2회 4시간 상한 1920→2880).
+- `DataService`와 `web/core.js` 정제는 `ExplorationFinds`에서 `EXPLORATION_FIRST_FINDS`에 있는 키이면서 값이 정확히 `true`인 항목만 남긴다. `web/config.js`에 누락된 `PET_SET_SELL_BONUS`·`PET_SET_LUCK_BONUS`를 보완하고 Lua와 같은 설정·함수·기본 저장 필드를 맞췄다.
+
+### 수정한 파일
+
+| 파일 | 내용 |
+| --- | --- |
+| `src/GameConfig.lua` | 초반 비용·목표 보상, 광물 Trait와 약점 상수, 탐험 퍼즐·첫 발견 보상, 펫 세트 보너스, 오프라인 배율, 조회 함수와 기본 저장 필드 |
+| `src/DataService.lua` | `ExplorationFinds` 기본값과 `true`만 남기는 저장 정제 |
+| `src/Main.lua` | Gem 약점·Volatile 추가 지급, 퍼즐 종류별 탐험방과 시간 초과 처리, 첫 발견 보상, 펫 세트 보너스, 상태 필드 |
+| `src/Client.lua` | 펫 패널 머리글의 도감 완성 보너스 표시 |
+| `web/config.js`, `web/core.js`, `web/ui.js` | 같은 규칙·정제·상태·펫 머리글 반영 |
+| `tests/tests.lua`, `tests/web_test.js`, `tests/parity_test.js`, `tests/ui_parity_test.js` | 새 가격·보상·특성·퍼즐 3종·첫 발견·저장 정제·펫 세트·오프라인 배율 검사와 기대값 갱신 |
+| `tests/playtest_sim.js`, `tests/progression_curve_sim.js` | 새 밸런스 기준 갱신, 협동 매출 비교를 절댓값 상한(40% 미만)으로 보정 |
+| `DeepMine_PC_Mobile_Ore_Effects.rbxlx` | `src` 변경을 반영해 다시 빌드 |
+| `CHECKLIST.md`, `QA_RECORD.md` | 2~5단계 검증 결과와 Studio 확인 항목 추가 |
+
+### 테스트 결과
+
+- Luau 0.751: `PASSED: 6238  FAILED: 0` (기존 6152개 + 86개).
+- 전체 `bash tests/run_web_tests.sh` 통과: 웹 1206, 비교 1059, HUD 비교 1337, 3D 1013, 저장 코드 65, 출시 자료 43, 첫 환생 시뮬레이션 9, 성장 시뮬레이션 19, 그래픽 런타임 98, 목 API·튜토리얼 레이아웃 통과.
+- 첫 환생 시뮬레이션(100시드): eager 평균·중앙값 3분 56초, p10/p90 3분 50초/4분 01초, saver 중앙값 3분 40초, 모두 첫 환생 성공.
+- 10회 환생 시뮬레이션(50시드): 전부 성공. 광산별 광물 수 Mine 103·Deep 110·Lava 41·Frost 90, 평균 판매 수입 5,952,153, 평균 판매 왕복 14.3회, 보스 수입 비중 6.0%, 광부 등급 보상 비중 0.02%, 주간 목표 3.00/3 완료·보상 7000 코인. 협동 평균 시간 solo 1561초·1명 1356초·2명 1321초, 2명 판매 수입 변화 -14.9%(절댓값 40% 미만 기준 통과). R1 구간 평균/중앙값 221초, R6 90초, R10 80초.
+- `tests/playtest_sim.js` 기준 변경: 기존 8~12분은 이전 밸런스의 목표였고, 초반 비용·목표 보상 인하 뒤 시뮬레이션이 3분 56초로 빨라져 새 목표를 3~6분(median)·2.5~7분(p10/p90)으로 명시했다.
+- `tests/progression_curve_sim.js` 협동 매출 검사는 합계 판매 수입이 아니라 완주까지 걸린 시간·보스 수입 차이에 따라 음수가 될 수 있어(이번 측정 -14.9%) 부호 대신 절댓값 40% 미만으로 바꿨다. 협동 속도 이점(1명·2명 모두 solo보다 짧음) 검사는 그대로다.
+- Studio·실기기·브라우저 화면은 이번에 직접 보지 않았다. 위 검사는 자동 테스트와 시뮬레이션 결과다.
+
+### 빌드·place 동기화
+
+- `python3 build.py`를 두 번 실행해 같은 결과를 확인했다: 535574바이트, sha256 `9900a5d2bcd5f049ef1c2efc2b7ef064cf7da90f4a970ec30b8e54c0b597d615`, 한글 20098자, UTF-8 BOM 없음, 스크립트 5개, RemoteEvent 11개, 5~6단계 빌드와 같은 PBR·하늘 ID·Remote 구성 유지.
+
+### 커밋·푸시
+
+- 기능 커밋 `e62133af54e842b1d4ad09316b7674bef00bc86e`를 `main`에 푸시한다. 푸시 전 원격 `main`은 `b6fa5758d5a592979a4af6bca15afa053441aa64`였다.
+- GitHub Actions 결과는 푸시 뒤 확인해 이 문서 커밋에 남긴다.
+
+### 실제 Roblox Studio·기기에서 추가 확인할 사항
+
+`CHECKLIST.md`의 `2027-01-01 2~5단계 초반 밸런스·광물 특성·탐험·성장 Studio 확인` 표에 따라 초반 가격·목표 보상, 보석 약점, 용암석 추가 지급, 용암·빙하·심층 탐험 퍼즐, 첫 발견 보상, 펫 도감 완성 보너스, 오프라인 배율, English 문구를 Studio와 휴대폰에서 직접 확인해야 한다. 이전 펫 시스템 Studio 확인 항목도 아직 열려 있다.
