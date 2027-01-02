@@ -4150,6 +4150,7 @@ local function sell(player, auto)
     end
     local summary = oreSummary(d)
     local soldCount = countOres(d)
+    local firstSell = (d.Stats.Sold or 0) == 0 and soldCount > 0
     d.Coins += total
     d.Stats.Sold += soldCount
     if type(d.Progression) == "table" then
@@ -4157,6 +4158,7 @@ local function sell(player, auto)
         d.Progression.CoinsFromSales = (d.Progression.CoinsFromSales or 0) + total
     end
     table.clear(d.Ores)
+    if firstSell then logFunnel(player, "first_sell") end
     local prefix = auto and tr(d, "가방이 가득 차서 자동 판매! ", "Bag full - auto sold! ")
         or tr(d, "판매 완료! ", "Sold! ")
     local actionMsg
@@ -4179,6 +4181,7 @@ end
 local function upgradePickaxe(player)
     local d = DataService.Get(player)
     if not d then return end
+    local firstUpgrade = d.PickaxePower == 1
     local nextUpgrade
     for _, u in ipairs(Config.PICKAXE_UPGRADES) do
         if u.Power > d.PickaxePower then
@@ -4197,6 +4200,7 @@ local function upgradePickaxe(player)
     d.Coins -= nextUpgrade.Cost
     d.PickaxePower = nextUpgrade.Power
     updateTool(player)
+    if firstUpgrade then logFunnel(player, "first_pickaxe_upgrade") end
     notifyAction(player, tr(d, "곡괭이 강화 완료! 공격력 %d", "Pickaxe upgraded! Power %d", d.PickaxePower), "Pickaxe")
     sendState(player)
 end
@@ -4204,6 +4208,7 @@ end
 local function upgradeBag(player)
     local d = DataService.Get(player)
     if not d then return end
+    local firstBag = d.BagCapacity == Config.DEFAULT_DATA.BagCapacity
     local nextUpgrade
     for _, u in ipairs(Config.BAG_UPGRADES) do
         if u.Capacity > d.BagCapacity then
@@ -4221,6 +4226,7 @@ local function upgradeBag(player)
     end
     d.Coins -= nextUpgrade.Cost
     d.BagCapacity = nextUpgrade.Capacity
+    if firstBag then logFunnel(player, "first_bag_upgrade") end
     notifyAction(player, tr(d, "가방 강화 완료! 최대 %d개", "Bag upgraded! Capacity %d", d.BagCapacity), "Bag")
     sendState(player)
 end
@@ -4249,6 +4255,7 @@ local function rebirth(player)
     checkpointMineTime(player)
     checkpointProgress(player)
     d.Rebirths += 1
+    if d.Rebirths == 1 then logFunnel(player, "first_rebirth") end
     local firstRebirthSeconds = nil
     if type(d.Progression) == "table" then
         local progression = d.Progression
@@ -4314,6 +4321,8 @@ local function buyShopUpgrade(player, itemId)
     local item = Config.shopItemById(itemId)
     if not item then return end
     if not d.RebirthShop then d.RebirthShop = Config.defaultRebirthShop() end
+    local firstShop = true
+    for _, v in pairs(d.RebirthShop) do if (tonumber(v) or 0) > 0 then firstShop = false break end end
     local level = (d.RebirthShop[item.Id]) or 0
     level = math.max(0, math.floor(tonumber(level) or 0))
     if level >= item.MaxLevel then
@@ -4327,6 +4336,7 @@ local function buyShopUpgrade(player, itemId)
     end
     d.RebirthCoins -= cost
     d.RebirthShop[item.Id] = level + 1
+    if firstShop then logFunnel(player, "first_shop_purchase") end
     if item.Id == "Speed" then
         applyWalkSpeed(player)
     end
@@ -4355,6 +4365,7 @@ end
 local function claimDaily(player)
     local d = DataService.Get(player)
     if not d then return end
+    local firstDaily = (d.LastDaily or 0) == 0
     local today = Config.dayNumber(os.time())
     if d.LastDaily >= today then
         notify(player, tr(d, "오늘의 일일 보상은 이미 받았습니다. 내일 다시 받아 주세요.", "You already claimed today's daily reward. Come back tomorrow."))
@@ -4376,6 +4387,7 @@ local function claimDaily(player)
     lines[#lines + 1] = tr(d, "내일 다시 오면 %d일 연속 +%d 코인", "Come back tomorrow: %d-day streak +%d coins",
         d.DailyStreak + 1, Config.dailyReward(d.DailyStreak + 1, d.Rebirths))
     notifyAction(player, table.concat(lines, "\n"))
+    if firstDaily then logFunnel(player, "first_daily_claim") end
     sendState(player)
 end
 
@@ -5758,6 +5770,7 @@ local function hatchPet(player, eggId)
         notify(player, tr(d, "코인이 부족합니다. %s 부화에 %d 코인이 필요합니다.", "Not enough coins. %s costs %d coins.", eggName, egg.Cost))
         return
     end
+    local firstPet = not (type(d.Pets) == "table" and next(d.Pets) ~= nil)
     local totalWeight = 0
     for _, entry in ipairs(egg.Pets) do totalWeight += entry.Weight end
     local roll = rng:NextNumber(0, totalWeight)
@@ -5783,6 +5796,7 @@ local function hatchPet(player, eggId)
         d.Coins += egg.DuplicateCoins
         notify(player, tr(d, "%s은(는) 최대 레벨입니다. 대신 %d 코인을 받았습니다.", "%s is already max level. You received %d coins instead.", petName, egg.DuplicateCoins))
     end
+    if firstPet then logFunnel(player, "first_pet") end
 end
 
 -- 펫 장착·해제: 보유한 펫만 장착할 수 있고, 빈 문자열이면 해제한다.
