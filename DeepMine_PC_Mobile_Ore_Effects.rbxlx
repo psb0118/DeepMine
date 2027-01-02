@@ -8954,11 +8954,11 @@ panelShade.Color = ColorSequence.new({
 })
 panelShade.Parent = bagPanel
 
-uiLayout.BagTitleLabel = label(bagPanel, "Title", "광물 가방", UDim2.fromOffset(14, 6), UDim2.fromOffset(72, 18), 13, ACCENT, Enum.Font.SourceSansBold)
+uiLayout.BagTitleLabel = label(bagPanel, "Title", "광물 가방", UDim2.fromOffset(14, 6), UDim2.fromOffset(52, 18), 13, ACCENT, Enum.Font.SourceSansBold)
 
-local collectionBtn = makeSmallButton(bagPanel, "CollectionBtn", "도감", 46, 5, touchLayout and 40 or 48, 22)
-local settingsBtn = makeSmallButton(bagPanel, "SettingsBtn", "설정", touchLayout and 90 or 98, 5, touchLayout and 40 or 48, 22)
-local bagToggle = makeSmallButton(bagPanel, "BagToggle", "접기", touchLayout and 134 or 150, 5, touchLayout and 52 or 62, 22)
+local collectionBtn = makeSmallButton(bagPanel, "CollectionBtn", "도감", touchLayout and 60 or 68, 5, touchLayout and 40 or 48, 22)
+local settingsBtn = makeSmallButton(bagPanel, "SettingsBtn", "설정", touchLayout and 104 or 116, 5, touchLayout and 40 or 48, 22)
+local bagToggle = makeSmallButton(bagPanel, "BagToggle", "접기", touchLayout and 148 or 164, 5, touchLayout and 52 or 62, 22)
 -- 상단 우측의 작은 버튼은 어두운 패널 위에서도 글자가 또렷하게 보이도록 대비를 고정한다.
 for _, button in ipairs({collectionBtn, settingsBtn, bagToggle}) do
     setButtonColors(button, Color3.fromRGB(88, 126, 166), Color3.fromRGB(48, 76, 112))
