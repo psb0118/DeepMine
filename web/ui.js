@@ -118,7 +118,7 @@
     menuOpen: "Open Menu",
     menuClose: "Close Menu",
     menu: {
-      daily: "Daily", shop: "Rebirth Shop", achievements: "Achievements",
+      daily: "Daily Reward", shop: "Rebirth Shop", achievements: "Achievements",
       mineGoals: "Mine Goals", dailyGoals: "Daily Goals", guide: "Guide",
     },
     noneQuest: { step: "Guide", text: "All goals complete!", hint: "Play freely now." },

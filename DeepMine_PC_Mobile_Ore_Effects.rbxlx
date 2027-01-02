@@ -10634,7 +10634,7 @@ applyLanguageUI = function()
     for _, b in ipairs(closeButtons) do
         setShownText(b, pick("닫기", "Close"))
     end
-    setShownText(dailyBtn, pick("일일 보상", "Daily"))
+    setShownText(dailyBtn, pick("일일 보상", "Daily Reward"))
     setShownText(shopBtn, pick("환생 상점", "Rebirth Shop"))
     setShownText(achievementsBtn, pick("업적", "Achievements"))
     setShownText(mineGoalsBtn, pick("광산 목표", "Mine Goals"))
