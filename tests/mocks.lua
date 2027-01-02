@@ -1186,6 +1186,10 @@ function M.triggerPad(padName, player)
     local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
     if hrp then hrp.Position = pad.Position + mockV3(0, 4, 0) end
     prompt.Triggered:Fire(player)
+    -- 환생 발판은 미리보기 뒤 확인 요청을 보내야 실제로 환생한다.
+    if padName == "RebirthPad" then
+        M.remote("StateRequest").OnServerEvent:Fire(player, "RebirthConfirm")
+    end
 end
 function M.placeNear(player, position)
     local hrp = player.Character:FindFirstChild("HumanoidRootPart")

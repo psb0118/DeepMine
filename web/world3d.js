@@ -787,7 +787,9 @@
     function currentSwingMs() {
       const state = stateCache || {};
       const level = state.RebirthShop ? state.RebirthShop.MiningSpeed : 0;
-      const cooldown = config && typeof config.mineCooldown === "function" ? config.mineCooldown(level || 0) : SWING_BASE_COOLDOWN;
+      let cooldown = config && typeof config.mineCooldown === "function" ? config.mineCooldown(level || 0) : SWING_BASE_COOLDOWN;
+      const ability = config && config.abilityFor ? config.abilityFor(state) : null;
+      if (ability && ability.CooldownMultiplier) cooldown *= ability.CooldownMultiplier;
       return swingMsFor(cooldown);
     }
     function startSwing(now) {
@@ -1887,8 +1889,10 @@
       }
       const state = stateCache || {};
       const shop = state.Shop || {};
+      const ability = config.abilityFor ? config.abilityFor(state) : null;
       const speed = (config.BASE_WALK_SPEED || 16) +
-        (config.SHOP_SPEED_PER_LEVEL || 0) * Math.max(0, Math.floor(Number(shop.Speed) || 0));
+        (config.SHOP_SPEED_PER_LEVEL || 0) * Math.max(0, Math.floor(Number(shop.Speed) || 0)) +
+        ((ability && Number(ability.SpeedBonus)) || 0);
 
       let ix = 0;
       let iy = 0;

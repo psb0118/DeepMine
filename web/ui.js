@@ -26,7 +26,8 @@
   const MENU_BOTTOM = "#1e2a3c";
   const COMPACT_THRESHOLD = 980;
 
-  const SHOP_PANEL_HEIGHT = 52 + Config.REBIRTH_SHOP.length * 46 + 10;
+  const SHOP_ABILITY_START_Y = 52 + Config.REBIRTH_SHOP.length * 46 + 22;
+  const SHOP_PANEL_HEIGHT = SHOP_ABILITY_START_Y + Config.ABILITIES.length * 38 + 6;
   const ACHIEVEMENTS_RANK_ROW_HEIGHT = 46;
   const ACHIEVEMENTS_BOSS_ROW_HEIGHT = 46;
   const ACHIEVEMENTS_PANEL_HEIGHT = 40 + ACHIEVEMENTS_RANK_ROW_HEIGHT + ACHIEVEMENTS_BOSS_ROW_HEIGHT + Config.ACHIEVEMENTS.length * 46 + 6;
@@ -298,8 +299,11 @@
         if (coins < cost) {
           const remaining = formatNumber(cost - coins);
           hint = pickLang(lang, "환생까지 " + remaining + " 코인 남음", remaining + " coins to rebirth");
-        } else if (power < Config.maxPickaxePower()) {
-          hint = pickLang(lang, "곡괭이를 최고 단계까지 강화하세요", "Upgrade your pickaxe to max");
+        } else {
+          const minTier = Config.rebirthMinTier(rebirths);
+          if (power < Config.pickaxeTierPower(minTier)) {
+            hint = pickLang(lang, "곡괭이를 " + minTier + "단계까지 강화하세요", "Upgrade your pickaxe to tier " + minTier);
+          }
         }
       }
       return {
@@ -575,6 +579,66 @@
         Rebirths: Math.floor(Number(luaOr(state.Rebirths, 0)) || 0),
       };
     },
+    ability: {
+      title: function (lang) { return pickLang(lang, "특수 능력", "Special Ability"); },
+      hint: function (lang) { return pickLang(lang, "첫 환생 후 선택", "Choose after first rebirth"); },
+      row: function (ability, state, lang) {
+        const rebirths = Math.floor(Number(luaOr(state && state.Rebirths, 0)) || 0);
+        const unlocked = Config.abilityUnlocked(rebirths, ability.Id);
+        const selected = unlocked && luaOr(state && state.SpecialAbility, "") === ability.Id;
+        let button;
+        if (!unlocked) button = pickLang(lang, "잠금", "Locked");
+        else if (selected) button = pickLang(lang, "선택됨", "Selected");
+        else button = pickLang(lang, "선택", "Choose");
+        return {
+          name: entryText(ability, "Name", lang),
+          desc: entryText(ability, "Desc", lang),
+          button: button, unlocked: unlocked, selected: selected, disabled: !unlocked || selected,
+        };
+      },
+    },
+    rebirth: {
+      preview: function (preview, state, lang) {
+        preview = preview || {};
+        const mine = Config.mineAreaById(preview.RequiredMine);
+        const mineTitle = mine ? entryText(mine, "Title", lang) : String(luaOr(preview.RequiredMine, ""));
+        const prevRebirths = Math.max(0, Math.floor(Number(luaOr(preview.NextRebirths, 1)) || 1) - 1);
+        const capacity = Math.max(1, Math.floor(Number(luaOr(state && state.Capacity, DEFAULTS.BagCapacity)) || DEFAULTS.BagCapacity));
+        const lines = [
+          pickLang(lang, "환생 " + prevRebirths + "회차 → " + preview.NextRebirths + "회차", "Rebirth " + prevRebirths + " → " + preview.NextRebirths),
+          pickLang(lang, "광물 가치 +" + preview.ValueBonusBefore + "% → +" + preview.ValueBonusAfter + "%", "Ore value +" + preview.ValueBonusBefore + "% → +" + preview.ValueBonusAfter + "%"),
+          pickLang(lang, "환생 코인 +" + preview.CoinReward, "Rebirth coins +" + preview.CoinReward),
+          "",
+          pickLang(lang, "초기화", "Reset"),
+          pickLang(lang, "· 코인 " + formatNumber(preview.Coins) + " → 0", "· Coins " + formatNumber(preview.Coins) + " → 0"),
+          pickLang(lang, "· 가방 " + capacity + "칸 → " + preview.ResetBagCapacity + "칸 · 광물 " + preview.OresCleared + "개 제거", "· Bag " + capacity + " → " + preview.ResetBagCapacity + " · " + preview.OresCleared + " ores removed"),
+          pickLang(lang, "· 곡괭이 " + preview.CurrentTier + "단계 → " + preview.NextStartingTier + "단계", "· Pickaxe tier " + preview.CurrentTier + " → " + preview.NextStartingTier),
+          "",
+          pickLang(lang, "유지", "Kept"),
+          pickLang(lang, "· 환생 상점 · 특수 능력 · 도감 · 업적", "· Shop · Special ability · Collection · Achievements"),
+        ];
+        let requirement;
+        if (preview.Ready) {
+          requirement = pickLang(lang, "준비 완료 · " + mineTitle + " 기준 곡괭이 " + preview.RequiredTier + "단계", "Ready · Tier " + preview.RequiredTier + " for " + mineTitle);
+        } else {
+          const missing = [];
+          if (!preview.TierMet) {
+            missing.push(pickLang(lang, "곡괭이 " + preview.RequiredTier + "단계 필요 (현재 " + preview.CurrentTier + "단계)", "Pickaxe tier " + preview.RequiredTier + " required (current tier " + preview.CurrentTier + ")"));
+          }
+          if (!preview.CostMet) {
+            missing.push(pickLang(lang, "코인 " + formatNumber(Math.max(0, preview.Cost - preview.Coins)) + " 부족", "Need " + formatNumber(Math.max(0, preview.Cost - preview.Coins)) + " more coins"));
+          }
+          requirement = missing.join(" · ");
+        }
+        return {
+          title: pickLang(lang, "환생 미리보기", "Rebirth Preview"),
+          text: lines.join("\n"),
+          requirement: requirement,
+          ready: preview.Ready === true,
+          confirm: pickLang(lang, "환생하기", "Rebirth"),
+        };
+      },
+    },
     feedback: function (prev, state, lang) {
       if (!prev || !state) return null;
       const stats = state.Stats || {};
@@ -673,6 +737,15 @@
         <button class="buy-btn" data-buy="${item.Id}"></button>
       </div>`;
     }).join("");
+    const abilityRowsHtml = `<div class="ability-head" style="top:${SHOP_ABILITY_START_Y - 20}px">${HudText.ability.title(lang)}</div>
+      <div class="ability-hint" style="top:${SHOP_ABILITY_START_Y - 20}px">${HudText.ability.hint(lang)}</div>` +
+      Config.ABILITIES.map(function (ability, i) {
+        return `<div class="ability-row popup-row" data-ability-row="${ability.Id}" style="top:${SHOP_ABILITY_START_Y + i * 38}px">
+          <span class="a-name">${entryText(ability, "Name", lang)}</span>
+          <span class="a-desc">${entryText(ability, "Desc", lang)}</span>
+          <button class="ability-btn" data-ability="${ability.Id}"></button>
+        </div>`;
+      }).join("");
 
     const rankRowHtml = `<div class="ach-row popup-row" id="miner-rank-row" style="top:40px">
         <span class="r-name" data-field="rank-caption">${HudText.minerRank.caption(lang)}</span>
@@ -832,6 +905,7 @@
         <button class="mini-btn popup-close" data-close="shop-panel" style="left:262px">${L.close}</button>
         <div class="shop-coins" id="shop-coins">${init.shopCoins}</div>
         <div class="shop-hint">${init.shopHint}</div>
+        ${abilityRowsHtml}
         ${shopRowsHtml}
       </div>
 
@@ -868,6 +942,14 @@
         <button class="mini-btn popup-close" data-close="collection-panel" style="left:${COLLECTION_PANEL_WIDTH - 60}px">${L.close}</button>
         ${collectionRowsHtml}
         <div class="col-bonus" id="collection-bonus" style="top:${52 + Math.ceil(Config.ORES.length / 2) * 44 + 2}px">${HudText.collection.bonus({}, lang)}</div>
+      </div>
+
+      <div class="popup panel" id="rebirth-preview-panel" style="width:320px;height:300px">
+        <div class="popup-title" id="rebirth-preview-title" style="color:${COLORS.violet}">${HudText.rebirth.preview({ RequiredMine: Config.MINE_AREAS[0].Id, NextRebirths: 1, ValueBonusBefore: 0, ValueBonusAfter: 0, CoinReward: 0, Coins: 0, ResetBagCapacity: DEFAULTS.BagCapacity, OresCleared: 0, CurrentTier: 1, NextStartingTier: 1, RequiredTier: 1, Ready: false, TierMet: false, CostMet: false, Cost: 0 }, {}, lang).title}</div>
+        <button class="mini-btn popup-close" data-close="rebirth-preview-panel" style="left:262px">${L.close}</button>
+        <div id="rebirth-preview-text"></div>
+        <div id="rebirth-preview-requirement"></div>
+        <button class="mini-btn" id="rebirth-preview-confirm"></button>
       </div>
 
       <div class="popup panel" id="settings-panel" style="width:320px;height:${52 + 6 * 46 + 10}px">
@@ -975,6 +1057,15 @@
     };
     el.shopRows = {};
     $all("[data-shop]", hud).forEach(function (row) { el.shopRows[row.dataset.shop] = row; });
+    el.abilityTitle = $(".ability-head", hud);
+    el.abilityHint = $(".ability-hint", hud);
+    el.abilityRows = {};
+    $all("[data-ability-row]", hud).forEach(function (row) { el.abilityRows[row.dataset.abilityRow] = row; });
+    el.rebirthPreviewPanel = $("#rebirth-preview-panel", hud);
+    el.rebirthPreviewTitle = $("#rebirth-preview-title", hud);
+    el.rebirthPreviewText = $("#rebirth-preview-text", hud);
+    el.rebirthPreviewRequirement = $("#rebirth-preview-requirement", hud);
+    el.rebirthPreviewConfirm = $("#rebirth-preview-confirm", hud);
     el.achRows = {};
     $all("[data-ach]", hud).forEach(function (row) { el.achRows[row.dataset.ach] = row; });
     el.minerRankCaption = $("#miner-rank-row [data-field=\"rank-caption\"]", hud);
@@ -1149,6 +1240,7 @@
   // Popups and bag collapse
   // ------------------------------------------------------------------
   let openPanel = null;
+  let rebirthPreview = null;
   let bagCollapsed = false;
   let bagShownCount = 0;
   let bagExpandedHeight = 112;
@@ -1166,6 +1258,11 @@
   }
 
   function closePanel(name) {
+    if (name === "rebirth-preview-panel") {
+      rebirthPreview = null;
+      el.rebirthPreviewPanel.classList.remove("open");
+      return;
+    }
     if (openPanel === name) openPanel = null;
     el.panels[name].classList.remove("open");
   }
@@ -1180,6 +1277,26 @@
     if (!mobileMenuOpen) return;
     mobileMenuOpen = false;
     syncMobileMenu();
+  }
+  function openRebirthPreview() {
+    if (!core) return;
+    if (openPanel) { el.panels[openPanel].classList.remove("open"); openPanel = null; }
+    rebirthPreview = core.getRebirthPreview();
+    renderRebirthPreview();
+    el.rebirthPreviewPanel.classList.add("open");
+  }
+
+  function renderRebirthPreview() {
+    if (!rebirthPreview) return;
+    const lang = uiLang();
+    const info = HudText.rebirth.preview(rebirthPreview, core ? core.getState() : {}, lang);
+    el.rebirthPreviewTitle.textContent = info.title;
+    el.rebirthPreviewText.textContent = info.text;
+    el.rebirthPreviewRequirement.textContent = info.requirement;
+    el.rebirthPreviewRequirement.style.color = info.ready ? COLORS.green : "#ff7468";
+    el.rebirthPreviewConfirm.textContent = info.confirm;
+    el.rebirthPreviewConfirm.classList.toggle("is-disabled", !info.ready);
+    $(".popup-close", el.rebirthPreviewPanel).textContent = HudText.labelsFor(lang).close;
   }
 
   function applyBagLayout() {
@@ -1324,6 +1441,17 @@
       const buy = $(".buy-btn", row);
       buy.textContent = info.buy;
       buy.classList.toggle("is-disabled", info.disabled);
+    }
+    el.abilityTitle.textContent = HudText.ability.title(lang);
+    el.abilityHint.textContent = HudText.ability.hint(lang);
+    for (const ability of Config.ABILITIES) {
+      const row = el.abilityRows[ability.Id];
+      const info = HudText.ability.row(ability, state, lang);
+      $(".a-name", row).textContent = info.name;
+      $(".a-desc", row).textContent = info.desc;
+      $(".ability-btn", row).textContent = info.button;
+      $(".ability-btn", row).classList.toggle("is-disabled", info.disabled);
+      row.classList.toggle("is-selected", info.selected);
     }
 
     // achievements
@@ -1552,7 +1680,7 @@
         core.markStation("Bag");
         core.upgradeBag();
       } else if (target.key === "rebirth") {
-        core.rebirth();
+        openRebirthPreview();
       } else if (target.key === "pet") {
         togglePanel("pet-panel");
       } else if (target.key === "exit") {
@@ -1656,6 +1784,7 @@
     renderButtons(state);
     renderBag(state);
     renderPanels(state);
+    renderRebirthPreview();
     renderTutorial(state);
     renderFeedback(state);
     renderScene(state);
@@ -1849,7 +1978,9 @@
         getBlocks: function (mineId) { return core.getMineBlocks(mineId); },
         getMineDelayMs: function () {
           const data = core.getData();
-          return Math.round((Config.mineCooldown(data.RebirthShop.MiningSpeed || 0) + 0.01) * 1000);
+          const ability = Config.abilityFor(data);
+          const mult = (ability && ability.CooldownMultiplier) || 1;
+          return Math.round((Config.mineCooldown(data.RebirthShop.MiningSpeed || 0) * mult + 0.01) * 1000);
         },
         getLanguage: function () { return uiLang(); },
         onInteract: onWorldInteract,
@@ -1934,9 +2065,27 @@
         core.equipPet(petEquipBtn.dataset.petEquip);
         renderAll();
         saveNow();
+        return;
+      }
+      const abilityBtn = e.target.closest("[data-ability]");
+      if (abilityBtn) {
+        playClick();
+        core.chooseAbility(abilityBtn.dataset.ability);
+        renderAll();
       }
     });
 
+    el.rebirthPreviewConfirm.addEventListener("click", function () {
+      if (!rebirthPreview || rebirthPreview.Ready !== true) return;
+      playClick();
+      const done = core.rebirth();
+      if (done) {
+        rebirthPreview = null;
+        el.rebirthPreviewPanel.classList.remove("open");
+      }
+      renderAll();
+      saveNow();
+    });
     el.soundToggle.addEventListener("click", function () {
       const data = core.getData();
       data.SoundMuted = !data.SoundMuted;

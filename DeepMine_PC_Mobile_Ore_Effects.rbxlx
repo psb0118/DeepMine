@@ -158,10 +158,10 @@ Config.MINING_COMBO = {
 
 -- HUD의 현재 위치·광물 안내에 쓰는 광산 목록. MinDepth~MaxDepth 광물이 나온다.
 Config.MINE_AREAS = {
-    {Id = "Mine",  Title = "일반 광산", TitleEn = "Main Mine",  Short = "일반", ShortEn = "Main",  Required = 0, MinDepth = 0, MaxDepth = 3},
-    {Id = "Deep",  Title = "심층 광산", TitleEn = "Deep Mine",  Short = "심층", ShortEn = "Deep",  Required = 1, MinDepth = 4, MaxDepth = 6},
-    {Id = "Lava",  Title = "용암 광산", TitleEn = "Lava Mine",  Short = "용암", ShortEn = "Lava",  Required = 3, MinDepth = 7, MaxDepth = 8},
-    {Id = "Frost", Title = "빙하 광산", TitleEn = "Frost Mine", Short = "빙하", ShortEn = "Frost", Required = 5, MinDepth = 9, MaxDepth = 9},
+    {Id = "Mine",  Title = "일반 광산", TitleEn = "Main Mine",  Short = "일반", ShortEn = "Main",  Required = 0, RebirthMinTier = 5,  MinDepth = 0, MaxDepth = 3},
+    {Id = "Deep",  Title = "심층 광산", TitleEn = "Deep Mine",  Short = "심층", ShortEn = "Deep",  Required = 1, RebirthMinTier = 10, MinDepth = 4, MaxDepth = 6},
+    {Id = "Lava",  Title = "용암 광산", TitleEn = "Lava Mine",  Short = "용암", ShortEn = "Lava",  Required = 3, RebirthMinTier = 15, MinDepth = 7, MaxDepth = 8},
+    {Id = "Frost", Title = "빙하 광산", TitleEn = "Frost Mine", Short = "빙하", ShortEn = "Frost", Required = 5, RebirthMinTier = 20, MinDepth = 9, MaxDepth = 9},
 }
 
 Config.ORES = {
@@ -234,7 +234,7 @@ Config.ACHIEVEMENTS = {
     {Id = "FirstMine",  Name = "첫 채굴",     NameEn = "First Mine",      Text = "광물 1개 캐기",           TextEn = "Mine 1 ore",                     Stat = "Mined",       Goal = 1,   Reward = 20},
     {Id = "Sell10",     Name = "판매 시작",   NameEn = "Start Selling",   Text = "광물 10개 판매하기",          TextEn = "Sell 10 ores",                   Stat = "Sold",        Goal = 10,  Reward = 80},
     {Id = "Mine100",    Name = "베테랑 광부", NameEn = "Veteran Miner",   Text = "광물 100개 캐기",         TextEn = "Mine 100 ores",                  Stat = "Mined",       Goal = 100, Reward = 300},
-    {Id = "PickaxeMax", Name = "곡괭이 장인", NameEn = "Pickaxe Master",  Text = "곡괭이 최고 강화",        TextEn = "Max out your pickaxe",           Stat = "Power",       Goal = 8,   Reward = 400},
+    {Id = "PickaxeMax", Name = "곡괭이 장인", NameEn = "Pickaxe Master",  Text = "곡괭이 최고 강화",        TextEn = "Max out your pickaxe",           Stat = "Power",       Goal = 23,  Reward = 400},
     {Id = "BagMax",     Name = "가방 장인",   NameEn = "Bag Master",      Text = "가방 최고 강화",          TextEn = "Max out your bag",               Stat = "BagCapacity", Goal = 200, Reward = 400},
     {Id = "Rebirth1",   Name = "첫 환생",     NameEn = "First Rebirth",   Text = "환생 1회 하기",           TextEn = "Rebirth once",                   Stat = "Rebirths",    Goal = 1,   Reward = 200},
     {Id = "Shop1",      Name = "상점 단골",   NameEn = "Shop Regular",    Text = "환생 상점에서 혜택 구매하기", TextEn = "Buy a rebirth shop upgrade",  Stat = "ShopLevels",  Goal = 1,   Reward = 100},
@@ -403,7 +403,7 @@ Config.DEFAULT_DATA = {
     FoundTreasures = {}, MineGoals = {}, DailyGoalDay = 0, DailyGoals = {},
     WeeklyGoalWeek = 0, WeeklyGoals = {}, WeeklyBonusWeek = 0, PickaxeSkin = Config.DEFAULT_PICKAXE_SKIN,
     ProcessedReceipts = {}, StarterPackGranted = false,
-    Pets = {}, EquippedPet = "", ExplorationFinds = {},
+    Pets = {}, EquippedPet = "", ExplorationFinds = {}, SpecialAbility = "",
 }
 
 Config.PICKAXE_UPGRADES = {
@@ -411,15 +411,53 @@ Config.PICKAXE_UPGRADES = {
     {Power = 3, Cost = 1350},
     {Power = 5, Cost = 4800},
     {Power = 8, Cost = 12000},
+    {Power = 9, Cost = 20000},
+    {Power = 10, Cost = 32000},
+    {Power = 11, Cost = 50000},
+    {Power = 12, Cost = 76000},
+    {Power = 13, Cost = 115000},
+    {Power = 14, Cost = 170000},
+    {Power = 15, Cost = 250000},
+    {Power = 16, Cost = 360000},
+    {Power = 17, Cost = 520000},
+    {Power = 18, Cost = 740000},
+    {Power = 19, Cost = 1050000},
+    {Power = 20, Cost = 1500000},
+    {Power = 21, Cost = 2100000},
+    {Power = 22, Cost = 2900000},
+    {Power = 23, Cost = 4000000},
 }
 
--- HUD에 보여 주는 곡괭이 단계 이름. Power 오름차순이다.
+-- HUD에 보여 주는 곡괭이 단계 이름. Power 오름차순이다. 모두 20단계다.
 Config.PICKAXE_TIERS = {
     {Power = 1, Name = "나무 곡괭이", NameEn = "Wooden Pickaxe"},
     {Power = 2, Name = "돌 곡괭이", NameEn = "Stone Pickaxe"},
     {Power = 3, Name = "철 곡괭이", NameEn = "Iron Pickaxe"},
     {Power = 5, Name = "금 곡괭이", NameEn = "Golden Pickaxe"},
     {Power = 8, Name = "다이아 곡괭이", NameEn = "Diamond Pickaxe"},
+    {Power = 9, Name = "흑요석 곡괭이", NameEn = "Obsidian Pickaxe"},
+    {Power = 10, Name = "루비 곡괭이", NameEn = "Ruby Pickaxe"},
+    {Power = 11, Name = "사파이어 곡괭이", NameEn = "Sapphire Pickaxe"},
+    {Power = 12, Name = "에메랄드 곡괭이", NameEn = "Emerald Pickaxe"},
+    {Power = 13, Name = "토파즈 곡괭이", NameEn = "Topaz Pickaxe"},
+    {Power = 14, Name = "자수정 곡괭이", NameEn = "Amethyst Pickaxe"},
+    {Power = 15, Name = "유성 곡괭이", NameEn = "Meteor Pickaxe"},
+    {Power = 16, Name = "심해 곡괭이", NameEn = "Abyssal Pickaxe"},
+    {Power = 17, Name = "용암 곡괭이", NameEn = "Magma Pickaxe"},
+    {Power = 18, Name = "빙하 곡괭이", NameEn = "Glacial Pickaxe"},
+    {Power = 19, Name = "별빛 곡괭이", NameEn = "Starlight Pickaxe"},
+    {Power = 20, Name = "고대 곡괭이", NameEn = "Ancient Pickaxe"},
+    {Power = 21, Name = "핵 곡괭이", NameEn = "Core Pickaxe"},
+    {Power = 22, Name = "우주 곡괭이", NameEn = "Cosmic Pickaxe"},
+    {Power = 23, Name = "전설 곡괭이", NameEn = "Legendary Pickaxe"},
+}
+
+-- 특수 능력: 첫 환생 후 하나를 골라 자유롭게 바꿀 수 있다. 저장 필드는 SpecialAbility다.
+Config.ABILITY_MIN_REBIRTHS = 1
+Config.ABILITIES = {
+    {Id = "Prospector", Name = "광부의 눈", NameEn = "Prospector's Eye", Desc = "광물 가치 +10%", DescEn = "Ore value +10%", ValueBonus = 0.10},
+    {Id = "Lucky", Name = "행운의 손", NameEn = "Lucky Hands", Desc = "추가 광물 확률 +8%", DescEn = "Extra ore chance +8%", LuckBonus = 0.08},
+    {Id = "Swift", Name = "신속한 손", NameEn = "Quick Hands", Desc = "채굴 간격 -10% · 이동 속도 +1", DescEn = "Mine interval -10% · Move speed +1", CooldownMultiplier = 0.90, SpeedBonus = 1},
 }
 
 Config.BAG_UPGRADES = {
@@ -640,6 +678,120 @@ function Config.maxBagCapacity()
         end
     end
     return best
+end
+
+-- 공격력에서 곡괭이 단계(1부터)를 찾는다. 오래된 저장의 1·2·3·5·8도 그대로 맞는 단계가 된다.
+function Config.pickaxeTierForPower(power)
+    local value = tonumber(power) or 1
+    local index = 1
+    for i, tier in ipairs(Config.PICKAXE_TIERS) do
+        if value &gt;= tier.Power then index = i end
+    end
+    return index
+end
+
+-- 곡괭이 단계의 공격력. 범위 밖 번호는 가까운 단계로 맞춘다.
+function Config.pickaxeTierPower(tier)
+    local index = math.clamp(math.floor(tonumber(tier) or 1), 1, #Config.PICKAXE_TIERS)
+    return Config.PICKAXE_TIERS[index].Power
+end
+
+function Config.abilityById(id)
+    if type(id) ~= "string" then return nil end
+    for _, ability in ipairs(Config.ABILITIES) do
+        if ability.Id == id then return ability end
+    end
+    return nil
+end
+
+function Config.abilityUnlocked(rebirths, id)
+    local count = math.max(0, math.floor(tonumber(rebirths) or 0))
+    return count &gt;= Config.ABILITY_MIN_REBIRTHS and Config.abilityById(id) ~= nil
+end
+
+-- 지금 저장 데이터에서 적용되는 특수 능력. 잠금 상태의 Id는 적용하지 않는다.
+function Config.abilityFor(data)
+    if type(data) ~= "table" then return nil end
+    local ability = Config.abilityById(data.SpecialAbility)
+    if ability and Config.abilityUnlocked(data.Rebirths, ability.Id) then return ability end
+    return nil
+end
+
+function Config.valueMultiplier(data)
+    if type(data) ~= "table" then data = {} end
+    local rebirths = math.max(0, math.floor(tonumber(data.Rebirths) or 0))
+    local shop = type(data.RebirthShop) == "table" and data.RebirthShop or {}
+    local valueLevel = math.max(0, math.floor(tonumber(shop.Value) or 0))
+    local ability = Config.abilityFor(data)
+    local abilityBonus = ability and (tonumber(ability.ValueBonus) or 0) or 0
+    return 1 + Config.REBIRTH_VALUE_BONUS * rebirths + Config.SHOP_VALUE_PER_LEVEL * valueLevel + abilityBonus
+end
+
+-- 환생 횟수에서 가장 깊게 열린 광산. 그 광산의 RebirthMinTier가 다음 환생 최소 곡괭이 단계다.
+function Config.rebirthRequirementMine(rebirths)
+    local count = math.max(0, math.floor(tonumber(rebirths) or 0))
+    local best
+    for _, info in ipairs(Config.MINE_AREAS) do
+        if (info.Required or 0) &lt;= count then
+            if not best or (info.RebirthMinTier or 1) &gt; (best.RebirthMinTier or 1) then
+                best = info
+            end
+        end
+    end
+    return best or Config.MINE_AREAS[1]
+end
+
+function Config.rebirthMinTier(rebirths)
+    local info = Config.rebirthRequirementMine(rebirths)
+    return info and (info.RebirthMinTier or 1) or 1
+end
+
+function Config.rebirthMinPower(rebirths)
+    return Config.pickaxeTierPower(Config.rebirthMinTier(rebirths))
+end
+
+-- 환생 전 미리보기: 바뀌는 값과 유지되는 값을 한 번에 계산한다.
+function Config.rebirthPreview(data)
+    if type(data) ~= "table" then data = {} end
+    local rebirths = math.max(0, math.floor(tonumber(data.Rebirths) or 0))
+    local power = math.max(1, math.floor(tonumber(data.PickaxePower) or 1))
+    local shop = type(data.RebirthShop) == "table" and data.RebirthShop or {}
+    local mine = Config.rebirthRequirementMine(rebirths)
+    local minTier = mine and (mine.RebirthMinTier or 1) or 1
+    local minPower = Config.pickaxeTierPower(minTier)
+    local cost = Config.rebirthCost(rebirths)
+    local coins = math.max(0, math.floor(tonumber(data.Coins) or 0))
+    local nextPower = Config.rebirthStartingPower(rebirths + 1)
+    local before = Config.valueMultiplier(data)
+    local after = Config.valueMultiplier({Rebirths = rebirths + 1, RebirthShop = shop, SpecialAbility = data.SpecialAbility})
+    local oresCleared = 0
+    if type(data.Ores) == "table" then
+        for _, n in pairs(data.Ores) do
+            oresCleared += math.max(0, math.floor(tonumber(n) or 0))
+        end
+    end
+    local tierMet = power &gt;= minPower
+    local costMet = coins &gt;= cost
+    return {
+        NextRebirths = rebirths + 1,
+        CurrentTier = Config.pickaxeTierForPower(power),
+        CurrentPower = power,
+        RequiredMine = mine and mine.Id or "Mine",
+        RequiredTier = minTier,
+        RequiredPower = minPower,
+        TierMet = tierMet,
+        Cost = cost,
+        Coins = coins,
+        CostMet = costMet,
+        Ready = tierMet and costMet,
+        CoinReward = Config.nextRebirthReward(rebirths, shop.RebirthGain),
+        ValueBonusBefore = math.floor((before - 1) * 100 + 0.5),
+        ValueBonusAfter = math.floor((after - 1) * 100 + 0.5),
+        NextStartingPower = nextPower,
+        NextStartingTier = Config.pickaxeTierForPower(nextPower),
+        ResetBagCapacity = Config.DEFAULT_DATA.BagCapacity,
+        OresCleared = oresCleared,
+    }
 end
 
 function Config.rebirthCost(rebirths)
@@ -1039,7 +1191,7 @@ local function defaults()
         Language = Config.normalizeLanguage(d.Language), VisitedMines = {},
         TutorialStep = 0, FoundTreasures = {}, ExplorationFinds = {}, MineGoals = {}, DailyGoalDay = 0, DailyGoals = {},
         WeeklyGoalWeek = 0, WeeklyGoals = {}, WeeklyBonusWeek = 0, MinerRank = 1,
-        PickaxeSkin = Config.DEFAULT_PICKAXE_SKIN,
+        PickaxeSkin = Config.DEFAULT_PICKAXE_SKIN, SpecialAbility = "",
         HotbarSlots = {"StarterPickaxe", "", "", "", ""},
         ProcessedReceipts = {}, ProcessedReceiptOrder = {}, StarterPackGranted = false,
         Pets = {}, EquippedPet = "",
@@ -1092,6 +1244,7 @@ local function sanitize(raw)
     d.PickaxePower = math.clamp(math.floor(tonumber(raw.PickaxePower) or 1), 1, 100)
     d.BagCapacity = math.clamp(math.floor(tonumber(raw.BagCapacity) or d.BagCapacity), 10, 100000)
     d.Rebirths = math.max(0, math.floor(tonumber(raw.Rebirths) or 0))
+    d.SpecialAbility = Config.abilityUnlocked(d.Rebirths, raw.SpecialAbility) and raw.SpecialAbility or ""
     d.RebirthCoins = math.max(0, math.floor(tonumber(raw.RebirthCoins) or 0))
     d.BossKills = math.clamp(math.floor(tonumber(raw.BossKills) or 0), 0, 1000000000)
     d.StarterPackGranted = raw.StarterPackGranted == true
@@ -2031,7 +2184,7 @@ local function countOres(d)
 end
 
 local function valueMultiplier(d)
-    return 1 + Config.REBIRTH_VALUE_BONUS * d.Rebirths + Config.SHOP_VALUE_PER_LEVEL * d.RebirthShop.Value
+    return Config.valueMultiplier(d)
 end
 
 local function coinMultiplierFor(player)
@@ -2090,6 +2243,13 @@ end
 -- 지금 환생 상점 단계에서 광물에 닿는 최대 거리
 local function miningReach(d)
     return Config.MAX_MINE_DISTANCE + Config.SHOP_REACH_PER_LEVEL * d.RebirthShop.Reach
+end
+
+-- 특수 능력과 환생 상점 속도를 합친 실제 채굴 간격
+local function miningCooldownFor(d, others)
+    local ability = Config.abilityFor(d)
+    local mult = ability and (tonumber(ability.CooldownMultiplier) or 1) or 1
+    return Config.coopMineCooldown(d.RebirthShop and d.RebirthShop.MiningSpeed or 0, others) * mult
 end
 
 local function questInfo(d)
@@ -2399,7 +2559,7 @@ local function effectivePickaxeSkin(player, d)
     return skinId
 end
 
-local function sendState(player)
+local function sendState(player, extra)
     local d = DataService.Get(player)
     if not d then return end
     local area = currentAreaId(player)
@@ -2412,7 +2572,7 @@ local function sendState(player)
     refreshDailyGoals(d)
     refreshWeeklyGoals(d)
     local coinMultiplier = coinMultiplierFor(player)
-    Remotes.StateUpdate:FireClient(player, {
+    local payload = {
         Area = area,
         Coins = d.Coins,
         Power = d.PickaxePower,
@@ -2444,6 +2604,7 @@ local function sendState(player)
         PetLuckBonus = select(2, petBonuses(d)),
         PetSetComplete = Config.petSetComplete(d.Pets),
         ExplorationFinds = d.ExplorationFinds or {},
+        SpecialAbility = d.SpecialAbility or "",
         Quest = questInfo(d),
         Settings = {
             SoundMuted = d.SoundMuted == true,
@@ -2482,7 +2643,11 @@ local function sendState(player)
             EndsAt = luckyState.ExpiresAt,
         } or { Active = false, Area = nil, EndsAt = 0 },
         DailyAvailable = (d.LastDaily or 0) &lt; Config.dayNumber(os.time()),
-    })
+    }
+    if type(extra) == "table" then
+        for key, value in pairs(extra) do payload[key] = value end
+    end
+    Remotes.StateUpdate:FireClient(player, payload)
     local ls = player:FindFirstChild("leaderstats")
     if ls then
         local coins = ls:FindFirstChild("코인") or ls:FindFirstChild("Coins")
@@ -2765,7 +2930,9 @@ local function applyWalkSpeed(player)
     local char = player.Character
     local humanoid = char and char:FindFirstChildOfClass("Humanoid")
     if humanoid then
+        local ability = Config.abilityFor(d)
         humanoid.WalkSpeed = Config.BASE_WALK_SPEED + Config.SHOP_SPEED_PER_LEVEL * d.RebirthShop.Speed
+            + (ability and (tonumber(ability.SpeedBonus) or 0) or 0)
     end
 end
 
@@ -2950,12 +3117,20 @@ local function upgradeBag(player)
     sendState(player)
 end
 
+local function previewRebirth(player)
+    local d = DataService.Get(player)
+    if not d then return end
+    -- 환생 전에는 아무것도 바꾸지 않고, 바뀔 값만 미리보기로 보낸다.
+    sendState(player, {RebirthPreview = Config.rebirthPreview(d)})
+end
+
 local function rebirth(player)
     local d = DataService.Get(player)
     if not d then return end
-    local maxPower = Config.maxPickaxePower()
-    if d.PickaxePower &lt; maxPower then
-        notify(player, tr(d, "환생하려면 곡괭이를 최고 단계(공격력 %d)까지 강화해야 합니다.", "To rebirth, upgrade your pickaxe to max (power %d).", maxPower))
+    local minTier = Config.rebirthMinTier(d.Rebirths)
+    local minPower = Config.rebirthMinPower(d.Rebirths)
+    if d.PickaxePower &lt; minPower then
+        notify(player, tr(d, "환생하려면 곡괭이 %d단계(공격력 %d)까지 강화해야 합니다.", "To rebirth, upgrade your pickaxe to tier %d (power %d).", minTier, minPower))
         return
     end
     local cost = Config.rebirthCost(d.Rebirths)
@@ -3048,6 +3223,23 @@ local function buyShopUpgrade(player, itemId)
         applyWalkSpeed(player)
     end
     notifyAction(player, tr(d, "환생 상점 강화 완료! %s", "Rebirth shop upgrade! %s", Config.shopEffectText(item.Id, level + 1, playerLanguage(d))))
+    sendState(player)
+end
+
+-- 특수 능력 선택: 첫 환생 후 하나를 고르고 자유롭게 바꾼다.
+local function chooseAbility(player, abilityId)
+    local d = DataService.Get(player)
+    if not d or type(abilityId) ~= "string" then return end
+    local ability = Config.abilityById(abilityId)
+    if not ability then return end
+    if not Config.abilityUnlocked(d.Rebirths, ability.Id) then
+        notify(player, tr(d, "첫 환생 후 특수 능력을 고를 수 있습니다.", "Choose a special ability after your first rebirth."))
+        return
+    end
+    if d.SpecialAbility == ability.Id then return end
+    d.SpecialAbility = ability.Id
+    if ability.SpeedBonus then applyWalkSpeed(player) end
+    notifyAction(player, tr(d, "특수 능력 선택: %s", "Special ability selected: %s", textOf(ability, "Name", d)), "Ability")
     sendState(player)
 end
 
@@ -3692,7 +3884,9 @@ local function breakNormalOre(player, d, block, ore, area, combo)
     local gained = 1
     if countOres(d) + 1 &lt; d.BagCapacity then
         local _, petLuck = petBonuses(d)
-        local luckChance = math.min(1, Config.coopLuckChance(d.RebirthShop.Luck or 0, coopOthers(player)) + petLuck)
+        local ability = Config.abilityFor(d)
+        local luckChance = math.min(1, Config.coopLuckChance(d.RebirthShop.Luck or 0, coopOthers(player)) + petLuck
+            + (ability and (tonumber(ability.LuckBonus) or 0) or 0))
         if luckChance &gt; 0 and rng:NextNumber(0, 1) &lt; luckChance then
             gained = 2
         end
@@ -3758,7 +3952,7 @@ local function mineBlock(player, block, ore, swingResult)
         wavePenaltyUntil[player] = nil
     end
     local now = os.clock()
-    if now - (lastMine[player] or 0) &lt; Config.coopMineCooldown(d.RebirthShop and d.RebirthShop.MiningSpeed or 0, coopOthers(player)) then return false end
+    if now - (lastMine[player] or 0) &lt; miningCooldownFor(d, coopOthers(player)) then return false end
     local char = player.Character
     local hrp = char and char:FindFirstChild("HumanoidRootPart")
     local maxDistance = miningReach(d)
@@ -5390,7 +5584,7 @@ local function createWorld()
     makeStation(lobby, {
         name = "Rebirth", vendor = true, pos = Vector3.new(-27, 0, -8), padColor = Color3.fromRGB(156, 84, 204),
         signColor = Color3.fromRGB(215, 150, 255), title = "환생", subtitle = "가치 +25%, 처음부터",
-        promptObject = "환생", promptAction = "환생하기 (길게 누르기)", hold = 1.2, onTrigger = rebirth,
+        promptObject = "환생", promptAction = "환생하기 (길게 누르기)", hold = 1.2, onTrigger = previewRebirth,
     })
     for _, area in ipairs(AREA_DEFS) do
         makeGateStation(lobby, area)
@@ -5974,6 +6168,9 @@ Remotes.StateRequest.OnServerEvent:Connect(function(player, action, payload)
     local isPetHatch = action == "PetHatch" and type(payload) == "string"
     local isPetEquip = action == "PetEquip" and type(payload) == "string"
     local isHotbarSlots = action == "HotbarSlots" and type(payload) == "table"
+    local isAbility = action == "Ability" and type(payload) == "string"
+    local isRebirthConfirm = action == "RebirthConfirm"
+    local isRebirthCancel = action == "RebirthCancel"
     local travelStations = {
         Sell = Vector3.new(-27, 4, 15),
         Pickaxe = Vector3.new(27, 4, 15),
@@ -5983,7 +6180,8 @@ Remotes.StateRequest.OnServerEvent:Connect(function(player, action, payload)
 
     if not (isSync or (isSettings and (setSound or setEffects or setLanguage))
         or isTutorialSkip or isTutorialComplete or isTutorialAdvance or isTravel or isSkinChange
-        or isPetHatch or isPetEquip or isHotbarSlots) then
+        or isPetHatch or isPetEquip or isHotbarSlots
+        or isAbility or isRebirthConfirm or isRebirthCancel) then
         return
     end
     if not allowStateRequest(player) then return end
@@ -6047,6 +6245,15 @@ Remotes.StateRequest.OnServerEvent:Connect(function(player, action, payload)
         else
             d.TutorialStep += 1
         end
+    elseif isAbility then
+        chooseAbility(player, payload)
+        return
+    elseif isRebirthConfirm then
+        rebirth(player)
+        return
+    elseif isRebirthCancel then
+        sendState(player)
+        return
     end
     sendState(player)
 end)
@@ -7114,7 +7321,7 @@ uiLayout.VirtualWidth = 1280
 uiLayout.VirtualHeight = 720
 uiLayout.ToastBottom = 96
 uiLayout.HotbarHeight = 72
-uiLayout.ShopPanelHeight = 52 + #Config.REBIRTH_SHOP * 46 + 10
+uiLayout.ShopPanelHeight = 52 + #Config.REBIRTH_SHOP * 46 + 22 + #Config.ABILITIES * 38 + 6
 uiLayout.AchievementsPanelHeight = 40 + 46 + 46 + #Config.ACHIEVEMENTS * 46 + 6
 uiLayout.CollectionColumns = 2
 uiLayout.CollectionWidth = 420
@@ -8957,6 +9164,44 @@ for i, item in ipairs(shopDisplayItems) do
     shopRows[item.Id] = { Name = nameLabel, Level = levelLabel, Effect = effectLabel, Button = buy }
 end
 
+-- 환생 상점 아래 특수 능력 선택 칸. 첫 환생 후 하나를 고르고 자유롭게 바꾼다.
+local abilityStartY = 52 + #Config.REBIRTH_SHOP * 46 + 22
+uiLayout.ShopAbilityTitle = label(shopPanel, "AbilityTitle", "특수 능력", UDim2.fromOffset(14, abilityStartY - 20), UDim2.fromOffset(120, 16), 12, GOLD, Enum.Font.SourceSansBold)
+uiLayout.ShopAbilityHint = label(shopPanel, "AbilityHint", "첫 환생 후 선택", UDim2.fromOffset(146, abilityStartY - 20), UDim2.fromOffset(160, 16), 10, MUTED, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
+shopRows.Ability = {}
+for i, ability in ipairs(Config.ABILITIES) do
+    local row = Instance.new("Frame")
+    row.Name = ability.Id
+    row.BackgroundColor3 = PANEL_ROW
+    row.BackgroundTransparency = 0.35
+    row.Position = UDim2.fromOffset(14, abilityStartY + (i - 1) * 38)
+    row.Size = UDim2.fromOffset(292, 34)
+    row.Parent = shopPanel
+    corner(row, 8)
+
+    local nameLabel = label(row, "Name", ability.Name, UDim2.fromOffset(10, 2), UDim2.fromOffset(120, 16), 12, TEXT_COLOR, Enum.Font.SourceSansBold)
+    local descLabel = label(row, "Desc", ability.Desc, UDim2.fromOffset(10, 18), UDim2.fromOffset(184, 14), 10, MUTED, Enum.Font.SourceSans)
+    local choose = Instance.new("TextButton")
+    choose.Name = "Choose"
+    choose.Position = UDim2.fromOffset(198, 4)
+    choose.Size = UDim2.fromOffset(86, 26)
+    choose.BackgroundColor3 = Color3.fromRGB(58, 128, 118)
+    choose.AutoButtonColor = true
+    choose.Text = ""
+    choose.TextSize = 10
+    choose.Font = Enum.Font.SourceSansBold
+    Config.applyKoreanFont(choose)
+    choose.TextColor3 = Color3.new(1, 1, 1)
+    choose.Parent = row
+    corner(choose, 8)
+    styleButton(choose, Color3.fromRGB(72, 180, 164), Color3.fromRGB(34, 106, 96))
+    choose.Activated:Connect(function()
+        playClick()
+        remotes:WaitForChild("StateRequest"):FireServer("Ability", ability.Id)
+    end)
+    shopRows.Ability[ability.Id] = { Row = row, Name = nameLabel, Desc = descLabel, Button = choose }
+end
+
 local function updateShop(state)
     local coins = math.floor(state.RebirthCoins or 0)
     local levels = state.Shop or {}
@@ -8986,9 +9231,109 @@ local function updateShop(state)
             showButtonEnabled(row.Button, coins &gt;= cost)
         end
     end
+    local selectedAbility = type(state.SpecialAbility) == "string" and state.SpecialAbility or ""
+    for _, ability in ipairs(Config.ABILITIES) do
+        local row = shopRows.Ability[ability.Id]
+        if row then
+            local unlocked = Config.abilityUnlocked(rebirths, ability.Id)
+            local selected = unlocked and selectedAbility == ability.Id
+            setShownText(row.Name, Config.textFor(ability, "Name", language))
+            setShownText(row.Desc, Config.textFor(ability, "Desc", language))
+            if not unlocked then
+                setShownText(row.Button, pick("잠금", "Locked"))
+                showButtonEnabled(row.Button, false)
+                setShown(row.Name, "TextColor3", MUTED)
+                setShown(row.Desc, "TextColor3", MUTED)
+            elseif selected then
+                setShownText(row.Button, pick("선택됨", "Selected"))
+                showButtonEnabled(row.Button, false)
+                setShown(row.Name, "TextColor3", GREEN)
+                setShown(row.Desc, "TextColor3", GREEN)
+            else
+                setShownText(row.Button, pick("선택", "Choose"))
+                showButtonEnabled(row.Button, true)
+                setShown(row.Name, "TextColor3", TEXT_COLOR)
+                setShown(row.Desc, "TextColor3", MUTED)
+            end
+        end
+    end
 end
 
 updateShop({RebirthCoins = DEFAULTS.RebirthCoins, Shop = DEFAULTS.RebirthShop})
+
+-- 환생 미리보기 패널: 확인을 누르기 전에는 아무것도 초기화하지 않는다 ---------------
+uiLayout.RebirthPanel = makePopupPanel("RebirthPreviewPanel", 320, 300)
+uiLayout.RebirthTitle = label(uiLayout.RebirthPanel, "Title", "환생 미리보기", UDim2.fromOffset(14, 8), UDim2.fromOffset(180, 20), 15, VIOLET, Enum.Font.SourceSansBold)
+uiLayout.RebirthClose = makeCloseButton(uiLayout.RebirthPanel, 262)
+uiLayout.RebirthText = label(uiLayout.RebirthPanel, "PreviewText", "", UDim2.fromOffset(16, 46), UDim2.fromOffset(288, 148), 13, TEXT_COLOR, Enum.Font.SourceSans)
+uiLayout.RebirthText.TextWrapped = true
+uiLayout.RebirthText.TextYAlignment = Enum.TextYAlignment.Top
+uiLayout.RebirthRequirement = label(uiLayout.RebirthPanel, "Requirement", "", UDim2.fromOffset(16, 200), UDim2.fromOffset(288, 44), 12, MUTED, Enum.Font.SourceSans)
+uiLayout.RebirthRequirement.TextWrapped = true
+uiLayout.RebirthRequirement.TextYAlignment = Enum.TextYAlignment.Top
+uiLayout.RebirthConfirm = makeSmallButton(uiLayout.RebirthPanel, "Confirm", "환생하기", 14, 252, 292, 38)
+uiLayout.RebirthConfirm.TextSize = 15
+uiLayout.RebirthClose.Activated:Connect(function()
+    remotes:WaitForChild("StateRequest"):FireServer("RebirthCancel")
+end)
+uiLayout.RebirthConfirm.Activated:Connect(function()
+    local preview = currentState and currentState.RebirthPreview
+    if type(preview) ~= "table" or preview.Ready ~= true then return end
+    playClick()
+    uiLayout.RebirthPanel.Visible = false
+    remotes:WaitForChild("StateRequest"):FireServer("RebirthConfirm")
+end)
+uiLayout.UpdateRebirthPreview = function(preview, state)
+    local mine = Config.mineAreaById(preview.RequiredMine)
+    local mineTitle = mine and defText(mine, "Title") or tostring(preview.RequiredMine or "")
+    local rebirths = math.max(0, math.floor(tonumber(preview.NextRebirths) or 1) - 1)
+    local capacity = math.max(1, math.floor(tonumber(state and state.Capacity) or DEFAULTS.BagCapacity))
+    local lines = {
+        pick(("환생 %d회차 → %d회차"):format(rebirths, preview.NextRebirths),
+            ("Rebirth %d → %d"):format(rebirths, preview.NextRebirths)),
+        pick(("광물 가치 +%d%% → +%d%%"):format(preview.ValueBonusBefore, preview.ValueBonusAfter),
+            ("Ore value +%d%% → +%d%%"):format(preview.ValueBonusBefore, preview.ValueBonusAfter)),
+        pick(("환생 코인 +%d"):format(preview.CoinReward),
+            ("Rebirth coins +%d"):format(preview.CoinReward)),
+        "",
+        pick("초기화", "Reset"),
+        pick(("· 코인 %s → 0"):format(formatNumber(preview.Coins)),
+            ("· Coins %s → 0"):format(formatNumber(preview.Coins))),
+        pick(("· 가방 %d칸 → %d칸 · 광물 %d개 제거"):format(capacity, preview.ResetBagCapacity, preview.OresCleared),
+            ("· Bag %d → %d · %d ores removed"):format(capacity, preview.ResetBagCapacity, preview.OresCleared)),
+        pick(("· 곡괭이 %d단계 → %d단계"):format(preview.CurrentTier, preview.NextStartingTier),
+            ("· Pickaxe tier %d → %d"):format(preview.CurrentTier, preview.NextStartingTier)),
+        "",
+        pick("유지", "Kept"),
+        pick("· 환생 상점 · 특수 능력 · 도감 · 업적", "· Shop · Special ability · Collection · Achievements"),
+    }
+    setShownText(uiLayout.RebirthText, table.concat(lines, "\n"))
+    local requirement
+    if preview.Ready then
+        requirement = pick(("준비 완료 · %s 기준 곡괭이 %d단계"):format(mineTitle, preview.RequiredTier),
+            ("Ready · Tier %d for %s"):format(preview.RequiredTier, mineTitle))
+        setShown(uiLayout.RebirthRequirement, "TextColor3", GREEN)
+    else
+        local missing = {}
+        if not preview.TierMet then
+            missing[#missing + 1] = pick(("곡괭이 %d단계 필요 (현재 %d단계)"):format(preview.RequiredTier, preview.CurrentTier),
+                ("Pickaxe tier %d required (current tier %d)"):format(preview.RequiredTier, preview.CurrentTier))
+        end
+        if not preview.CostMet then
+            missing[#missing + 1] = pick(("코인 %s 부족"):format(formatNumber(math.max(0, preview.Cost - preview.Coins))),
+                ("Need %s more coins"):format(formatNumber(math.max(0, preview.Cost - preview.Coins))))
+        end
+        requirement = table.concat(missing, " · ")
+        setShown(uiLayout.RebirthRequirement, "TextColor3", Color3.fromRGB(255, 116, 104))
+    end
+    setShownText(uiLayout.RebirthRequirement, requirement)
+    setShownText(uiLayout.RebirthConfirm, pick("환생하기", "Rebirth"))
+    showButtonEnabled(uiLayout.RebirthConfirm, preview.Ready == true)
+    for _, other in ipairs({shopPanel, achievementsPanel, collectionPanel, settingsPanel, mineGoalsPanel, dailyGoalsPanel, specialShopPanel}) do
+        if other then other.Visible = false end
+    end
+    uiLayout.RebirthPanel.Visible = true
+end
 
 -- 업적 패널: 조건을 채우면 보상을 자동으로 받는다 ---------------
 
@@ -10108,8 +10453,10 @@ local function questHintText(quest, state)
         local remaining = cost - coins
         return pick(("환생까지 %s 코인 남음"):format(formatNumber(remaining)), ("%s coins to rebirth"):format(formatNumber(remaining)))
     end
-    if power &lt; Config.maxPickaxePower() then
-        return pick("곡괭이를 최고 단계까지 강화하세요", "Upgrade your pickaxe to max")
+    local minTier = Config.rebirthMinTier(rebirths)
+    local minPower = Config.pickaxeTierPower(minTier)
+    if power &lt; minPower then
+        return pick(("곡괭이를 %d단계까지 강화하세요"):format(minTier), ("Upgrade your pickaxe to tier %d"):format(minTier))
     end
     return quest.Hint or ""
 end
@@ -10222,6 +10569,11 @@ local function updateStatus(state)
     end
     updateShop(state)
     updateSpecialShop(state)
+    if type(state.RebirthPreview) == "table" then
+        uiLayout.UpdateRebirthPreview(state.RebirthPreview, state)
+    elseif uiLayout.RebirthPanel.Visible then
+        uiLayout.RebirthPanel.Visible = false
+    end
     updateAchievements(state)
     updateMineGoals(state)
     updateDailyGoals(state)
@@ -10236,7 +10588,9 @@ local function updateStatus(state)
     local speedLevel = math.max(0, math.floor(tonumber(shop.MiningSpeed) or 0))
     local coop = type(state.Coop) == "table" and state.Coop or nil
     local coopOthers = coop and math.max(0, math.floor(tonumber(coop.Others) or 0)) or 0
-    setPlayerAttributeIfChanged("MiningCooldown", Config.coopMineCooldown(speedLevel, coopOthers))
+    local ability = Config.abilityFor({Rebirths = state.Rebirths or 0, SpecialAbility = state.SpecialAbility or "", RebirthShop = shop})
+    local cooldownMult = ability and (tonumber(ability.CooldownMultiplier) or 1) or 1
+    setPlayerAttributeIfChanged("MiningCooldown", Config.coopMineCooldown(speedLevel, coopOthers) * cooldownMult)
     applySettingsFromState(state.Settings)
 end
 
@@ -10257,6 +10611,9 @@ applyLanguageUI = function()
     setShownText(tutorialSkip, pick("건너뛰기", "Skip"))
     setShownText(guideBtn, pick("현재 목표", "Current Goal"))
     setShownText(shopTitleLabel, pick("환생 상점", "Rebirth Shop"))
+    setShownText(uiLayout.ShopAbilityTitle, pick("특수 능력", "Special Ability"))
+    setShownText(uiLayout.ShopAbilityHint, pick("첫 환생 후 선택", "Choose after first rebirth"))
+    setShownText(uiLayout.RebirthTitle, pick("환생 미리보기", "Rebirth Preview"))
     setShownText(achievementsTitleLabel, pick("업적", "Achievements"))
     setShownText(mineGoalsTitleLabel, pick("광산 목표", "Mine Goals"))
     setShownText(dailyGoalRows.Title, pick("일일 · 주간 목표", "Daily &amp; Weekly Goals"))

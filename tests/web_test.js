@@ -24,7 +24,7 @@ eq(Config.DAILY_GOALS.length, 4, "4 daily goals");
 eq(Config.defaultData().BagCapacity, 30, "default bag capacity");
 eq(Config.defaultData().PickaxePower, 1, "default power");
 eq(Config.stackValue(Config.oreById("Gold"), 2, 1), 110, "gold stack value");
-eq(Config.maxPickaxePower(), 8, "max pickaxe power");
+eq(Config.maxPickaxePower(), 23, "max pickaxe power");
 eq(Config.rebirthStartingPower(0), 1, "new player starting power");
 eq(Config.rebirthStartingPower(1), 2, "first rebirth starting power");
 eq(Config.rebirthStartingPower(3), 3, "third rebirth starting power");
@@ -252,8 +252,8 @@ function ore0(game) {
   // rebirth: requires max pickaxe
   data.PickaxePower = 7;
   data.Coins = 99999;
-  check(!game.rebirth(), "rebirth blocked below max pickaxe");
-  check(messages[messages.length - 1].includes("곡괭이를 최고 단계(공격력 8)"), "rebirth blocked message");
+  check(!game.rebirth(), "rebirth blocked below required pickaxe tier");
+  check(messages[messages.length - 1].includes("곡괭이 5단계(공격력 8)"), "rebirth blocked message");
 
   data.PickaxePower = 8;
   data.Coins = Config.rebirthCost(0);
@@ -537,7 +537,7 @@ function ore0(game) {
   data.PickaxePower = 1;
   data.Coins = 0;
   check(!game.rebirth(), "rebirth blocked in English");
-  check(messages[messages.length - 1].includes("To rebirth, upgrade your pickaxe to max (power 8)."), "English rebirth blocked message");
+  check(messages[messages.length - 1].includes("To rebirth, upgrade your pickaxe to tier 5 (power 8)."), "English rebirth blocked message");
   eq(game.setLanguage("ko"), "ko", "setLanguage switches to ko");
   eq(data.Language, "ko", "setLanguage updates save data");
   eq(game.questInfo().Label, "목표 3 / 5", "quest label switches to Korean");
@@ -1591,7 +1591,7 @@ for (const scenario of [
   const { game, clock, messages, data } = newGame();
   isolateWebGame(game, data, clock, false);
   function rebirthForUnlock(expected, label) {
-    data.PickaxePower = 8;
+    data.PickaxePower = Config.rebirthMinPower(data.Rebirths);
     data.Coins = Config.rebirthCost(data.Rebirths);
     check(game.rebirth(), label + " rebirth succeeds");
     eq(data.Rebirths, expected, label + " rebirth count");
@@ -1760,6 +1760,110 @@ for (const scenario of [
   check(game.mineBlockAt("Mine", 2), "web magma break with one slot");
   eq(data.Ores.Magma, 1, "web volatile magma gives no extra ore without space");
   eq(messages.length, beforeFull, "web no volatile toast without space");
+}
+
+// --- growth restructure: 20 tiers, abilities, rebirth preview --------
+{
+  eq(Config.PICKAXE_TIERS.length, 20, "20 pickaxe tiers");
+  eq(Config.PICKAXE_UPGRADES.length, 19, "19 pickaxe upgrades");
+  eq(Config.pickaxeTierForPower(8), 5, "tier 5 at power 8");
+  eq(Config.pickaxeTierForPower(9), 6, "tier 6 at power 9");
+  eq(Config.pickaxeTierForPower(23), 20, "tier 20 at power 23");
+  eq(Config.pickaxeTierPower(10), 13, "tier 10 power");
+  eq(Config.pickaxeTierPower(20), 23, "tier 20 power");
+  eq(Config.rebirthMinTier(0), 5, "first rebirth min tier");
+  eq(Config.rebirthMinTier(1), 10, "second rebirth min tier");
+  eq(Config.rebirthMinTier(3), 15, "fourth rebirth min tier");
+  eq(Config.rebirthMinTier(5), 20, "sixth rebirth min tier");
+  eq(Config.rebirthMinPower(0), 8, "first rebirth min power");
+  eq(Config.rebirthMinPower(1), 13, "second rebirth min power");
+  eq(Config.rebirthMinPower(5), 23, "sixth rebirth min power");
+  eq(Config.ABILITIES.length, 3, "three abilities");
+  eq(Config.abilityById("Prospector").Name, "광부의 눈", "prospector name");
+  eq(Config.abilityUnlocked(0, "Prospector"), false, "ability locked before first rebirth");
+  eq(Config.abilityUnlocked(1, "Prospector"), true, "ability unlocked after first rebirth");
+  const { game, messages, data } = newGame({
+    data: {
+      Rebirths: 0, PickaxePower: 8, Coins: Config.rebirthCost(0), BagCapacity: 50, Ores: { Stone: 2 },
+      TutorialStep: -1, QuestStep: Config.QUESTS.length + 1,
+      Achievements: { FirstMine: true, Sell10: true, Sell100: true, Rebirth1: true, Rebirth3: true, Shop1: true, PickaxeMax: true },
+    },
+  });
+  const preview = game.getRebirthPreview();
+  eq(preview.Ready, true, "preview ready");
+  eq(preview.RequiredTier, 5, "preview required tier 5");
+  eq(preview.OresCleared, 2, "preview counts ores");
+  eq(preview.ResetBagCapacity, 30, "preview reset bag capacity");
+  eq(preview.NextRebirths, 1, "preview next rebirth count");
+  eq(preview.ValueBonusAfter, 25, "preview value bonus after");
+  check(!game.chooseAbility("Prospector"), "ability blocked before first rebirth");
+  check(messages[messages.length - 1].includes("첫 환생 후 특수 능력을 고를 수 있습니다"), "locked ability message");
+  check(game.rebirth(), "rebirth succeeds after preview");
+  eq(data.SpecialAbility, "", "special ability empty after rebirth");
+  check(game.chooseAbility("Prospector"), "choose prospector");
+  eq(data.SpecialAbility, "Prospector", "prospector saved");
+  check(messages[messages.length - 1].includes("특수 능력 선택: 광부의 눈"), "ability chosen message");
+  eq(game.valueMultiplier(), 1 + Config.REBIRTH_VALUE_BONUS + 0.10, "prospector adds value multiplier");
+  check(game.chooseAbility("Swift"), "change to swift");
+  eq(data.SpecialAbility, "Swift", "swift saved");
+  check(game.chooseAbility("Lucky"), "change to lucky");
+  eq(data.SpecialAbility, "Lucky", "lucky saved");
+  check(!game.chooseAbility("Nope"), "unknown ability rejected");
+  data.PickaxePower = 12;
+  data.Coins = Config.rebirthCost(1);
+  check(!game.rebirth(), "second rebirth blocked below tier 10");
+  check(messages[messages.length - 1].includes("곡괭이 10단계(공격력 13)"), "second rebirth requirement message");
+  data.PickaxePower = 13;
+  check(game.rebirth(), "second rebirth succeeds at tier 10");
+  eq(data.Rebirths, 2, "second rebirth count");
+  eq(data.SpecialAbility, "Lucky", "special ability kept after second rebirth");
+}
+// Lucky ability adds luck chance in core mining.
+{
+  const { game, data } = newGame({
+    rng: () => 0.05,
+    data: { Rebirths: 1, SpecialAbility: "Lucky", Achievements: { FirstMine: true }, Discoveries: { Stone: true }, TutorialStep: -1, Ores: {} },
+  });
+  game.enterMine("Mine");
+  const b = game.getMineBlocks("Mine")[0];
+  b.oreId = "Stone"; b.health = 1;
+  check(game.mineBlockAt("Mine", 0), "lucky ability hit lands");
+  eq(data.Ores.Stone, 2, "lucky ability adds extra ore chance");
+  const locked = newGame({ rng: () => 0.05, data: { Rebirths: 0, SpecialAbility: "Lucky", Achievements: { FirstMine: true }, Discoveries: { Stone: true }, TutorialStep: -1, Ores: {} } });
+  locked.game.enterMine("Mine");
+  const lb = locked.game.getMineBlocks("Mine")[0];
+  lb.oreId = "Stone"; lb.health = 1;
+  locked.game.mineBlockAt("Mine", 0);
+  eq(locked.data.Ores.Stone, 1, "locked lucky ability gives no extra ore");
+}
+// UI helpers for abilities and preview text.
+{
+  const ko = Ui.ability.row(Config.ABILITIES[0], { Rebirths: 0, SpecialAbility: "" }, "ko");
+  eq(ko.name, "광부의 눈", "ability row Korean name");
+  eq(ko.button, "잠금", "ability locked button");
+  eq(ko.unlocked, false, "ability row locked flag");
+  const en = Ui.ability.row(Config.ABILITIES[0], { Rebirths: 1, SpecialAbility: "Prospector" }, "en");
+  eq(en.name, "Prospector's Eye", "ability row English name");
+  eq(en.button, "Selected", "ability selected button");
+  eq(en.selected, true, "ability selected flag");
+  const pick = Ui.ability.row(Config.ABILITIES[1], { Rebirths: 1, SpecialAbility: "" }, "ko");
+  eq(pick.button, "선택", "ability choose button");
+  eq(Ui.ability.title("ko"), "특수 능력", "ability section title");
+  eq(Ui.ability.hint("en"), "Choose after first rebirth", "ability section hint");
+  const pv = Config.rebirthPreview({ Rebirths: 0, PickaxePower: 8, Coins: Config.rebirthCost(0), Ores: { Stone: 2 }, BagCapacity: 50 });
+  const view = Ui.rebirth.preview(pv, { Capacity: 50 }, "ko");
+  eq(view.title, "환생 미리보기", "preview title");
+  eq(view.ready, true, "preview UI ready flag");
+  eq(view.confirm, "환생하기", "preview confirm label");
+  eq(view.requirement, "준비 완료 · 일반 광산 기준 곡괭이 5단계", "preview ready requirement");
+  check(view.text.includes("환생 0회차 → 1회차"), "preview text rebirth count");
+  check(view.text.includes("· 가방 50칸 → 30칸 · 광물 2개 제거"), "preview text bag reset");
+  check(view.text.includes("· 환생 상점 · 특수 능력 · 도감 · 업적"), "preview text kept items");
+  const blocked = Config.rebirthPreview({ Rebirths: 1, PickaxePower: 8, Coins: 0, RebirthShop: {} });
+  const blockedView = Ui.rebirth.preview(blocked, { Capacity: 30 }, "en");
+  eq(blockedView.ready, false, "blocked preview not ready");
+  eq(blockedView.requirement, "Pickaxe tier 10 required (current tier 5) · Need 45,000 more coins", "blocked preview requirement");
+  eq(blockedView.text.includes("Rebirth 1 → 2"), true, "English preview text");
 }
 
 console.log("WEB TESTS PASSED: " + passed);

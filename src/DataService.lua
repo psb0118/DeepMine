@@ -61,7 +61,7 @@ local function defaults()
         Language = Config.normalizeLanguage(d.Language), VisitedMines = {},
         TutorialStep = 0, FoundTreasures = {}, ExplorationFinds = {}, MineGoals = {}, DailyGoalDay = 0, DailyGoals = {},
         WeeklyGoalWeek = 0, WeeklyGoals = {}, WeeklyBonusWeek = 0, MinerRank = 1,
-        PickaxeSkin = Config.DEFAULT_PICKAXE_SKIN,
+        PickaxeSkin = Config.DEFAULT_PICKAXE_SKIN, SpecialAbility = "",
         HotbarSlots = {"StarterPickaxe", "", "", "", ""},
         ProcessedReceipts = {}, ProcessedReceiptOrder = {}, StarterPackGranted = false,
         Pets = {}, EquippedPet = "",
@@ -114,6 +114,7 @@ local function sanitize(raw)
     d.PickaxePower = math.clamp(math.floor(tonumber(raw.PickaxePower) or 1), 1, 100)
     d.BagCapacity = math.clamp(math.floor(tonumber(raw.BagCapacity) or d.BagCapacity), 10, 100000)
     d.Rebirths = math.max(0, math.floor(tonumber(raw.Rebirths) or 0))
+    d.SpecialAbility = Config.abilityUnlocked(d.Rebirths, raw.SpecialAbility) and raw.SpecialAbility or ""
     d.RebirthCoins = math.max(0, math.floor(tonumber(raw.RebirthCoins) or 0))
     d.BossKills = math.clamp(math.floor(tonumber(raw.BossKills) or 0), 0, 1000000000)
     d.StarterPackGranted = raw.StarterPackGranted == true

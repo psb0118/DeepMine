@@ -183,7 +183,7 @@ uiLayout.VirtualWidth = 1280
 uiLayout.VirtualHeight = 720
 uiLayout.ToastBottom = 96
 uiLayout.HotbarHeight = 72
-uiLayout.ShopPanelHeight = 52 + #Config.REBIRTH_SHOP * 46 + 10
+uiLayout.ShopPanelHeight = 52 + #Config.REBIRTH_SHOP * 46 + 22 + #Config.ABILITIES * 38 + 6
 uiLayout.AchievementsPanelHeight = 40 + 46 + 46 + #Config.ACHIEVEMENTS * 46 + 6
 uiLayout.CollectionColumns = 2
 uiLayout.CollectionWidth = 420
@@ -2026,6 +2026,44 @@ for i, item in ipairs(shopDisplayItems) do
     shopRows[item.Id] = { Name = nameLabel, Level = levelLabel, Effect = effectLabel, Button = buy }
 end
 
+-- 환생 상점 아래 특수 능력 선택 칸. 첫 환생 후 하나를 고르고 자유롭게 바꾼다.
+local abilityStartY = 52 + #Config.REBIRTH_SHOP * 46 + 22
+uiLayout.ShopAbilityTitle = label(shopPanel, "AbilityTitle", "특수 능력", UDim2.fromOffset(14, abilityStartY - 20), UDim2.fromOffset(120, 16), 12, GOLD, Enum.Font.SourceSansBold)
+uiLayout.ShopAbilityHint = label(shopPanel, "AbilityHint", "첫 환생 후 선택", UDim2.fromOffset(146, abilityStartY - 20), UDim2.fromOffset(160, 16), 10, MUTED, Enum.Font.SourceSans, Enum.TextXAlignment.Right)
+shopRows.Ability = {}
+for i, ability in ipairs(Config.ABILITIES) do
+    local row = Instance.new("Frame")
+    row.Name = ability.Id
+    row.BackgroundColor3 = PANEL_ROW
+    row.BackgroundTransparency = 0.35
+    row.Position = UDim2.fromOffset(14, abilityStartY + (i - 1) * 38)
+    row.Size = UDim2.fromOffset(292, 34)
+    row.Parent = shopPanel
+    corner(row, 8)
+
+    local nameLabel = label(row, "Name", ability.Name, UDim2.fromOffset(10, 2), UDim2.fromOffset(120, 16), 12, TEXT_COLOR, Enum.Font.SourceSansBold)
+    local descLabel = label(row, "Desc", ability.Desc, UDim2.fromOffset(10, 18), UDim2.fromOffset(184, 14), 10, MUTED, Enum.Font.SourceSans)
+    local choose = Instance.new("TextButton")
+    choose.Name = "Choose"
+    choose.Position = UDim2.fromOffset(198, 4)
+    choose.Size = UDim2.fromOffset(86, 26)
+    choose.BackgroundColor3 = Color3.fromRGB(58, 128, 118)
+    choose.AutoButtonColor = true
+    choose.Text = ""
+    choose.TextSize = 10
+    choose.Font = Enum.Font.SourceSansBold
+    Config.applyKoreanFont(choose)
+    choose.TextColor3 = Color3.new(1, 1, 1)
+    choose.Parent = row
+    corner(choose, 8)
+    styleButton(choose, Color3.fromRGB(72, 180, 164), Color3.fromRGB(34, 106, 96))
+    choose.Activated:Connect(function()
+        playClick()
+        remotes:WaitForChild("StateRequest"):FireServer("Ability", ability.Id)
+    end)
+    shopRows.Ability[ability.Id] = { Row = row, Name = nameLabel, Desc = descLabel, Button = choose }
+end
+
 local function updateShop(state)
     local coins = math.floor(state.RebirthCoins or 0)
     local levels = state.Shop or {}
@@ -2055,9 +2093,109 @@ local function updateShop(state)
             showButtonEnabled(row.Button, coins >= cost)
         end
     end
+    local selectedAbility = type(state.SpecialAbility) == "string" and state.SpecialAbility or ""
+    for _, ability in ipairs(Config.ABILITIES) do
+        local row = shopRows.Ability[ability.Id]
+        if row then
+            local unlocked = Config.abilityUnlocked(rebirths, ability.Id)
+            local selected = unlocked and selectedAbility == ability.Id
+            setShownText(row.Name, Config.textFor(ability, "Name", language))
+            setShownText(row.Desc, Config.textFor(ability, "Desc", language))
+            if not unlocked then
+                setShownText(row.Button, pick("잠금", "Locked"))
+                showButtonEnabled(row.Button, false)
+                setShown(row.Name, "TextColor3", MUTED)
+                setShown(row.Desc, "TextColor3", MUTED)
+            elseif selected then
+                setShownText(row.Button, pick("선택됨", "Selected"))
+                showButtonEnabled(row.Button, false)
+                setShown(row.Name, "TextColor3", GREEN)
+                setShown(row.Desc, "TextColor3", GREEN)
+            else
+                setShownText(row.Button, pick("선택", "Choose"))
+                showButtonEnabled(row.Button, true)
+                setShown(row.Name, "TextColor3", TEXT_COLOR)
+                setShown(row.Desc, "TextColor3", MUTED)
+            end
+        end
+    end
 end
 
 updateShop({RebirthCoins = DEFAULTS.RebirthCoins, Shop = DEFAULTS.RebirthShop})
+
+-- 환생 미리보기 패널: 확인을 누르기 전에는 아무것도 초기화하지 않는다 ---------------
+uiLayout.RebirthPanel = makePopupPanel("RebirthPreviewPanel", 320, 300)
+uiLayout.RebirthTitle = label(uiLayout.RebirthPanel, "Title", "환생 미리보기", UDim2.fromOffset(14, 8), UDim2.fromOffset(180, 20), 15, VIOLET, Enum.Font.SourceSansBold)
+uiLayout.RebirthClose = makeCloseButton(uiLayout.RebirthPanel, 262)
+uiLayout.RebirthText = label(uiLayout.RebirthPanel, "PreviewText", "", UDim2.fromOffset(16, 46), UDim2.fromOffset(288, 148), 13, TEXT_COLOR, Enum.Font.SourceSans)
+uiLayout.RebirthText.TextWrapped = true
+uiLayout.RebirthText.TextYAlignment = Enum.TextYAlignment.Top
+uiLayout.RebirthRequirement = label(uiLayout.RebirthPanel, "Requirement", "", UDim2.fromOffset(16, 200), UDim2.fromOffset(288, 44), 12, MUTED, Enum.Font.SourceSans)
+uiLayout.RebirthRequirement.TextWrapped = true
+uiLayout.RebirthRequirement.TextYAlignment = Enum.TextYAlignment.Top
+uiLayout.RebirthConfirm = makeSmallButton(uiLayout.RebirthPanel, "Confirm", "환생하기", 14, 252, 292, 38)
+uiLayout.RebirthConfirm.TextSize = 15
+uiLayout.RebirthClose.Activated:Connect(function()
+    remotes:WaitForChild("StateRequest"):FireServer("RebirthCancel")
+end)
+uiLayout.RebirthConfirm.Activated:Connect(function()
+    local preview = currentState and currentState.RebirthPreview
+    if type(preview) ~= "table" or preview.Ready ~= true then return end
+    playClick()
+    uiLayout.RebirthPanel.Visible = false
+    remotes:WaitForChild("StateRequest"):FireServer("RebirthConfirm")
+end)
+uiLayout.UpdateRebirthPreview = function(preview, state)
+    local mine = Config.mineAreaById(preview.RequiredMine)
+    local mineTitle = mine and defText(mine, "Title") or tostring(preview.RequiredMine or "")
+    local rebirths = math.max(0, math.floor(tonumber(preview.NextRebirths) or 1) - 1)
+    local capacity = math.max(1, math.floor(tonumber(state and state.Capacity) or DEFAULTS.BagCapacity))
+    local lines = {
+        pick(("환생 %d회차 → %d회차"):format(rebirths, preview.NextRebirths),
+            ("Rebirth %d → %d"):format(rebirths, preview.NextRebirths)),
+        pick(("광물 가치 +%d%% → +%d%%"):format(preview.ValueBonusBefore, preview.ValueBonusAfter),
+            ("Ore value +%d%% → +%d%%"):format(preview.ValueBonusBefore, preview.ValueBonusAfter)),
+        pick(("환생 코인 +%d"):format(preview.CoinReward),
+            ("Rebirth coins +%d"):format(preview.CoinReward)),
+        "",
+        pick("초기화", "Reset"),
+        pick(("· 코인 %s → 0"):format(formatNumber(preview.Coins)),
+            ("· Coins %s → 0"):format(formatNumber(preview.Coins))),
+        pick(("· 가방 %d칸 → %d칸 · 광물 %d개 제거"):format(capacity, preview.ResetBagCapacity, preview.OresCleared),
+            ("· Bag %d → %d · %d ores removed"):format(capacity, preview.ResetBagCapacity, preview.OresCleared)),
+        pick(("· 곡괭이 %d단계 → %d단계"):format(preview.CurrentTier, preview.NextStartingTier),
+            ("· Pickaxe tier %d → %d"):format(preview.CurrentTier, preview.NextStartingTier)),
+        "",
+        pick("유지", "Kept"),
+        pick("· 환생 상점 · 특수 능력 · 도감 · 업적", "· Shop · Special ability · Collection · Achievements"),
+    }
+    setShownText(uiLayout.RebirthText, table.concat(lines, "\n"))
+    local requirement
+    if preview.Ready then
+        requirement = pick(("준비 완료 · %s 기준 곡괭이 %d단계"):format(mineTitle, preview.RequiredTier),
+            ("Ready · Tier %d for %s"):format(preview.RequiredTier, mineTitle))
+        setShown(uiLayout.RebirthRequirement, "TextColor3", GREEN)
+    else
+        local missing = {}
+        if not preview.TierMet then
+            missing[#missing + 1] = pick(("곡괭이 %d단계 필요 (현재 %d단계)"):format(preview.RequiredTier, preview.CurrentTier),
+                ("Pickaxe tier %d required (current tier %d)"):format(preview.RequiredTier, preview.CurrentTier))
+        end
+        if not preview.CostMet then
+            missing[#missing + 1] = pick(("코인 %s 부족"):format(formatNumber(math.max(0, preview.Cost - preview.Coins))),
+                ("Need %s more coins"):format(formatNumber(math.max(0, preview.Cost - preview.Coins))))
+        end
+        requirement = table.concat(missing, " · ")
+        setShown(uiLayout.RebirthRequirement, "TextColor3", Color3.fromRGB(255, 116, 104))
+    end
+    setShownText(uiLayout.RebirthRequirement, requirement)
+    setShownText(uiLayout.RebirthConfirm, pick("환생하기", "Rebirth"))
+    showButtonEnabled(uiLayout.RebirthConfirm, preview.Ready == true)
+    for _, other in ipairs({shopPanel, achievementsPanel, collectionPanel, settingsPanel, mineGoalsPanel, dailyGoalsPanel, specialShopPanel}) do
+        if other then other.Visible = false end
+    end
+    uiLayout.RebirthPanel.Visible = true
+end
 
 -- 업적 패널: 조건을 채우면 보상을 자동으로 받는다 ---------------
 
@@ -3177,8 +3315,10 @@ local function questHintText(quest, state)
         local remaining = cost - coins
         return pick(("환생까지 %s 코인 남음"):format(formatNumber(remaining)), ("%s coins to rebirth"):format(formatNumber(remaining)))
     end
-    if power < Config.maxPickaxePower() then
-        return pick("곡괭이를 최고 단계까지 강화하세요", "Upgrade your pickaxe to max")
+    local minTier = Config.rebirthMinTier(rebirths)
+    local minPower = Config.pickaxeTierPower(minTier)
+    if power < minPower then
+        return pick(("곡괭이를 %d단계까지 강화하세요"):format(minTier), ("Upgrade your pickaxe to tier %d"):format(minTier))
     end
     return quest.Hint or ""
 end
@@ -3291,6 +3431,11 @@ local function updateStatus(state)
     end
     updateShop(state)
     updateSpecialShop(state)
+    if type(state.RebirthPreview) == "table" then
+        uiLayout.UpdateRebirthPreview(state.RebirthPreview, state)
+    elseif uiLayout.RebirthPanel.Visible then
+        uiLayout.RebirthPanel.Visible = false
+    end
     updateAchievements(state)
     updateMineGoals(state)
     updateDailyGoals(state)
@@ -3305,7 +3450,9 @@ local function updateStatus(state)
     local speedLevel = math.max(0, math.floor(tonumber(shop.MiningSpeed) or 0))
     local coop = type(state.Coop) == "table" and state.Coop or nil
     local coopOthers = coop and math.max(0, math.floor(tonumber(coop.Others) or 0)) or 0
-    setPlayerAttributeIfChanged("MiningCooldown", Config.coopMineCooldown(speedLevel, coopOthers))
+    local ability = Config.abilityFor({Rebirths = state.Rebirths or 0, SpecialAbility = state.SpecialAbility or "", RebirthShop = shop})
+    local cooldownMult = ability and (tonumber(ability.CooldownMultiplier) or 1) or 1
+    setPlayerAttributeIfChanged("MiningCooldown", Config.coopMineCooldown(speedLevel, coopOthers) * cooldownMult)
     applySettingsFromState(state.Settings)
 end
 
@@ -3326,6 +3473,9 @@ applyLanguageUI = function()
     setShownText(tutorialSkip, pick("건너뛰기", "Skip"))
     setShownText(guideBtn, pick("현재 목표", "Current Goal"))
     setShownText(shopTitleLabel, pick("환생 상점", "Rebirth Shop"))
+    setShownText(uiLayout.ShopAbilityTitle, pick("특수 능력", "Special Ability"))
+    setShownText(uiLayout.ShopAbilityHint, pick("첫 환생 후 선택", "Choose after first rebirth"))
+    setShownText(uiLayout.RebirthTitle, pick("환생 미리보기", "Rebirth Preview"))
     setShownText(achievementsTitleLabel, pick("업적", "Achievements"))
     setShownText(mineGoalsTitleLabel, pick("광산 목표", "Mine Goals"))
     setShownText(dailyGoalRows.Title, pick("일일 · 주간 목표", "Daily & Weekly Goals"))

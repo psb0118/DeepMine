@@ -87,6 +87,7 @@
       }
     }
     if (typeof raw.EquippedPet === "string" && d.Pets[raw.EquippedPet]) d.EquippedPet = raw.EquippedPet;
+    d.SpecialAbility = config.abilityUnlocked(d.Rebirths, raw.SpecialAbility) ? raw.SpecialAbility : "";
     if (raw.VisitedMines && typeof raw.VisitedMines === "object") {
       for (const areaId of Object.keys(config.MINE_FIRST_VISIT_REWARDS)) {
         if (raw.VisitedMines[areaId]) d.VisitedMines[areaId] = true;
@@ -278,7 +279,7 @@
     }
 
     function valueMultiplier() {
-      return 1 + config.REBIRTH_VALUE_BONUS * data.Rebirths + config.SHOP_VALUE_PER_LEVEL * data.RebirthShop.Value;
+      return config.valueMultiplier(data);
     }
 
     function petBonuses(source) {
@@ -449,6 +450,7 @@
         PetLuckBonus: petBonuses().luck,
         PetSetComplete: config.petSetComplete(data.Pets),
         ExplorationFinds: data.ExplorationFinds || {},
+        SpecialAbility: data.SpecialAbility || "",
         Boss: runtime.boss ? {
           Active: true,
           Area: runtime.boss.mineId,
@@ -765,10 +767,29 @@
       return true;
     }
 
+    function getRebirthPreview() {
+      return config.rebirthPreview(data);
+    }
+
+    function chooseAbility(abilityId) {
+      const ability = config.abilityById(abilityId);
+      if (!ability) return false;
+      if (!config.abilityUnlocked(data.Rebirths, ability.Id)) {
+        notify(pick("첫 환생 후 특수 능력을 고를 수 있습니다.", "Choose a special ability after your first rebirth."));
+        return false;
+      }
+      if (data.SpecialAbility === ability.Id) return true;
+      data.SpecialAbility = ability.Id;
+      notifyAction(pick("특수 능력 선택: ", "Special ability selected: ") + textOf(ability, "Name"), "Ability");
+      sendState();
+      return true;
+    }
+
     function rebirth() {
-      const maxPower = config.maxPickaxePower();
-      if (data.PickaxePower < maxPower) {
-        notify(pick("환생하려면 곡괭이를 최고 단계(공격력 " + maxPower + ")까지 강화해야 합니다.", "To rebirth, upgrade your pickaxe to max (power " + maxPower + ")."));
+      const minTier = config.rebirthMinTier(data.Rebirths);
+      const minPower = config.rebirthMinPower(data.Rebirths);
+      if (data.PickaxePower < minPower) {
+        notify(pick("환생하려면 곡괭이 " + minTier + "단계(공격력 " + minPower + ")까지 강화해야 합니다.", "To rebirth, upgrade your pickaxe to tier " + minTier + " (power " + minPower + ")."));
         return false;
       }
       const cost = config.rebirthCost(data.Rebirths);
@@ -941,7 +962,8 @@
       block.damaged = false;
       block.respawnAt = now + config.ORE_RESPAWN_SECONDS;
       let gained = 1;
-      const luckChance = Math.min(1, config.coopLuckChance(data.RebirthShop.Luck || 0, runtime.coopOthers) + petBonuses().luck);
+      const ability = config.abilityFor(data);
+      const luckChance = Math.min(1, config.coopLuckChance(data.RebirthShop.Luck || 0, runtime.coopOthers) + petBonuses().luck + ((ability && ability.LuckBonus) || 0));
       if (luckChance > 0 &&
           countOres() + 1 < data.BagCapacity &&
           rng() < luckChance) {
@@ -1062,7 +1084,9 @@
       if (!block || !block.alive || !def) return false;
       if (def.Id !== "Mine" && data.Rebirths < def.Required) return false;
       const now = nowSec();
-      const cooldown = config.coopMineCooldown(data.RebirthShop.MiningSpeed || 0, runtime.coopOthers);
+      const ability = config.abilityFor(data);
+      const cooldownMult = (ability && ability.CooldownMultiplier) || 1;
+      const cooldown = config.coopMineCooldown(data.RebirthShop.MiningSpeed || 0, runtime.coopOthers) * cooldownMult;
       if (now - runtime.lastMine < cooldown) return false;
       if (!autoSellIfFull() && countOres() >= data.BagCapacity) {
         notify(pick("가방이 가득 찼습니다. 판매소에서 광물을 판매해 주세요.", "Your bag is full. Sell ores at the sales pad."));
@@ -1256,6 +1280,8 @@
       equipPet,
       upgradePickaxe,
       upgradeBag,
+      getRebirthPreview,
+      chooseAbility,
       rebirth,
       buyShop,
       claimDaily,

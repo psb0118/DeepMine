@@ -121,7 +121,7 @@ function simulateRun(seed, options) {
       }
 
       // Rebirth is the goal once the pickaxe is maxed and the cost is ready.
-      if (d.PickaxePower >= Config.maxPickaxePower() && d.Coins >= Config.rebirthCost(d.Rebirths)) {
+      if (d.PickaxePower >= Config.rebirthMinPower(d.Rebirths) && d.Coins >= Config.rebirthCost(d.Rebirths)) {
         if (milestones.maxPickaxeAt == null) milestones.maxPickaxeAt = t - startTime;
         advance(WALK.rebirthHold);
         const ok = game.rebirth();

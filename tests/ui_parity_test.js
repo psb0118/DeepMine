@@ -243,7 +243,7 @@ eq(L.noneQuest.hint, lit("이제 자유롭게 플레이하세요."), "no-quest h
   eq(init.bagNext, fmt(lit("다음 %d칸 · %s 코인"), [50, "80"]), "initial bag next upgrade matches Client.lua");
   eq(init.power, fmt(lit("곡괭이 공격력 %d"), [DEFAULTS.PickaxePower]), "initial power label matches Client.lua");
   eq(init.rebirth, lit("환생 0회 · 광물 가치 +0%"), "initial rebirth label matches Client.lua");
-  eq(init.pickaxe, "나무 곡괭이 · 1/5단계", "initial pickaxe info matches Client.lua");
+  eq(init.pickaxe, "나무 곡괭이 · 1/20단계", "initial pickaxe info matches Client.lua");
   eq(init.area, "위치: 로비", "initial area label matches Client.lua");
   eq(init.areaOres, "광산 입장 발판으로 이동하세요", "initial area ores hint matches Client.lua");
   eq(init.nextArea, "다음: 심층 광산 (환생 1회 필요)", "initial next mine hint in lobby");
@@ -287,39 +287,39 @@ for (const text of [" · Lv ", "단계", "위치: 로비", "Location: Lobby", "�
 }
 // 곡괭이 단계는 공격력 경계값마다 이름과 단계 표시를 직접 확인한다.
 for (const [power, ko, en] of [
-  [1, "나무 곡괭이 · 1/5단계", "Wooden Pickaxe · Lv 1/5"],
-  [2, "돌 곡괭이 · 2/5단계", "Stone Pickaxe · Lv 2/5"],
-  [3, "철 곡괭이 · 3/5단계", "Iron Pickaxe · Lv 3/5"],
-  [5, "금 곡괭이 · 4/5단계", "Golden Pickaxe · Lv 4/5"],
-  [8, "다이아 곡괭이 · 5/5단계", "Diamond Pickaxe · Lv 5/5"],
-  [2.9, "돌 곡괭이 · 2/5단계", "Stone Pickaxe · Lv 2/5"],
-  [0, "나무 곡괭이 · 1/5단계", "Wooden Pickaxe · Lv 1/5"],
-  [99, "다이아 곡괭이 · 5/5단계", "Diamond Pickaxe · Lv 5/5"],
+  [1, "나무 곡괭이 · 1/20단계", "Wooden Pickaxe · Lv 1/20"],
+  [2, "돌 곡괭이 · 2/20단계", "Stone Pickaxe · Lv 2/20"],
+  [3, "철 곡괭이 · 3/20단계", "Iron Pickaxe · Lv 3/20"],
+  [5, "금 곡괭이 · 4/20단계", "Golden Pickaxe · Lv 4/20"],
+  [8, "다이아 곡괭이 · 5/20단계", "Diamond Pickaxe · Lv 5/20"],
+  [2.9, "돌 곡괭이 · 2/20단계", "Stone Pickaxe · Lv 2/20"],
+  [0, "나무 곡괭이 · 1/20단계", "Wooden Pickaxe · Lv 1/20"],
+  [99, "전설 곡괭이 · 20/20단계", "Legendary Pickaxe · Lv 20/20"],
 ]) {
   eq(Ui.pickaxeInfo({ Power: power }, "ko"), ko, "pickaxe info ko for power " + power);
   eq(Ui.pickaxeInfo({ Power: power }, "en"), en, "pickaxe info en for power " + power);
 }
 // 광산별 위치·광물·다음 구역 문구를 직접 확인한다.
 for (const [state, lang, expected] of [
-  [{ Area: "Mine", Rebirths: 0 }, "ko", { pickaxe: "나무 곡괭이 · 1/5단계", area: "위치: 일반 광산", areaOres: "광물: 돌, 구리, 철, 금, 수정", nextArea: "다음: 심층 광산 (환생 1회 필요)" }],
-  [{ Area: "Deep", Rebirths: 1 }, "en", { pickaxe: "Wooden Pickaxe · Lv 1/5", area: "Location: Deep Mine", areaOres: "Ores: Obsidian, Ruby, Diamond", nextArea: "Next: Lava Mine (Rebirth 3 required)" }],
-  [{ Area: "Deep", Rebirths: 3 }, "ko", { pickaxe: "나무 곡괭이 · 1/5단계", area: "위치: 심층 광산", areaOres: "광물: 흑요석, 루비, 다이아", nextArea: "다음: 용암 광산 (입장 가능)" }],
-  [{ Area: "Lava", Rebirths: 3 }, "en", { pickaxe: "Wooden Pickaxe · Lv 1/5", area: "Location: Lava Mine", areaOres: "Ores: Magma, Prism", nextArea: "Next: Frost Mine (Rebirth 5 required)" }],
-  [{ Area: "Frost", Rebirths: 5 }, "ko", { pickaxe: "나무 곡괭이 · 1/5단계", area: "위치: 빙하 광산", areaOres: "광물: 사파이어, 별빛석", nextArea: "최종 구역입니다" }],
-  [{ Area: "Lobby", Rebirths: 0 }, "ko", { pickaxe: "나무 곡괭이 · 1/5단계", area: "위치: 로비", areaOres: "광산 입장 발판으로 이동하세요", nextArea: "다음: 심층 광산 (환생 1회 필요)" }],
-  [{ Area: "Lobby", Rebirths: 1 }, "en", { pickaxe: "Wooden Pickaxe · Lv 1/5", area: "Location: Lobby", areaOres: "Use a mine gate pad to enter", nextArea: "Next: Lava Mine (Rebirth 3 required)" }],
-  [{ Area: "Lobby", Rebirths: 5 }, "ko", { pickaxe: "나무 곡괭이 · 1/5단계", area: "위치: 로비", areaOres: "광산 입장 발판으로 이동하세요", nextArea: "모든 광산 입장 가능" }],
-  [{ Area: "Lobby", Rebirths: 5 }, "en", { pickaxe: "Wooden Pickaxe · Lv 1/5", area: "Location: Lobby", areaOres: "Use a mine gate pad to enter", nextArea: "All mines open" }],
+  [{ Area: "Mine", Rebirths: 0 }, "ko", { pickaxe: "나무 곡괭이 · 1/20단계", area: "위치: 일반 광산", areaOres: "광물: 돌, 구리, 철, 금, 수정", nextArea: "다음: 심층 광산 (환생 1회 필요)" }],
+  [{ Area: "Deep", Rebirths: 1 }, "en", { pickaxe: "Wooden Pickaxe · Lv 1/20", area: "Location: Deep Mine", areaOres: "Ores: Obsidian, Ruby, Diamond", nextArea: "Next: Lava Mine (Rebirth 3 required)" }],
+  [{ Area: "Deep", Rebirths: 3 }, "ko", { pickaxe: "나무 곡괭이 · 1/20단계", area: "위치: 심층 광산", areaOres: "광물: 흑요석, 루비, 다이아", nextArea: "다음: 용암 광산 (입장 가능)" }],
+  [{ Area: "Lava", Rebirths: 3 }, "en", { pickaxe: "Wooden Pickaxe · Lv 1/20", area: "Location: Lava Mine", areaOres: "Ores: Magma, Prism", nextArea: "Next: Frost Mine (Rebirth 5 required)" }],
+  [{ Area: "Frost", Rebirths: 5 }, "ko", { pickaxe: "나무 곡괭이 · 1/20단계", area: "위치: 빙하 광산", areaOres: "광물: 사파이어, 별빛석", nextArea: "최종 구역입니다" }],
+  [{ Area: "Lobby", Rebirths: 0 }, "ko", { pickaxe: "나무 곡괭이 · 1/20단계", area: "위치: 로비", areaOres: "광산 입장 발판으로 이동하세요", nextArea: "다음: 심층 광산 (환생 1회 필요)" }],
+  [{ Area: "Lobby", Rebirths: 1 }, "en", { pickaxe: "Wooden Pickaxe · Lv 1/20", area: "Location: Lobby", areaOres: "Use a mine gate pad to enter", nextArea: "Next: Lava Mine (Rebirth 3 required)" }],
+  [{ Area: "Lobby", Rebirths: 5 }, "ko", { pickaxe: "나무 곡괭이 · 1/20단계", area: "위치: 로비", areaOres: "광산 입장 발판으로 이동하세요", nextArea: "모든 광산 입장 가능" }],
+  [{ Area: "Lobby", Rebirths: 5 }, "en", { pickaxe: "Wooden Pickaxe · Lv 1/20", area: "Location: Lobby", areaOres: "Use a mine gate pad to enter", nextArea: "All mines open" }],
 ]) {
   const st = Ui.status(state, lang);
   eq({ pickaxe: st.pickaxe, area: st.area, areaOres: st.areaOres, nextArea: st.nextArea }, expected, "area info " + state.Area + " " + lang);
 }
 {
   const states = [
-    { Coins: 0, Used: 0, Capacity: 30, Power: 1, Rebirths: 0, Multiplier: 1, pickaxe: "나무 곡괭이 · 1/5단계" },
-    { Coins: 1234567, Used: 12, Capacity: 50, Power: 2, Rebirths: 1, Multiplier: 1.25, pickaxe: "돌 곡괭이 · 2/5단계" },
-    { Coins: 999, Used: 199, Capacity: 200, Power: 8, Rebirths: 3, Multiplier: 1 + 3 * Config.REBIRTH_VALUE_BONUS + 4 * Config.SHOP_VALUE_PER_LEVEL, pickaxe: "다이아 곡괭이 · 5/5단계" },
-    { Coins: 500, Used: 3.9, Capacity: 30.9, Power: 2.9, Rebirths: 1, pickaxe: "돌 곡괭이 · 2/5단계" },
+    { Coins: 0, Used: 0, Capacity: 30, Power: 1, Rebirths: 0, Multiplier: 1, pickaxe: "나무 곡괭이 · 1/20단계" },
+    { Coins: 1234567, Used: 12, Capacity: 50, Power: 2, Rebirths: 1, Multiplier: 1.25, pickaxe: "돌 곡괭이 · 2/20단계" },
+    { Coins: 999, Used: 199, Capacity: 200, Power: 8, Rebirths: 3, Multiplier: 1 + 3 * Config.REBIRTH_VALUE_BONUS + 4 * Config.SHOP_VALUE_PER_LEVEL, pickaxe: "다이아 곡괭이 · 5/20단계" },
+    { Coins: 500, Used: 3.9, Capacity: 30.9, Power: 2.9, Rebirths: 1, pickaxe: "돌 곡괭이 · 2/20단계" },
   ];
   for (const s of states) {
     const mult = luaOr(s.Multiplier, 1 + luaOr(s.Rebirths, 0) * Config.REBIRTH_VALUE_BONUS);
@@ -364,16 +364,16 @@ luaRule(/setShownBar\(barFill, math\.clamp\(quest\.Progress \/ quest\.Count, 0, 
 {
   luaRule(/if quest\.Id ~= "Rebirth" then return quest\.Hint or "" end/, "rebirth hint keeps other quest hints");
   luaRule(/return pick\(\("환생까지 %s 코인 남음"\):format\(formatNumber\(remaining\)\), \("%s coins to rebirth"\):format\(formatNumber\(remaining\)\)\)/, "rebirth remaining coin hint line");
-  luaRule(/return pick\("곡괭이를 최고 단계까지 강화하세요", "Upgrade your pickaxe to max"\)/, "rebirth max pickaxe hint line");
+  luaRule(/return pick\(\(\"곡괭이를 %d단계까지 강화하세요\"\):format\(minTier\), \(\"Upgrade your pickaxe to tier %d\"\):format\(minTier\)\)/, "rebirth required pickaxe hint line");
   const rebirthQuest = { Id: "Rebirth", Step: 5, Total: Config.QUESTS.length, Text: "환생하기", Hint: "보라색 환생 발판에서 길게 누르세요", Progress: 0, Count: 1, Reward: 2500 };
   eq(Ui.quest(rebirthQuest, { Coins: 0, Power: 1, Rebirths: 0 }).hint, fmt(lit("환생까지 %s 코인 남음"), [luaFormatNumber(Config.rebirthCost(0))]), "rebirth hint shows remaining coins");
   eq(Ui.quest(rebirthQuest, { Coins: Config.rebirthCost(0) - 250, Power: 1, Rebirths: 0 }).hint, fmt(lit("환생까지 %s 코인 남음"), [luaFormatNumber(250)]), "rebirth hint updates remaining coins");
-  eq(Ui.quest(rebirthQuest, { Coins: Config.rebirthCost(0), Power: 1, Rebirths: 0 }).hint, lit("곡괭이를 최고 단계까지 강화하세요"), "rebirth hint asks for max pickaxe");
-  eq(Ui.quest(rebirthQuest, { Coins: Config.rebirthCost(0), Power: Config.maxPickaxePower(), Rebirths: 0 }).hint, rebirthQuest.Hint, "rebirth hint returns to the pad hint when ready");
+  eq(Ui.quest(rebirthQuest, { Coins: Config.rebirthCost(0), Power: 1, Rebirths: 0 }).hint, fmt(lit("곡괭이를 %d단계까지 강화하세요"), [5]), "rebirth hint asks for required pickaxe tier");
+  eq(Ui.quest(rebirthQuest, { Coins: Config.rebirthCost(0), Power: Config.rebirthMinPower(0), Rebirths: 0 }).hint, rebirthQuest.Hint, "rebirth hint returns to the pad hint when ready");
   eq(Ui.quest(rebirthQuest, { Coins: 0, Power: 1, Rebirths: 1 }).hint, fmt(lit("환생까지 %s 코인 남음"), [luaFormatNumber(Config.rebirthCost(1))]), "rebirth hint uses the current rebirth cost");
   eq(Ui.quest(rebirthQuest, { Coins: 0, Power: 1, Rebirths: 0 }, "en").hint, fmt(lit("%s coins to rebirth"), ["22,500"]), "English rebirth hint shows remaining coins");
-  eq(Ui.quest(rebirthQuest, { Coins: Config.rebirthCost(0), Power: 1, Rebirths: 0 }, "en").hint, lit("Upgrade your pickaxe to max"), "English rebirth hint asks for max pickaxe");
-  eq(Ui.quest(rebirthQuest, { Coins: Config.rebirthCost(0), Power: Config.maxPickaxePower(), Rebirths: 0 }, "en").hint, rebirthQuest.Hint, "English rebirth hint returns to the pad hint when ready");
+  eq(Ui.quest(rebirthQuest, { Coins: Config.rebirthCost(0), Power: 1, Rebirths: 0 }, "en").hint, fmt(lit("Upgrade your pickaxe to tier %d"), [5]), "English rebirth hint asks for required pickaxe tier");
+  eq(Ui.quest(rebirthQuest, { Coins: Config.rebirthCost(0), Power: Config.rebirthMinPower(0), Rebirths: 0 }, "en").hint, rebirthQuest.Hint, "English rebirth hint returns to the pad hint when ready");
 }
 
 // --- compact HUD menu ---------------------------------------------
@@ -823,7 +823,7 @@ for (const call of ["HudText.initialHud(", "HudText.status(", "HudText.quest(", 
   eq(init.bagNext, "Next 50 · 80 coins", "English initial next bag upgrade");
   eq(init.power, "Pickaxe power 1", "English initial power");
   eq(init.rebirth, "Rebirth 0 · Ore value +0%", "English initial rebirth");
-  eq(init.pickaxe, "Wooden Pickaxe · Lv 1/5", "English initial pickaxe info");
+  eq(init.pickaxe, "Wooden Pickaxe · Lv 1/20", "English initial pickaxe info");
   eq(init.area, "Location: Lobby", "English initial area label");
   eq(init.areaOres, "Use a mine gate pad to enter", "English initial area ores hint");
   eq(init.nextArea, "Next: Deep Mine (Rebirth 1 required)", "English initial next mine hint in lobby");
@@ -845,7 +845,7 @@ for (const call of ["HudText.initialHud(", "HudText.status(", "HudText.quest(", 
   const s = { Coins: 1234, Used: 2, Capacity: 30, Power: 3, Rebirths: 1, Multiplier: 1.25 };
   eq(Ui.status(s, "en"), {
     coins: "Coins 1,234", bag: "Bag 2 / 30", power: "Pickaxe power 3", rebirth: "Rebirth 1 · Ore value +25%",
-    pickaxe: "Iron Pickaxe · Lv 3/5",
+    pickaxe: "Iron Pickaxe · Lv 3/20",
     area: "Location: Lobby", areaOres: "Use a mine gate pad to enter", nextArea: "Next: Lava Mine (Rebirth 3 required)", boss: "",
   }, "English status values match Client.lua");
   const q = { Step: 2, Total: Config.QUESTS.length, Text: "Mine 3 ores", Hint: "Hint", Progress: 2, Count: 4, Reward: 1234 };
@@ -1035,7 +1035,7 @@ for (const call of ["HudText.initialHud(", "HudText.status(", "HudText.quest(", 
   lit("함께 채굴 %d명 · 속도 +%d%% · 행운 +%d%%");
   luaRule(/setShownText\(bossLabel, pick\(\("함께 채굴 %d명 · 속도 \+%d%%"\):format\(others \+ 1, speedPct\), \("Mining together x%d · speed \+%d%%"\):format\(others \+ 1, speedPct\)\)\)/, "coop HUD badge text");
   luaRule(/setShownText\(bossLabel, pick\(\("함께 채굴 %d명 · 속도 \+%d%% · 행운 \+%d%%"\):format\(others \+ 1, speedPct, luckPct\), \("Mining together x%d · speed \+%d%% · luck \+%d%%"\):format\(others \+ 1, speedPct, luckPct\)\)\)/, "coop HUD luck badge text");
-  luaRule(/setPlayerAttributeIfChanged\("MiningCooldown", Config\.coopMineCooldown\(speedLevel, coopOthers\)\)/, "client mining cooldown includes the coop bonus");
+  luaRule(/local ability = Config\.abilityFor\(\{Rebirths = state\.Rebirths or 0, SpecialAbility = state\.SpecialAbility or "", RebirthShop = shop\}\)\s*\n\s*local cooldownMult = ability and \(tonumber\(ability\.CooldownMultiplier\) or 1\) or 1\s*\n\s*setPlayerAttributeIfChanged\("MiningCooldown", Config\.coopMineCooldown\(speedLevel, coopOthers\) \* cooldownMult\)/, "client mining cooldown includes coop bonus and special ability");
   luaRule(/local coop = type\(state\) == "table" and state\.Coop or nil\s*\n\s*local others = type\(coop\) == "table"/, "client reads the coop bonus from state");
 }
 
@@ -1138,6 +1138,53 @@ check(clientLua.includes("local availableWidth = math.max(1, width - 24)")
   && clientLua.includes("local availableHeight = math.max(1, height - 24)")
   && clientLua.includes("math.clamp(scale, 0.48, 1)"),
   "HUD scaling keeps a viewport margin and handles compact window sizes safely");
+
+// --- growth restructure UI parity -----------------------------------
+{
+  lit("특수 능력");
+  lit("첫 환생 후 선택");
+  lit("환생 미리보기");
+  lit("환생하기");
+  lit("선택됨");
+  lit("선택");
+  lit("잠금");
+  lit("환생 %d회차 → %d회차");
+  lit("광물 가치 +%d%% → +%d%%");
+  lit("환생 코인 +%d");
+  lit("초기화");
+  lit("유지");
+  lit("· 환생 상점 · 특수 능력 · 도감 · 업적");
+  lit("준비 완료 · %s 기준 곡괭이 %d단계");
+  lit("곡괭이 %d단계 필요 (현재 %d단계)");
+  lit("코인 %s 부족");
+  eq(Ui.ability.title("ko"), lit("특수 능력"), "ability section title matches Client.lua");
+  eq(Ui.ability.hint("en"), lit("Choose after first rebirth"), "ability section hint matches Client.lua");
+  eq(Ui.ability.row(Config.ABILITIES[0], { Rebirths: 0 }, "ko").button, lit("잠금"), "locked ability button matches Client.lua");
+  eq(Ui.ability.row(Config.ABILITIES[0], { Rebirths: 1, SpecialAbility: "Prospector" }, "ko").button, lit("선택됨"), "selected ability button matches Client.lua");
+  eq(Ui.ability.row(Config.ABILITIES[1], { Rebirths: 1, SpecialAbility: "Prospector" }, "ko").button, lit("선택"), "unselected ability button matches Client.lua");
+  const pv = Config.rebirthPreview({ Rebirths: 0, PickaxePower: 8, Coins: Config.rebirthCost(0), Ores: { Stone: 1 }, RebirthShop: {} });
+  const view = Ui.rebirth.preview(pv, { Capacity: 50 }, "ko");
+  eq(view.title, lit("환생 미리보기"), "preview title matches Client.lua");
+  eq(view.confirm, lit("환생하기"), "preview confirm label matches Client.lua");
+  eq(view.requirement, fmt(lit("준비 완료 · %s 기준 곡괭이 %d단계"), ["일반 광산", 5]), "preview ready requirement matches Client.lua");
+  check(view.text.includes(fmt(lit("환생 %d회차 → %d회차"), [0, 1])), "preview text uses Client.lua rebirth line");
+  check(view.text.includes(fmt(lit("광물 가치 +%d%% → +%d%%"), [0, 25])), "preview text uses Client.lua value line");
+  check(view.text.includes(fmt(lit("환생 코인 +%d"), [1])), "preview text uses Client.lua coin line");
+  check(view.text.includes(lit("· 환생 상점 · 특수 능력 · 도감 · 업적")), "preview text uses Client.lua kept line");
+  check(view.text.includes(lit("유지")), "preview text uses Client.lua kept header");
+  check(view.text.includes(lit("초기화")), "preview text uses Client.lua reset header");
+  const blocked = Config.rebirthPreview({ Rebirths: 1, PickaxePower: 8, Coins: 0, RebirthShop: {} });
+  const blockedView = Ui.rebirth.preview(blocked, { Capacity: 30 }, "ko");
+  eq(blockedView.requirement, fmt(lit("곡괭이 %d단계 필요 (현재 %d단계)"), [10, 5]) + " · " + fmt(lit("코인 %s 부족"), ["45,000"]), "blocked preview requirement matches Client.lua");
+  check(clientLua.includes('makePopupPanel("RebirthPreviewPanel"'), "Client has rebirth preview panel");
+  check(clientLua.includes('FireServer("RebirthConfirm")') && clientLua.includes('FireServer("RebirthCancel")'), "Client sends preview confirm and cancel");
+  check(clientLua.includes('FireServer("Ability", ability.Id)'), "Client sends ability choice through StateRequest");
+  check(clientLua.includes('uiLayout.ShopPanelHeight = 52 + #Config.REBIRTH_SHOP * 46 + 22 + #Config.ABILITIES * 38 + 6'), "Client shop panel height includes ability rows");
+  check(uiSource.includes('id="rebirth-preview-panel"') && uiSource.includes('data-ability="${ability.Id}"'), "web HUD has ability rows and rebirth preview panel");
+  check(uiSource.includes('core.chooseAbility(abilityBtn.dataset.ability)') && uiSource.includes('core.getRebirthPreview()'), "web HUD wires ability choices and preview");
+  check(uiSource.includes('Config.ABILITIES.length * 38 + 6'), "web shop panel height includes ability rows");
+  check(cssSource.includes(".ability-row") && cssSource.includes("#rebirth-preview-text") && cssSource.includes("#rebirth-preview-requirement"), "web CSS styles abilities and rebirth preview");
+}
 
 console.log("UI PARITY TESTS PASSED: " + passed);
 

@@ -139,7 +139,7 @@ function simulate(seed, targetRebirths, options) {
         continue;
       }
 
-      if (d.PickaxePower >= Config.maxPickaxePower() && d.Coins >= Config.rebirthCost(d.Rebirths)) {
+      if (d.PickaxePower >= Config.rebirthMinPower(d.Rebirths) && d.Coins >= Config.rebirthCost(d.Rebirths)) {
         const oldMine = currentMine;
         advance(oldMine === "Mine" ? WALK.mainExit : WALK.otherMineExit);
         game.exitMine();
@@ -339,7 +339,7 @@ function main() {
   const frostEntryAndDiscovery = Config.MINE_FIRST_VISIT_REWARDS.Frost +
     Config.oreById("Sapphire").DiscoverReward + Config.oreById("StarStone").DiscoverReward;
   const sixthRebirthPreparationCost = Config.rebirthCost(5) +
-    Config.PICKAXE_UPGRADES.filter((upgrade) => upgrade.Power > Config.rebirthStartingPower(5))
+    Config.PICKAXE_UPGRADES.filter((upgrade) => upgrade.Power > Config.rebirthMinPower(5))
       .reduce((sum, upgrade) => sum + upgrade.Cost, 0);
   const checks = [
     ["all seeded runs reach rebirth " + TARGET_REBIRTHS, successes === RUNS],

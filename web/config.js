@@ -114,10 +114,10 @@
   };
 
   Config.MINE_AREAS = [
-    { Id: "Mine", Title: "일반 광산", TitleEn: "Main Mine", Short: "일반", ShortEn: "Main", Required: 0, MinDepth: 0, MaxDepth: 3 },
-    { Id: "Deep", Title: "심층 광산", TitleEn: "Deep Mine", Short: "심층", ShortEn: "Deep", Required: 1, MinDepth: 4, MaxDepth: 6 },
-    { Id: "Lava", Title: "용암 광산", TitleEn: "Lava Mine", Short: "용암", ShortEn: "Lava", Required: 3, MinDepth: 7, MaxDepth: 8 },
-    { Id: "Frost", Title: "빙하 광산", TitleEn: "Frost Mine", Short: "빙하", ShortEn: "Frost", Required: 5, MinDepth: 9, MaxDepth: 9 },
+    { Id: "Mine", Title: "일반 광산", TitleEn: "Main Mine", Short: "일반", ShortEn: "Main", Required: 0, RebirthMinTier: 5, MinDepth: 0, MaxDepth: 3 },
+    { Id: "Deep", Title: "심층 광산", TitleEn: "Deep Mine", Short: "심층", ShortEn: "Deep", Required: 1, RebirthMinTier: 10, MinDepth: 4, MaxDepth: 6 },
+    { Id: "Lava", Title: "용암 광산", TitleEn: "Lava Mine", Short: "용암", ShortEn: "Lava", Required: 3, RebirthMinTier: 15, MinDepth: 7, MaxDepth: 8 },
+    { Id: "Frost", Title: "빙하 광산", TitleEn: "Frost Mine", Short: "빙하", ShortEn: "Frost", Required: 5, RebirthMinTier: 20, MinDepth: 9, MaxDepth: 9 },
   ];
 
   Config.ORES = [
@@ -185,7 +185,7 @@
     { Id: "FirstMine", NameEn: "First Mine", Name: "첫 채굴", TextEn: "Mine 1 ore", Text: "광물 1개 캐기", Stat: "Mined", Goal: 1, Reward: 20 },
     { Id: "Sell10", NameEn: "Start Selling", Name: "판매 시작", TextEn: "Sell 10 ores", Text: "광물 10개 판매하기", Stat: "Sold", Goal: 10, Reward: 80 },
     { Id: "Mine100", NameEn: "Veteran Miner", Name: "베테랑 광부", TextEn: "Mine 100 ores", Text: "광물 100개 캐기", Stat: "Mined", Goal: 100, Reward: 300 },
-    { Id: "PickaxeMax", NameEn: "Pickaxe Master", Name: "곡괭이 장인", TextEn: "Max out your pickaxe", Text: "곡괭이 최고 강화", Stat: "Power", Goal: 8, Reward: 400 },
+    { Id: "PickaxeMax", NameEn: "Pickaxe Master", Name: "곡괭이 장인", TextEn: "Max out your pickaxe", Text: "곡괭이 최고 강화", Stat: "Power", Goal: 23, Reward: 400 },
     { Id: "BagMax", NameEn: "Bag Master", Name: "가방 장인", TextEn: "Max out your bag", Text: "가방 최고 강화", Stat: "BagCapacity", Goal: 200, Reward: 400 },
     { Id: "Rebirth1", NameEn: "First Rebirth", Name: "첫 환생", TextEn: "Rebirth once", Text: "환생 1회 하기", Stat: "Rebirths", Goal: 1, Reward: 200 },
     { Id: "Shop1", NameEn: "Shop Regular", Name: "상점 단골", TextEn: "Buy a rebirth shop upgrade", Text: "환생 상점에서 혜택 구매하기", Stat: "ShopLevels", Goal: 1, Reward: 100 },
@@ -270,6 +270,21 @@
     { Power: 3, Cost: 1350 },
     { Power: 5, Cost: 4800 },
     { Power: 8, Cost: 12000 },
+    { Power: 9, Cost: 20000 },
+    { Power: 10, Cost: 32000 },
+    { Power: 11, Cost: 50000 },
+    { Power: 12, Cost: 76000 },
+    { Power: 13, Cost: 115000 },
+    { Power: 14, Cost: 170000 },
+    { Power: 15, Cost: 250000 },
+    { Power: 16, Cost: 360000 },
+    { Power: 17, Cost: 520000 },
+    { Power: 18, Cost: 740000 },
+    { Power: 19, Cost: 1050000 },
+    { Power: 20, Cost: 1500000 },
+    { Power: 21, Cost: 2100000 },
+    { Power: 22, Cost: 2900000 },
+    { Power: 23, Cost: 4000000 },
   ];
 
   Config.PICKAXE_TIERS = [
@@ -278,6 +293,28 @@
     { Power: 3, Name: "철 곡괭이", NameEn: "Iron Pickaxe" },
     { Power: 5, Name: "금 곡괭이", NameEn: "Golden Pickaxe" },
     { Power: 8, Name: "다이아 곡괭이", NameEn: "Diamond Pickaxe" },
+    { Power: 9, Name: "흑요석 곡괭이", NameEn: "Obsidian Pickaxe" },
+    { Power: 10, Name: "루비 곡괭이", NameEn: "Ruby Pickaxe" },
+    { Power: 11, Name: "사파이어 곡괭이", NameEn: "Sapphire Pickaxe" },
+    { Power: 12, Name: "에메랄드 곡괭이", NameEn: "Emerald Pickaxe" },
+    { Power: 13, Name: "토파즈 곡괭이", NameEn: "Topaz Pickaxe" },
+    { Power: 14, Name: "자수정 곡괭이", NameEn: "Amethyst Pickaxe" },
+    { Power: 15, Name: "유성 곡괭이", NameEn: "Meteor Pickaxe" },
+    { Power: 16, Name: "심해 곡괭이", NameEn: "Abyssal Pickaxe" },
+    { Power: 17, Name: "용암 곡괭이", NameEn: "Magma Pickaxe" },
+    { Power: 18, Name: "빙하 곡괭이", NameEn: "Glacial Pickaxe" },
+    { Power: 19, Name: "별빛 곡괭이", NameEn: "Starlight Pickaxe" },
+    { Power: 20, Name: "고대 곡괭이", NameEn: "Ancient Pickaxe" },
+    { Power: 21, Name: "핵 곡괭이", NameEn: "Core Pickaxe" },
+    { Power: 22, Name: "우주 곡괭이", NameEn: "Cosmic Pickaxe" },
+    { Power: 23, Name: "전설 곡괭이", NameEn: "Legendary Pickaxe" },
+  ];
+
+  Config.ABILITY_MIN_REBIRTHS = 1;
+  Config.ABILITIES = [
+    { Id: "Prospector", Name: "광부의 눈", NameEn: "Prospector's Eye", Desc: "광물 가치 +10%", DescEn: "Ore value +10%", ValueBonus: 0.10 },
+    { Id: "Lucky", Name: "행운의 손", NameEn: "Lucky Hands", Desc: "추가 광물 확률 +8%", DescEn: "Extra ore chance +8%", LuckBonus: 0.08 },
+    { Id: "Swift", Name: "신속한 손", NameEn: "Quick Hands", Desc: "채굴 간격 -10% · 이동 속도 +1", DescEn: "Mine interval -10% · Move speed +1", CooldownMultiplier: 0.90, SpeedBonus: 1 },
   ];
 
   Config.BAG_UPGRADES = [
@@ -420,6 +457,7 @@
       Pets: {},
       EquippedPet: "",
       ExplorationFinds: {},
+      SpecialAbility: "",
     };
   };
 
@@ -620,6 +658,110 @@
     if (count >= 3) return 3;
     if (count >= 1) return 2;
     return 1;
+  };
+
+  Config.pickaxeTierForPower = function (power) {
+    const value = Number(power);
+    const p = Number.isFinite(value) ? value : 1;
+    let index = 1;
+    for (let i = 0; i < Config.PICKAXE_TIERS.length; i++) {
+      if (p >= Config.PICKAXE_TIERS[i].Power) index = i + 1;
+    }
+    return index;
+  };
+
+  Config.pickaxeTierPower = function (tier) {
+    const index = Math.min(Config.PICKAXE_TIERS.length, Math.max(1, Math.floor(Number(tier) || 1)));
+    return Config.PICKAXE_TIERS[index - 1].Power;
+  };
+
+  Config.abilityById = function (id) {
+    if (typeof id !== "string") return null;
+    for (const ability of Config.ABILITIES) if (ability.Id === id) return ability;
+    return null;
+  };
+
+  Config.abilityUnlocked = function (rebirths, id) {
+    const count = Math.max(0, Math.floor(Number(rebirths) || 0));
+    return count >= Config.ABILITY_MIN_REBIRTHS && Config.abilityById(id) !== null;
+  };
+
+  Config.abilityFor = function (data) {
+    if (!data || typeof data !== "object") return null;
+    const ability = Config.abilityById(data.SpecialAbility);
+    if (ability && Config.abilityUnlocked(data.Rebirths, ability.Id)) return ability;
+    return null;
+  };
+
+  Config.valueMultiplier = function (data) {
+    if (!data || typeof data !== "object") data = {};
+    const rebirths = Math.max(0, Math.floor(Number(data.Rebirths) || 0));
+    const shop = data.RebirthShop && typeof data.RebirthShop === "object" ? data.RebirthShop : {};
+    const valueLevel = Math.max(0, Math.floor(Number(shop.Value) || 0));
+    const ability = Config.abilityFor(data);
+    const abilityBonus = ability && Number(ability.ValueBonus) || 0;
+    return 1 + Config.REBIRTH_VALUE_BONUS * rebirths + Config.SHOP_VALUE_PER_LEVEL * valueLevel + abilityBonus;
+  };
+
+  Config.rebirthRequirementMine = function (rebirths) {
+    const count = Math.max(0, Math.floor(Number(rebirths) || 0));
+    let best = null;
+    for (const info of Config.MINE_AREAS) {
+      if ((info.Required || 0) <= count) {
+        if (!best || (info.RebirthMinTier || 1) > (best.RebirthMinTier || 1)) best = info;
+      }
+    }
+    return best || Config.MINE_AREAS[0];
+  };
+
+  Config.rebirthMinTier = function (rebirths) {
+    const info = Config.rebirthRequirementMine(rebirths);
+    return info ? (info.RebirthMinTier || 1) : 1;
+  };
+
+  Config.rebirthMinPower = function (rebirths) {
+    return Config.pickaxeTierPower(Config.rebirthMinTier(rebirths));
+  };
+
+  Config.rebirthPreview = function (data) {
+    if (!data || typeof data !== "object") data = {};
+    const rebirths = Math.max(0, Math.floor(Number(data.Rebirths) || 0));
+    const power = Math.max(1, Math.floor(Number(data.PickaxePower) || 1));
+    const shop = data.RebirthShop && typeof data.RebirthShop === "object" ? data.RebirthShop : {};
+    const mine = Config.rebirthRequirementMine(rebirths);
+    const minTier = mine ? (mine.RebirthMinTier || 1) : 1;
+    const minPower = Config.pickaxeTierPower(minTier);
+    const cost = Config.rebirthCost(rebirths);
+    const coins = Math.max(0, Math.floor(Number(data.Coins) || 0));
+    const nextPower = Config.rebirthStartingPower(rebirths + 1);
+    const before = Config.valueMultiplier(data);
+    const after = Config.valueMultiplier({ Rebirths: rebirths + 1, RebirthShop: shop, SpecialAbility: data.SpecialAbility });
+    let oresCleared = 0;
+    if (data.Ores && typeof data.Ores === "object") {
+      for (const id of Object.keys(data.Ores)) oresCleared += Math.max(0, Math.floor(Number(data.Ores[id]) || 0));
+    }
+    const tierMet = power >= minPower;
+    const costMet = coins >= cost;
+    return {
+      NextRebirths: rebirths + 1,
+      CurrentTier: Config.pickaxeTierForPower(power),
+      CurrentPower: power,
+      RequiredMine: mine ? mine.Id : "Mine",
+      RequiredTier: minTier,
+      RequiredPower: minPower,
+      TierMet: tierMet,
+      Cost: cost,
+      Coins: coins,
+      CostMet: costMet,
+      Ready: tierMet && costMet,
+      CoinReward: Config.nextRebirthReward(rebirths, shop.RebirthGain),
+      ValueBonusBefore: Math.floor((before - 1) * 100 + 0.5),
+      ValueBonusAfter: Math.floor((after - 1) * 100 + 0.5),
+      NextStartingPower: nextPower,
+      NextStartingTier: Config.pickaxeTierForPower(nextPower),
+      ResetBagCapacity: Config.defaultData().BagCapacity,
+      OresCleared: oresCleared,
+    };
   };
 
   Config.shopItemById = function (id) {

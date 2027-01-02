@@ -145,10 +145,10 @@ Config.MINING_COMBO = {
 
 -- HUD의 현재 위치·광물 안내에 쓰는 광산 목록. MinDepth~MaxDepth 광물이 나온다.
 Config.MINE_AREAS = {
-    {Id = "Mine",  Title = "일반 광산", TitleEn = "Main Mine",  Short = "일반", ShortEn = "Main",  Required = 0, MinDepth = 0, MaxDepth = 3},
-    {Id = "Deep",  Title = "심층 광산", TitleEn = "Deep Mine",  Short = "심층", ShortEn = "Deep",  Required = 1, MinDepth = 4, MaxDepth = 6},
-    {Id = "Lava",  Title = "용암 광산", TitleEn = "Lava Mine",  Short = "용암", ShortEn = "Lava",  Required = 3, MinDepth = 7, MaxDepth = 8},
-    {Id = "Frost", Title = "빙하 광산", TitleEn = "Frost Mine", Short = "빙하", ShortEn = "Frost", Required = 5, MinDepth = 9, MaxDepth = 9},
+    {Id = "Mine",  Title = "일반 광산", TitleEn = "Main Mine",  Short = "일반", ShortEn = "Main",  Required = 0, RebirthMinTier = 5,  MinDepth = 0, MaxDepth = 3},
+    {Id = "Deep",  Title = "심층 광산", TitleEn = "Deep Mine",  Short = "심층", ShortEn = "Deep",  Required = 1, RebirthMinTier = 10, MinDepth = 4, MaxDepth = 6},
+    {Id = "Lava",  Title = "용암 광산", TitleEn = "Lava Mine",  Short = "용암", ShortEn = "Lava",  Required = 3, RebirthMinTier = 15, MinDepth = 7, MaxDepth = 8},
+    {Id = "Frost", Title = "빙하 광산", TitleEn = "Frost Mine", Short = "빙하", ShortEn = "Frost", Required = 5, RebirthMinTier = 20, MinDepth = 9, MaxDepth = 9},
 }
 
 Config.ORES = {
@@ -221,7 +221,7 @@ Config.ACHIEVEMENTS = {
     {Id = "FirstMine",  Name = "첫 채굴",     NameEn = "First Mine",      Text = "광물 1개 캐기",           TextEn = "Mine 1 ore",                     Stat = "Mined",       Goal = 1,   Reward = 20},
     {Id = "Sell10",     Name = "판매 시작",   NameEn = "Start Selling",   Text = "광물 10개 판매하기",          TextEn = "Sell 10 ores",                   Stat = "Sold",        Goal = 10,  Reward = 80},
     {Id = "Mine100",    Name = "베테랑 광부", NameEn = "Veteran Miner",   Text = "광물 100개 캐기",         TextEn = "Mine 100 ores",                  Stat = "Mined",       Goal = 100, Reward = 300},
-    {Id = "PickaxeMax", Name = "곡괭이 장인", NameEn = "Pickaxe Master",  Text = "곡괭이 최고 강화",        TextEn = "Max out your pickaxe",           Stat = "Power",       Goal = 8,   Reward = 400},
+    {Id = "PickaxeMax", Name = "곡괭이 장인", NameEn = "Pickaxe Master",  Text = "곡괭이 최고 강화",        TextEn = "Max out your pickaxe",           Stat = "Power",       Goal = 23,  Reward = 400},
     {Id = "BagMax",     Name = "가방 장인",   NameEn = "Bag Master",      Text = "가방 최고 강화",          TextEn = "Max out your bag",               Stat = "BagCapacity", Goal = 200, Reward = 400},
     {Id = "Rebirth1",   Name = "첫 환생",     NameEn = "First Rebirth",   Text = "환생 1회 하기",           TextEn = "Rebirth once",                   Stat = "Rebirths",    Goal = 1,   Reward = 200},
     {Id = "Shop1",      Name = "상점 단골",   NameEn = "Shop Regular",    Text = "환생 상점에서 혜택 구매하기", TextEn = "Buy a rebirth shop upgrade",  Stat = "ShopLevels",  Goal = 1,   Reward = 100},
@@ -390,7 +390,7 @@ Config.DEFAULT_DATA = {
     FoundTreasures = {}, MineGoals = {}, DailyGoalDay = 0, DailyGoals = {},
     WeeklyGoalWeek = 0, WeeklyGoals = {}, WeeklyBonusWeek = 0, PickaxeSkin = Config.DEFAULT_PICKAXE_SKIN,
     ProcessedReceipts = {}, StarterPackGranted = false,
-    Pets = {}, EquippedPet = "", ExplorationFinds = {},
+    Pets = {}, EquippedPet = "", ExplorationFinds = {}, SpecialAbility = "",
 }
 
 Config.PICKAXE_UPGRADES = {
@@ -398,15 +398,53 @@ Config.PICKAXE_UPGRADES = {
     {Power = 3, Cost = 1350},
     {Power = 5, Cost = 4800},
     {Power = 8, Cost = 12000},
+    {Power = 9, Cost = 20000},
+    {Power = 10, Cost = 32000},
+    {Power = 11, Cost = 50000},
+    {Power = 12, Cost = 76000},
+    {Power = 13, Cost = 115000},
+    {Power = 14, Cost = 170000},
+    {Power = 15, Cost = 250000},
+    {Power = 16, Cost = 360000},
+    {Power = 17, Cost = 520000},
+    {Power = 18, Cost = 740000},
+    {Power = 19, Cost = 1050000},
+    {Power = 20, Cost = 1500000},
+    {Power = 21, Cost = 2100000},
+    {Power = 22, Cost = 2900000},
+    {Power = 23, Cost = 4000000},
 }
 
--- HUD에 보여 주는 곡괭이 단계 이름. Power 오름차순이다.
+-- HUD에 보여 주는 곡괭이 단계 이름. Power 오름차순이다. 모두 20단계다.
 Config.PICKAXE_TIERS = {
     {Power = 1, Name = "나무 곡괭이", NameEn = "Wooden Pickaxe"},
     {Power = 2, Name = "돌 곡괭이", NameEn = "Stone Pickaxe"},
     {Power = 3, Name = "철 곡괭이", NameEn = "Iron Pickaxe"},
     {Power = 5, Name = "금 곡괭이", NameEn = "Golden Pickaxe"},
     {Power = 8, Name = "다이아 곡괭이", NameEn = "Diamond Pickaxe"},
+    {Power = 9, Name = "흑요석 곡괭이", NameEn = "Obsidian Pickaxe"},
+    {Power = 10, Name = "루비 곡괭이", NameEn = "Ruby Pickaxe"},
+    {Power = 11, Name = "사파이어 곡괭이", NameEn = "Sapphire Pickaxe"},
+    {Power = 12, Name = "에메랄드 곡괭이", NameEn = "Emerald Pickaxe"},
+    {Power = 13, Name = "토파즈 곡괭이", NameEn = "Topaz Pickaxe"},
+    {Power = 14, Name = "자수정 곡괭이", NameEn = "Amethyst Pickaxe"},
+    {Power = 15, Name = "유성 곡괭이", NameEn = "Meteor Pickaxe"},
+    {Power = 16, Name = "심해 곡괭이", NameEn = "Abyssal Pickaxe"},
+    {Power = 17, Name = "용암 곡괭이", NameEn = "Magma Pickaxe"},
+    {Power = 18, Name = "빙하 곡괭이", NameEn = "Glacial Pickaxe"},
+    {Power = 19, Name = "별빛 곡괭이", NameEn = "Starlight Pickaxe"},
+    {Power = 20, Name = "고대 곡괭이", NameEn = "Ancient Pickaxe"},
+    {Power = 21, Name = "핵 곡괭이", NameEn = "Core Pickaxe"},
+    {Power = 22, Name = "우주 곡괭이", NameEn = "Cosmic Pickaxe"},
+    {Power = 23, Name = "전설 곡괭이", NameEn = "Legendary Pickaxe"},
+}
+
+-- 특수 능력: 첫 환생 후 하나를 골라 자유롭게 바꿀 수 있다. 저장 필드는 SpecialAbility다.
+Config.ABILITY_MIN_REBIRTHS = 1
+Config.ABILITIES = {
+    {Id = "Prospector", Name = "광부의 눈", NameEn = "Prospector's Eye", Desc = "광물 가치 +10%", DescEn = "Ore value +10%", ValueBonus = 0.10},
+    {Id = "Lucky", Name = "행운의 손", NameEn = "Lucky Hands", Desc = "추가 광물 확률 +8%", DescEn = "Extra ore chance +8%", LuckBonus = 0.08},
+    {Id = "Swift", Name = "신속한 손", NameEn = "Quick Hands", Desc = "채굴 간격 -10% · 이동 속도 +1", DescEn = "Mine interval -10% · Move speed +1", CooldownMultiplier = 0.90, SpeedBonus = 1},
 }
 
 Config.BAG_UPGRADES = {
@@ -627,6 +665,120 @@ function Config.maxBagCapacity()
         end
     end
     return best
+end
+
+-- 공격력에서 곡괭이 단계(1부터)를 찾는다. 오래된 저장의 1·2·3·5·8도 그대로 맞는 단계가 된다.
+function Config.pickaxeTierForPower(power)
+    local value = tonumber(power) or 1
+    local index = 1
+    for i, tier in ipairs(Config.PICKAXE_TIERS) do
+        if value >= tier.Power then index = i end
+    end
+    return index
+end
+
+-- 곡괭이 단계의 공격력. 범위 밖 번호는 가까운 단계로 맞춘다.
+function Config.pickaxeTierPower(tier)
+    local index = math.clamp(math.floor(tonumber(tier) or 1), 1, #Config.PICKAXE_TIERS)
+    return Config.PICKAXE_TIERS[index].Power
+end
+
+function Config.abilityById(id)
+    if type(id) ~= "string" then return nil end
+    for _, ability in ipairs(Config.ABILITIES) do
+        if ability.Id == id then return ability end
+    end
+    return nil
+end
+
+function Config.abilityUnlocked(rebirths, id)
+    local count = math.max(0, math.floor(tonumber(rebirths) or 0))
+    return count >= Config.ABILITY_MIN_REBIRTHS and Config.abilityById(id) ~= nil
+end
+
+-- 지금 저장 데이터에서 적용되는 특수 능력. 잠금 상태의 Id는 적용하지 않는다.
+function Config.abilityFor(data)
+    if type(data) ~= "table" then return nil end
+    local ability = Config.abilityById(data.SpecialAbility)
+    if ability and Config.abilityUnlocked(data.Rebirths, ability.Id) then return ability end
+    return nil
+end
+
+function Config.valueMultiplier(data)
+    if type(data) ~= "table" then data = {} end
+    local rebirths = math.max(0, math.floor(tonumber(data.Rebirths) or 0))
+    local shop = type(data.RebirthShop) == "table" and data.RebirthShop or {}
+    local valueLevel = math.max(0, math.floor(tonumber(shop.Value) or 0))
+    local ability = Config.abilityFor(data)
+    local abilityBonus = ability and (tonumber(ability.ValueBonus) or 0) or 0
+    return 1 + Config.REBIRTH_VALUE_BONUS * rebirths + Config.SHOP_VALUE_PER_LEVEL * valueLevel + abilityBonus
+end
+
+-- 환생 횟수에서 가장 깊게 열린 광산. 그 광산의 RebirthMinTier가 다음 환생 최소 곡괭이 단계다.
+function Config.rebirthRequirementMine(rebirths)
+    local count = math.max(0, math.floor(tonumber(rebirths) or 0))
+    local best
+    for _, info in ipairs(Config.MINE_AREAS) do
+        if (info.Required or 0) <= count then
+            if not best or (info.RebirthMinTier or 1) > (best.RebirthMinTier or 1) then
+                best = info
+            end
+        end
+    end
+    return best or Config.MINE_AREAS[1]
+end
+
+function Config.rebirthMinTier(rebirths)
+    local info = Config.rebirthRequirementMine(rebirths)
+    return info and (info.RebirthMinTier or 1) or 1
+end
+
+function Config.rebirthMinPower(rebirths)
+    return Config.pickaxeTierPower(Config.rebirthMinTier(rebirths))
+end
+
+-- 환생 전 미리보기: 바뀌는 값과 유지되는 값을 한 번에 계산한다.
+function Config.rebirthPreview(data)
+    if type(data) ~= "table" then data = {} end
+    local rebirths = math.max(0, math.floor(tonumber(data.Rebirths) or 0))
+    local power = math.max(1, math.floor(tonumber(data.PickaxePower) or 1))
+    local shop = type(data.RebirthShop) == "table" and data.RebirthShop or {}
+    local mine = Config.rebirthRequirementMine(rebirths)
+    local minTier = mine and (mine.RebirthMinTier or 1) or 1
+    local minPower = Config.pickaxeTierPower(minTier)
+    local cost = Config.rebirthCost(rebirths)
+    local coins = math.max(0, math.floor(tonumber(data.Coins) or 0))
+    local nextPower = Config.rebirthStartingPower(rebirths + 1)
+    local before = Config.valueMultiplier(data)
+    local after = Config.valueMultiplier({Rebirths = rebirths + 1, RebirthShop = shop, SpecialAbility = data.SpecialAbility})
+    local oresCleared = 0
+    if type(data.Ores) == "table" then
+        for _, n in pairs(data.Ores) do
+            oresCleared += math.max(0, math.floor(tonumber(n) or 0))
+        end
+    end
+    local tierMet = power >= minPower
+    local costMet = coins >= cost
+    return {
+        NextRebirths = rebirths + 1,
+        CurrentTier = Config.pickaxeTierForPower(power),
+        CurrentPower = power,
+        RequiredMine = mine and mine.Id or "Mine",
+        RequiredTier = minTier,
+        RequiredPower = minPower,
+        TierMet = tierMet,
+        Cost = cost,
+        Coins = coins,
+        CostMet = costMet,
+        Ready = tierMet and costMet,
+        CoinReward = Config.nextRebirthReward(rebirths, shop.RebirthGain),
+        ValueBonusBefore = math.floor((before - 1) * 100 + 0.5),
+        ValueBonusAfter = math.floor((after - 1) * 100 + 0.5),
+        NextStartingPower = nextPower,
+        NextStartingTier = Config.pickaxeTierForPower(nextPower),
+        ResetBagCapacity = Config.DEFAULT_DATA.BagCapacity,
+        OresCleared = oresCleared,
+    }
 end
 
 function Config.rebirthCost(rebirths)

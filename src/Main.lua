@@ -267,7 +267,7 @@ local function countOres(d)
 end
 
 local function valueMultiplier(d)
-    return 1 + Config.REBIRTH_VALUE_BONUS * d.Rebirths + Config.SHOP_VALUE_PER_LEVEL * d.RebirthShop.Value
+    return Config.valueMultiplier(d)
 end
 
 local function coinMultiplierFor(player)
@@ -326,6 +326,13 @@ end
 -- 지금 환생 상점 단계에서 광물에 닿는 최대 거리
 local function miningReach(d)
     return Config.MAX_MINE_DISTANCE + Config.SHOP_REACH_PER_LEVEL * d.RebirthShop.Reach
+end
+
+-- 특수 능력과 환생 상점 속도를 합친 실제 채굴 간격
+local function miningCooldownFor(d, others)
+    local ability = Config.abilityFor(d)
+    local mult = ability and (tonumber(ability.CooldownMultiplier) or 1) or 1
+    return Config.coopMineCooldown(d.RebirthShop and d.RebirthShop.MiningSpeed or 0, others) * mult
 end
 
 local function questInfo(d)
@@ -635,7 +642,7 @@ local function effectivePickaxeSkin(player, d)
     return skinId
 end
 
-local function sendState(player)
+local function sendState(player, extra)
     local d = DataService.Get(player)
     if not d then return end
     local area = currentAreaId(player)
@@ -648,7 +655,7 @@ local function sendState(player)
     refreshDailyGoals(d)
     refreshWeeklyGoals(d)
     local coinMultiplier = coinMultiplierFor(player)
-    Remotes.StateUpdate:FireClient(player, {
+    local payload = {
         Area = area,
         Coins = d.Coins,
         Power = d.PickaxePower,
@@ -680,6 +687,7 @@ local function sendState(player)
         PetLuckBonus = select(2, petBonuses(d)),
         PetSetComplete = Config.petSetComplete(d.Pets),
         ExplorationFinds = d.ExplorationFinds or {},
+        SpecialAbility = d.SpecialAbility or "",
         Quest = questInfo(d),
         Settings = {
             SoundMuted = d.SoundMuted == true,
@@ -718,7 +726,11 @@ local function sendState(player)
             EndsAt = luckyState.ExpiresAt,
         } or { Active = false, Area = nil, EndsAt = 0 },
         DailyAvailable = (d.LastDaily or 0) < Config.dayNumber(os.time()),
-    })
+    }
+    if type(extra) == "table" then
+        for key, value in pairs(extra) do payload[key] = value end
+    end
+    Remotes.StateUpdate:FireClient(player, payload)
     local ls = player:FindFirstChild("leaderstats")
     if ls then
         local coins = ls:FindFirstChild("코인") or ls:FindFirstChild("Coins")
@@ -1001,7 +1013,9 @@ local function applyWalkSpeed(player)
     local char = player.Character
     local humanoid = char and char:FindFirstChildOfClass("Humanoid")
     if humanoid then
+        local ability = Config.abilityFor(d)
         humanoid.WalkSpeed = Config.BASE_WALK_SPEED + Config.SHOP_SPEED_PER_LEVEL * d.RebirthShop.Speed
+            + (ability and (tonumber(ability.SpeedBonus) or 0) or 0)
     end
 end
 
@@ -1186,12 +1200,20 @@ local function upgradeBag(player)
     sendState(player)
 end
 
+local function previewRebirth(player)
+    local d = DataService.Get(player)
+    if not d then return end
+    -- 환생 전에는 아무것도 바꾸지 않고, 바뀔 값만 미리보기로 보낸다.
+    sendState(player, {RebirthPreview = Config.rebirthPreview(d)})
+end
+
 local function rebirth(player)
     local d = DataService.Get(player)
     if not d then return end
-    local maxPower = Config.maxPickaxePower()
-    if d.PickaxePower < maxPower then
-        notify(player, tr(d, "환생하려면 곡괭이를 최고 단계(공격력 %d)까지 강화해야 합니다.", "To rebirth, upgrade your pickaxe to max (power %d).", maxPower))
+    local minTier = Config.rebirthMinTier(d.Rebirths)
+    local minPower = Config.rebirthMinPower(d.Rebirths)
+    if d.PickaxePower < minPower then
+        notify(player, tr(d, "환생하려면 곡괭이 %d단계(공격력 %d)까지 강화해야 합니다.", "To rebirth, upgrade your pickaxe to tier %d (power %d).", minTier, minPower))
         return
     end
     local cost = Config.rebirthCost(d.Rebirths)
@@ -1284,6 +1306,23 @@ local function buyShopUpgrade(player, itemId)
         applyWalkSpeed(player)
     end
     notifyAction(player, tr(d, "환생 상점 강화 완료! %s", "Rebirth shop upgrade! %s", Config.shopEffectText(item.Id, level + 1, playerLanguage(d))))
+    sendState(player)
+end
+
+-- 특수 능력 선택: 첫 환생 후 하나를 고르고 자유롭게 바꾼다.
+local function chooseAbility(player, abilityId)
+    local d = DataService.Get(player)
+    if not d or type(abilityId) ~= "string" then return end
+    local ability = Config.abilityById(abilityId)
+    if not ability then return end
+    if not Config.abilityUnlocked(d.Rebirths, ability.Id) then
+        notify(player, tr(d, "첫 환생 후 특수 능력을 고를 수 있습니다.", "Choose a special ability after your first rebirth."))
+        return
+    end
+    if d.SpecialAbility == ability.Id then return end
+    d.SpecialAbility = ability.Id
+    if ability.SpeedBonus then applyWalkSpeed(player) end
+    notifyAction(player, tr(d, "특수 능력 선택: %s", "Special ability selected: %s", textOf(ability, "Name", d)), "Ability")
     sendState(player)
 end
 
@@ -1928,7 +1967,9 @@ local function breakNormalOre(player, d, block, ore, area, combo)
     local gained = 1
     if countOres(d) + 1 < d.BagCapacity then
         local _, petLuck = petBonuses(d)
-        local luckChance = math.min(1, Config.coopLuckChance(d.RebirthShop.Luck or 0, coopOthers(player)) + petLuck)
+        local ability = Config.abilityFor(d)
+        local luckChance = math.min(1, Config.coopLuckChance(d.RebirthShop.Luck or 0, coopOthers(player)) + petLuck
+            + (ability and (tonumber(ability.LuckBonus) or 0) or 0))
         if luckChance > 0 and rng:NextNumber(0, 1) < luckChance then
             gained = 2
         end
@@ -1994,7 +2035,7 @@ local function mineBlock(player, block, ore, swingResult)
         wavePenaltyUntil[player] = nil
     end
     local now = os.clock()
-    if now - (lastMine[player] or 0) < Config.coopMineCooldown(d.RebirthShop and d.RebirthShop.MiningSpeed or 0, coopOthers(player)) then return false end
+    if now - (lastMine[player] or 0) < miningCooldownFor(d, coopOthers(player)) then return false end
     local char = player.Character
     local hrp = char and char:FindFirstChild("HumanoidRootPart")
     local maxDistance = miningReach(d)
@@ -3626,7 +3667,7 @@ local function createWorld()
     makeStation(lobby, {
         name = "Rebirth", vendor = true, pos = Vector3.new(-27, 0, -8), padColor = Color3.fromRGB(156, 84, 204),
         signColor = Color3.fromRGB(215, 150, 255), title = "환생", subtitle = "가치 +25%, 처음부터",
-        promptObject = "환생", promptAction = "환생하기 (길게 누르기)", hold = 1.2, onTrigger = rebirth,
+        promptObject = "환생", promptAction = "환생하기 (길게 누르기)", hold = 1.2, onTrigger = previewRebirth,
     })
     for _, area in ipairs(AREA_DEFS) do
         makeGateStation(lobby, area)
@@ -4210,6 +4251,9 @@ Remotes.StateRequest.OnServerEvent:Connect(function(player, action, payload)
     local isPetHatch = action == "PetHatch" and type(payload) == "string"
     local isPetEquip = action == "PetEquip" and type(payload) == "string"
     local isHotbarSlots = action == "HotbarSlots" and type(payload) == "table"
+    local isAbility = action == "Ability" and type(payload) == "string"
+    local isRebirthConfirm = action == "RebirthConfirm"
+    local isRebirthCancel = action == "RebirthCancel"
     local travelStations = {
         Sell = Vector3.new(-27, 4, 15),
         Pickaxe = Vector3.new(27, 4, 15),
@@ -4219,7 +4263,8 @@ Remotes.StateRequest.OnServerEvent:Connect(function(player, action, payload)
 
     if not (isSync or (isSettings and (setSound or setEffects or setLanguage))
         or isTutorialSkip or isTutorialComplete or isTutorialAdvance or isTravel or isSkinChange
-        or isPetHatch or isPetEquip or isHotbarSlots) then
+        or isPetHatch or isPetEquip or isHotbarSlots
+        or isAbility or isRebirthConfirm or isRebirthCancel) then
         return
     end
     if not allowStateRequest(player) then return end
@@ -4283,6 +4328,15 @@ Remotes.StateRequest.OnServerEvent:Connect(function(player, action, payload)
         else
             d.TutorialStep += 1
         end
+    elseif isAbility then
+        chooseAbility(player, payload)
+        return
+    elseif isRebirthConfirm then
+        rebirth(player)
+        return
+    elseif isRebirthCancel then
+        sendState(player)
+        return
     end
     sendState(player)
 end)

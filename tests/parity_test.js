@@ -401,7 +401,7 @@ const TABLE_KEYS = [
   "DAILY_GOALS", "PICKAXE_UPGRADES", "PICKAXE_TIERS", "BAG_UPGRADES", "MINE_FIRST_VISIT_REWARDS",
   "MINE_TREASURES", "MINE_GOAL_AREAS", "MINE_GOALS", "MINE_AREAS", "DAILY_MINE_ROTATION", "BOSS_ORE", "BOSS_KILL_MILESTONES",
   "MINER_RANKS", "WEEKLY_GOALS", "PICKAXE_SKINS", "PETS", "PET_EGGS", "LUCKY_VEIN", "COLLECTION_REWARDS", "MINING_COMBO",
-  "EXPLORATION_PUZZLES", "EXPLORATION_FIRST_FINDS",
+  "EXPLORATION_PUZZLES", "EXPLORATION_FIRST_FINDS", "ABILITIES",
 ];
 const CONFIG_FUNCTIONS = [
   "defaultRebirthShop", "defaultStats", "oreById", "stackValue", "maxPickaxePower",
@@ -415,6 +415,8 @@ const CONFIG_FUNCTIONS = [
   "luckyVeinReward", "collectionReward", "mineOres", "mineCollectionDone", "miningComboReward", "nextBossRemaining",
   "oreTrait", "explorationPuzzle", "explorationFirstFind",
   "mineUnlockedAtRebirth", "oreMineArea", "nextLockedMine",
+  "pickaxeTierForPower", "pickaxeTierPower", "abilityById", "abilityUnlocked", "abilityFor",
+  "valueMultiplier", "rebirthRequirementMine", "rebirthMinTier", "rebirthMinPower", "rebirthPreview",
 ];
 
 let scalarCount = 0;
@@ -453,14 +455,14 @@ eq(norm(Config.defaultData()), luaDefaultData, "web defaultData matches client-v
 
 // shopEffectText: Lua format strings + effect values from GameConfig constants.
 const shopText = {
-  Speed: luaLiteral(gameConfigLua, "걷는 속도 +"),
-  Value: luaLiteral(gameConfigLua, "광물 가치 +"),
-  Luck: luaLiteral(gameConfigLua, "추가 광물 확률 "),
+  Speed: luaLiteral(gameConfigLua, "걷는 속도 +%d"),
+  Value: luaLiteral(gameConfigLua, "광물 가치 +%d%%"),
+  Luck: luaLiteral(gameConfigLua, "추가 광물 확률 %d%%"),
   AutoSell: luaLiteral(gameConfigLua, "가방이 가득 차면 자동 판매"),
   AutoMine: luaLiteral(gameConfigLua, "초마다 주변 광물을 자동으로 캡니다"),
   Reach: luaLiteral(gameConfigLua, "채굴 거리 +"),
   RebirthGain: luaLiteral(gameConfigLua, "환생 코인 +"),
-  MiningSpeed: luaLiteral(gameConfigLua, "채굴 간격 "),
+  MiningSpeed: luaLiteral(gameConfigLua, "채굴 간격 %.2f초"),
   OfflineGain: luaLiteral(gameConfigLua, "오프라인 보상 +"),
 };
 for (const item of Config.REBIRTH_SHOP) {
@@ -481,14 +483,14 @@ for (const item of Config.REBIRTH_SHOP) {
 }
 // English shop effects: English format strings from GameConfig.lua.
 const shopTextEn = {
-  Speed: luaLiteral(gameConfigLua, "Walk speed +"),
-  Value: luaLiteral(gameConfigLua, "Ore value +"),
-  Luck: luaLiteral(gameConfigLua, "Extra ore chance "),
+  Speed: luaLiteral(gameConfigLua, "Walk speed +%d"),
+  Value: luaLiteral(gameConfigLua, "Ore value +%d%%"),
+  Luck: luaLiteral(gameConfigLua, "Extra ore chance %d%%"),
   AutoSell: luaLiteral(gameConfigLua, "Auto sells when the bag is full"),
   AutoMine: luaLiteral(gameConfigLua, "Auto-mines nearby ores every "),
   Reach: luaLiteral(gameConfigLua, "Mining reach +"),
   RebirthGain: luaLiteral(gameConfigLua, "Rebirth coins +"),
-  MiningSpeed: luaLiteral(gameConfigLua, "Mining interval "),
+  MiningSpeed: luaLiteral(gameConfigLua, "Mining interval %.2fs"),
   OfflineGain: luaLiteral(gameConfigLua, "Offline reward +"),
 };
 for (const item of Config.REBIRTH_SHOP) {
@@ -681,10 +683,10 @@ luaRule(mainLua, /task\.wait\(Config\.ORE_RESPAWN_SECONDS\)/, "ore respawn uses 
 
 // --- Main.lua rule formulas vs web/core.js ---------------------------
 const vmFormula = luaRule(mainLua, /local function valueMultiplier\(d\)\s*\n\s*return ([^\n]+)/, "valueMultiplier formula")[1].trim();
-eq(vmFormula, "1 + Config.REBIRTH_VALUE_BONUS * d.Rebirths + Config.SHOP_VALUE_PER_LEVEL * d.RebirthShop.Value", "Main.lua valueMultiplier formula text");
+eq(vmFormula, "Config.valueMultiplier(d)", "Main.lua valueMultiplier delegates to GameConfig");
 {
   const { game, data } = newGame({ data: { Rebirths: 2, RebirthShop: { Value: 3 } } });
-  eq(game.valueMultiplier(), 1 + Config.REBIRTH_VALUE_BONUS * data.Rebirths + Config.SHOP_VALUE_PER_LEVEL * data.RebirthShop.Value, "core valueMultiplier follows Main.lua formula");
+  eq(game.valueMultiplier(), Config.valueMultiplier(data), "core valueMultiplier follows GameConfig valueMultiplier");
 }
 const reachFormula = luaRule(mainLua, /local function miningReach\(d\)\s*\n\s*return ([^\n]+)/, "miningReach formula")[1].trim();
 eq(reachFormula, "Config.MAX_MINE_DISTANCE + Config.SHOP_REACH_PER_LEVEL * d.RebirthShop.Reach", "Main.lua miningReach formula text");
@@ -752,7 +754,7 @@ luaRule(mainLua, /if biasOres and biasOres\[ore\.Id\] then\s*\n\s*chance = chanc
     }
   }
 }
-luaRule(mainLua, /local _, petLuck = petBonuses\(d\)\s*\n\s*local luckChance = math\.min\(1, Config\.coopLuckChance\(d\.RebirthShop\.Luck or 0, coopOthers\(player\)\) \+ petLuck\)\s*\n\s*if luckChance > 0 and rng:NextNumber\(0, 1\) < luckChance then\s*\n\s*gained = 2/, "luck extra ore rule");
+luaRule(mainLua, /local _, petLuck = petBonuses\(d\)\s*\n\s*local ability = Config\.abilityFor\(d\)\s*\n\s*local luckChance = math\.min\(1, Config\.coopLuckChance\(d\.RebirthShop\.Luck or 0, coopOthers\(player\)\) \+ petLuck\s*\n\s*\+ \(ability and \(tonumber\(ability\.LuckBonus\) or 0\) or 0\)\)\s*\n\s*if luckChance > 0 and rng:NextNumber\(0, 1\) < luckChance then\s*\n\s*gained = 2/, "luck extra ore rule");
 {
   function luckRun(ores, rngValue, luck) {
     const shop = { Luck: luck };
@@ -856,7 +858,7 @@ luaRule(mainLua, /if d\.Coins < nextUpgrade\.Cost then\s*\n\s*notify\(player, tr
   eq(lastMsg(messages), bagMaxMsg, "bag max message matches Main.lua");
 }
 
-luaRule(mainLua, /local maxPower = Config\.maxPickaxePower\(\)\s*\n\s*if d\.PickaxePower < maxPower then\s*\n\s*notify\(player, tr\(d, "환생하려면 곡괭이를 최고 단계\(공격력 %d\)까지 강화해야 합니다\.", "To rebirth, upgrade your pickaxe to max \(power %d\)\.", maxPower\)\)/, "rebirth max pickaxe guard");
+luaRule(mainLua, /local minTier = Config\.rebirthMinTier\(d\.Rebirths\)\s*\n\s*local minPower = Config\.rebirthMinPower\(d\.Rebirths\)\s*\n\s*if d\.PickaxePower < minPower then\s*\n\s*notify\(player, tr\(d, "환생하려면 곡괭이 %d단계\(공격력 %d\)까지 강화해야 합니다\.", "To rebirth, upgrade your pickaxe to tier %d \(power %d\)\.", minTier, minPower\)\)/, "rebirth required pickaxe guard");
 luaRule(mainLua, /local cost = Config\.rebirthCost\(d\.Rebirths\)\s*\n\s*if d\.Coins < cost then\s*\n\s*notify\(player, tr\(d, "코인이 부족합니다\. 필요 %d \/ 보유 %d", "Not enough coins\. Need %d \/ have %d", cost, d\.Coins\)\)/, "rebirth cost guard");
 const rebirthRewardLine = luaRule(mainLua, /local coinReward = ([^\n]+)/, "rebirth coin reward formula")[1].trim();
 eq(rebirthRewardLine, "Config.nextRebirthReward(d.Rebirths - 1, d.RebirthShop.RebirthGain)", "Main.lua rebirth reward formula text");
@@ -870,13 +872,14 @@ eq(Config.nextRebirthReward(2, 2), 5, "web next rebirth reward adds the shop gai
 eq(Config.nextRebirthReward(-3, -1), 1, "web next rebirth reward ignores negative values");
 eq(Config.nextRebirthReward(null, null), 1, "web next rebirth reward handles missing values");
 const rebirthFmt = luaLiteral(mainLua, "환생 완료!");
-const maxPickFmt = luaLiteral(mainLua, "환생하려면 곡괭이를 최고 단계");
+const maxPickFmt = luaLiteral(mainLua, "환생하려면 곡괭이 %d단계");
 {
-  const maxPower = Config.maxPickaxePower();
-  const { game, data, messages } = newGame({ data: { PickaxePower: maxPower - 1, Coins: 999999 } });
-  check(!game.rebirth(), "rebirth blocked below max pickaxe");
-  eq(lastMsg(messages), fmt(maxPickFmt, [maxPower]), "rebirth max pickaxe message matches Main.lua");
-  data.PickaxePower = maxPower;
+  const minTier = Config.rebirthMinTier(0);
+  const minPower = Config.rebirthMinPower(0);
+  const { game, data, messages } = newGame({ data: { PickaxePower: minPower - 1, Coins: 999999 } });
+  check(!game.rebirth(), "rebirth blocked below required pickaxe tier");
+  eq(lastMsg(messages), fmt(maxPickFmt, [minTier, minPower]), "rebirth required pickaxe message matches Main.lua");
+  data.PickaxePower = minPower;
   data.Coins = Config.rebirthCost(0) - 1;
   check(!game.rebirth(), "rebirth blocked without enough coins");
   eq(lastMsg(messages), fmt(poorFmt, [Config.rebirthCost(0), data.Coins]), "rebirth poor message matches Main.lua");
@@ -1346,10 +1349,11 @@ luaRule(mainLua, /for _, msg in ipairs\(checkAchievements\(d\)\) do\s*\n\s*lines
   luaRule(mainLua, /if other ~= player and shownArea\[other\] == area then count \+= 1 end/, "coop partners are counted in the same mine");
   luaRule(mainLua, /local coop = Config\.coopBonus\(coopOthers\(player\)\)/, "sendState builds the coop bonus");
   luaRule(mainLua, /Coop = coop,/, "state includes the coop bonus");
-  luaRule(mainLua, /Config\.coopMineCooldown\(d\.RebirthShop and d\.RebirthShop\.MiningSpeed or 0, coopOthers\(player\)\)/, "mine cooldown uses the coop bonus");
-  luaRule(mainLua, /Config\.coopLuckChance\(d\.RebirthShop\.Luck or 0, coopOthers\(player\)\) \+ petLuck/, "luck chance uses the coop bonus and pet bonus");
+  luaRule(mainLua, /local function miningCooldownFor\(d, others\)/, "mine cooldown helper exists");
+  luaRule(mainLua, /return Config\.coopMineCooldown\(d\.RebirthShop and d\.RebirthShop\.MiningSpeed or 0, others\) \* mult/, "mine cooldown uses the coop bonus and special ability");
   luaRule(mainLua, /Pets = d\.Pets or \{\},/, "state includes owned pets");
   luaRule(mainLua, /PetSellBonus = petBonuses\(d\),/, "state includes the pet sell bonus");
+  luaRule(mainLua, /local _, petLuck = petBonuses\(d\)\s*\n\s*local ability = Config\.abilityFor\(d\)\s*\n\s*local luckChance = math\.min\(1, Config\.coopLuckChance\(d\.RebirthShop\.Luck or 0, coopOthers\(player\)\) \+ petLuck\s*\n\s*\+ \(ability and \(tonumber\(ability\.LuckBonus\) or 0\) or 0\)\)/, "luck chance uses the coop bonus, pet bonus and special ability");
   luaRule(mainLua, /local function refreshShownArea\(player\)/, "Main.lua refreshes the shown area");
   luaRule(mainLua, /shownCoop\[player\] or 0\) ~= coopOthers\(player\)/, "Main.lua resends state when coop partners change");
   luaRule(gameConfigLua, /return Config\.mineCooldown\(level\) \* \(1 - bonus\.SpeedBonus\)/, "coop cooldown formula");
