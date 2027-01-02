@@ -709,7 +709,7 @@ body:not(.in-mine) #pickaxe { display: none; }
   position: absolute;
   left: 0;
   top: 0;
-  width: 72px;
+  width: 52px;
   height: 18px;
   font-size: 13px;
   font-weight: 700;

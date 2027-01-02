@@ -851,9 +851,9 @@
       <div class="panel bag-panel" id="bag-panel">
         <div class="bag-head">
           <span class="bag-title">${L.bag}</span>
-          <button class="mini-btn" id="btn-collection" style="left:46px;width:48px">${L.collectionButton}</button>
-          <button class="mini-btn" id="btn-settings" style="left:98px;width:48px">${L.settingsButton}</button>
-          <button class="mini-btn" id="btn-bag-toggle" style="left:150px;width:62px">${L.collapse}</button>
+          <button class="mini-btn" id="btn-collection" style="left:68px;width:48px">${L.collectionButton}</button>
+          <button class="mini-btn" id="btn-settings" style="left:116px;width:48px">${L.settingsButton}</button>
+          <button class="mini-btn" id="btn-bag-toggle" style="left:164px;width:62px">${L.collapse}</button>
         </div>
         <div id="bag-label" class="bag-count-line">${init.bag}</div>
         <div id="bag-next-label" class="bag-next-line">${init.bagNext}</div>
