@@ -1284,8 +1284,8 @@ Studio 빠른 확인 S1~S13는 2026-12-22 사용자 확인으로 모두 통과�
 
 ### 커밋·푸시
 
-- 기능 커밋 `1732043`(`Add 20 pickaxe tiers, special abilities, and rebirth preview`)을 `main`에 푸시한다. 이 커밋은 origin/main `28e7e30` 위로 리베이스한 것이다.
-- GitHub Actions 결과는 푸시 뒤 확인한다.
+- 기능 커밋 `1732043`(`Add 20 pickaxe tiers, special abilities, and rebirth preview`)과 문서 커밋 `6573ae2`(`Document growth restructure implementation and checks`)를 `main`에 푸시했다. 기능 커밋은 origin/main `28e7e30` 위로 리베이스한 것이다.
+- GitHub Actions·체크: 문서 커밋 `6573ae2a78054c8f2c08fb60c0ae23a9aa6a0c22`에서 `web-tests` 실행 53273785319 success, `pages build and deployment` 실행 53273783966 success. 체크 런 `deploy`, `report-build-status`, `node-tests`, `build`, `luau-tests`, `build-freshness` 모두 success.
 
 ### 실제 Roblox Studio·기기에서 추가 확인할 사항
 
