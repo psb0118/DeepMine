@@ -5870,6 +5870,16 @@ local function createWorld()
         mineAreas[#mineAreas + 1] = {Def = area, Folder = folder}
         areaByFolder[folder] = area
     end
+
+    -- 전체 월드를 감싸는 최종 안전 경계. 개별 경계에 빈틈이 있어도 맵 밖으로 나가지 못한다.
+    local worldBoundary = Instance.new("Folder")
+    worldBoundary.Name = "WorldBoundary"
+    worldBoundary.Parent = world
+    invisibleBarrier(worldBoundary, "WorldBoundaryNorth", Vector3.new(130, 130, 1), CFrame.new(0, 55, -215))
+    invisibleBarrier(worldBoundary, "WorldBoundarySouth", Vector3.new(130, 130, 1), CFrame.new(0, 55, 60))
+    invisibleBarrier(worldBoundary, "WorldBoundaryWest", Vector3.new(1, 130, 280), CFrame.new(-60, 55, -77.5))
+    invisibleBarrier(worldBoundary, "WorldBoundaryEast", Vector3.new(1, 130, 280), CFrame.new(60, 55, -77.5))
+    invisibleBarrier(worldBoundary, "WorldBoundaryCeiling", Vector3.new(130, 1, 280), CFrame.new(0, 115, -77.5))
 end
 
 -- 접속/이벤트 ------------------------------------------------
@@ -8521,7 +8531,7 @@ Config.applyKoreanFont(dailyBadge)
 dailyBadge.ZIndex = (dailyBtn.ZIndex or 1) + 1
 dailyBadge.Parent = dailyBtn
 corner(dailyBadge, 8)
-local shopBtn = makeButton("ShopBtn", "상점", uiLayout.ButtonX2, 0, Color3.fromRGB(58, 76, 100), Color3.fromRGB(30, 42, 60))
+local shopBtn = makeButton("ShopBtn", "환생 상점", uiLayout.ButtonX2, 0, Color3.fromRGB(58, 76, 100), Color3.fromRGB(30, 42, 60))
 local achievementsBtn = makeButton("AchievementsBtn", "업적", uiLayout.ButtonX1, uiLayout.ButtonY2, Color3.fromRGB(58, 76, 100), Color3.fromRGB(30, 42, 60))
 local mineGoalsBtn = makeButton("MineGoalsBtn", "광산 목표", uiLayout.ButtonX2, uiLayout.ButtonY2, Color3.fromRGB(58, 76, 100), Color3.fromRGB(30, 42, 60))
 local dailyGoalsBtn = makeButton("DailyGoalsBtn", "일일 목표", uiLayout.ButtonX1, uiLayout.ButtonY3, Color3.fromRGB(58, 76, 100), Color3.fromRGB(30, 42, 60))
@@ -8944,7 +8954,7 @@ panelShade.Color = ColorSequence.new({
 })
 panelShade.Parent = bagPanel
 
-uiLayout.BagTitleLabel = label(bagPanel, "Title", "가방", UDim2.fromOffset(14, 6), UDim2.fromOffset(30, 18), 13, ACCENT, Enum.Font.SourceSansBold)
+uiLayout.BagTitleLabel = label(bagPanel, "Title", "광물 가방", UDim2.fromOffset(14, 6), UDim2.fromOffset(72, 18), 13, ACCENT, Enum.Font.SourceSansBold)
 
 local collectionBtn = makeSmallButton(bagPanel, "CollectionBtn", "도감", 46, 5, touchLayout and 40 or 48, 22)
 local settingsBtn = makeSmallButton(bagPanel, "SettingsBtn", "설정", touchLayout and 90 or 98, 5, touchLayout and 40 or 48, 22)
@@ -10602,7 +10612,7 @@ local refreshHotbar
 
 applyLanguageUI = function()
     if languageReady then setPlayerAttributeIfChanged("Language", language) end
-    setShownText(uiLayout.BagTitleLabel, pick("가방", "Bag"))
+    setShownText(uiLayout.BagTitleLabel, pick("광물 가방", "Ore Bag"))
     setShownText(collectionBtn, pick("도감", "Book"))
     if touchLayout then uiLayout.MobileMenu.Sync() end
     setShownText(settingsBtn, pick("설정", "Setup"))
@@ -10624,7 +10634,7 @@ applyLanguageUI = function()
         setShownText(b, pick("닫기", "Close"))
     end
     setShownText(dailyBtn, pick("일일 보상", "Daily"))
-    setShownText(shopBtn, pick("상점", "Shop"))
+    setShownText(shopBtn, pick("환생 상점", "Rebirth Shop"))
     setShownText(achievementsBtn, pick("업적", "Awards"))
     setShownText(mineGoalsBtn, pick("광산 목표", "Mine Goals"))
     setShownText(dailyGoalsBtn, pick("일일 목표", "Daily Goals"))
