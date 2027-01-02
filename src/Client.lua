@@ -1806,7 +1806,7 @@ panelShade.Color = ColorSequence.new({
 })
 panelShade.Parent = bagPanel
 
-uiLayout.BagTitleLabel = label(bagPanel, "Title", "가방", UDim2.fromOffset(14, 6), UDim2.fromOffset(30, 18), 13, ACCENT, Enum.Font.SourceSansBold)
+uiLayout.BagTitleLabel = label(bagPanel, "Title", "광물 가방", UDim2.fromOffset(14, 6), UDim2.fromOffset(72, 18), 13, ACCENT, Enum.Font.SourceSansBold)
 
 local collectionBtn = makeSmallButton(bagPanel, "CollectionBtn", "도감", 46, 5, touchLayout and 40 or 48, 22)
 local settingsBtn = makeSmallButton(bagPanel, "SettingsBtn", "설정", touchLayout and 90 or 98, 5, touchLayout and 40 or 48, 22)
@@ -3464,7 +3464,7 @@ local refreshHotbar
 
 applyLanguageUI = function()
     if languageReady then setPlayerAttributeIfChanged("Language", language) end
-    setShownText(uiLayout.BagTitleLabel, pick("가방", "Bag"))
+    setShownText(uiLayout.BagTitleLabel, pick("광물 가방", "Ore Bag"))
     setShownText(collectionBtn, pick("도감", "Book"))
     if touchLayout then uiLayout.MobileMenu.Sync() end
     setShownText(settingsBtn, pick("설정", "Setup"))

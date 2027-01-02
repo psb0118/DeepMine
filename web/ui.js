@@ -65,7 +65,7 @@
 
   const LABELS = {
     title: "DEEP MINE",
-    bag: "가방",
+    bag: "광물 가방",
     close: "닫기",
     skip: "건너뛰기",
     hideGuide: "숨기기",
@@ -95,7 +95,7 @@
   };
   const LABELS_EN = {
     title: "DEEP MINE",
-    bag: "Bag",
+    bag: "Ore Bag",
     close: "Close",
     skip: "Skip",
     hideGuide: "Hide",

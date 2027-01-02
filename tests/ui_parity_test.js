@@ -208,7 +208,7 @@ for (const value of [0, 1, 999, 1000, 1234, 999999, 1000000, 1234567, 999999999,
 // --- static labels ------------------------------------------------
 const L = Ui.labels;
 eq(L.title, lit("DEEP MINE"), "status title matches Client.lua");
-eq(L.bag, lit("가방"), "bag title matches Client.lua");
+eq(L.bag, lit("광물 가방"), "bag title matches Client.lua");
 eq(L.close, lit("닫기"), "close button label matches Client.lua");
 eq(L.skip, lit("건너뛰기"), "tutorial skip label matches Client.lua");
 eq(L.hideGuide, lit("숨기기"), "local guide hide label matches Client.lua");
@@ -789,7 +789,7 @@ for (const call of ["HudText.initialHud(", "HudText.status(", "HudText.quest(", 
   for (const key of ["bag", "close", "skip", "shop", "achievements", "mineGoals", "dailyGoals", "collection", "settings", "emptyBag", "totalLabel", "collapse", "expand", "collectionButton", "settingsButton"]) {
     lit(LEN[key]);
   }
-  eq(LEN.bag, "Bag", "English bag label");
+  eq(LEN.bag, "Ore Bag", "English bag label");
   eq(LEN.close, "Close", "English close label");
   eq(LEN.skip, "Skip", "English skip label");
   eq(LEN.shop, "Rebirth Shop", "English shop title");
