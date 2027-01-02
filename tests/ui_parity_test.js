@@ -1219,3 +1219,8 @@ check(mainLua.includes("HotbarSlots = d.HotbarSlots") &&
 check(dataLua.includes('HotbarSlots = {"StarterPickaxe", "", "", "", ""}') &&
   dataLua.includes("raw.HotbarSlots[index]"),
   "DataService defaults and sanitizes saved hotbar slots");
+
+// --- web mirror panel parity -------------------------------------
+for (const panelId of ["pet-panel", "inventory-panel", "shop-panel", "achievements-panel", "mine-goals-panel", "daily-goals-panel", "collection-panel", "rebirth-preview-panel", "settings-panel"]) {
+  check(uiSource.includes('id="' + panelId + '"'), "web mirror has " + panelId);
+}
