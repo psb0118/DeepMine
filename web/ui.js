@@ -88,7 +88,7 @@
     menuOpen: "메뉴 열기",
     menuClose: "메뉴 닫기",
     menu: {
-      daily: "일일 보상", shop: "상점", achievements: "업적",
+      daily: "일일 보상", shop: "환생 상점", achievements: "업적",
       mineGoals: "광산 목표", dailyGoals: "일일 목표", guide: "길잡이",
     },
     noneQuest: { step: "안내 목표", text: "모든 목표 완료!", hint: "이제 자유롭게 플레이하세요." },
@@ -118,7 +118,7 @@
     menuOpen: "Open Menu",
     menuClose: "Close Menu",
     menu: {
-      daily: "Daily", shop: "Shop", achievements: "Awards",
+      daily: "Daily", shop: "Rebirth Shop", achievements: "Awards",
       mineGoals: "Mine Goals", dailyGoals: "Daily Goals", guide: "Guide",
     },
     noneQuest: { step: "Guide", text: "All goals complete!", hint: "Play freely now." },

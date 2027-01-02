@@ -225,7 +225,7 @@ eq(L.expand, lit("펼치기"), "bag expand label matches Client.lua");
 eq(L.collectionButton, lit("도감"), "collection button label matches Client.lua");
 eq(L.settingsButton, lit("설정"), "settings button label matches Client.lua");
 eq(L.menu.daily, lit("일일 보상"), "daily button label matches Client.lua");
-eq(L.menu.shop, lit("상점"), "shop button label matches Client.lua");
+eq(L.menu.shop, lit("환생 상점"), "shop button label matches Client.lua");
 eq(L.menu.achievements, lit("업적"), "achievements button label matches Client.lua");
 eq(L.menu.mineGoals, lit("광산 목표"), "mine goals button label matches Client.lua");
 eq(L.menu.dailyGoals, lit("일일 목표"), "daily goals button label matches Client.lua");
@@ -382,7 +382,7 @@ check(!clientLua.includes("local quickButtons = {") && !clientLua.includes("hand
 check(!clientLua.includes("MoreBtn") && !clientLua.includes("SecondaryMenuExpanded"), "Client HUD removes the secondary menu toggle");
 luaRule(/buttons\.Size = UDim2\.fromOffset\(uiLayout\.ButtonGridWidth, uiLayout\.ButtonGridHeight\)/, "Client menu frame fits the two-column button grid");
 luaRule(/local dailyBtn = makeButton\("Daily", "일일 보상", uiLayout\.ButtonX1, 0,/, "daily button starts the first row");
-luaRule(/local shopBtn = makeButton\("ShopBtn", "상점", uiLayout\.ButtonX2, 0,/, "shop button sits in the first row");
+luaRule(/local shopBtn = makeButton\("ShopBtn", "환생 상점", uiLayout\.ButtonX2, 0,/, "shop button sits in the first row");
 luaRule(/local achievementsBtn = makeButton\("AchievementsBtn", "업적", uiLayout\.ButtonX1, uiLayout\.ButtonY2,/, "achievements button starts the second row");
 luaRule(/local mineGoalsBtn = makeButton\("MineGoalsBtn", "광산 목표", uiLayout\.ButtonX2, uiLayout\.ButtonY2,/, "mine goals button sits in the second row");
 luaRule(/local dailyGoalsBtn = makeButton\("DailyGoalsBtn", "일일 목표", uiLayout\.ButtonX1, uiLayout\.ButtonY3,/, "daily goals button starts the third row");
@@ -805,7 +805,7 @@ for (const call of ["HudText.initialHud(", "HudText.status(", "HudText.quest(", 
   eq(LEN.collectionButton, "Book", "English collection button");
   eq(LEN.settingsButton, "Setup", "English settings button");
   eq(LEN.menu.daily, "Daily", "English daily button");
-  eq(LEN.menu.shop, "Shop", "English shop button");
+  eq(LEN.menu.shop, "Rebirth Shop", "English shop button");
   eq(LEN.menu.achievements, "Awards", "English achievements button");
   eq(LEN.menu.mineGoals, "Mine Goals", "English mine goals button");
   eq(LEN.menu.dailyGoals, "Daily Goals", "English daily goals button");
