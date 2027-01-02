@@ -14082,6 +14082,7 @@ local function testMain()
     local farHp = targetFar:GetAttribute("Health")
     hit(A, targetFar)
     eq(targetFar:GetAttribute("Health"), farHp, "ore at 30 studs is out of reach")
+    contains(M.lastNotify(A), "너무 멉니다", "distance rejection explains the problem")
     -- 사거리 밖 요청은 쿨다운을 쓰지 않으므로, 바로 붙어 다시 캐면 맞는다.
     M.placeNear(A, targetFar.Position + Vector3.new(0, 0, 4))
     M.requestMine(A, targetFar)
@@ -14721,6 +14722,7 @@ local function testMiningLineOfSight()
     M.requestMine(Q, blockedTarget)
     eq(blockedTarget:GetAttribute("Health"), 1, "wall blocks mining through obstacle")
     eq(DS2.Get(Q).Stats.Mined, 0, "blocked mining gives no ore")
+    contains(M.lastNotify(Q), "시야가 막혀", "blocked view rejection explains the problem")
 
     local boundary
     for _, inst in ipairs(M.workspace:GetDescendants()) do
@@ -23297,6 +23299,9 @@ local function testPetSystem()
     -- 장착·해제와 효과 반영.
     M.remote("StateRequest").OnServerEvent:Fire(P, "PetEquip", "FrostOwl")
     eq(d.EquippedPet, "", "cannot equip an unowned pet")
+    contains(M.lastNotify(P), "보유하지 않은 펫", "unowned pet rejection explains the problem")
+    M.remote("StateRequest").OnServerEvent:Fire(P, "PetEquip", "NopePet")
+    contains(M.lastNotify(P), "알 수 없는 펫", "unknown pet rejection explains the problem")
     M.remote("StateRequest").OnServerEvent:Fire(P, "PetEquip", "Pebble")
     eq(d.EquippedPet, "Pebble", "owned pet equips")
     approx(M.lastState(P).PetSellBonus, 0.02, "equipped sell pet adds its bonus")
