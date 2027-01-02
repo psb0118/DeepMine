@@ -1499,6 +1499,13 @@ local function testMain()
     M.requestMine(A, targetFar)
     eq(targetFar:GetAttribute("Health"), farHp - 1, "failed request does not consume cooldown")
 
+    -- departed player cannot mine
+    A.Parent = nil
+    local presentHp = targetFar:GetAttribute("Health")
+    M.requestMine(A, targetFar)
+    eq(targetFar:GetAttribute("Health"), presentHp, "departed player mine request is ignored")
+    A.Parent = M.playersService
+
     -- repeat quest list starts after guide
     d.QuestStep = 6
     d.QuestProgress = 0
@@ -1640,6 +1647,13 @@ local function testMain()
     M.remote("ShopRequest").OnServerEvent:Fire(A, 123)
     M.remote("ShopRequest").OnServerEvent:Fire(A, string.rep("X", 65))
     eq(#M.notifications(A), notifyCount, "invalid shop requests are ignored")
+
+    -- departed player cannot buy shop upgrades
+    local shopCoins = d.RebirthCoins
+    A.Parent = nil
+    M.remote("ShopRequest").OnServerEvent:Fire(A, "Speed")
+    eq(d.RebirthCoins, shopCoins, "departed player shop request is ignored")
+    A.Parent = M.playersService
     d.RebirthShop.Speed = 5
     M.remote("ShopRequest").OnServerEvent:Fire(A, "Speed")
     eq(d.RebirthCoins, 2, "max speed purchase takes no coins")
@@ -8707,6 +8721,12 @@ local function testPickaxeSkinPass()
     eq(od.PickaxeSkin, "Star", "missing skin payload is ignored")
     M.remote("StateRequest").OnServerEvent:Fire(O, "Skin", string.rep("A", 65))
     eq(od.PickaxeSkin, "Star", "over-long skin payload is ignored")
+
+    -- departed player cannot change skin
+    O.Parent = nil
+    M.remote("StateRequest").OnServerEvent:Fire(O, "Skin", "Rainbow")
+    eq(od.PickaxeSkin, "Star", "departed player state request is ignored")
+    O.Parent = M.playersService
 
     M.store.data["u_513"].PickaxeSkin = od.PickaxeSkin
     M.leavePlayer(O)
