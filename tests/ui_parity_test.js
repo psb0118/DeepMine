@@ -802,8 +802,8 @@ for (const call of ["HudText.initialHud(", "HudText.status(", "HudText.quest(", 
   eq(LEN.totalLabel, "Total value", "English bag total label");
   eq(LEN.collapse, "Hide", "English collapse label");
   eq(LEN.expand, "Show", "English expand label");
-  eq(LEN.collectionButton, "Book", "English collection button");
-  eq(LEN.settingsButton, "Setup", "English settings button");
+  eq(LEN.collectionButton, "Ore Book", "English collection button");
+  eq(LEN.settingsButton, "Settings", "English settings button");
   eq(LEN.menu.daily, "Daily", "English daily button");
   eq(LEN.menu.shop, "Rebirth Shop", "English shop button");
   eq(LEN.menu.achievements, "Awards", "English achievements button");

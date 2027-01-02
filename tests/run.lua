@@ -6978,6 +6978,17 @@ local function createWorld()
         mineAreas[#mineAreas + 1] = {Def = area, Folder = folder}
         areaByFolder[folder] = area
     end
+
+    -- 전체 월드를 감싸는 최종 안전 경계. 개별 경계에 빈틈이 있어도 맵 밖으로 나가지 못한다.
+    local worldBoundary = Instance.new("Folder")
+    worldBoundary.Name = "WorldBoundary"
+    worldBoundary.Parent = world
+    -- 로비부터 빙하 광산까지 전체 월드를 감싼다. 개별 광산 경계에 빈틈이 있어도 맵 밖으로 나가지 못한다.
+    invisibleBarrier(worldBoundary, "WorldBoundaryNorth", Vector3.new(130, 130, 1), CFrame.new(0, 55, -900))
+    invisibleBarrier(worldBoundary, "WorldBoundarySouth", Vector3.new(130, 130, 1), CFrame.new(0, 55, 60))
+    invisibleBarrier(worldBoundary, "WorldBoundaryWest", Vector3.new(1, 130, 960), CFrame.new(-60, 55, -420))
+    invisibleBarrier(worldBoundary, "WorldBoundaryEast", Vector3.new(1, 130, 960), CFrame.new(60, 55, -420))
+    invisibleBarrier(worldBoundary, "WorldBoundaryCeiling", Vector3.new(130, 1, 960), CFrame.new(0, 115, -420))
 end
 
 -- 접속/이벤트 ------------------------------------------------
@@ -8940,7 +8951,7 @@ Config.applyKoreanFont(dailyBadge)
 dailyBadge.ZIndex = (dailyBtn.ZIndex or 1) + 1
 dailyBadge.Parent = dailyBtn
 corner(dailyBadge, 8)
-local shopBtn = makeButton("ShopBtn", "상점", uiLayout.ButtonX2, 0, Color3.fromRGB(58, 76, 100), Color3.fromRGB(30, 42, 60))
+local shopBtn = makeButton("ShopBtn", "환생 상점", uiLayout.ButtonX2, 0, Color3.fromRGB(58, 76, 100), Color3.fromRGB(30, 42, 60))
 local achievementsBtn = makeButton("AchievementsBtn", "업적", uiLayout.ButtonX1, uiLayout.ButtonY2, Color3.fromRGB(58, 76, 100), Color3.fromRGB(30, 42, 60))
 local mineGoalsBtn = makeButton("MineGoalsBtn", "광산 목표", uiLayout.ButtonX2, uiLayout.ButtonY2, Color3.fromRGB(58, 76, 100), Color3.fromRGB(30, 42, 60))
 local dailyGoalsBtn = makeButton("DailyGoalsBtn", "일일 목표", uiLayout.ButtonX1, uiLayout.ButtonY3, Color3.fromRGB(58, 76, 100), Color3.fromRGB(30, 42, 60))
@@ -9363,11 +9374,11 @@ panelShade.Color = ColorSequence.new({
 })
 panelShade.Parent = bagPanel
 
-uiLayout.BagTitleLabel = label(bagPanel, "Title", "가방", UDim2.fromOffset(14, 6), UDim2.fromOffset(30, 18), 13, ACCENT, Enum.Font.SourceSansBold)
+uiLayout.BagTitleLabel = label(bagPanel, "Title", "광물 가방", UDim2.fromOffset(14, 6), UDim2.fromOffset(52, 18), 13, ACCENT, Enum.Font.SourceSansBold)
 
-local collectionBtn = makeSmallButton(bagPanel, "CollectionBtn", "도감", 46, 5, touchLayout and 40 or 48, 22)
-local settingsBtn = makeSmallButton(bagPanel, "SettingsBtn", "설정", touchLayout and 90 or 98, 5, touchLayout and 40 or 48, 22)
-local bagToggle = makeSmallButton(bagPanel, "BagToggle", "접기", touchLayout and 134 or 150, 5, touchLayout and 52 or 62, 22)
+local collectionBtn = makeSmallButton(bagPanel, "CollectionBtn", "도감", touchLayout and 60 or 68, 5, touchLayout and 40 or 48, 22)
+local settingsBtn = makeSmallButton(bagPanel, "SettingsBtn", "설정", touchLayout and 104 or 116, 5, touchLayout and 40 or 48, 22)
+local bagToggle = makeSmallButton(bagPanel, "BagToggle", "접기", touchLayout and 148 or 164, 5, touchLayout and 52 or 62, 22)
 -- 상단 우측의 작은 버튼은 어두운 패널 위에서도 글자가 또렷하게 보이도록 대비를 고정한다.
 for _, button in ipairs({collectionBtn, settingsBtn, bagToggle}) do
     setButtonColors(button, Color3.fromRGB(88, 126, 166), Color3.fromRGB(48, 76, 112))
@@ -11021,10 +11032,10 @@ local refreshHotbar
 
 applyLanguageUI = function()
     if languageReady then setPlayerAttributeIfChanged("Language", language) end
-    setShownText(uiLayout.BagTitleLabel, pick("가방", "Bag"))
-    setShownText(collectionBtn, pick("도감", "Book"))
+    setShownText(uiLayout.BagTitleLabel, pick("광물 가방", "Ore Bag"))
+    setShownText(collectionBtn, pick("도감", "Ore Book"))
     if touchLayout then uiLayout.MobileMenu.Sync() end
-    setShownText(settingsBtn, pick("설정", "Setup"))
+    setShownText(settingsBtn, pick("설정", "Settings"))
     setShownText(uiLayout.BagEmpty, pick("비어 있음", "Empty"))
     setShownText(bagTotalLabel, pick("판매 합계", "Total value"))
     setShownText(tutorialSkip, pick("건너뛰기", "Skip"))
@@ -11043,7 +11054,7 @@ applyLanguageUI = function()
         setShownText(b, pick("닫기", "Close"))
     end
     setShownText(dailyBtn, pick("일일 보상", "Daily"))
-    setShownText(shopBtn, pick("상점", "Shop"))
+    setShownText(shopBtn, pick("환생 상점", "Rebirth Shop"))
     setShownText(achievementsBtn, pick("업적", "Awards"))
     setShownText(mineGoalsBtn, pick("광산 목표", "Mine Goals"))
     setShownText(dailyGoalsBtn, pick("일일 목표", "Daily Goals"))
@@ -19274,13 +19285,13 @@ local function testLanguage()
     eq(buttons:FindFirstChild("Daily").Text, "Daily", "English daily button")
     eq(hud:FindFirstChild("GuideBtn").Text, "Current Goal", "English guide button")
     eq(hud:FindFirstChild("GuideBtn").Visible, false, "English guide button hidden during tutorial")
-    eq(buttons:FindFirstChild("ShopBtn").Text, "Shop", "English shop button")
+    eq(buttons:FindFirstChild("ShopBtn").Text, "Rebirth Shop", "English shop button")
     eq(buttons:FindFirstChild("AchievementsBtn").Text, "Awards", "English achievements button")
     eq(buttons:FindFirstChild("MineGoalsBtn").Text, "Mine Goals", "English mine goals button")
     eq(buttons:FindFirstChild("DailyGoalsBtn").Text, "Daily Goals", "English daily goals button")
-    eq(bagPanel:FindFirstChild("Title").Text, "Bag", "English bag title")
-    eq(bagPanel:FindFirstChild("CollectionBtn").Text, "Book", "English collection button")
-    eq(bagPanel:FindFirstChild("SettingsBtn").Text, "Setup", "English settings button")
+    eq(bagPanel:FindFirstChild("Title").Text, "Ore Bag", "English bag title")
+    eq(bagPanel:FindFirstChild("CollectionBtn").Text, "Ore Book", "English collection button")
+    eq(bagPanel:FindFirstChild("SettingsBtn").Text, "Settings", "English settings button")
     eq(bagPanel:FindFirstChild("BagToggle").Text, "Hide", "English bag toggle")
     eq(bagPanel:FindFirstChild("TotalValue").Text, "0 coins", "English bag total value")
     eq(shopPanel:FindFirstChild("Title").Text, "Rebirth Shop", "English shop title")
@@ -19525,11 +19536,11 @@ local function testLanguage()
     eq(status.Parent:FindFirstChild("Objective"):FindFirstChild("QuestHint").Text, "빛 기둥을 따라가 광물을 채굴하세요", "Korean quest hint after toggle")
     eq(tutorial:FindFirstChild("Text").Text, "지금 할 일: 광물 3개 캐기 (0/3)", "Korean pinned task after toggle")
     eq(buttons:FindFirstChild("Daily").Text, "일일 보상", "Korean daily button after toggle")
-    eq(buttons:FindFirstChild("ShopBtn").Text, "상점", "Korean shop button after toggle")
+    eq(buttons:FindFirstChild("ShopBtn").Text, "환생 상점", "Korean shop button after toggle")
     eq(buttons:FindFirstChild("AchievementsBtn").Text, "업적", "Korean achievements button after toggle")
     eq(buttons:FindFirstChild("MineGoalsBtn").Text, "광산 목표", "Korean mine goals button after toggle")
     eq(buttons:FindFirstChild("DailyGoalsBtn").Text, "일일 목표", "Korean daily goals button after toggle")
-    eq(bagPanel:FindFirstChild("Title").Text, "가방", "Korean bag title after toggle")
+    eq(bagPanel:FindFirstChild("Title").Text, "광물 가방", "Korean bag title after toggle")
     eq(bagPanel:FindFirstChild("CollectionBtn").Text, "도감", "Korean collection button after toggle")
     eq(bagPanel:FindFirstChild("SettingsBtn").Text, "설정", "Korean settings button after toggle")
     eq(bagPanel:FindFirstChild("BagToggle").Text, "접기", "Korean bag toggle after toggle")

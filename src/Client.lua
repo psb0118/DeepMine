@@ -3465,9 +3465,9 @@ local refreshHotbar
 applyLanguageUI = function()
     if languageReady then setPlayerAttributeIfChanged("Language", language) end
     setShownText(uiLayout.BagTitleLabel, pick("광물 가방", "Ore Bag"))
-    setShownText(collectionBtn, pick("도감", "Book"))
+    setShownText(collectionBtn, pick("도감", "Ore Book"))
     if touchLayout then uiLayout.MobileMenu.Sync() end
-    setShownText(settingsBtn, pick("설정", "Setup"))
+    setShownText(settingsBtn, pick("설정", "Settings"))
     setShownText(uiLayout.BagEmpty, pick("비어 있음", "Empty"))
     setShownText(bagTotalLabel, pick("판매 합계", "Total value"))
     setShownText(tutorialSkip, pick("건너뛰기", "Skip"))

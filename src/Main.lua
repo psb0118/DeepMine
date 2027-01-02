@@ -3958,11 +3958,12 @@ local function createWorld()
     local worldBoundary = Instance.new("Folder")
     worldBoundary.Name = "WorldBoundary"
     worldBoundary.Parent = world
-    invisibleBarrier(worldBoundary, "WorldBoundaryNorth", Vector3.new(130, 130, 1), CFrame.new(0, 55, -215))
+    -- 로비부터 빙하 광산까지 전체 월드를 감싼다. 개별 광산 경계에 빈틈이 있어도 맵 밖으로 나가지 못한다.
+    invisibleBarrier(worldBoundary, "WorldBoundaryNorth", Vector3.new(130, 130, 1), CFrame.new(0, 55, -900))
     invisibleBarrier(worldBoundary, "WorldBoundarySouth", Vector3.new(130, 130, 1), CFrame.new(0, 55, 60))
-    invisibleBarrier(worldBoundary, "WorldBoundaryWest", Vector3.new(1, 130, 280), CFrame.new(-60, 55, -77.5))
-    invisibleBarrier(worldBoundary, "WorldBoundaryEast", Vector3.new(1, 130, 280), CFrame.new(60, 55, -77.5))
-    invisibleBarrier(worldBoundary, "WorldBoundaryCeiling", Vector3.new(130, 1, 280), CFrame.new(0, 115, -77.5))
+    invisibleBarrier(worldBoundary, "WorldBoundaryWest", Vector3.new(1, 130, 960), CFrame.new(-60, 55, -420))
+    invisibleBarrier(worldBoundary, "WorldBoundaryEast", Vector3.new(1, 130, 960), CFrame.new(60, 55, -420))
+    invisibleBarrier(worldBoundary, "WorldBoundaryCeiling", Vector3.new(130, 1, 960), CFrame.new(0, 115, -420))
 end
 
 -- 접속/이벤트 ------------------------------------------------
