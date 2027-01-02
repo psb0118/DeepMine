@@ -1409,6 +1409,19 @@ local function testAnalyticsFailureIsSafe()
 end
 
 -- 서버 메인 --------------------------------------------------------
+local function testPanelStateRefresh()
+    local Config, DS = freshMain()
+    local P = M.joinPlayer("PanelState", 999)
+    M.advance(1.05)
+    local state = M.lastState(P)
+    check(type(state.Settings) == "table", "state includes settings panel data")
+    check(type(state.Achievements) == "table", "state includes achievement panel data")
+    check(type(state.DailyGoals) == "table", "state includes daily goal panel data")
+    check(type(state.MineGoals) == "table", "state includes mine goal panel data")
+    check(type(state.Pets) == "table", "state includes pet panel data")
+    M.leavePlayer(P)
+end
+
 local function testMain()
     local Config, DS = freshMain()
     M.time = 1800000000
@@ -10997,6 +11010,7 @@ testSessionTokenFencing()
 testReceiptLedgerLimit()
 testFunnelLogging()
 testAnalyticsFailureIsSafe()
+testPanelStateRefresh()
 testMain()
 testMineLaneLayout()
 testMainMineBackLandmark()
