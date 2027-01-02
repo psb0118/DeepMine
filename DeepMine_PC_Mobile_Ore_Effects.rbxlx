@@ -6152,7 +6152,7 @@ Remotes.MineRequest.OnServerEvent:Connect(function(player, block)
 end)
 
 Remotes.SellRequest.OnServerEvent:Connect(function(player)
-    if not DataService.Get(player) or not allowActionRequest(player, "Sell") then return end
+    if not player.Parent or not DataService.Get(player) or not allowActionRequest(player, "Sell") then return end
     if currentAreaId(player) == "Lobby" and not canUseLobbyStation(player, "Sell") then return end
     if currentAreaId(player) ~= "Lobby" then markStationUsed(player, "Sell") end
     -- 자동 판매 여부는 서버 내부 조건으로만 결정한다. 클라이언트 인자를 신뢰하지 않는다.
@@ -6177,6 +6177,7 @@ local function allowStateRequest(player)
     return true
 end
 Remotes.StateRequest.OnServerEvent:Connect(function(player, action, payload)
+    if not player.Parent then return end
     local d = DataService.Get(player)
     if not d then return end
 
@@ -6189,11 +6190,11 @@ Remotes.StateRequest.OnServerEvent:Connect(function(player, action, payload)
     local isTutorialSkip = action == "TutorialSkip"
     local isTutorialComplete = action == "TutorialComplete" and (d.TutorialStep or 0) &gt;= 0
     local isTutorialAdvance = action == "TutorialAdvance" and (d.TutorialStep or 0) &gt;= 0
-    local isSkinChange = action == "Skin" and type(payload) == "string"
-    local isPetHatch = action == "PetHatch" and type(payload) == "string"
-    local isPetEquip = action == "PetEquip" and type(payload) == "string"
+    local isSkinChange = action == "Skin" and type(payload) == "string" and #payload &lt;= 64
+    local isPetHatch = action == "PetHatch" and type(payload) == "string" and #payload &lt;= 64
+    local isPetEquip = action == "PetEquip" and type(payload) == "string" and #payload &lt;= 64
     local isHotbarSlots = action == "HotbarSlots" and type(payload) == "table"
-    local isAbility = action == "Ability" and type(payload) == "string"
+    local isAbility = action == "Ability" and type(payload) == "string" and #payload &lt;= 64
     local isRebirthConfirm = action == "RebirthConfirm"
     local isRebirthCancel = action == "RebirthCancel"
     local travelStations = {
@@ -6283,23 +6284,24 @@ Remotes.StateRequest.OnServerEvent:Connect(function(player, action, payload)
     sendState(player)
 end)
 Remotes.UpgradeRequest.OnServerEvent:Connect(function(player)
-    if not DataService.Get(player) or not allowActionRequest(player, "PickaxeUpgrade") then return end
+    if not player.Parent or not DataService.Get(player) or not allowActionRequest(player, "PickaxeUpgrade") then return end
     if currentAreaId(player) == "Lobby" and not canUseLobbyStation(player, "Pickaxe") then return end
     if currentAreaId(player) ~= "Lobby" then markStationUsed(player, "Pickaxe") end
     upgradePickaxe(player)
 end)
 Remotes.BagUpgradeRequest.OnServerEvent:Connect(function(player)
-    if not DataService.Get(player) or not allowActionRequest(player, "BagUpgrade") then return end
+    if not player.Parent or not DataService.Get(player) or not allowActionRequest(player, "BagUpgrade") then return end
     if currentAreaId(player) == "Lobby" and not canUseLobbyStation(player, "Bag") then return end
     if currentAreaId(player) ~= "Lobby" then markStationUsed(player, "Bag") end
     upgradeBag(player)
 end)
 Remotes.ShopRequest.OnServerEvent:Connect(function(player, itemId)
-    if not DataService.Get(player) or not allowActionRequest(player, "RebirthShop") then return end
+    if not player.Parent or not DataService.Get(player) or not allowActionRequest(player, "RebirthShop") then return end
+    if type(itemId) ~= "string" or #itemId == 0 or #itemId &gt; 64 then return end
     buyShopUpgrade(player, itemId)
 end)
 Remotes.DailyRequest.OnServerEvent:Connect(function(player)
-    if not DataService.Get(player) or not allowActionRequest(player, "DailyReward") then return end
+    if not player.Parent or not DataService.Get(player) or not allowActionRequest(player, "DailyReward") then return end
     claimDaily(player)
 end)
 
