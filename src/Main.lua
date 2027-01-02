@@ -3953,6 +3953,16 @@ local function createWorld()
         mineAreas[#mineAreas + 1] = {Def = area, Folder = folder}
         areaByFolder[folder] = area
     end
+
+    -- 전체 월드를 감싸는 최종 안전 경계. 개별 경계에 빈틈이 있어도 맵 밖으로 나가지 못한다.
+    local worldBoundary = Instance.new("Folder")
+    worldBoundary.Name = "WorldBoundary"
+    worldBoundary.Parent = world
+    invisibleBarrier(worldBoundary, "WorldBoundaryNorth", Vector3.new(130, 130, 1), CFrame.new(0, 55, -215))
+    invisibleBarrier(worldBoundary, "WorldBoundarySouth", Vector3.new(130, 130, 1), CFrame.new(0, 55, 60))
+    invisibleBarrier(worldBoundary, "WorldBoundaryWest", Vector3.new(1, 130, 280), CFrame.new(-60, 55, -77.5))
+    invisibleBarrier(worldBoundary, "WorldBoundaryEast", Vector3.new(1, 130, 280), CFrame.new(60, 55, -77.5))
+    invisibleBarrier(worldBoundary, "WorldBoundaryCeiling", Vector3.new(130, 1, 280), CFrame.new(0, 115, -77.5))
 end
 
 -- 접속/이벤트 ------------------------------------------------
