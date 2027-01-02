@@ -10636,7 +10636,7 @@ applyLanguageUI = function()
     end
     setShownText(dailyBtn, pick("일일 보상", "Daily"))
     setShownText(shopBtn, pick("환생 상점", "Rebirth Shop"))
-    setShownText(achievementsBtn, pick("업적", "Awards"))
+    setShownText(achievementsBtn, pick("업적", "Achievements"))
     setShownText(mineGoalsBtn, pick("광산 목표", "Mine Goals"))
     setShownText(dailyGoalsBtn, pick("일일 목표", "Daily Goals"))
     for _, item in ipairs(Config.REBIRTH_SHOP) do
