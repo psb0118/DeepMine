@@ -2036,19 +2036,18 @@ end
 
 -- 광물을 한 번 친다. 실제로 친 경우 true, 쿨다운·가방 가득 참 등으로 못 친 경우 false를 돌려준다.
 -- swingResult가 true이면(플레이어가 직접 휘두른 경우) 서버가 타격을 확정했을 때만 공격자에게 결과를 보낸다.
-local function mineBlock(player, block, ore, swingResult, showToast)
-    showToast = showToast == true
+local function mineBlock(player, block, ore, swingResult)
     local d = DataService.Get(player)
     if not d or not block or not block.Parent then return false end
     -- 환생 횟수가 모자란 광산의 광물은 캐지 못한다. (요청·프롬프트·자동 채굴 모두 이 검사를 거친다)
     local area = areaByFolder[block.Parent]
     if area and d.Rebirths < area.Required then
-        if showToast then notify(player, tr(d, "이 광산은 환생 %d회 후에 캐낼 수 있습니다.", "This mine unlocks after Rebirth %d.", area.Required)) end
+        if swingResult then notify(player, tr(d, "이 광산은 환생 %d회 후에 캐낼 수 있습니다.", "This mine unlocks after Rebirth %d.", area.Required)) end
         return false
     end
     if wavePenaltyUntil[player] then
         if os.clock() < wavePenaltyUntil[player] then
-            if showToast then notify(player, tr(d, "보스 파동의 영향으로 잠시 채굴할 수 없습니다.", "Mining is paused by the boss wave.")) end
+            if swingResult then notify(player, tr(d, "보스 파동의 영향으로 잠시 채굴할 수 없습니다.", "Mining is paused by the boss wave.")) end
             return false
         end
         wavePenaltyUntil[player] = nil
@@ -2059,11 +2058,11 @@ local function mineBlock(player, block, ore, swingResult, showToast)
     local hrp = char and char:FindFirstChild("HumanoidRootPart")
     local maxDistance = miningReach(d)
     if not hrp or (hrp.Position - block.Position).Magnitude > maxDistance then
-        if showToast then notify(player, tr(d, "광물이 너무 멉니다. 더 가까이 가 주세요.", "The ore is too far. Move closer.")) end
+        if swingResult then notify(player, tr(d, "광물이 너무 멉니다. 더 가까이 가 주세요.", "The ore is too far. Move closer.")) end
         return false
     end
     if not hasMiningLineOfSight(char, hrp, block) then
-        if showToast then notify(player, tr(d, "광물까지 시야가 막혀 있습니다.", "Your view to the ore is blocked.")) end
+        if swingResult then notify(player, tr(d, "광물까지 시야가 막혀 있습니다.", "Your view to the ore is blocked.")) end
         return false
     end
     local tool = char:FindFirstChild("StarterPickaxe")
@@ -4251,7 +4250,7 @@ Remotes.MineRequest.OnServerEvent:Connect(function(player, block)
     local folder = block.Parent
     if folder ~= mineFolder and areaByFolder[folder] == nil then return end
     local ore = Config.oreById(block:GetAttribute("OreId"))
-    if ore then mineBlock(player, block, ore, true, true) end
+    if ore then mineBlock(player, block, ore, true) end
 end)
 
 Remotes.SellRequest.OnServerEvent:Connect(function(player)
