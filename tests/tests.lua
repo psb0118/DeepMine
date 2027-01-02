@@ -1638,6 +1638,7 @@ local function testMain()
     notifyCount = #M.notifications(A)
     M.remote("ShopRequest").OnServerEvent:Fire(A, "Unknown")
     M.remote("ShopRequest").OnServerEvent:Fire(A, 123)
+    M.remote("ShopRequest").OnServerEvent:Fire(A, string.rep("X", 65))
     eq(#M.notifications(A), notifyCount, "invalid shop requests are ignored")
     d.RebirthShop.Speed = 5
     M.remote("ShopRequest").OnServerEvent:Fire(A, "Speed")
@@ -8704,6 +8705,8 @@ local function testPickaxeSkinPass()
     eq(od.PickaxeSkin, "Star", "non-string skin payload is ignored")
     M.remote("StateRequest").OnServerEvent:Fire(O, "Skin")
     eq(od.PickaxeSkin, "Star", "missing skin payload is ignored")
+    M.remote("StateRequest").OnServerEvent:Fire(O, "Skin", string.rep("A", 65))
+    eq(od.PickaxeSkin, "Star", "over-long skin payload is ignored")
 
     M.store.data["u_513"].PickaxeSkin = od.PickaxeSkin
     M.leavePlayer(O)
@@ -10407,6 +10410,8 @@ local function testGrowthRestructure()
     eq(d.SpecialAbility, "Swift", "unknown ability ignored")
     M.remote("StateRequest").OnServerEvent:Fire(P, "Ability", {Id = "Lucky"})
     eq(d.SpecialAbility, "Swift", "non-string ability ignored")
+    M.remote("StateRequest").OnServerEvent:Fire(P, "Ability", string.rep("A", 65))
+    eq(d.SpecialAbility, "Swift", "over-long ability payload is ignored")
 
     d.PickaxePower = 13
     d.Coins = Config.rebirthCost(1)
@@ -10657,6 +10662,10 @@ local function testPetSystem()
     M.remote("StateRequest").OnServerEvent:Fire(P, "PetHatch", "StoneEgg")
     eq(d.Coins, 0, "hatch with too few coins is rejected")
     contains(M.lastNotify(P), "코인이 부족합니다", "hatch rejection explains the coin shortage")
+    d.Coins = 1000
+    M.randomQueue = {0}
+    M.remote("StateRequest").OnServerEvent:Fire(P, "PetHatch", string.rep("X", 65))
+    eq(d.Coins, 1000, "over-long pet hatch payload is ignored")
 
     d.Coins = 1000
     M.randomQueue = {0}
