@@ -1259,3 +1259,34 @@ Studio 빠른 확인 S1~S13는 2026-12-22 사용자 확인으로 모두 통과�
 ### 실제 Roblox Studio·기기에서 추가 확인할 사항
 
 `CHECKLIST.md`의 `2027-01-01 2~5단계 초반 밸런스·광물 특성·탐험·성장 Studio 확인` 표에 따라 초반 가격·목표 보상, 보석 약점, 용암석 추가 지급, 용암·빙하·심층 탐험 퍼즐, 첫 발견 보상, 펫 도감 완성 보너스, 오프라인 배율, English 문구를 Studio와 휴대폰에서 직접 확인해야 한다. 이전 펫 시스템 Studio 확인 항목도 아직 열려 있다.
+
+## 2027-01-02 새 성장 구조 구현·검증
+
+### 변경
+
+- `GROWTH_RESTRUCTURE.md` 설계에 따라 곡괭이 20단계(1~5단계 공격력 1·2·3·5·8, 6~20단계 9~23, 신규 비용 20,000~4,000,000), 광산별 환생 최소 단계(Main 5·Deep 10·Lava 15·Frost 20), 특수 능력 3종(Prospector·Lucky·Swift), 환생 전 초기화 미리보기 패널을 구현했다.
+- `src/GameConfig.lua`, `web/config.js`: `PICKAXE_TIERS` 20개, `PICKAXE_UPGRADES` 19개(초반 비용은 origin/main의 450/1,350/4,800/12,000 유지), `RebirthMinTier`, `ABILITIES`, `abilityFor`/`abilityUnlocked`, `valueMultiplier`, `rebirthPreview`.
+- `src/DataService.lua`, `web/core.js`: 선택 필드 `SpecialAbility` 기본 `""`·정제, 상태·능력 효과 반영, `getRebirthPreview`/`chooseAbility`.
+- `src/Main.lua`: `miningCooldownFor`(함께 채굴·Swift), 판매 가치(Prospector)·행운 확률(Lucky), `previewRebirth`/`chooseAbility`, 환생 가드, `StateRequest`의 `Ability`·`RebirthConfirm`·`RebirthCancel` 처리.
+- `src/Client.lua`, `web/ui.js`, `web/style.css`, `web/world3d.js`: 상점 특수 능력 행, 환생 미리보기 패널, 퀘스트 힌트, 이동 속도·쿨다운 표시.
+- origin/main의 펫·광물 특성·탐험 퍼즐·핫바·초반 밸런스 변경과 병합했고, 기존 저장 구조(`DeepMine_PlayerData_V2`, `DATA_VERSION = 4`)와 RemoteEvent 11개는 그대로 유지한다.
+- 테스트: `tests/tests.lua`, `tests/web_test.js`, `tests/parity_test.js`, `tests/ui_parity_test.js`, `tests/mocks.lua`, `tests/playtest_sim.js`, `tests/progression_curve_sim.js` 갱신 및 `tests/run.lua` 재생성.
+
+### 테스트 결과
+
+- Luau 0.751: `PASSED: 6441  FAILED: 0`.
+- 전체 `bash tests/run_web_tests.sh` 통과: 웹 1270, 비교 1084, HUD 비교 1392, 3D 1013, 저장 코드 65, 출시 자료 43, 첫 환생 시뮬레이션 9, 성장 시뮬레이션 19, 그래픽 런타임 98, 목 API·튜토리얼 레이아웃 통과.
+- Studio·실기기·브라우저 화면은 이번에 직접 보지 않았다. 위 검사는 자동 테스트와 시뮬레이션 결과다.
+
+### 빌드·place 동기화
+
+- `python3 build.py`를 두 번 실행해 같은 결과를 확인했다: 554380바이트, sha256 `6e807f305be12c26fe7df4b11111ee55cd556e1c7751f133a7becb981d33d151`, 한글 20652자, UTF-8 BOM 없음, 스크립트 5개, RemoteEvent 11개.
+
+### 커밋·푸시
+
+- 기능 커밋 `1732043`(`Add 20 pickaxe tiers, special abilities, and rebirth preview`)을 `main`에 푸시한다. 이 커밋은 origin/main `28e7e30` 위로 리베이스한 것이다.
+- GitHub Actions 결과는 푸시 뒤 확인한다.
+
+### 실제 Roblox Studio·기기에서 추가 확인할 사항
+
+`CHECKLIST.md`의 `2027-01-02 새 성장 구조 Studio 확인` 표에 따라 곡괭이 20단계·비용, 광산별 환생 최소 단계, 특수 능력 선택·효과, 환생 미리보기 확인/취소, 웹 미리보기 일치 여부를 Studio와 휴대폰에서 직접 확인해야 한다.
