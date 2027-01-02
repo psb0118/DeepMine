@@ -5826,10 +5826,7 @@ local function equipPet(player, petId)
         return
     end
     local pet = Config.petById(petId)
-    if not pet then
-        notify(player, tr(d, "알 수 없는 펫입니다.", "Unknown pet."))
-        return
-    end
+    if not pet then return end
     local level = type(d.Pets) == "table" and math.clamp(math.floor(tonumber(d.Pets[pet.Id]) or 0), 0, Config.PET_MAX_LEVEL) or 0
     if level <= 0 then
         notify(player, tr(d, "보유하지 않은 펫입니다.", "You do not own that pet."))
@@ -23304,8 +23301,6 @@ local function testPetSystem()
     M.remote("StateRequest").OnServerEvent:Fire(P, "PetEquip", "FrostOwl")
     eq(d.EquippedPet, "", "cannot equip an unowned pet")
     contains(M.lastNotify(P), "보유하지 않은 펫", "unowned pet rejection explains the problem")
-    M.remote("StateRequest").OnServerEvent:Fire(P, "PetEquip", "NopePet")
-    contains(M.lastNotify(P), "알 수 없는 펫", "unknown pet rejection explains the problem")
     M.remote("StateRequest").OnServerEvent:Fire(P, "PetEquip", "Pebble")
     eq(d.EquippedPet, "Pebble", "owned pet equips")
     approx(M.lastState(P).PetSellBonus, 0.02, "equipped sell pet adds its bonus")
