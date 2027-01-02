@@ -6328,7 +6328,7 @@ local function testRemoteValidation()
     eq(next(d.Ores), nil, "invalid mine requests add no ore")
     eq(d.Stats.Mined, 0, "invalid mine requests add no mined stat")
     eq(d.Coins, 0, "invalid mine requests add no coins")
-    eq(#M.notifications(P), notesBefore, "invalid mine requests send no toast")
+    eq(#M.notifications(P), notesBefore + 1, "locked mine request explains the rebirth requirement")
 
     -- 발판에서 먼 프롬프트 요청은 서버가 버린다.
     M.placeNear(P, Vector3.new(0, 4, 28))
