@@ -104,7 +104,7 @@ function luaFormatNumber(value) {
   eq(compactFeedback, 352, "compact feedback stays below the tutorial");
   eq(compactObjectiveTop, 206, "compact objective drops below the status and bag panels");
   eq(compactToggleTop, 206, "compact mobile menu toggle uses the objective row");
-  eq(compactMenuTop, 246, "compact menu opens below the toggle");
+  eq(compactMenuTop, 254, "compact menu opens below the toggle");
   eq(compactToastBottom, 197, "compact toast fits between the feedback banner and world prompt");
   eq(liftedToastBottom, 350, "lifted toast sits above the prompt and lifted hotbar");
   check(liftedClearRule && Number(liftedClearRule[1]) === 196 && Number(liftedClearRule[2]) === 80, "lifted prompt and touch hint sit one fixed gap above the hotbar");

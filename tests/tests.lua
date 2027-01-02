@@ -8477,7 +8477,7 @@ local function testTouchHudStartsCompact()
     end
     eq(tutorial.Position.Y.Offset, 295, "touch tutorial sits below the compact objective")
     eq(menu.Position.Y.Offset, 206, "mobile menu toggle sits on the compact objective row")
-    eq(buttons.Position.Y.Offset, 246, "mobile action buttons open below the menu toggle")
+    eq(buttons.Position.Y.Offset, 254, "mobile action buttons open below the menu toggle")
     check(menu.Position.Y.Offset + menu.Size.Y.Offset <= tutorial.Position.Y.Offset,
         "mobile menu toggle does not overlap the tutorial")
     check(menu.Position.Y.Offset + menu.Size.Y.Offset <= buttons.Position.Y.Offset,

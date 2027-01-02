@@ -13,8 +13,8 @@ assert(source.includes("local tutorialTop = compact and 295 or 96"), "tutorial s
 assert(source.includes("tutorialFrame.AnchorPoint = Vector2.new(0.5, 0)"), "tutorial card is centered");
 assert(source.includes("tutorialFrame.Position = UDim2.new(0.5, 0, 0, tutorialTop)"), "tutorial card follows the responsive top offset");
 assert(source.includes("uiLayout.FeedbackFrame.Position = UDim2.new(0.5, 0, 0, compact and 352 or 148)"), "feedback follows the tutorial on both layouts");
-assert(source.includes('makeSmallButton(hudRoot, "MobileMenuToggle", "메뉴 열기", 12, uiLayout.ObjectiveCompactY, 72, 34)'), "mobile menu toggle sits at the compact objective line");
-assert(source.includes("buttons.Position = UDim2.fromOffset(12, 246)"), "touch action menu opens below the toggle");
+assert(source.includes('makeSmallButton(hudRoot, "MobileMenuToggle", "메뉴 열기", 12, uiLayout.ObjectiveCompactY, 80, 44)'), "mobile menu toggle sits at the compact objective line");
+assert(source.includes("buttons.Position = UDim2.fromOffset(12, 254)"), "touch action menu opens below the toggle");
 assert(source.includes("local liftHotbar = compact and (uiLayout.VirtualHeight or 720) >= 760"), "tall compact screens lift the hotbar");
 assert(source.includes("hotbarBottom = math.ceil(152 / math.max(uiScale.Scale or 0.48, 0.48))"), "hotbar lift keeps a fixed physical clearance");
 assert(source.includes("uiLayout.ToastBottom = liftHotbar and 350 or (compact and 197 or 96)"), "toast clears the compact feedback, prompt, and lifted hotbar");

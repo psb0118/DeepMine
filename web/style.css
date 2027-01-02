@@ -659,8 +659,8 @@ body:not(.in-mine) #pickaxe { display: none; }
   position: absolute;
   left: 12px;
   top: 206px;
-  width: 72px;
-  height: 34px;
+  width: 80px;
+  height: 44px;
   font-size: 11px;
   z-index: 19;
 }
@@ -1557,6 +1557,7 @@ body.view-third #pickaxe { display: none; }
   #world-joy { width: 128px; height: 128px; }
   #world-joy-knob { width: 52px; height: 52px; margin: -26px 0 0 -26px; }
   #world-action { width: 94px; height: 94px; font-size: 16px; }
+  .hud-btn, .mini-btn { min-height: 44px; }
 }
 @media (max-width: 939px) {
   #world-hint { display: none; }
@@ -1580,7 +1581,7 @@ body.hud-compact .mobile-menu-toggle { display: block; }
 body.hud-compact .buttons {
   display: none;
   left: 12px;
-  top: 246px;
+  top: 254px;
   bottom: auto;
 }
 body.hud-compact .buttons.open { display: block; }

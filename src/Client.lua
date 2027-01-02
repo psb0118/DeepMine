@@ -1411,7 +1411,7 @@ function uiLayout.MobileMenu.Close()
     uiLayout.MobileMenu.Sync()
 end
 if touchLayout then
-    uiLayout.MobileMenu.Button = makeSmallButton(hudRoot, "MobileMenuToggle", "메뉴 열기", 12, uiLayout.ObjectiveCompactY, 72, 34)
+    uiLayout.MobileMenu.Button = makeSmallButton(hudRoot, "MobileMenuToggle", "메뉴 열기", 12, uiLayout.ObjectiveCompactY, 80, 44)
     uiLayout.MobileMenu.Button.Visible = true
     uiLayout.MobileMenu.Button.TextSize = 11
     uiLayout.MobileMenu.Button.ZIndex = 18
@@ -3788,7 +3788,7 @@ local function updateTutorialLayout()
     if touchLayout then
         if uiLayout.MobileMenu.Button then uiLayout.MobileMenu.Button.Position = UDim2.fromOffset(12, 206) end
         buttons.AnchorPoint = Vector2.new(0, 0)
-        buttons.Position = UDim2.fromOffset(12, 246)
+        buttons.Position = UDim2.fromOffset(12, 254)
     else
         buttons.AnchorPoint = Vector2.new(0, 1)
         buttons.Position = UDim2.new(0, 12, 1, -12)
