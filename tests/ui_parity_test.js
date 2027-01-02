@@ -1224,3 +1224,7 @@ check(dataLua.includes('HotbarSlots = {"StarterPickaxe", "", "", "", ""}') &&
 for (const panelId of ["pet-panel", "inventory-panel", "shop-panel", "achievements-panel", "mine-goals-panel", "daily-goals-panel", "collection-panel", "rebirth-preview-panel", "settings-panel"]) {
   check(uiSource.includes('id="' + panelId + '"'), "web mirror has " + panelId);
 }
+
+for (const panelId of ["pet-panel", "inventory-panel", "shop-panel", "achievements-panel", "mine-goals-panel", "daily-goals-panel", "collection-panel", "rebirth-preview-panel", "settings-panel"]) {
+  check(uiSource.includes('data-close="' + panelId + '"'), "web mirror " + panelId + " has a close button");
+}
